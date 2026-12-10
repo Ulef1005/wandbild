@@ -1,22 +1,16 @@
 """The hallway plug-in: the day's data the hallway display (TRMNL) already gathers.
 
 A hallway display script on the host writes its payload to a file every few minutes; this plug-in reads that file, so Wandbild asks no
-source a second time. The data's time is the file's modification time: a file that stopped changing shows as old.
+source a second time. Its settings and interval are in plugin.json; on the host: `APP_HALLWAY_FILE=/path/to/hallway.json`. The data's time is the file's modification time: a file that stopped changing shows as old.
 """
 import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-INTERVAL = 30 * 60  # seconds; old after an hour without a new file
-SETTINGS = {"APP_HALLWAY_FILE": ""}
-REQUIRED = ("APP_HALLWAY_FILE",)  # not configured without it
-SECRETS = ()
-TIMEOUT = 10
-
 
 def fetch(settings, now):
-    path = Path(settings["APP_HALLWAY_FILE"]).expanduser()
+    path = Path(settings["file"]).expanduser()
     if not path.is_file():  # never a FIFO or a folder, which could hang or fail later
         raise FileNotFoundError(f"no file at {path}")
     with path.open(encoding="utf-8") as file:

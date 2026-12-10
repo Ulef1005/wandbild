@@ -22,7 +22,7 @@ Option 2 was chosen.
 
 - `id` (the folder's name, and its name in the store), `name`, `version`, `description`;
 - `wandbild`: the Wandbild versions it works with, such as `">=0.1,<1.0"`, checked against `wandbild.__version__`;
-- `settings`: each with `key`, `label`, `help`, `type` (text, number, boolean, choice, url, path), `default`, `choices`, `secret`, `required`. `fetch` gets them as a dict by key. A setting's value comes from the environment variable `APP_<ID>_<KEY>`; `env` names another one, only for the four names that existed before this ADR (`APP_VAULT`, `APP_HALLWAY_FILE`, `HA_URL`, `HA_LONG_LIVED_TOKEN`). A plug-in is not configured while a `secret` or `required` setting is empty;
+- `settings`: each with `key`, `label`, `help`, `type` (text, number, boolean, choice, url, path), `default`, `choices`, `secret`, `required`. `fetch` gets them as a dict by key, each value a string as the environment holds it. A setting's value comes from the environment variable `APP_<ID>_<KEY>`; `env` names another one, only for the four names that existed before this ADR (`APP_VAULT`, `APP_HALLWAY_FILE`, `HA_URL`, `HA_LONG_LIVED_TOKEN`). A plug-in is not configured while a `required` setting is empty; `secret` marks a value never shown or logged;
 - `sizes`: what its data can fill (`cell`, `wide`, `full`), read by the blocks from #27 on;
 - `hosts`: the hosts it calls: a host name, `setting:<key>` when a setting holds it, or `plan` when the stored plan does;
 - `interval` (seconds between fetches; data is old after twice that) and `timeout` (seconds before a fetch counts as hanging, default 60).

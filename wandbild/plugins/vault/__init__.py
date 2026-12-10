@@ -18,11 +18,6 @@ from pathlib import Path
 
 from wandbild import store, vault
 
-INTERVAL = 10 * 60  # seconds; old after 20 minutes without a good import
-SETTINGS = {"APP_VAULT": ""}
-REQUIRED = ("APP_VAULT",)  # not configured without it
-SECRETS = ()
-TIMEOUT = 120  # hashing every picture of a large vault on the first run
 
 
 def folder_key(folder: Path) -> str:
@@ -50,7 +45,7 @@ def key(folder_part: str) -> str:
 
 
 def fetch(settings, now):
-    folder = Path(settings["APP_VAULT"]).expanduser()
+    folder = Path(settings["folder"]).expanduser()
     if not (folder / "cards.json").is_file():  # never a FIFO or a folder
         raise FileNotFoundError(f"no cards.json in {folder}")
     folder_part = folder_key(folder)

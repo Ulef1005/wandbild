@@ -1,0 +1,25 @@
+{
+  "id": "vault",
+  "name": "Picture vault",
+  "description": "Imports the picture vault's cards again when the vault changed.",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "settings": [
+    {
+      "key": "folder",
+      "label": "Vault folder",
+      "help": "The folder with cards.json and pictures/.",
+      "type": "path",
+      "required": true,
+      "env": "APP_VAULT"
+    }
+  ],
+  "sizes": [
+    "cell",
+    "wide",
+    "full"
+  ],
+  "hosts": [],
+  "interval": 600,
+  "timeout": 120
+}
