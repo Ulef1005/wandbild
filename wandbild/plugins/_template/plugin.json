@@ -1,0 +1,19 @@
+{
+  "id": "example",
+  "name": "Example",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "description": "A greeting made from one setting: the starting point for a new plug-in.",
+  "author": "your-github-handle",
+  "settings": [
+    {"key": "name", "label": "Name", "help": "Who the greeting is for.", "default": "Wandbild"},
+    {"key": "style", "label": "Style", "type": "choice", "choices": ["plain", "with emphasis"], "default": "plain"},
+    {"key": "mark", "label": "Mark", "help": "Put after the greeting.", "default": "!",
+     "show_if": {"key": "style", "equals": "with emphasis"}}
+  ],
+  "sample": "sample.json",
+  "sizes": ["cell"],
+  "hosts": [],
+  "interval": 3600,
+  "timeout": 10
+}

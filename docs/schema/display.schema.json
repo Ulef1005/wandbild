@@ -103,6 +103,18 @@
           "title": "Secret",
           "type": "boolean"
         },
+        "show_if": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShowIf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown, and required, only while another setting has this value."
+        },
         "type": {
           "default": "text",
           "enum": [
@@ -123,11 +135,81 @@
       ],
       "title": "Setting",
       "type": "object"
+    },
+    "ShowIf": {
+      "additionalProperties": false,
+      "description": "When a setting is shown: another setting's value equals one value, is any of several, or is not one.",
+      "properties": {
+        "any_of": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Any Of"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "key": {
+          "description": "The other setting's key.",
+          "title": "Key",
+          "type": "string"
+        },
+        "not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Not"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "ShowIf",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "description": "display.json: a display adapter.",
   "properties": {
+    "author": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Who wrote it: a GitHub handle, without @.",
+      "title": "Author"
+    },
     "capabilities": {
       "$ref": "#/$defs/Capabilities"
     },

@@ -31,13 +31,15 @@ def folder(tmp_path, monkeypatch):
         gate.set()  # no fetch thread outlives its test
 
 
-def add(root, name, body, interval=600, sample=None, extra="", timeout=60, settings=(), **manifest):
+def add(root, name, body, interval=600, sample=None, extra="", timeout=60, settings=(), sample_file=None,
+        **manifest):
     """A fake plug-in folder: plugin.json, __init__.py with `fetch` running `body`, and sample.json."""
     folder = root / name
     folder.mkdir()
     (folder / "plugin.json").write_text(json.dumps({
         "id": name, "name": name, "version": "0.1.0", "wandbild": ">=0.1", "description": "A fake plug-in.",
-        "sizes": ["cell"], "interval": interval, "timeout": timeout, "settings": list(settings), **manifest}))
+        "sizes": ["cell"], "interval": interval, "timeout": timeout, "settings": list(settings),
+        **({"sample": sample_file} if sample_file else {}), **manifest}))
     (folder / "__init__.py").write_text(textwrap.dedent(f"""
         {extra}
         def fetch(settings, now):
@@ -530,6 +532,22 @@ def test_the_calendars_fetch_reads_when_the_row_is_old(monkeypatch):
 
 
 # --- #79: every real plug-in folder loads strictly ----------------------------------------------------------------
+
+
+def test_a_hidden_required_setting_does_not_block(folder):
+    root, package = folder
+    add(root, "cond", "return {}", settings=[
+        {"key": "mode", "label": "Mode", "default": "ha"},
+        {"key": "url", "label": "URL", "required": True, "show_if": {"key": "mode", "equals": "ical"}}])
+    plugin = _real_discover(root, package)[0]
+    assert plugin.configured()
+
+
+def test_the_manifest_names_the_sample_file(folder):
+    root, package = folder
+    add(root, "named", "return {}", sample=False, sample_file="demo.json")
+    (root / "named" / "demo.json").write_text('{"invented": 1}')
+    assert _real_discover(root, package)[0].sample() == {"invented": 1}
 
 
 def test_every_real_plugin_folder_loads_strictly():

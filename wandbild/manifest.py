@@ -46,6 +46,30 @@ def works_with(spec: str, version: str = __version__) -> bool:
     return True
 
 
+class ShowIf(BaseModel):
+    """When a setting is shown: another setting's value equals one value, is any of several, or is not one."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    key: str = Field(description="The other setting's key.")
+    equals: str | None = None
+    any_of: list[str] | None = Field(None, min_length=1)
+    not_: str | None = Field(None, alias="not")
+
+    @model_validator(mode="after")
+    def _one(self) -> ShowIf:
+        if sum(value is not None for value in (self.equals, self.any_of, self.not_)) != 1:
+            raise ValueError("show_if needs exactly one of equals, any_of, not")
+        return self
+
+    def holds(self, value: str) -> bool:
+        if self.equals is not None:
+            return value == self.equals
+        if self.any_of is not None:
+            return value in self.any_of
+        return value != self.not_
+
+
 class Setting(BaseModel):
     """One setting: what the admin form shows, and where its value comes from."""
 
@@ -62,6 +86,7 @@ class Setting(BaseModel):
     env: str | None = Field(
         None, pattern=r"^[A-Z][A-Z0-9_]*$",
         description="Only for names that existed before ADR 0013; otherwise the name is APP_<ID>_<KEY>.")
+    show_if: ShowIf | None = Field(None, description="Shown, and required, only while another setting has this value.")
 
     @model_validator(mode="after")
     def _choices(self) -> Setting:
@@ -81,6 +106,8 @@ class _Manifest(BaseModel):
     version: str = Field(pattern=VERSION, description="The folder's own version, X.Y.Z.")
     wandbild: str = Field(description="The Wandbild versions it works with, such as '>=0.1,<1.0'.")
     description: str = Field(min_length=1)
+    author: str | None = Field(None, pattern=r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+                               description="Who wrote it: a GitHub handle, without @.")
     settings: list[Setting] = Field(default_factory=list)
 
     @field_validator("wandbild")
@@ -95,7 +122,14 @@ class _Manifest(BaseModel):
         keys = [setting.key for setting in settings]
         if len(keys) != len(set(keys)):
             raise ValueError("two settings share a key")
+        for setting in settings:
+            if setting.show_if and (setting.show_if.key == setting.key or setting.show_if.key not in keys):
+                raise ValueError(f"show_if of {setting.key!r} names no other setting")
         return settings
+
+    def shown(self, setting: Setting, values: dict[str, str]) -> bool:
+        """Whether the setting applies, given every setting's value by key."""
+        return setting.show_if is None or setting.show_if.holds(values.get(setting.show_if.key, ""))
 
 
 class PluginManifest(_Manifest):
@@ -107,6 +141,9 @@ class PluginManifest(_Manifest):
         default_factory=list,
         description="Hosts it calls: a host name, 'setting:<key>' when a setting holds it, or 'plan' when the "
                     "stored plan does. Declared and checked in review, not enforced (ADR 0013).")
+    sample: str = Field("sample.json", pattern=r"^[a-z0-9_-]+\.json$",
+                        description="The file beside plugin.json with invented data of fetch's shape, so the plug-in "
+                                    "can be shown without accounts or keys.")
     interval: int = Field(gt=0, description="Seconds between fetches; its data counts as old after twice that.")
     timeout: int = Field(60, gt=0, description="Seconds a fetch may take before it counts as hanging.")
 

@@ -51,7 +51,8 @@ class Plugin:
 
     def configured(self) -> bool:
         values = self.values()
-        if not all(values[setting.key] for setting in self.manifest.settings if setting.required):
+        if not all(values[setting.key] for setting in self.manifest.settings
+                   if setting.required and self.manifest.shown(setting, values)):
             return False
         own = getattr(self.module, "configured", None)  # a plug-in whose env names come from the plan (#11)
         return bool(own()) if callable(own) else True
@@ -62,7 +63,7 @@ class Plugin:
                 for setting in self.manifest.settings}
 
     def sample(self) -> dict:
-        return json.loads((self.folder / "sample.json").read_text(encoding="utf-8"))
+        return json.loads((self.folder / self.manifest.sample).read_text(encoding="utf-8"))
 
 
 def load(folder: Path, package: str = __name__) -> Plugin:
@@ -72,10 +73,11 @@ def load(folder: Path, package: str = __name__) -> Plugin:
     if not manifest.works_with(checked.wandbild):
         raise manifest.ManifestError(f"{folder / 'plugin.json'}: wandbild: {checked.wandbild!r} does not include "
                                      f"this Wandbild ({manifest.__version__})")
-    if not (folder / "sample.json").is_file():
-        raise ValueError(f"{folder}: no sample.json")
-    if not isinstance(json.loads((folder / "sample.json").read_text(encoding="utf-8")), dict):
-        raise ValueError(f"{folder}: sample.json is not an object")
+    sample = folder / checked.sample
+    if not sample.is_file():
+        raise ValueError(f"{folder}: no {checked.sample}")
+    if not isinstance(json.loads(sample.read_text(encoding="utf-8")), dict):
+        raise ValueError(f"{folder}: {checked.sample} is not an object")
     module = importlib.import_module(f"{package}.{folder.name}")
     if not callable(getattr(module, "fetch", None)):
         raise ValueError(f"{folder}: no fetch(settings, now)")

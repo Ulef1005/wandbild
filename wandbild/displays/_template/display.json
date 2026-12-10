@@ -1,0 +1,9 @@
+{
+  "id": "example",
+  "name": "Example screen",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "description": "A screen that only exists in memory: the starting point for a new display adapter.",
+  "settings": [],
+  "capabilities": {"sizes": ["1920x1080"], "power": true, "read": true, "delivery": "push"}
+}

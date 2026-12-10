@@ -99,6 +99,41 @@ def test_the_version_range(spec, version, works):
     assert manifest.works_with(spec, version) is works
 
 
+@pytest.mark.parametrize(("show_if", "value", "shown"), [
+    ({"key": "mode", "equals": "ical"}, "ical", True),
+    ({"key": "mode", "equals": "ical"}, "ha", False),
+    ({"key": "mode", "any_of": ["ical", "caldav"]}, "caldav", True),
+    ({"key": "mode", "not": "ha"}, "ha", False),
+    ({"key": "mode", "not": "ha"}, "", True),
+])
+def test_show_if(tmp_path, show_if, value, shown):
+    settings = [{"key": "mode", "label": "Mode"}, {"key": "url", "label": "URL", "show_if": show_if}]
+    loaded = manifest.plugin(write(tmp_path, "example", "plugin.json", {**PLUGIN, "settings": settings}))
+    assert loaded.shown(loaded.settings[1], {"mode": value}) is shown
+
+
+@pytest.mark.parametrize("show_if", [
+    {"key": "nothing", "equals": "x"},
+    {"key": "url", "equals": "x"},
+    {"key": "mode"},
+    {"key": "mode", "equals": "a", "not": "b"},
+])
+def test_a_bad_show_if_is_refused(tmp_path, show_if):
+    settings = [{"key": "mode", "label": "Mode"}, {"key": "url", "label": "URL", "show_if": show_if}]
+    with pytest.raises(manifest.ManifestError, match="plugin.json: settings"):
+        manifest.plugin(write(tmp_path, "example", "plugin.json", {**PLUGIN, "settings": settings}))
+
+
+@pytest.mark.parametrize(("author", "ok"), [("Ulef1005", True), ("a-b", True), ("@someone", False), ("", False)])
+def test_the_author_is_a_github_handle(tmp_path, author, ok):
+    folder = write(tmp_path, "example", "plugin.json", {**PLUGIN, "author": author})
+    if ok:
+        assert manifest.plugin(folder).author == author
+    else:
+        with pytest.raises(manifest.ManifestError, match="author"):
+            manifest.plugin(folder)
+
+
 def test_the_settings_keys_are_unique(tmp_path):
     twice = [{"key": "city", "label": "City"}, {"key": "city", "label": "Town"}]
     with pytest.raises(manifest.ManifestError, match="settings: Value error, two settings share a key"):
