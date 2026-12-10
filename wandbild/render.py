@@ -87,9 +87,10 @@ class Renderer:
         if not html:
             raise RenderError(f"screen {slot.get('screen')!r} has no html")
         try:
-            source = (self.root / html).resolve()
-            usable = (source.is_relative_to(self.root / PAGES) or source.is_relative_to(pages.resolve())) \
-                and source.is_file()
+            source_path = os.path.realpath(os.path.join(self.root, html))
+            allowed = (os.path.realpath(self.root / PAGES) + os.sep, os.path.realpath(pages) + os.sep)
+            usable = source_path.startswith(allowed) and os.path.isfile(source_path)
+            source = Path(source_path)
         except (OSError, RuntimeError, ValueError, TypeError):
             usable = False
         if not usable:
@@ -104,7 +105,11 @@ class Renderer:
                 return known
             folder = (self.state or store.state_dir()) / "pictures"
             folder.mkdir(parents=True, exist_ok=True)
-            out = folder / f"{name}-{key}.jpg"
+            base = os.path.realpath(folder)
+            folder = Path(base)  # resolved, so _tidy compares the same spelling as `out`
+            out = Path(os.path.realpath(os.path.join(base, f"{name}-{key}.jpg")))
+            if not str(out).startswith(base + os.sep):  # the name keeps letters, digits, "-" and "_" only
+                raise RenderError(f"screen {slot.get('screen')!r}: picture would be written outside {folder}")
             part = out.with_suffix(".part.jpg")
             command = [sys.executable, "-m", "wandbild.render", str(source), str(part), str(factor), str(jpeg),
                        str(HEIGHT * walls)]

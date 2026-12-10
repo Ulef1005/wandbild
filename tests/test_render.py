@@ -81,7 +81,8 @@ def test_a_deleted_file_is_rendered_again(tmp_path, child):
     assert renderer(slot(), TV).is_file() and len(child) == 2
 
 
-@pytest.mark.parametrize("html", [None, "", "design/screens/nothing.html", "../outside.html", "/etc/hosts"])
+@pytest.mark.parametrize("html", [None, "", "design/screens/nothing.html", "../outside.html", "/etc/hosts",
+                                  "design/../wandbild/app.py"])
 def test_a_screen_without_its_page_is_a_render_error(tmp_path, child, html):
     with pytest.raises(RenderError):
         Renderer(tmp_path)(slot(html), TV)

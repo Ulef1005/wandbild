@@ -13,6 +13,7 @@ and the field, so a wrong layout never becomes a broken screen.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -103,7 +104,11 @@ def path_of(layout_id) -> Path:
     from .store import SCREEN_ID
     if not (isinstance(layout_id, str) and SCREEN_ID.fullmatch(layout_id)):
         raise LayoutError(f"layout {layout_id!r}: lower-case letters, digits and hyphens only")
-    return FOLDER / f"{layout_id}.json"
+    base = os.path.realpath(FOLDER)
+    path = os.path.realpath(os.path.join(base, f"{layout_id}.json"))
+    if not path.startswith(base + os.sep):  # never outside wandbild/layouts, whatever the id held
+        raise LayoutError(f"layout {layout_id!r}: not a file in wandbild/layouts")
+    return Path(path)
 
 
 def load(layout_id) -> dict:
