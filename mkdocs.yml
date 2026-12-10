@@ -1,5 +1,6 @@
 # The docs (App Docs Standard): Zensical reads this file unchanged.
-# Three tabs (Home, User guide, Developers) from the explicit nav: below. Every built page is in nav: and every nav: entry
+# Three tabs (Home, User guide, Developers) from the explicit nav: below, then Design and Wireframes, which link out to the
+# design click-through that scripts/build_site.py publishes beside the docs. Every built page is in nav: and every nav: entry
 # exists; a new docs page needs its nav: entry in the same change. The user docs follow app-docs-user, the developer docs app-docs-developer.
 site_name: Wandbild
 docs_dir: docs
@@ -14,6 +15,7 @@ exclude_docs: |
   runbook.md
 theme:
   name: material
+  logo: assets/logo/lockup.svg  # the dark lockup is swapped in by assets/logo.css
   font: false  # no Google Fonts: Hanken Grotesk comes from docs/assets/fonts (the theme CSS), so the pages make no external requests
   # Light and dark with a toggle: without a palette the #only-light / #only-dark images both show
   palette:
@@ -29,7 +31,7 @@ theme:
         name: Switch to light mode
   features: [navigation.tabs, navigation.sections, navigation.indexes, search.highlight]
 # The theme: generated from the app's tokens by scripts/docs_theme.py (the docs-design step of the app's design skill); edit the tokens, not the CSS.
-extra_css: [assets/docs.css]
+extra_css: [assets/docs.css, assets/logo.css]
 extra_javascript: [assets/screens.js]
 markdown_extensions: [admonition, tables, toc, attr_list, pymdownx.details, pymdownx.highlight, pymdownx.superfences]
 # Generated references: a markdown-exec block prints an API or tool reference at build time, mkdocstrings renders the code reference from docstrings.
@@ -67,3 +69,5 @@ nav:
       - developer/index.md
       - developer/code-reference.md
       - developer/add-a-plugin.md
+  - Design: ../design/site/index.html
+  - Wireframes: ../design/site/wireframes.html

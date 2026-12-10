@@ -42,3 +42,8 @@ def test_the_focus_outline_has_fallbacks_for_tokens_the_docs_css_does_not_define
     rule = next(line for line in css.splitlines() if line.startswith(":focus-visible"))
     for use in ("var(--tw-focus-width, 2px)", "var(--tw-focus-color, var(--tw-accent))", "var(--tw-focus-offset, 2px)"):
         assert use in rule, f"{use} missing: a token the CSS never defines would make the whole outline invalid (computed to none)"
+
+
+def test_the_docs_logos_are_the_design_logos():
+    for name in ("lockup.svg", "lockup-on-dark.svg"):
+        assert (ROOT / "docs/assets/logo" / name).read_bytes() == (ROOT / "design/logo" / name).read_bytes(), name
