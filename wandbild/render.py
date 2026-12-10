@@ -88,13 +88,13 @@ class Renderer:
             raise RenderError(f"screen {slot.get('screen')!r} has no html")
         try:
             source_path = os.path.realpath(os.path.join(self.root, html))
-            allowed = (os.path.realpath(self.root / PAGES) + os.sep, os.path.realpath(pages) + os.sep)
-            usable = source_path.startswith(allowed) and os.path.isfile(source_path)
-            source = Path(source_path)
+            designs, composed = os.path.realpath(self.root / PAGES) + os.sep, os.path.realpath(pages) + os.sep
         except (OSError, RuntimeError, ValueError, TypeError):
-            usable = False
-        if not usable:
+            source_path = designs = composed = ""
+        if not source_path or not (source_path.startswith(designs) or source_path.startswith(composed)) \
+                or not os.path.isfile(source_path):
             raise RenderError(f"screen {slot.get('screen')!r}: {html} is not a page in {PAGES}/ or the composed pages")
+        source = Path(source_path)
         name = "".join(c if c.isalnum() or c == "-" else "_" for c in str(slot.get("screen")))[:40]
         factor, jpeg = scale(tv.get("resolution")), quality()
         key = hashlib.sha256(source.read_bytes() + f"|{factor}|{jpeg}|{walls}|{self._assets(source)}".encode()
@@ -107,9 +107,10 @@ class Renderer:
             folder.mkdir(parents=True, exist_ok=True)
             base = os.path.realpath(folder)
             folder = Path(base)  # resolved, so _tidy compares the same spelling as `out`
-            out = Path(os.path.realpath(os.path.join(base, f"{name}-{key}.jpg")))
-            if not str(out).startswith(base + os.sep):  # the name keeps letters, digits, "-" and "_" only
+            out_path = os.path.realpath(os.path.join(base, f"{name}-{key}.jpg"))
+            if not out_path.startswith(base + os.sep):  # the name keeps letters, digits, "-" and "_" only
                 raise RenderError(f"screen {slot.get('screen')!r}: picture would be written outside {folder}")
+            out = Path(out_path)
             part = out.with_suffix(".part.jpg")
             command = [sys.executable, "-m", "wandbild.render", str(source), str(part), str(factor), str(jpeg),
                        str(HEIGHT * walls)]
