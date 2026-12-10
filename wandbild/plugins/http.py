@@ -9,6 +9,7 @@ when the deadline passes, so a server that trickles its headers or body cannot h
 import hashlib
 import http.client
 import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -89,13 +90,9 @@ class _Watched:
 
         def watched(*a, **k):
             sock = create(*a, **k)
-            _register(sock)  # the raw socket, so a slow TLS handshake is cut too
+            _register(sock)  # the plain socket; for https the context below registers the TLS one
             return sock
         self._create_connection = watched
-
-    def connect(self):
-        super().connect()
-        _register(self.sock)  # for https, the TLS socket that replaced the raw one
 
 
 class _WatchedHTTP(_Watched, http.client.HTTPConnection):
@@ -111,7 +108,30 @@ class _HTTPHandler(urllib.request.HTTPHandler):
         return self.do_open(_WatchedHTTP, req)
 
 
+class _WatchedContext(ssl.SSLContext):
+    """Registers the TLS socket before its handshake, so a server that drips the handshake is cut too (ssl
+    detaches the plain socket it wraps, so cutting that one would do nothing)."""
+
+    def wrap_socket(self, sock, *args, do_handshake_on_connect=True, **kwargs):
+        tls = super().wrap_socket(sock, *args, do_handshake_on_connect=False, **kwargs)
+        _register(tls)
+        if do_handshake_on_connect:
+            tls.do_handshake()
+        return tls
+
+
+def _context() -> ssl.SSLContext:
+    """The defaults of ssl.create_default_context (certificates and host names checked), watched."""
+    context = _WatchedContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_default_certs(ssl.Purpose.SERVER_AUTH)
+    context.set_alpn_protocols(["http/1.1"])
+    return context
+
+
 class _HTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self):
+        super().__init__(context=_context())
+
     def https_open(self, req):
         return self.do_open(_WatchedHTTPS, req, context=self._context)
 
@@ -135,14 +155,17 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
          deadline: float | None = None) -> tuple[bytes, object]:
     """One attempt: the whole answer within `limit` bytes, and by `deadline` (monotonic; default now + timeout).
     Returns the body and the response's headers (None from a test fake). A watchdog shuts the attempt's sockets
-    when the deadline passes, so connecting, the headers and the body are all held to it. Raises urllib's own
+    when the deadline passes, so the TLS handshake, the headers and the body are held to it; the name lookup and
+    each address's connect are bounded by `timeout` only. Raises urllib's own
     errors, TooLarge when the answer is too large and Offline when it is not complete in time or shorter than its
     Content-Length."""
     deadline = min(deadline, monotonic() + timeout) if deadline is not None else monotonic() + timeout
-    state = {"socks": [], "expired": False, "lock": threading.Lock()}
+    state = {"socks": [], "expired": False, "done": False, "lock": threading.Lock()}
 
     def expire():
         with state["lock"]:
+            if state["done"]:  # the attempt ended (and may have closed its sockets): cut nothing
+                return
             state["expired"] = True
             for sock in state["socks"]:
                 _cut(sock)
@@ -153,12 +176,22 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
     data = b""
     try:
         with OPENER.open(req, timeout=timeout) as response:
-            while chunk := response.read1(CHUNK):
-                data += chunk
-                if len(data) > limit:
-                    raise TooLarge(f"{label}: answer larger than {limit} bytes")
-                if monotonic() > deadline:
-                    raise Offline(f"{label}: no full answer within {timeout} s")
+            try:
+                while chunk := response.read1(CHUNK):
+                    data += chunk
+                    if len(data) > limit:
+                        raise TooLarge(f"{label}: answer larger than {limit} bytes")
+                    if monotonic() > deadline:
+                        raise Offline(f"{label}: no full answer within {timeout} s")
+            except TooLarge:
+                raise
+            except ValueError:  # http.client could not parse the answer (a bad chunk size)
+                raise HTTPFailed(f"{label}: malformed answer") from None
+            finally:
+                with state["lock"]:  # before the with closes the socket, so the watchdog cannot cut a reused fd
+                    state["done"] = True
+            if state["expired"]:  # a cut reads as a clean end when the answer has no length: never a success
+                raise Offline(f"{label}: no full answer within {timeout} s")
             headers = getattr(response, "headers", None)
             length = headers.get("Content-Length") if headers is not None else None
             length = (length or "").strip()
@@ -166,11 +199,13 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
                     and len(data) < int(length)):
                 raise Offline(f"{label}: answer cut short")
             return data, headers
-    except Exception:
-        if state["expired"]:  # the watchdog cut it: whatever broke, the cause is time
-            raise Offline(f"{label}: no full answer within {timeout} s") from None
+    except Exception as error:
+        if state["expired"] and not isinstance(error, (urllib.error.HTTPError, FetchError, TooLarge)):
+            raise Offline(f"{label}: no full answer within {timeout} s") from None  # the cut broke it
         raise
     finally:
+        with state["lock"]:
+            state["done"] = True
         watchdog.cancel()
         _watch.state = None
 
@@ -187,13 +222,16 @@ def _retry_after(error: urllib.error.HTTPError) -> float:
 
 def _key(req: urllib.request.Request) -> tuple[str, str]:
     # every header the caller set (an API key may travel in any of them), so another credential never gets this answer
-    headers = sorted((name.lower(), value) for name, value in req.headers.items())
+    headers = sorted((name.lower(), value) for name, value in [*req.headers.items(), *req.unredirected_hdrs.items()])
     return req.full_url, hashlib.sha256(repr(headers).encode()).hexdigest()
 
 
 def _copy(req: urllib.request.Request) -> urllib.request.Request:
     """What is sent: urllib and If-None-Match change this copy, never the caller's Request."""
-    return urllib.request.Request(req.full_url, data=req.data, headers=dict(req.headers), method=req.get_method())
+    send = urllib.request.Request(req.full_url, data=req.data, headers=dict(req.headers), method=req.get_method())
+    for name, value in req.unredirected_hdrs.items():  # a key kept off redirects stays off them, and is sent
+        send.add_unredirected_header(name, value)
+    return send
 
 
 def request(target: str | urllib.request.Request, *, label: str, timeout: float = 10, method: str | None = None,

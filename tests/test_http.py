@@ -373,3 +373,83 @@ def test_the_watchdog_stops_a_server_that_trickles_its_headers():
         stop.set()
         listener.close()
     assert time.monotonic() - start < 3  # each byte came within the 1 s socket timeout; only the watchdog ends it
+
+
+
+def _serve(script_bytes, *, pause=0.1, tls_record=False):
+    """A real local server: after the request, sends `script_bytes` then drips bytes forever, one per `pause`."""
+    import socket as sockets
+    import threading
+    import time
+    listener = sockets.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    stop = threading.Event()
+
+    def run():
+        try:
+            conn, _ = listener.accept()
+        except OSError:
+            return
+        try:
+            if not tls_record:
+                conn.recv(4096)
+            conn.sendall(script_bytes)
+            while not stop.is_set():
+                conn.send(b"a")
+                time.sleep(pause)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+    threading.Thread(target=run, daemon=True).start()
+    return listener, stop
+
+
+def _timed(url, match="no full answer"):
+    import time
+    start = time.monotonic()
+    with pytest.raises(http.Offline, match=match) as raised:
+        http.request(url, label="slow", timeout=1, retries=0)
+    return time.monotonic() - start, raised
+
+
+def test_a_cut_body_without_a_length_is_never_a_success():
+    listener, stop = _serve(b"HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n")
+    try:
+        took, _ = _timed(f"http://127.0.0.1:{listener.getsockname()[1]}/")
+    finally:
+        stop.set()
+        listener.close()
+    assert took < 3 and http._kept == {}
+
+
+def test_a_dripped_tls_handshake_is_cut():
+    listener, stop = _serve(b"\x16\x03\x03\x40\x00", tls_record=True)  # a TLS record header, then a drip
+    try:
+        took, _ = _timed(f"https://127.0.0.1:{listener.getsockname()[1]}/", match=None)  # ssl's own timeout or the cut
+    finally:
+        stop.set()
+        listener.close()
+    assert took < 3
+
+
+def test_a_key_kept_off_redirects_is_still_sent(server):
+    import urllib.request
+    script, seen = server
+    req = urllib.request.Request("https://x.invalid/a")
+    req.add_unredirected_header("Authorization", "Bearer K")
+    script.append(b"ok")
+    http.request(req, label="a")
+    assert seen[0].get_header("Authorization") == "Bearer K" and "Authorization" not in seen[0].headers
+
+
+def test_a_malformed_answer_is_failed(server, monkeypatch):
+    script, seen = server
+
+    class Broken(Answer):
+        def read1(self, *args):
+            raise ValueError("invalid literal for int() with base 16: 'zz'")
+    monkeypatch.setattr(http.OPENER, "open", lambda request, timeout: seen.append(request) or Broken(b""))
+    with pytest.raises(http.HTTPFailed, match="malformed"):
+        http.request("https://x.invalid/a", label="a")
