@@ -61,7 +61,7 @@ The slots and their screens (`design/BRAND.md` § 7); not every one is made of b
 - **School morning** (S6, `design/screens/02-school-morning/`) is made of blocks: Today (CO26) over the picture in its shadow box (CO27, with the 22 px museum label), Mia over Jonas on the right (CO18). No time to leave.
 - **Night** is the TV off. Wandbild draws nothing for it.
 - **Evening before a school day** (S4, `design/screens/09-evening/`): Tomorrow (CO22) and the bin (CO24) on top, the timetables and a birthday (CO23) below. Bin and birthday only when there is something to say; otherwise approved blocks take their places.
-- **Art slots until milestone F** hand back to the TV's own Art Mode to the TV's own Art Mode; Wandbild's own art screen comes with the art screen itself.
+- **Art slots until milestone F** hand back to the TV's own Art Mode (the maintainer's choice); Wandbild's own art screen comes in milestone F.
 - **In the preview pane**, Art Mode is an empty picture frame that says "Art Mode" (CO03, CO04): never draw an artwork Wandbild does not know. The open room of TV off has no "Showing now" tag.
 
 A full screen that is new or changed is approved in the preview, on the picture of the wall.

@@ -11,7 +11,7 @@ ends. Every library call has a timeout, and every failure becomes a TvError; a r
   connection without a token makes the TV ask for pairing on its screen. Every read is UNKNOWN until it is paired.
 - Only our own uploads ("MY_F" ids) are ever deleted (ADR 0001); any other id is refused here as well.
 
-The live checks of these calls are made on a real TV. Pairing is `python -m wandbild.tv_frame pair <tv name>`: a
+These calls are checked live on a real TV by hand; only pairing is recorded so far (docs/runbook.md). Pairing is `python -m wandbild.tv_frame pair <tv name>`: a
 person at the TV, which shows normal TV, presses Allow twice. The tokens are written 0600 and never printed.
 """
 import argparse

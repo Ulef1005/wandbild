@@ -52,7 +52,7 @@ Read-only. Query: `source`, `live` (default) or `sample`; `day`, `YYYY-MM-DD` (d
 
 ## GET /preview/sheet
 
-Read-only. Query: `source` and `day` as above. 200 `image/jpeg`, 1920 × 3240: every block once on three walls (`wandbild/layouts/sheet-1.json`, `sheet-2.json` and `school-morning.json`), for the one approval of the blocks. `python -m wandbild.compose sheet <out.jpg>` writes the same sheet at 3840 × 4320.
+Read-only. Query: `source` and `day` as above. 200 `image/jpeg`, 1920 × 3240: every block once on three walls (`wandbild/layouts/sheet-1.json`, `sheet-2.json` and `school-morning.json`), for the one approval of the blocks. `python -m wandbild.compose sheet <out.jpg>` writes the same sheet at 3840 × 6480.
 
 ## GET /tv/{id}/picture
 
@@ -82,23 +82,23 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holiday` for the TV; `/preview` keeps `School day` and `Free day` until the slot plan (#12) uses the new words.
 
-### 2026-12-10
+### 2026-12-10 (layouts and sheet)
 
 New read-only `GET /preview/layouts/{id}` and `GET /preview/sheet`: a layout, or every block on one sheet, rendered from the plug-ins' data. `/preview` entries never carry a screen's `layout`.
 
-### 2026-12-09
+### 2026-12-09 (plug-in data)
 
 New read-only `GET /preview/plugins/{name}`: a plug-in's sample or last good data.
 
-### 2026-12-09
+### 2026-12-09 (TV status)
 
 New read-only `GET /tv` and `GET /tv/{id}/picture` for the TV status bar.
 
-### 2026-12-09
+### 2026-12-09 (stored playlist)
 
 No change to the shape. `/preview` shows the stored playlist of the first TV, and the sample only while none is stored; `sample` says which.
 
-### 2026-12-09
+### 2026-12-09 (children)
 
 Each `/preview` entry gains `children`. `day_type` comes from the calendars: a school day when at least one child has school. The endpoint may read Home Assistant and store the result.
 
@@ -106,15 +106,15 @@ Each `/preview` entry gains `children`. `day_type` comes from the calendars: a s
 
 `GET /health`: `store` is the database schema version instead of the count of rows in the example `items` table, which is gone. A database not at the newest version while the app runs answers 500.
 
-### 2026-12-09
+### 2026-12-09 (tomorrow picture)
 
 No change to the shape. In the sample, the screen `tomorrow` now has a picture: `/design/screens/09-evening/light-1920-evening.png`, the approved evening before a school day.
 
-### 2026-12-09
+### 2026-12-09 (timeline entries)
 
 `GET /preview` drops the top-level `day_type` and `playlist`; each timeline entry gains `kind` and `day_type`. TV off is the screen `off` instead of null. The sample holds both day types of the draft playlist.
 
-### 2026-12-09
+### 2026-12-09 (preview)
 
 Read-only `GET /preview` for the preview pane, serving sample data.
 

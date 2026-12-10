@@ -1,4 +1,4 @@
-"""The 2022 Frame adapter against a stand-in for samsungframetv; the live checks are made on a real TV."""
+"""The 2022 Frame adapter against a stand-in for samsungframetv; the live check on a real TV is done by hand."""
 import asyncio
 import errno
 import sys
