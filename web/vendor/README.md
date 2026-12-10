@@ -4,5 +4,7 @@ Single-file ESM build combining Preact + htm. Exports: `h`, `html`, `render`, `C
 `createContext`, `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useRef`,
 `useImperativeHandle`, `useMemo`, `useCallback`, `useContext`, `useDebugValue`, `useErrorBoundary`.
 
+Licences: htm is Apache-2.0 (`LICENSE-htm.txt`), Preact is MIT (`LICENSE-preact.txt`).
+
 Vendored verbatim, no modifications. Re-download the same URL to update; bump the filename's
 version suffix and this note together.
