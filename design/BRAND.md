@@ -104,7 +104,7 @@ Approval: BA03, S2, S3, S4, S6, CO13 to CO20, CO22 to CO24, CO26 and CO27. SUCCE
 - Menu (CO28): Plan, Art, Look, Data and Setup start at the very left with a 4 px ink line under the current one; the logo is in the middle, the account on the right; the section's pages sit on a cream band below. On a phone the sections take their own row under the logo.
 - Tag pill (CO29): ink text on its topic's colour, fully round. As a filter it shows the count, a chosen one turns ink, and a tag with fewer than 5 pictures has a dashed edge and says Few. On a picture's card it has a 44 px remove button.
 
-CO13 to CO20, CO22 to CO24, CO26 and CO27 are the TV blocks that screens are made of (wandbild-private ADR 0003):
+CO13 to CO20, CO22 to CO24, CO26 and CO27 are the TV blocks that screens are made of; every TV screen is built from blocks:
 
 - A block has one job and one size. Week calendar, joke and weather are wide.
 - A picture in a block has 20 px of cream around it. The Monstera and the Mini are painted on the card itself, so the leaves may run off its edge.
@@ -133,13 +133,13 @@ CO26 and CO27 are the blocks of the school morning:
 
 Art Mode and TV off in the preview pane (CO03, CO04): Wandbild does not know which artwork the TV shows in its own Art Mode, so the room draws an empty picture frame that says "Art Mode". The open room of TV off has no "Showing now" tag; it says until when the TV is off.
 
-CO25 is the TV status at the top of the app (wandbild-private#64), what the TV does now, read-only:
+CO25 is the TV status at the top of the app, what the TV does now, read-only:
 
 - A small box, then the state, then since when and when the TV last answered. The box is our picture only for a Wandbild screen; otherwise the empty Art Mode frame, a black TV for off and for normal TV, "Not known" for something else, "No answer" when the TV does not answer.
 - The bar is a neutral surface, never a wall colour: it is about the TV, not a slot.
 - Not as planned: a third line in red, "Not as planned: the playlist says School morning". Normal TV, and TV off when the playlist says off, are never marked.
 - No answer: the bar turns red, gives only the last answer and says the preview still works. No picture is shown as current.
-- The three remote buttons of wandbild-private#66 sit beside it, in the second-choice style; during normal TV they are greyed out and say "Normal TV is on". Only their place is approved; the buttons come with wandbild-private#66.
+- The three remote buttons sit beside it, in the second-choice style; during normal TV they are greyed out and say "Normal TV is on".
 
 Approval: CO01 to CO30. SUCCESS: Unify, Check, Structure. Check stays open for CO17: there is no source for ski areas yet. Simplify stays open for CO11: the full colour fields compete with the picture. Ulf chose them over calm cream cards.
 
@@ -156,7 +156,7 @@ Approval: CO01 to CO30. SUCCESS: Unify, Check, Structure. Check stays open for C
 
 The rule has been tried on seven pictures. A larger test comes with the Art Archive.
 
-**School morning** (TV, `12-school-morning-wall/`, S7): a white wall. The picture takes the left two thirds (1,280 × 1,080) in a frame in its mat colour (the art screen's mat rule), set back like a shadow box and casting a shadow on the wall. An artwork has a small paper sign under it (artist, title, year, technique, 22 px); a poster has none. The right third is Heute (60 px, the date under it), the weather, the day's appointments, then each child in black and white, like the hallway TRMNL: name and when school ends over a 3 px rule, grey times, a black tag for "anders", a boxed and struck-through "entfällt", a black strip for what to bring. The font stays Hanken Grotesk. A full day of eight lessons fits; more are not drawn, as in CO18, and CO18's words stand for a free or unknown day. A missing picture keeps its frame and says "Kein Bild", as CO27 does. Open for the wandbild-private#48 sheet: a marked row cuts a long subject ("Digitale Grund…"), as in CO18. The frames use invented data and public-domain pictures.
+**School morning** (TV, `12-school-morning-wall/`, S7): a white wall. The picture takes the left two thirds (1,280 × 1,080) in a frame in its mat colour (the art screen's mat rule), set back like a shadow box and casting a shadow on the wall. An artwork has a small paper sign under it (artist, title, year, technique, 22 px); a poster has none. The right third is Heute (60 px, the date under it), the weather, the day's appointments, then each child in black and white, like the hallway TRMNL: name and when school ends over a 3 px rule, grey times, a black tag for "anders", a boxed and struck-through "entfällt", a black strip for what to bring. The font stays Hanken Grotesk. A full day of eight lessons fits; more are not drawn, as in CO18, and CO18's words stand for a free or unknown day. A missing picture keeps its frame and says "Kein Bild", as CO27 does. Open for the real timetables: a marked row cuts a long subject ("Digitale Grund…"), as in CO18. The frames use invented data and public-domain pictures.
 
 **School morning, S6** (TV, `02-school-morning/`, replaced by S7, kept until wandbild has built S7): four blocks on the morning wall. Today (CO26) on top and the picture (CO27) below it; on the right Mia over Jonas, each a timetable (CO18) with when school ends, the lessons and what to bring. There is no countdown and no time to leave. The frames use invented data and public-domain pictures; the real timetables, calendar and vault posters are seen in the app's preview.
 
@@ -174,7 +174,7 @@ Approval: S1, S2, S3, S4, S5, S6, S7, AD01 to AD06. SUCCESS: Say, Express, Struc
 
 ## 8. Icons
 
-The TV has no icons. Where a website would show one, a block shows art: a poster, a print or a painting that stands for the word beside it. The pictures come from the vault (wandbild-private ADR 0004) and change often. A picture fits when it is understood small and cropped.
+The TV has no icons. Where a website would show one, a block shows art: a poster, a print or a painting that stands for the word beside it. The pictures come from the vault, which decides which picture stands for a word, and change often. A picture fits when it is understood small and cropped.
 
 Icons for the web app (CO30): remove, add, done, drag, edit and open. Drawn on 24 px with a 2 px stroke; 24 px alone, 20 px before a word in a button, 18 px beside Done; in the text colour, square ends. With a word, an icon sits before it in a button; alone, it is a 44 px button that gives its name to screen readers. Anything else is a word.
 
@@ -217,7 +217,7 @@ Derived, not approved on their own:
 - The dark values and the dark previews, from the approved light ones.
 - The preview-pane frames PP01 to PP07 showing the S6 school morning in their open room; the dark preview pane and its views (PP02 to PP05), the dark PP06 and PP07 and the dark CO25; the Thursday board in the 24 h view.
 - The dark CO21, the weights 400 and 600 on the documentation pages, the system monospace for their code, the long joke, and the timetable with numbers instead of times.
-- The pictures in the blocks are samples for the vault (wandbild-private ADR 0004): another picture for the same word needs no approval.
-- The admin screens AD01 to AD04 were approved with the owner's own vault pictures in a private review artifact (deviation W10); the frames here carry the same layout with public-domain pictures, invented titles, tags and counts, and a documentation address (192.0.2.60).
+- The pictures in the blocks are samples: the vault decides which picture stands for a word, so another picture for the same word needs no approval.
+- The admin screens AD01 to AD04 were approved with the owner's own pictures in a private review, which never come into the repo; the frames here carry the same layout with public-domain pictures, invented titles, tags and counts, and a documentation address (192.0.2.60).
 
 Not confirmed: the Mini's colour and the side of its charging port are a guess.

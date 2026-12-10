@@ -35,7 +35,7 @@ The check in the Definition of Done for any change to Wandbild's UI (App Design 
 - [ ] TV: every block is checked with the longest content, with old data and with no data (CO21).
 - [ ] TV: a new or changed block, and a screen not made of blocks, is approved in the app's preview on the picture of the wall, not on the live TV; a screen made only of approved blocks needs no approval (`.claude/skills/wandbild-tv/`).
 - [ ] German on the TV, English in the app, with the words of the terminology.
-- [ ] No poster from the vault is in the repo, an issue or a shared or public page. The one exception is a private review artifact (read mode owner) under deviation W10, whose link the owner keeps: check its read mode before publishing. A frame uses public-domain pictures or our own.
+- [ ] No poster from the vault is in the repo, an issue or a shared or public page. The one exception is a private review page that only the owner can open: check that before publishing. A frame uses public-domain pictures or our own.
 
 ## Both themes and every size
 
