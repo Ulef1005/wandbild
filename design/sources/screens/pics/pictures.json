@@ -1,0 +1,74 @@
+{
+ "wave": {
+  "id": 45434,
+  "title": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji",
+  "creator": "Katsushika Hokusai",
+  "date": "ca. 1830–32",
+  "technique": "polychrome woodblock print",
+  "licence": "public domain (The Met Open Access, CC0)",
+  "url": "https://www.metmuseum.org/art/collection/search/45434",
+  "museum": "The Metropolitan Museum of Art",
+  "file": "wave.jpg"
+ },
+ "cypress": {
+  "id": 436535,
+  "title": "Wheat Field with Cypresses",
+  "creator": "Vincent van Gogh",
+  "date": "1889",
+  "technique": "oil on canvas",
+  "licence": "public domain (The Met Open Access, CC0)",
+  "url": "https://www.metmuseum.org/art/collection/search/436535",
+  "museum": "The Metropolitan Museum of Art",
+  "file": "cypress.jpg"
+ },
+ "vermeer": {
+  "id": 437881,
+  "title": "Young Woman with a Water Pitcher",
+  "creator": "Johannes Vermeer",
+  "date": "ca. 1662",
+  "technique": "oil on canvas",
+  "licence": "public domain (The Met Open Access, CC0)",
+  "url": "https://www.metmuseum.org/art/collection/search/437881",
+  "museum": "The Metropolitan Museum of Art",
+  "file": "vermeer.jpg"
+ },
+ "rembrandt": {
+  "id": 437397,
+  "title": "Self-Portrait",
+  "creator": "Rembrandt (Rembrandt van Rijn)",
+  "date": "1660",
+  "technique": "oil on canvas",
+  "licence": "public domain (The Met Open Access, CC0)",
+  "url": "https://www.metmuseum.org/art/collection/search/437397",
+  "museum": "The Metropolitan Museum of Art",
+  "file": "rembrandt.jpg"
+ },
+ "twilight": {
+  "id": "1965.233",
+  "title": "Twilight in the Wilderness",
+  "creator": "Frederic Edwin Church (American, 1826–1900)",
+  "date": "1860",
+  "technique": "oil on canvas",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1965.233",
+  "museum": "The Cleveland Museum of Art",
+  "file": "twilight.jpg"
+ },
+ "winter": {
+  "id": 437310,
+  "title": "The Boulevard Montmartre on a Winter Morning",
+  "creator": "Camille Pissarro",
+  "date": "1897",
+  "technique": "oil on canvas",
+  "licence": "public domain (The Met Open Access, CC0)",
+  "url": "https://www.metmuseum.org/art/collection/search/437310",
+  "museum": "The Metropolitan Museum of Art",
+  "file": "winter.jpg"
+ },
+ "drawing": {
+  "title": "House with a dog",
+  "creator": "drawn for Wandbild by its design session",
+  "licence": "MIT, like the repository",
+  "file": "drawing.svg"
+ }
+}
