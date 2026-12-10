@@ -1,9 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wandbild admin app: clickable wireframes (#108)</title>
-<style>/* Vendored from ai-wiki .claude/skills/design-builder/base/tokens.css
-   ai-wiki commit d76eb51bda61a1fc0488b5593ee8ac3b41cb0a4a
-   Date: 2026-11-03
-   source SHA-256: c2a4d5b21540af3735c4698fe7115dbee7e0a80849679a41fc4a4f1ecfba860c
+<style>/* Vendored from the design builder's neutral base (MIT), 2026-11-03; its comment trimmed for publication
+   source SHA-256: 1cc4aec6c7095aba02673a24641506f01cc19fa5c5273f1d178d8068102f1ce4
    Never edit this copy.
 */
 
@@ -15,13 +13,12 @@
    font, no font CDN, no brand radii.
 
    How an app uses it: copy this file unchanged to design/tokens/tokens.css with a provenance header naming the
-   source path (.claude/skills/design-builder/base/tokens.css), the ai-wiki commit and the file's SHA-256, and pin
-   it with the drift check (engram's scripts/tokens_base.py is the reference implementation). Never edit the copy.
+   source and the file's SHA-256, and pin it with the drift check (scripts/tokens_base.py). Never edit the copy.
    The app layer design/tokens/<app>-tokens.css, loaded after it, redefines every colour role light and dark, the
    type families and scale, and the radii. A switch to a newer base is its own step with a frame comparison.
 
    The --tw-* names are the house's contract names, kept so existing app layers and components work unchanged;
-   they carry no Toni's World brand here.
+   they carry no brand here.
 
    Theme mechanism (as before): default light; prefers-color-scheme: dark switches unless .tw-light is on <html>;
    .tw-dark / .tw-light force a subtree. A token defined as a reference (--tw-focus-color: var(--tw-accent)) is
