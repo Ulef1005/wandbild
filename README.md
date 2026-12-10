@@ -60,7 +60,7 @@ Plug-ins bring in the calendar, the weather, school timetables, the waste collec
 
 Presence wakes a display and turns it off when nobody is there, motion refreshes it, and light sets the brightness (on the Displays page above).
 
-**Today:** the TV's own motion timer. Wandbild's sensors are [milestone 6](https://github.com/Ulef1005/wandbild/milestone/6).
+**Today:** none; the display follows the plan only. Wandbild's sensors are [milestone 6](https://github.com/Ulef1005/wandbild/milestone/6).
 
 All 20 admin wireframes, with what each one decides, are listed in [design/mockups](design/mockups/README.md); the approved colour screens are in [design/screens](design/screens/).
 
@@ -99,7 +99,7 @@ More in the docs: the [runbook](docs/runbook.md), the [data model](docs/data-mod
 
 ## Your data
 
-Wandbild runs on your server and has no cloud of its own. It talks only to your displays and to the services you connect: today your calendar and, if you set it up, a Telegram bot for its alerts; later Home Assistant, Immich, and the AI model you choose for tagging, which receives the pictures you import. It collects nothing about you and sends nothing to its makers.
+Wandbild runs on your server and has no cloud of its own. It talks only to your displays and to the services you connect: today your calendar (through Home Assistant, an iCal link or CalDAV) and, if you set it up, a Telegram bot for its alerts; later Immich and the AI model you choose for tagging, which receives the pictures you import. It collects nothing about you and sends nothing to its makers.
 
 ## Licence
 
