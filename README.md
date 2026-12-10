@@ -1,6 +1,6 @@
 # Wandbild
 
-**One app for every screen on your wall that should show more than a black rectangle.** Wandbild composes what each screen shows across the day: a painting in the morning, the children's timetable before school, tomorrow's appointments in the evening, family photos at the weekend. You decide what goes where and when. It runs on your own server, and your data stays in your house.
+**One app for every screen on your wall that should show more than a black rectangle.** Wandbild composes what each screen shows across the day: a painting in the morning, the children's timetable before school, tomorrow's appointments in the evening, family photos at the weekend. You decide what goes where and when. It runs on your own server, with no cloud of its own.
 
 ![A Samsung Frame TV on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right](design/screens/12-school-morning-wall/light-1920.png)
 
@@ -10,39 +10,73 @@
 
 ## Why
 
-A screen on the wall is usually either a picture frame or a dashboard. Art TVs show art, photo frames show photos, and dashboards show the calendar and the weather. Wandbild does all three on the screens you already own. It follows one day plan and picks what is relevant now, so the wall shows school things on a school morning, nothing on a holiday, and art the rest of the time.
+A screen on the wall is usually either a picture frame or a dashboard. Art TVs show art, photo frames show photos, and dashboards show the calendar and the weather. Wandbild does all three on the screens you already own. It follows one day plan and picks what is relevant now, so the wall shows the timetables on a school morning and art on a holiday.
 
 ## What it does
 
-Everything below is designed in wireframes and approved colour screens. The **Today** column says what runs now.
+Each part below is designed, in black-and-white wireframes and approved colour screens, with invented sample data. **Today** says what runs now.
 
-| | What you get | Design | Today |
-|---|---|---|---|
-| **Your displays** | Every screen in one list, with its state, a log of what it showed and why, pairing, refresh rate, and settings of its own or shared with the others. | [Displays](design/screens/16-admin-displays/light-1440.png) · [wireframe](design/mockups/wf13-displays-1280.png) | Samsung The Frame works, paired from the command line. Other kinds, such as Apple TV and Hisense CanvasTV, are planned as their own display kinds: [help wanted](#help-build-it). |
-| **Your schedule** | A slot plan per display (Early, Day, Afternoon, Evening, Night), each slot with its own template, and day types (school day, holidays, free day) read from your calendar. | [Slot plan](design/screens/13-admin-slot-plan/light-1440.png) · [day types](design/mockups/wf07-day-types-1280.png) | The engine follows a plan; the editor is milestone 2. |
-| **Your layouts** | Templates: art only, half and half, art beside the day, from a full-screen picture down to a third of the screen. A preview shows what any day will look like on each display. | [Templates](design/mockups/wf03-templates-1280.png) · [preview](design/mockups/wf09-preview-1280.png) | Milestone 2. |
-| **Your art and photos** | Import any picture; a tagging model of your choice describes it, and you review only what it could not decide. Rules pick pictures by tag, with pins and a check that nothing repeats too soon. Children's drawings and family photos (from Immich) are kinds of their own. | [Vault](design/screens/14-admin-vault/light-1440.png) · [import](design/mockups/wf15-art-import-1280.png) · [selection rules](design/mockups/wf10-art-selection-1280.png) | A picture vault works; import and review are milestone 3. |
-| **Your data sources** | Plug-ins bring in the calendar, the weather, school timetables, the waste collection, Home Assistant and more. Each has a rule for when it is relevant and a design of its own. A plug-in is a folder with a config file or a little code. | [Plug-ins](design/mockups/wf04-data-services-1280.png) · [relevance](design/mockups/wf02-relevance-1280.png) | Calendar and picture-vault plug-ins run; more are milestones 4 and 5. |
-| **Your sensors** | Presence wakes a display and turns it off when nobody is there, motion refreshes it, and light sets the brightness. | [Displays › Sensors](design/screens/16-admin-displays/light-1440.png) | Milestone 6. |
+### Your displays
 
-All 20 admin wireframes, with what each one decides, are listed in [design/mockups](design/mockups/README.md). The approved colour screens for the TV and the admin app are in [design/screens](design/screens/).
+Every screen in one list: its state, a log of what it showed and why, pairing, how often it refreshes, and settings of its own or shared with the others. Each kind of display has an adapter behind one interface, so a new kind of screen is one new adapter.
 
-![The slot plan in the admin app: five coloured slots across the day, a template per slot and day type, and the editor for one slot on the right](design/screens/13-admin-slot-plan/light-1440.png)
+<img src="design/screens/16-admin-displays/light-1440.png" width="720" alt="The Displays page: three displays on the left, the selected one's state, log, connection, own-or-shared settings and sensors on the right">
 
-*The slot plan, an approved design for milestone 2. Sample data.*
+**Today:** the Samsung Frame works, paired from the command line. **Next:** the adapter interface ([#51](https://github.com/Ulef1005/wandbild/issues/51)) and a web screen that lets any device with a browser show Wandbild, such as a streaming box, a tablet or an e-paper display ([#52](https://github.com/Ulef1005/wandbild/issues/52)). **Open for you:** a Hisense CanvasTV adapter ([#53](https://github.com/Ulef1005/wandbild/issues/53), a good first issue), and any other screen you own.
+
+### Your schedule
+
+A slot plan per display: Early, Day, Afternoon, Evening and Night, each with its own template and the information it may show. Day types (school day, holidays, free day) come from your calendar, so a holiday looks different from a school morning. A preview shows what any date will look like on each display, and why.
+
+<img src="design/screens/13-admin-slot-plan/light-1440.png" width="720" alt="The slot plan: five coloured slots across the day, a template per slot and day type, and the editor for one slot on the right">
+
+**Today:** the engine follows a plan set up from a file. The editor and the preview are [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2). Wireframes: [day types](design/mockups/wf07-day-types-1280.png), [preview](design/mockups/wf09-preview-1280.png).
+
+### Your layouts
+
+Templates set where art and information sit: art only, or art beside one or two columns of data, from three quarters of the screen down to a third. A plug-in can bring its own design for an area of the screen.
+
+<img src="design/mockups/wf03-templates-1280.png" width="720" alt="Wireframe of the template editor: art and data proportions, data columns, custom design areas and a preview">
+
+**Today:** fixed layouts. The editor is [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2).
+
+### Your art and photos
+
+Drop in any pictures; an AI model of your choice writes the title, the artist and the tags, and you review only what it was unsure about. Rules pick pictures by tag (season, weather, mood), with pins and a check that nothing repeats too soon. Children's drawings and family photos from Immich are kinds of their own.
+
+<img src="design/screens/14-admin-vault/light-1440.png" width="720" alt="The vault: filters by kind and tag on the left, picture cards with their tags on the right">
+
+**Today:** a picture vault with tagged cards. Import, review and selection rules are [milestone 3](https://github.com/Ulef1005/wandbild/milestone/3). Wireframes: [import](design/mockups/wf15-art-import-1280.png), [selection rules](design/mockups/wf10-art-selection-1280.png), [tags](design/mockups/wf12-tags-1280.png).
+
+### Your data sources
+
+Plug-ins bring in the calendar, the weather, school timetables, the waste collection, a Home Assistant dashboard, family photos and anything else with an API. A plug-in is a folder with a config file or a little code; each one has a rule for when it is relevant, so the screen shows the bin only the evening before.
+
+<img src="design/mockups/wf04-data-services-1280.png" width="720" alt="Wireframe of the plug-ins page: a list of plug-ins with their state, and a form to add one from a URL with a test fetch">
+
+**Today:** calendar and picture-vault plug-ins. Plug-ins by config or code are [milestone 4](https://github.com/Ulef1005/wandbild/milestone/4); [milestone 5](https://github.com/Ulef1005/wandbild/milestone/5) is a list of new plug-ins waiting for you. Wireframe: [relevance](design/mockups/wf02-relevance-1280.png).
+
+### Your sensors
+
+Presence wakes a display and turns it off when nobody is there, motion refreshes it, and light sets the brightness (on the Displays page above).
+
+**Today:** the TV's own motion timer. Wandbild's sensors are [milestone 6](https://github.com/Ulef1005/wandbild/milestone/6).
+
+All 20 admin wireframes, with what each one decides, are listed in [design/mockups](design/mockups/README.md); the approved colour screens are in [design/screens](design/screens/).
 
 ## Status
 
 | Part | State |
 |---|---|
-| Engine that renders a screen, sends it to a Frame TV, checks it and tries again | runs every day on the maintainer's TVs |
+| Engine that renders a screen, sends it to a Frame TV, checks it and tries again | runs every day on the maintainer's TV |
 | Calendar and picture-vault plug-ins | run |
 | Admin app: sign-in, displays, people, settings, getting started | [milestone 1](https://github.com/Ulef1005/wandbild/milestone/1), being planned |
 | Slot plan, templates, preview | [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2) |
 | Art import, tagging, review, selection | [milestone 3](https://github.com/Ulef1005/wandbild/milestone/3) |
 | Plug-ins by config or code, and many more of them | [milestones 4 and 5](https://github.com/Ulef1005/wandbild/milestones) |
 | Every day on the TV: sensors, on and off with the room, steering from the phone | [milestone 6](https://github.com/Ulef1005/wandbild/milestone/6) |
-| Other display kinds (Apple TV, Hisense CanvasTV, ...) | wanted, no issue yet |
+| Display adapters and a web screen for any device with a browser | [#51](https://github.com/Ulef1005/wandbild/issues/51), [#52](https://github.com/Ulef1005/wandbild/issues/52), milestone 1 |
+| Hisense CanvasTV adapter | [#53](https://github.com/Ulef1005/wandbild/issues/53), a good first issue |
 
 There is no release yet. Expect breaking changes. The order of the work is the order of the [open milestones](https://github.com/Ulef1005/wandbild/milestones).
 
@@ -59,16 +93,16 @@ Got an idea, a bug, or a display you would like to see supported? [Open an issue
 
 ## How it works
 
-A small Python server keeps the plan, the pictures' cards and the plug-ins' data in SQLite. An engine renders each display's screen in a headless browser at the TV's resolution, sends it to the TV, and checks that the TV shows it. The admin app is a web app you install on your phone or computer, reachable from your home network only. All of it is API-first: the admin app uses the same versioned API that any other caller can ([ADR 0011](docs/adr/0011-api-first.md)).
+A small Python server keeps the plan, the pictures' cards and the plug-ins' data in SQLite. An engine renders each display's screen in a headless browser at the TV's resolution, sends it to the TV, and checks that the TV shows it. The admin app, milestone 1, will be a web app you install on your phone or computer, reachable from your home network only. Wandbild is API-first: the admin app will use the same versioned API as any other caller ([ADR 0011](docs/adr/0011-api-first.md)).
 
 More in the docs: the [runbook](docs/runbook.md), the [data model](docs/data-model.md), the [API contract](docs/contract.md) and the [decision records](docs/adr/README.md).
 
 ## Your data
 
-Wandbild runs on your server and has no cloud of its own. It talks to your displays and to the services you connect: your calendar, Home Assistant, Immich, and the tagging model you choose for your pictures, which receives the pictures you import. It collects nothing about you and sends nothing to its makers.
+Wandbild runs on your server and has no cloud of its own. It talks only to your displays and to the services you connect: today your calendar and, if you set it up, a Telegram bot for its alerts; later Home Assistant, Immich, and the AI model you choose for tagging, which receives the pictures you import. It collects nothing about you and sends nothing to its makers.
 
 ## Licence
 
 MIT, see [LICENSE](LICENSE). The museum pictures in `design/` are public domain or CC0, as recorded beside them; the font is under its own licence in `design/fonts/`.
 
-Wandbild is not affiliated with Samsung, Hisense, Apple or any other maker of displays. The Frame is a trademark of Samsung Electronics Co., Ltd.; other names are the trademarks of their owners.
+Wandbild is not affiliated with Samsung, Hisense or any other maker of displays. The Frame is a trademark of Samsung Electronics Co., Ltd.; other names are the trademarks of their owners.
