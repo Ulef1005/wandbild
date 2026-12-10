@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How to contribute
+    url: https://github.com/Ulef1005/wandbild/blob/main/CONTRIBUTING.md
+    about: What helps most, how issues are triaged, and how to set up the checks.
+  - name: Report a security problem
+    url: https://github.com/Ulef1005/wandbild/security/policy
+    about: Never in a public issue; see SECURITY.md.

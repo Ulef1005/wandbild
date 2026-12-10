@@ -1,0 +1,44 @@
+name: New display or plug-in
+description: A device Wandbild should show on, or a service it should read from
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "A display is a screen Wandbild sends pictures to; a plug-in is a source of data for its blocks. Never put personal data, keys or private URLs here."
+  - type: input
+    id: what
+    attributes:
+      label: Device or service
+      placeholder: "LG Gallery TV, a waste-collection calendar, a pollen service"
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: API or documentation link
+      description: A public link to how the device or service is controlled or read.
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: What it would show or do
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Would you build it?
+      options:
+        - Yes, I would open a pull request
+        - I could help test it
+        - No, I am asking for it
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Personal data
+      options:
+        - label: This issue contains no personal data, keys or private URLs.
+          required: true
