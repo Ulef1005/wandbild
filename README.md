@@ -28,7 +28,7 @@ Every screen in one list: its state, a log of what it showed and why, pairing, h
 <img src="design/screens/16-admin-displays/light-1440.png" width="720" alt="The Displays page: three displays on the left, the selected one's state, log, connection, own-or-shared settings and sensors on the right">
 <br><sub><b>Designed</b>, not built yet</sub>
 
-**Today:** the Samsung Frame works, paired from the command line. **Next:** the adapter interface ([#51](https://github.com/Ulef1005/wandbild/issues/51)) and a web screen that lets any device with a browser show Wandbild, such as a streaming box, a tablet or an e-paper display ([#52](https://github.com/Ulef1005/wandbild/issues/52)). **Open for you:** a Hisense CanvasTV adapter ([#53](https://github.com/Ulef1005/wandbild/issues/53), a good first issue), and any other screen you own.
+**Today:** the Samsung Frame works, paired from the command line. A new kind of screen is one folder; see [Add a display](docs/developer/add-a-display.md). **Next:** a web screen that lets any device with a browser show Wandbild, such as a streaming box, a tablet or an e-paper display ([#52](https://github.com/Ulef1005/wandbild/issues/52)). **Open for you:** a Hisense CanvasTV adapter ([#53](https://github.com/Ulef1005/wandbild/issues/53), a good first issue), and any other screen you own.
 
 ### Your schedule
 
@@ -64,7 +64,7 @@ Plug-ins bring in the calendar, the weather, school timetables, the waste collec
 <img src="design/screens/18-admin-plugins/light-1440.png" width="720" alt="The plug-ins page: calendar, weather, timetables, pollen, bin days, birthdays, an energy dashboard and family photos with their last fetch, and the pollen plug-in's settings with a test fetch">
 <br><sub><b>Designed</b>, not built yet</sub>
 
-**Today:** calendar and picture-vault plug-ins. Plug-ins by config or code are [milestone 4](https://github.com/Ulef1005/wandbild/milestone/4); [milestone 5](https://github.com/Ulef1005/wandbild/milestone/5) is a list of new plug-ins waiting for you.
+**Today:** calendar, hallway and picture-vault plug-ins, each one folder with a manifest; start from the template in [Add a plug-in](docs/developer/add-a-plugin.md). Plug-ins by config or code are [milestone 4](https://github.com/Ulef1005/wandbild/milestone/4); [milestone 5](https://github.com/Ulef1005/wandbild/milestone/5) is a list of new plug-ins waiting for you.
 
 ### Your sensors
 
@@ -92,7 +92,7 @@ There is no release yet. Expect breaking changes. The order of the work is the o
 
 Wandbild is built by one person in spare time. With a few more people, it can be useful in many more homes. You do not need a Frame TV to help: most of the work is the admin app, the plug-ins and the templates, and the tests use invented data only.
 
-1. **Pick an issue.** Start with a [`good first issue`](https://github.com/Ulef1005/wandbild/issues?q=is%3Aopen+label%3A%22good+first+issue%22): each one in milestone 5 is a single plug-in (a word of the day, football results, a snow report, ...) with a test, an example config and a "How to start" ([how to add a plug-in](docs/developer/add-a-plugin.md)). Larger issues labelled [`sliced`](https://github.com/Ulef1005/wandbild/issues?q=is%3Aopen+label%3Asliced) are cut into small steps, each with a check that says when it is done; the admin app's issues get there next.
+1. **Pick an issue.** Start with a [`good first issue`](https://github.com/Ulef1005/wandbild/issues?q=is%3Aopen+label%3A%22good+first+issue%22): each one in milestone 5 is a single plug-in (a word of the day, football results, a snow report, ...) with a test, an example config and a "How to start" ([how to add a plug-in](docs/developer/add-a-plugin.md)). Building with an AI coding assistant is welcome, under the same checks and review: [Build a plug-in with an AI coding assistant](docs/developer/build-a-plugin-with-ai.md) has a prompt to start from. Larger issues labelled [`sliced`](https://github.com/Ulef1005/wandbild/issues?q=is%3Aopen+label%3Asliced) are cut into small steps, each with a check that says when it is done; the admin app's issues get there next.
 2. **Say you are on it.** Comment on the issue first, so nobody else builds the same thing.
 3. **Build it.** Fork the repo, make a branch, and set up and run the checks as [CONTRIBUTING](CONTRIBUTING.md) describes.
 4. **Open a pull request against `main`** that names the issue. The `check` workflow must pass; the maintainer reviews it and merges it with a squash.
