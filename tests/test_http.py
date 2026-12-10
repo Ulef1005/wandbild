@@ -117,12 +117,95 @@ def test_retry_after_past_the_deadline_raises_rate_limited_at_once(server, monke
     assert taken == [] and len(seen) == 1
 
 
-def test_a_wait_past_the_deadline_stops_the_retries(server, monkeypatch):
+def test_a_wait_past_the_deadline_stops_the_retries_with_the_last_kind(server, monkeypatch):
     script, seen = server
     monkeypatch.setattr(http, "monotonic", lambda: 100.0)
     script.append(failure(500))
-    with pytest.raises(http.Offline, match="deadline"):
+    with pytest.raises(http.ServerError):
         http.request("https://x.invalid/a", label="a", deadline=100.5, sleep=lambda s: None)
+    assert len(seen) == 1
+
+
+def test_a_long_retry_after_without_a_deadline_never_holds_the_thread(server, monkeypatch):
+    script, seen = server
+    monkeypatch.setattr(http, "monotonic", lambda: 100.0)
+    for value in ("3600", "999999999", "²", "not a date"):
+        script.append(failure(429, Retry_After=value))
+        taken, sleep = naps()
+        if value in ("²", "not a date"):  # unreadable: the short backoff, then the answer
+            script.append(b"ok")
+            assert http.request("https://x.invalid/a", label="a", timeout=5, sleep=sleep) == b"ok"
+            assert taken == [http.BACKOFF]
+        else:
+            with pytest.raises(http.RateLimited):
+                http.request("https://x.invalid/a", label="a", timeout=5, sleep=sleep)
+            assert taken == []
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://x.invalid/a", "api.example.com/x?key=K"])
+def test_only_http_urls_are_read_and_the_url_is_never_quoted(server, url):
+    script, seen = server
+    with pytest.raises(http.HTTPFailed) as raised:
+        http.request(url, label="link")
+    assert "key=K" not in str(raised.value) and "passwd" not in str(raised.value) and seen == []
+
+
+def test_an_answer_shorter_than_its_length_fails_and_is_not_kept(server, monkeypatch):
+    script, seen = server
+
+    class Short(Answer):
+        def __init__(self):
+            super().__init__(b"half", etag='"v1"')
+            self.headers["Content-Length"] = "10"
+    monkeypatch.setattr(http.OPENER, "open", lambda request, timeout: seen.append(request) or Short())
+    with pytest.raises(http.Offline, match="cut short"):
+        http.request("https://x.invalid/a", label="a", retries=0)
+    assert http._kept == {}
+
+
+def test_the_kept_answers_are_bounded(server, monkeypatch):
+    script, seen = server
+    monkeypatch.setattr(http, "KEEP", 2)
+    for n in range(3):
+        script.append((b"x", f'"v{n}"'))
+        http.request(f"https://x.invalid/{n}", label="a")
+    assert [key[0] for key in http._kept] == ["https://x.invalid/1", "https://x.invalid/2"]
+    script.append((b"y" * 20, '"big"'))
+    monkeypatch.setattr(http, "KEEP_BYTES", 10)
+    http.request("https://x.invalid/big", label="a")
+    assert all(key[0] != "https://x.invalid/big" for key in http._kept)
+
+
+def test_keep_false_keeps_nothing(server):
+    script, seen = server
+    script.extend([(b"first", '"v1"'), b"second"])
+    for _ in range(2):
+        http.request("https://x.invalid/a", label="a", keep=False)
+    assert http._kept == {} and all(r.get_header("If-none-match") is None for r in seen)
+
+
+def test_another_credential_never_gets_a_kept_answer(server):
+    script, seen = server
+    script.extend([(b"alice", '"v1"'), b"bob"])
+    http.request("https://x.invalid/a", label="a", headers={"Authorization": "Bearer A"})
+    assert http.request("https://x.invalid/a", label="a", headers={"Authorization": "Bearer B"}) == b"bob"
+    assert seen[1].get_header("If-none-match") is None
+
+
+def test_a_post_is_never_sent_twice(server):
+    script, seen = server
+    script.extend([failure(503), b"ok"])
+    with pytest.raises(http.ServerError):
+        http.request("https://x.invalid/a", label="a", method="POST", data=b"{}", sleep=lambda s: None)
+    assert len(seen) == 1
+
+
+def test_a_broken_answer_is_offline(server):
+    import http.client as client
+    script, seen = server
+    script.extend([client.IncompleteRead(b"x")] * 3)
+    with pytest.raises(http.Offline):
+        http.request("https://x.invalid/a", label="a", sleep=lambda s: None)
 
 
 def test_a_get_sends_if_none_match_and_a_304_returns_the_kept_body(server):

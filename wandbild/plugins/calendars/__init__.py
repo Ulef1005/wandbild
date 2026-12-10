@@ -143,7 +143,8 @@ _NoRedirect, opener, OPENER, MAX_BYTES = http._NoRedirect, http.opener, http.OPE
 def _body(request: urllib.request.Request, label: str, limit: int | None = None) -> bytes:
     """The whole answer, within MAX_BYTES (or `limit`) and READ_TIMEOUT, one attempt (READ_ALL counts no retries);
     `label` names it in errors (never a secret URL)."""
-    return http.request(request, label=label, timeout=READ_TIMEOUT, limit=limit or MAX_BYTES, retries=0)
+    return http.request(request, label=label, timeout=READ_TIMEOUT, limit=limit or MAX_BYTES, retries=0,
+                        keep=False)  # a feed's titles are filtered before anything is kept
 
 
 def read_calendar(entity: str, start: datetime, end: datetime) -> list[dict]:

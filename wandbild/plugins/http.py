@@ -5,6 +5,8 @@ connection and on server errors, honours Retry-After on 429, and for a plain GET
 kept body on 304. A failure raises one of the kinds below; its text names the `label`, never the URL, which may
 hold a secret. Not a plug-in: `discover` loads only packages.
 """
+import hashlib
+import http.client
 import threading
 import time
 import urllib.error
@@ -58,15 +60,21 @@ def opener() -> urllib.request.OpenerDirector:
 
 
 OPENER = opener()
-_kept: dict[str, tuple[str, bytes]] = {}  # url -> (etag, body), plain GETs only, in memory: one full read after a restart
+KEEP = 32  # answers kept for If-None-Match, the oldest dropped first
+KEEP_BYTES = 1_000_000  # a larger answer is never kept
+SCHEMES = ("http", "https")
+IDEMPOTENT = ("GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT")  # only these are sent again after a failure
+_kept: dict[tuple[str, str], tuple[str, bytes]] = {}  # (url, credential hash) -> (etag, body), in memory only
 _kept_lock = threading.Lock()
 
 
 def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int = MAX_BYTES,
          deadline: float | None = None) -> tuple[bytes, object]:
     """One attempt: the whole answer within `limit` bytes, and by `deadline` (monotonic; default now + timeout).
-    Returns the body and the response's headers (None from a test fake). Raises urllib's own errors, ValueError when
-    the answer is too large and Offline when it is not complete in time."""
+    Returns the body and the response's headers (None from a test fake). The deadline is checked between body
+    receives; connecting and the headers are bounded by `timeout` per socket operation only. Raises urllib's own
+    errors, ValueError when the answer is too large and Offline when it is not complete in time or shorter than
+    its Content-Length."""
     deadline = min(deadline, monotonic() + timeout) if deadline is not None else monotonic() + timeout
     data = b""
     with OPENER.open(req, timeout=timeout) as response:
@@ -76,42 +84,64 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
                 raise ValueError(f"{label}: answer larger than {limit} bytes")
             if monotonic() > deadline:
                 raise Offline(f"{label}: no full answer within {timeout} s")
-        return data, getattr(response, "headers", None)
+        headers = getattr(response, "headers", None)
+        length = headers.get("Content-Length") if headers is not None else None
+        if length and length.strip().isascii() and length.strip().isdigit() and len(data) < int(length):
+            raise Offline(f"{label}: answer cut short")
+        return data, headers
 
 
 def _retry_after(error: urllib.error.HTTPError) -> float:
-    value = error.headers.get("Retry-After", "") if error.headers is not None else ""
-    if value.strip().isdigit():
-        return float(value.strip())
+    value = (error.headers.get("Retry-After", "") if error.headers is not None else "").strip()
     try:
+        if value.isascii() and value.isdigit():
+            return float(value)
         return max(0.0, (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds())
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return BACKOFF
+
+
+def _key(req: urllib.request.Request) -> tuple[str, str]:
+    credential = req.get_header("Authorization") or req.get_header("Cookie") or ""
+    return req.full_url, hashlib.sha256(credential.encode()).hexdigest()
 
 
 def request(target: str | urllib.request.Request, *, label: str, timeout: float = 10, method: str | None = None,
             data: bytes | None = None, headers: dict | None = None, limit: int = MAX_BYTES,
-            deadline: float | None = None, retries: int = 2, sleep=time.sleep) -> bytes:
+            deadline: float | None = None, retries: int = 2, keep: bool = True, sleep=time.sleep) -> bytes:
     """The whole answer of one request, or one of the kinds above.
 
-    `target` is a URL or a prepared Request (then `method`, `data` and `headers` must be left out). `deadline` is
-    a monotonic time no attempt or wait may pass; by default each attempt has `timeout` and the waits add to it, so
-    keep `retries * (timeout + waits)` under the manifest's `timeout`. `retries` counts the attempts after the
-    first. A plain GET keeps its ETag and body in memory and asks with If-None-Match.
+    `target` is an http(s) URL or a prepared Request (then `method`, `data` and `headers` must be left out).
+    `deadline` is a monotonic time no attempt or wait may pass. By default it is `retries + 1` attempts of
+    `timeout` plus the growing waits, so a Retry-After longer than that raises RateLimited instead of holding the
+    plug-in's thread. Keep the default under the manifest's `timeout`: a server that trickles its headers can still
+    hold each attempt for twice `timeout`. `retries` counts the attempts after the first and applies only to
+    idempotent methods. With `keep`, a plain GET keeps its ETag and body in memory (bounded) and asks with
+    If-None-Match; pass `keep=False` for an answer that must not stay in memory.
     """
-    if isinstance(target, urllib.request.Request):
-        if method or data is not None or headers:
-            raise TypeError("a prepared Request carries its own method, data and headers")
-        req = target
-    else:
-        req = urllib.request.Request(target, data=data, headers=dict(headers or {}), method=method)
-    url = req.full_url
-    plain = req.get_method() == "GET" and req.data is None
+    if deadline is None:
+        deadline = monotonic() + (retries + 1) * timeout + BACKOFF * (2 ** retries - 1)
+    try:
+        if isinstance(target, urllib.request.Request):
+            if method or data is not None or headers:
+                raise TypeError("a prepared Request carries its own method, data and headers")
+            req = target
+        else:
+            req = urllib.request.Request(target, data=data, headers=dict(headers or {}), method=method)
+        scheme = req.type
+    except ValueError:  # urllib's message quotes the URL, which may hold a key
+        raise HTTPFailed(f"{label}: not a valid URL") from None
+    if scheme not in SCHEMES:
+        raise HTTPFailed(f"{label}: only http and https are read")
+    if req.get_method() not in IDEMPOTENT:
+        retries = 0
+    plain = keep and req.get_method() == "GET" and req.data is None
+    key = _key(req) if plain else None
     with _kept_lock:
-        kept = _kept.get(url) if plain else None
+        kept = _kept.get(key) if plain else None
     if kept:
         req.add_header("If-None-Match", kept[0])
-    wait = BACKOFF
+    wait, failure = BACKOFF, None
     for attempt in range(retries + 1):
         last = attempt == retries
         try:
@@ -124,29 +154,28 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
                 raise NotAllowed(f"{label}: HTTP {code}") from None
             if code == 429:
                 pause = _retry_after(error)
-                if last or (deadline is not None and monotonic() + pause > deadline):
+                if last or monotonic() + pause > deadline:
                     raise RateLimited(f"{label}: HTTP 429") from None
                 sleep(pause)
                 continue
-            if 500 <= code < 600:
-                if last:
-                    raise ServerError(f"{label}: HTTP {code}") from None
-            else:
+            if not 500 <= code < 600:
                 raise HTTPFailed(f"{label}: HTTP {code}") from None
-        except Offline:
-            if last:
-                raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-            if last:
-                raise Offline(f"{label}: {type(error).__name__}") from None
+            failure = ServerError(f"{label}: HTTP {code}")
+        except Offline as error:
+            failure = error
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
+            failure = Offline(f"{label}: {type(error).__name__}")
         else:
             etag = response_headers.get("ETag") if response_headers is not None else None
-            if plain and etag:
+            if plain and etag and len(answer) <= KEEP_BYTES:
                 with _kept_lock:
-                    _kept[url] = (etag, answer)
+                    _kept.pop(key, None)
+                    _kept[key] = (etag, answer)
+                    while len(_kept) > KEEP:
+                        del _kept[next(iter(_kept))]
             return answer
-        if deadline is not None and monotonic() + wait > deadline:
-            raise Offline(f"{label}: no answer before the deadline")
+        if last or monotonic() + wait > deadline:
+            raise failure from None
         sleep(wait)
         wait *= 2
     raise AssertionError("unreachable")  # pragma: no cover

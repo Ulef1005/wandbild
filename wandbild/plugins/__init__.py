@@ -6,7 +6,8 @@ wandbild.manifest), `sample.json` (invented data, never real family data) and `_
 - `fetch(settings, now)`: returns the data (a dict), or `(data, as_of)` when the data has its own time; raises on any
   failure. `settings` maps each setting's key to its value, a string as the environment holds it. A plug-in whose
   manifest lists `reads` gets `fetch(settings, now, inputs)`: `inputs[name]` is that plug-in's `Runner.data()` entry
-  (its last good data, its time and `old`), a fresh copy, or None when that plug-in did not load (#96).
+  (its last good data, its time and `old`; `data` is None before its first good fetch), a fresh copy, or None when
+  that plug-in did not load (#96).
 - `configured()` (optional): asked after the required settings, for a plug-in whose env names come from
   the plan (calendars, #11); it reads them from the environment itself.
 

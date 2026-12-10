@@ -58,7 +58,7 @@ def test_a_link_gives_the_name_through_the_helper(plugin, monkeypatch):
     monkeypatch.setattr(http, "request", answer)  # no test reaches the network
     monkeypatch.setenv("APP_EXAMPLE_URL", "https://names.invalid/today")
     assert plugin.module.fetch(plugin.values(), NOW)["greeting"] == "Hello, Kitchen"
-    assert seen == [("https://names.invalid/today", "example", 5)]
+    assert seen == [("https://names.invalid/today", "example", 4)]
 
 
 def test_a_failed_read_raises_its_kind(plugin, monkeypatch):
