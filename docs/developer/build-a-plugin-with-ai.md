@@ -30,7 +30,8 @@ Build a Wandbild plug-in for the above. Follow the contract exactly:
    setting has no default; hosts lists every host fetch calls; sizes; interval in
    seconds; author = my GitHub handle.
 3. Write fetch(settings, now) in __init__.py. Read settings by key. Put the one call
-   to the source in a module-level function with its own timeout, and the parsing in
+   to the source in a module-level function that uses wandbild.plugins.http.request
+   with a label and a timeout, and the parsing in
    a pure function. Return a dict; raise on any failure, never return partial data.
 4. Write invented data of the same shape to sample.json. Never real personal data.
 5. Copy tests/test_template_plugin.py to tests/test_plugin_<id>.py. Replace the call

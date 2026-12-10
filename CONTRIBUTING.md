@@ -51,6 +51,12 @@ Every change goes through a pull request. Fork the repo, make a branch from `mai
 - Schema changes go in a new forward migration, never in an edit of an old one.
 - Keep `docs/contract.md` in step with any API change.
 - Write commit messages that say what changed and why.
+
+### What review checks in a plug-in
+
+- Every host `fetch` calls is in `hosts`, and every call goes through `wandbild.plugins.http` (or has its own timeout and size limit).
+- No secret is printed, logged or put in `sample.json`; every sample value is invented.
+- A plug-in that both `reads` another plug-in and lists outside `hosts` needs a maintainer review of what it sends.
 - **A squash merge keeps the trailers in its own message.** GitHub builds the squash commit from the pull request title and body, and the checks read that commit on `main`. Put every trailer the pull request's commits carry (`Docs: none, <reason>`, and an app's own trailers such as `Rendered: passed`) at the end of the squash message body when you merge, by hand if need be.
 
 ## Licence of contributions

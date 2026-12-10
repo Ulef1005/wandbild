@@ -47,6 +47,12 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 - Display settings are declared only; the adapter gets them with the admin app (milestone 1).
 - A pydantic update can change the generated schema text: `python -m wandbild.manifest schema` writes it again, and a test says so.
 
+## Note, 2026-12-10: the fetch helper and `reads` (#96)
+
+- `wandbild/plugins/http.py` is the one HTTP path for plug-ins: no redirects or proxy, a size limit and a whole-answer deadline, retries with growing waits, Retry-After, ETag and 304 for plain GETs kept in memory, and error kinds (`Offline`, `NotAllowed`, `RateLimited`, `ServerError`, `HTTPFailed`) whose text never names the URL. The calendars plug-in reads through it with no retries, so its `timeout` still holds.
+- A manifest may list `reads`; that plug-in gets `fetch(settings, now, inputs)` with each source's last good data, parsed afresh from the store. Like `hosts`, it is declared and checked in review, not enforced. A plug-in that both `reads` another plug-in and lists outside `hosts` needs a maintainer review of what it sends.
+- Showing a kind as a line on the wall is #105.
+
 ## Links
 
-#79, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)
+#79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)

@@ -9,12 +9,26 @@
 
 docs/developer/add-a-plugin.md walks through each step. This folder is never loaded: its name starts with `_`.
 """
+import json
+
+from wandbild.plugins import http
+
+
+def read_name(url: str) -> str:
+    """The one call out, through the shared helper: bounded, retried, and failing with a kind (http.Offline,
+    http.NotAllowed, http.RateLimited, http.ServerError, http.HTTPFailed). Three tries of 5 s plus the waits stay
+    under the manifest's timeout of 30. Tests replace this function."""
+    answer = json.loads(http.request(url, label="example", timeout=5))
+    if not isinstance(answer, dict) or not isinstance(answer.get("name"), str):
+        raise ValueError("example: the answer has no name")
+    return answer["name"]
 
 
 def fetch(settings, now):
     """Return the data as a dict, or `(data, as_of)` when the data has its own time. `settings` holds each setting of
     plugin.json by its key, a string. Raise on any failure: the runner logs it and keeps the last good data.
 
-    A plug-in that calls a service uses only the hosts plugin.json lists, with a timeout on every call."""
+    A plug-in that calls a service uses only the hosts plugin.json lists, through `http.request`."""
+    name = read_name(settings["url"]) if settings["url"] else settings["name"]
     mark = settings["mark"] if settings["style"] == "with emphasis" else ""
-    return {"greeting": f"Hello, {settings['name']}{mark}", "invented": False}
+    return {"greeting": f"Hello, {name}{mark}", "invented": False}

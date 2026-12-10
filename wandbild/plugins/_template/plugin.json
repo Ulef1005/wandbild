@@ -9,11 +9,13 @@
     {"key": "name", "label": "Name", "help": "Who the greeting is for.", "default": "Wandbild"},
     {"key": "style", "label": "Style", "type": "choice", "choices": ["plain", "with emphasis"], "default": "plain"},
     {"key": "mark", "label": "Mark", "help": "Put after the greeting.", "default": "!",
-     "show_if": {"key": "style", "equals": "with emphasis"}}
+     "show_if": {"key": "style", "equals": "with emphasis"}},
+    {"key": "url", "label": "Name from a link", "type": "url",
+     "help": "Optional: a JSON answer whose \"name\" field replaces Name."}
   ],
   "sample": "sample.json",
   "sizes": ["cell"],
-  "hosts": [],
+  "hosts": ["setting:url"],
   "interval": 3600,
-  "timeout": 10
+  "timeout": 30
 }

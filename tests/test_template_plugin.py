@@ -46,3 +46,31 @@ def test_the_mark_shows_only_with_emphasis(plugin):
     mark = {setting.key: setting for setting in plugin.manifest.settings}["mark"]
     assert not plugin.manifest.shown(mark, {"style": "plain"})
     assert plugin.manifest.shown(mark, {"style": "with emphasis"})
+
+
+def test_a_link_gives_the_name_through_the_helper(plugin, monkeypatch):
+    from wandbild.plugins import http
+    seen = []
+
+    def answer(url, *, label, timeout):
+        seen.append((url, label, timeout))
+        return b'{"name": "Kitchen"}'
+    monkeypatch.setattr(http, "request", answer)  # no test reaches the network
+    monkeypatch.setenv("APP_EXAMPLE_URL", "https://names.invalid/today")
+    assert plugin.module.fetch(plugin.values(), NOW)["greeting"] == "Hello, Kitchen"
+    assert seen == [("https://names.invalid/today", "example", 5)]
+
+
+def test_a_failed_read_raises_its_kind(plugin, monkeypatch):
+    from wandbild.plugins import http
+
+    def offline(url, **kwargs):
+        raise http.Offline("example: URLError")
+    monkeypatch.setattr(http, "request", offline)
+    monkeypatch.setenv("APP_EXAMPLE_URL", "https://names.invalid/today")
+    with pytest.raises(http.Offline):
+        plugin.module.fetch(plugin.values(), NOW)
+
+
+def test_the_link_host_is_declared(plugin):
+    assert "setting:url" in plugin.manifest.hosts
