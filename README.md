@@ -1,4 +1,9 @@
-# Wandbild
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/logo/lockup-on-dark.svg">
+    <img src="design/logo/lockup.svg" alt="Wandbild" height="72">
+  </picture>
+</h1>
 
 **One app for every screen on your wall that should show more than a black rectangle.** Wandbild composes what each screen shows across the day: a painting in the morning, the children's timetable before school, tomorrow's appointments in the evening, family photos at the weekend. You decide what goes where and when. It runs on your own server, with no cloud of its own.
 
@@ -21,6 +26,7 @@ Each part below is designed, with invented sample data; the screens shown are ap
 Every screen in one list: its state, a log of what it showed and why, pairing, how often it refreshes, and settings of its own or shared with the others. Each kind of display has an adapter behind one interface, so a new kind of screen is one new adapter.
 
 <img src="design/screens/16-admin-displays/light-1440.png" width="720" alt="The Displays page: three displays on the left, the selected one's state, log, connection, own-or-shared settings and sensors on the right">
+<br><sub><b>Designed</b>, not built yet</sub>
 
 **Today:** the Samsung Frame works, paired from the command line. **Next:** the adapter interface ([#51](https://github.com/Ulef1005/wandbild/issues/51)) and a web screen that lets any device with a browser show Wandbild, such as a streaming box, a tablet or an e-paper display ([#52](https://github.com/Ulef1005/wandbild/issues/52)). **Open for you:** a Hisense CanvasTV adapter ([#53](https://github.com/Ulef1005/wandbild/issues/53), a good first issue), and any other screen you own.
 
@@ -29,6 +35,7 @@ Every screen in one list: its state, a log of what it showed and why, pairing, h
 A slot plan per display: Early, Day, Afternoon, Evening and Night, each with its own template and the information it may show. Day types (school day, holidays, free day) come from your calendar, so a holiday looks different from a school morning. A preview shows what any date will look like on each display, and why.
 
 <img src="design/screens/13-admin-slot-plan/light-1440.png" width="720" alt="The slot plan: five coloured slots across the day, a template per slot and day type, and the editor for one slot on the right">
+<br><sub><b>Designed</b>, not built yet</sub>
 
 **Today:** the engine follows a plan set up from a file. The editor and the preview are [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2).
 
@@ -37,6 +44,7 @@ A slot plan per display: Early, Day, Afternoon, Evening and Night, each with its
 Templates set where art and information sit: art only, or art beside one or two columns of data, from three quarters of the screen down to a third. A plug-in can bring its own design for an area of the screen.
 
 <img src="design/screens/17-admin-templates/light-1440.png" width="720" alt="The template editor: art and data proportions, art left or right, data columns, a custom design area for the weather card, and a preview">
+<br><sub><b>Designed</b>, not built yet</sub>
 
 **Today:** fixed layouts. The editor is [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2).
 
@@ -45,6 +53,7 @@ Templates set where art and information sit: art only, or art beside one or two 
 Drop in any pictures; an AI model of your choice writes the title, the artist and the tags, and you review only what it was unsure about. Rules pick pictures by tag (season, weather, mood), with pins and a check that nothing repeats too soon. Children's drawings and family photos from Immich are kinds of their own.
 
 <img src="design/screens/14-admin-vault/light-1440.png" width="720" alt="The vault: filters by kind and tag on the left, picture cards with their tags on the right">
+<br><sub><b>Designed</b>, not built yet</sub>
 
 **Today:** a picture vault with tagged cards. Import, review and selection rules are [milestone 3](https://github.com/Ulef1005/wandbild/milestone/3).
 
@@ -53,6 +62,7 @@ Drop in any pictures; an AI model of your choice writes the title, the artist an
 Plug-ins bring in the calendar, the weather, school timetables, the waste collection, a Home Assistant dashboard, family photos and anything else with an API. A plug-in is a folder with a config file or a little code; each one has a rule for when it is relevant, so the screen shows the bin only the evening before.
 
 <img src="design/screens/18-admin-plugins/light-1440.png" width="720" alt="The plug-ins page: calendar, weather, timetables, pollen, bin days, birthdays, an energy dashboard and family photos with their last fetch, and the pollen plug-in's settings with a test fetch">
+<br><sub><b>Designed</b>, not built yet</sub>
 
 **Today:** calendar and picture-vault plug-ins. Plug-ins by config or code are [milestone 4](https://github.com/Ulef1005/wandbild/milestone/4); [milestone 5](https://github.com/Ulef1005/wandbild/milestone/5) is a list of new plug-ins waiting for you.
 
