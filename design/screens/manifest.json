@@ -248,6 +248,40 @@
       ],
       "approved": "2026-12-10",
       "built": false
+    },
+    {
+      "id": "AD05",
+      "folder": "17-admin-templates",
+      "screen": "Admin app: Templates",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-10",
+      "built": false
+    },
+    {
+      "id": "AD06",
+      "folder": "18-admin-plugins",
+      "screen": "Admin app: Plug-ins",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-10",
+      "built": false
     }
   ]
 }

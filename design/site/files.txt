@@ -49,6 +49,14 @@ design/screens/16-admin-displays/dark-1440.html
 design/screens/16-admin-displays/dark.html
 design/screens/16-admin-displays/light-1440.html
 design/screens/16-admin-displays/light.html
+design/screens/17-admin-templates/dark-1440.html
+design/screens/17-admin-templates/dark.html
+design/screens/17-admin-templates/light-1440.html
+design/screens/17-admin-templates/light.html
+design/screens/18-admin-plugins/dark-1440.html
+design/screens/18-admin-plugins/dark.html
+design/screens/18-admin-plugins/light-1440.html
+design/screens/18-admin-plugins/light.html
 design/site/index.html
 design/site/nav.js
 design/site/start.html
@@ -76,6 +84,8 @@ design/site/thumbs/13-admin-slot-plan_light-1440.jpg
 design/site/thumbs/14-admin-vault_light-1440.jpg
 design/site/thumbs/15-admin-picture_light-1440.jpg
 design/site/thumbs/16-admin-displays_light-1440.jpg
+design/site/thumbs/17-admin-templates_light-1440.jpg
+design/site/thumbs/18-admin-plugins_light-1440.jpg
 design/site/wireframes.html
 design/sources/blocks/pics/clouds.jpg
 design/sources/blocks/pics/flowers.jpg
