@@ -91,9 +91,10 @@ class Composer:
         name = "".join(c if c.isalnum() or c == "-" else "_" for c in screen)[:40]
         base = os.path.realpath(folder)
         folder = Path(base)  # resolved, so _tidy compares the same spelling as `out`
-        out = Path(os.path.realpath(os.path.join(base, f"{name}-{hashlib.sha256(text).hexdigest()[:24]}.html")))
-        if not str(out).startswith(base + os.sep):  # the name keeps letters, digits and "-" only; checked again
+        out_path = os.path.realpath(os.path.join(base, f"{name}-{hashlib.sha256(text).hexdigest()[:24]}.html"))
+        if not out_path.startswith(base + os.sep):  # the name keeps letters, digits and "-" only; checked again
             raise ValueError(f"page {name!r} would be written outside {folder}")
+        out = Path(out_path)
         if not out.is_file():
             part = out.with_suffix(".part")
             fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # family data: the owner only
@@ -153,7 +154,7 @@ def preview(layout_id: str | list[str], runner, source: str, day: date, resoluti
     from . import render  # render imports store only; imported here so compose stays importable without it
     parent = store.state_dir() / "preview"
     parent.mkdir(parents=True, exist_ok=True)
-    name = "sheet" if isinstance(layout_id, (list, tuple)) else f"preview-{layout_id}"
+    name = "sheet" if isinstance(layout_id, (list, tuple)) else "preview"  # never from the request: its own folder
     with _preview_lock:  # one preview at a time in this process: one Chromium beside the engine's
         for stale in parent.iterdir():  # a preview killed mid-render left its folder: gone after an hour
             try:
