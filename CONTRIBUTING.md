@@ -15,7 +15,7 @@ New issues get the `needs-triage` label. The maintainer triages them, fills the 
 ## Contributions that are welcome
 
 - Bug fixes with a test that fails before the fix.
-- Anything larger, or anything that changes a screen: open or comment on an issue first, so the design can be agreed before you write code. Screens follow the design reference in `design/`. The design click-through in `design/site/` is generated: after changing a frame or a wireframe, run `node design/sources/site/build.cjs <path to playwright>` and commit the result; `node design/sources/check.cjs <path to playwright>` checks that it is current.
+- Anything larger, or anything that changes a screen: open or comment on an issue first, so the design can be agreed before you write code. Screens follow the design reference in `design/`. The design click-through in `design/site/` is generated: after changing a frame or a wireframe, run that frame's builder first (`design/sources/README.md` lists them), then `node design/sources/site/build.cjs <path to playwright>`, and commit the result; `node design/sources/check.cjs <path to playwright>` checks that it is current.
 
 Out of scope: fill in what this app will not do.
 

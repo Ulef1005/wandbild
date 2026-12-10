@@ -12,10 +12,10 @@ let b;
   const bad = [];
   fs.cpSync(DESIGN, copy, { recursive: true });
   // Remove what the scripts write, so a file they no longer write is found too. What they do not write stays.
-  const written = files(copy).filter(f => MADE.includes(path.relative(copy, f).split(path.sep)[0]) && (/\.(png|svg|html|jpg)$/.test(f) || /wandbild-tokens\.(css|json)$/.test(f) || /^site[\\/](nav\.js|files\.txt)$/.test(path.relative(copy, f))));
+  const written = files(copy).filter(f => MADE.includes(path.relative(copy, f).split(path.sep)[0]) && (/\.(png|svg|html)$/.test(f) || /wandbild-tokens\.(css|json)$/.test(f) || /^site[\\/](nav\.js|files\.txt|thumbs[\\/][^\\/]+\.jpg)$/.test(path.relative(copy, f))));
   written.forEach(f => fs.unlinkSync(f));
   for (const [s, ...a] of [['logo/build.cjs', PW], ['tokens/tokens.cjs', path.join(copy, 'tokens')], ['components/build.cjs', PW], ['blocks/build.cjs', PW], ['morning/build.cjs', PW], ['screens/build.cjs', PW], ['mockups/build.cjs', PW], ['admin/build.cjs', PW], ['site/build.cjs', PW]]) {
-    const r = spawnSync('node', [path.join(copy, 'sources', s), ...a], { encoding: 'utf8' });
+    const r = spawnSync('node', [path.join(copy, 'sources', s), ...a], { encoding: 'utf8', timeout: 600000 });
     if (r.status !== 0) bad.push(`${s} failed: ${(r.stderr || r.stdout || String(r.error)).slice(-1500)}`);
   }
   b = await chromium.launch(); const p = await b.newPage();

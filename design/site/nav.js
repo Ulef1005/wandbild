@@ -2,12 +2,14 @@
 (() => {
   const GO = {"Plan":"13-admin-slot-plan","Art":"14-admin-vault","Setup":"16-admin-displays","Slot plan":"13-admin-slot-plan","Vault":"14-admin-vault","Displays":"16-admin-displays","Edit":"15-admin-picture","Back to the vault":"14-admin-vault"};
   const WF = {"Look":"wf03-templates","Data":"wf04-data-services","Day types":"wf07-day-types","Preview":"wf09-preview","Import":"wf15-art-import","Review":"wf05-art-review","Selection":"wf10-art-selection","Tags":"wf12-tags","Templates":"wf03-templates","Art settings":"wf08-art-settings","Plug-ins":"wf04-data-services","Relevance":"wf02-relevance","People":"wf16-people","Settings":"wf14-settings","Getting started":"wf19-start"};
-  const theme = location.pathname.split('/').pop().startsWith('dark') ? 'dark' : 'light';
+  const page = location.pathname.split('/').pop(), theme = page.startsWith('dark') ? 'dark' : 'light', wide = page.includes('-1440');
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   document.addEventListener('click', e => {
     const b = e.target.closest('button,a'); if (!b) return;
     const t = (b.textContent || '').trim();
-    if (GO[t]) { e.preventDefault(); location.href = '../' + GO[t] + '/' + theme + (innerWidth < 700 ? '' : '-1440') + '.html'; }
-    else if (WF[t]) { e.preventDefault(); location.href = '../../site/wireframes.html#' + WF[t]; }
+    if (t === 'Edit' && !location.pathname.includes('14-admin-vault')) return;
+    if (own(GO, t)) { e.preventDefault(); location.href = '../' + GO[t] + '/' + theme + (wide ? '-1440' : '') + '.html'; }
+    else if (own(WF, t)) { e.preventDefault(); location.href = '../../site/wireframes.html#' + WF[t]; }
   });
   const a = document.createElement('a');
   a.href = '../../site/index.html'; a.textContent = 'All screens';

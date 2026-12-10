@@ -16,7 +16,7 @@ const TV = [['12-school-morning-wall', 'light-1920.html', 'School morning', 'an 
   ['12-school-morning-wall', 'light-1920-poster.html', 'School morning', 'with a poster'], ['12-school-morning-wall', 'light-1920-full.html', 'School morning', 'a full day'],
   ['09-evening', 'light-1920-evening.html', 'Evening before a school day', ''], ['09-evening', 'light-1920-calm.html', 'An ordinary evening', ''],
   ['08-block-examples', 'light-1920-weekend.html', 'Weekend', 'made of blocks'], ['08-block-examples', 'light-1920-afternoon.html', 'Afternoon', 'made of blocks'],
-  ...['vermeer', 'wave', 'rembrandt', 'cypress', 'twilight', 'drawing'].map(n => ['01-art-only', `light-1920-${n}.html`, 'Art only', n === 'drawing' ? "a child's drawing" : ''])];
+  ...['vermeer', 'wave', 'rembrandt', 'cypress', 'twilight', 'drawing'].map(n => ['01-art-only', `light-1920-${n}.html`, 'Art only', n === 'drawing' ? 'a sample drawing, as a child would make it' : ''])];
 
 // The admin menu: a colour screen where there is one, else the wireframe of that screen.
 const GO = { Plan: '13-admin-slot-plan', Art: '14-admin-vault', Setup: '16-admin-displays', 'Slot plan': '13-admin-slot-plan', Vault: '14-admin-vault',
@@ -28,12 +28,14 @@ const NAV = `// Links the menu of the admin frames AD01 to AD04 on the public si
 (() => {
   const GO = ${JSON.stringify(GO)};
   const WF = ${JSON.stringify(WF)};
-  const theme = location.pathname.split('/').pop().startsWith('dark') ? 'dark' : 'light';
+  const page = location.pathname.split('/').pop(), theme = page.startsWith('dark') ? 'dark' : 'light', wide = page.includes('-1440');
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   document.addEventListener('click', e => {
     const b = e.target.closest('button,a'); if (!b) return;
     const t = (b.textContent || '').trim();
-    if (GO[t]) { e.preventDefault(); location.href = '../' + GO[t] + '/' + theme + (innerWidth < 700 ? '' : '-1440') + '.html'; }
-    else if (WF[t]) { e.preventDefault(); location.href = '../../site/wireframes.html#' + WF[t]; }
+    if (t === 'Edit' && !location.pathname.includes('14-admin-vault')) return;
+    if (own(GO, t)) { e.preventDefault(); location.href = '../' + GO[t] + '/' + theme + (wide ? '-1440' : '') + '.html'; }
+    else if (own(WF, t)) { e.preventDefault(); location.href = '../../site/wireframes.html#' + WF[t]; }
   });
   const a = document.createElement('a');
   a.href = '../../site/index.html'; a.textContent = 'All screens';
@@ -59,9 +61,10 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
   const loaded = new Set(['design/site/index.html', 'design/site/wireframes.html', 'design/site/nav.js', 'design/site/start.html']);
 
   // the clickable wireframes, from the same script as the review dummy
-  const r = spawnSync('node', [path.join(D, 'sources/mockups/dummy/proto.cjs'), D, path.join(OUT, 'wireframes.html')], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error('proto.cjs failed: ' + (r.stderr || r.stdout));
+  const r = spawnSync('node', [path.join(D, 'sources/mockups/dummy/proto.cjs'), D, path.join(OUT, 'wireframes.html')], { encoding: 'utf8', timeout: 120000 });
+  if (r.status !== 0) throw new Error('proto.cjs failed: ' + (r.stderr || r.stdout || String(r.error)));
   const wf = fs.readFileSync(path.join(OUT, 'wireframes.html'), 'utf8')
+    .replace(/<title>[^<]*<\/title>/, '<title>Wandbild admin app: clickable wireframes</title>')
     .replace(/<div class="banner">[^<]*<\/div>/, '<div class="banner">Wandbild admin app, clickable wireframes in black and white. Nothing is saved. <a href="index.html" style="color:#fff">All screens</a></div>');
   fs.writeFileSync(path.join(OUT, 'wireframes.html'), wf);
   fs.writeFileSync(path.join(OUT, 'nav.js'), NAV);
@@ -70,7 +73,9 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
   const frames = [...ADMIN.flatMap(([, d]) => ['light-1440', 'dark-1440', 'light', 'dark'].map(v => `screens/${d}/${v}.html`)),
     ...PANE.map(([d]) => `screens/${d}/light-1440.html`), ...TV.map(([d, f]) => `screens/${d}/${f}`)];
   const thumbOf = f => 'thumbs/' + f.replace('screens/', '').replace(/\//g, '_').replace('.html', '.jpg');
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 720, height: 450 } });
+  const b = await chromium.launch();
+  try {
+  const p = await b.newPage({ viewport: { width: 720, height: 450 } });
   for (const f of frames) {
     const abs = path.join(D, f); if (!fs.existsSync(abs)) throw new Error('missing frame ' + f);
     loaded.add('design/' + f);
@@ -82,11 +87,12 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
     }
     if (!/\/(light|dark)\.html$/.test(f) && !/\/dark-1440\.html$/.test(f)) {
       await p.setContent(`<body style="margin:0"><img src="data:image/png;base64,${fs.readFileSync(abs.replace('.html', '.png')).toString('base64')}" style="width:720px;display:block"></body>`);
-      await p.screenshot({ path: path.join(OUT, thumbOf(f)), type: 'jpeg', quality: 78 });
+      const h = Math.min(450, Math.round(await p.$eval('img', i => i.getBoundingClientRect().height)));
+      await p.screenshot({ path: path.join(OUT, thumbOf(f)), type: 'jpeg', quality: 78, clip: { x: 0, y: 0, width: 720, height: h } });
       loaded.add('design/site/' + thumbOf(f));
     }
   }
-  await b.close();
+  } finally { await b.close(); }
   // the stylesheets the frames and pages load, with the fonts and pictures they load in turn
   for (const css of [...loaded].filter(f => f.endsWith('.css'))) {
     const abs = path.join(D, '..', css);
@@ -102,7 +108,7 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
   fs.writeFileSync(path.join(OUT, 'index.html'), `${HEAD('Wandbild: how the app looks', '../')}
 <header><a href="../../index.html"><img src="../logo/lockup.svg" alt="Wandbild, back to the start page"></a></header>
 <h1>How Wandbild looks</h1>
-<p>Wandbild turns a frame TV into a wall that changes through the day: art, the day's plan for the family, what matters now. These are the approved designs, so you can click through the app before it is built. Everything is sample data: the people are invented, and every picture is a public-domain artwork.</p>
+<p>Wandbild turns a frame TV into a wall that changes through the day: art, the day's plan for the family, what matters now. These are the approved designs, so you can click through the app before it is built. Everything is sample data: the people are invented, the artworks are in the public domain, and the drawing was made for Wandbild.</p>
 <h2>Admin app: clickable wireframes</h2>
 <p>All 20 admin screens in black and white, linked the way the app's menu links them. Click the menu, the buttons and the slots.</p>
 <p class="big"><a href="wireframes.html">Open the clickable wireframes</a></p>
@@ -121,7 +127,7 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
 `);
 
   // the site's start page; build_site.py writes it to _site/index.html, beside docs/ and design/
-  fs.writeFileSync(path.join(OUT, 'start.html'), `${HEAD('Wandbild', 'design/').replace(/(href=")design\//g, '$1design/')}
+  fs.writeFileSync(path.join(OUT, 'start.html'), `${HEAD('Wandbild', 'design/')}
 <header><img src="design/logo/lockup.svg" alt="Wandbild"></header>
 <h1>Wandbild</h1>
 <p>A frame TV becomes a wall that changes through the day: art, the day's plan for the family, what matters now. Self-hosted, open source.</p>
