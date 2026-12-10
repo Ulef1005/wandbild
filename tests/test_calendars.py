@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from wandbild import calendars, daytype, store
+from wandbild.plugins import http
 from wandbild.daytype import DAY_OFF, SCHOOL, SCHOOL_HOLIDAYS, WEEKEND
 
 NOW = datetime(2026, 12, 9, 5, 0, tzinfo=daytype.TZ)
@@ -361,7 +362,7 @@ def test_a_trickling_answer_fails_at_the_deadline(monkeypatch):
     monkeypatch.setenv("HA_URL", "http://ha.invalid:8123")
     monkeypatch.setenv("HA_LONG_LIVED_TOKEN", "secret")
     clock = iter(range(0, 1000, 20))
-    monkeypatch.setattr(calendars, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(http, "monotonic", lambda: next(clock))
 
     class Response:
         def __enter__(self):
@@ -374,7 +375,7 @@ def test_a_trickling_answer_fails_at_the_deadline(monkeypatch):
             return b" "
 
     monkeypatch.setattr(calendars.OPENER, "open", lambda request, timeout: Response())
-    with pytest.raises(TimeoutError):
+    with pytest.raises(http.Offline):
         calendars.read_calendar("calendar.familie", NOW, NOW)
 
 
