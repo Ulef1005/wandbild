@@ -137,12 +137,12 @@ const picture = () => { const E = P('snow');
 
 // ---------- AD04 Displays
 const displays = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1><button class="btn sm">Add a display</button></div>
-<div class="disp"><aside><button class="dl" aria-current="true"><b>Hallway</b><span class="muted">The Frame · Art only, Abendschnee in Kambara · answered 07:42</span></button>
+<div class="disp"><aside><button class="dl" aria-current="true"><b>Hallway</b><span class="muted">The Frame · Art only, Evening Snow at Kambara · answered 07:42</span></button>
 <button class="dl"><b>Living room</b><span class="muted">The Frame · TV off until 18:00 (slot plan)</span></button>
 <button class="dl"><b>Kitchen</b><span class="err">Not reachable since 07:15</span><span class="muted"> Is the TV on and on the network?</span></button>
 <p class="muted">Apple TV and Hisense CanvasTV come later, as their own kinds.</p></aside>
 <section><h2 class="first">Hallway</h2>
-<div class="status"><section class="tvstate" aria-label="Now on this display"><div class="tv"><div class="scr mat" style="background:${P('snow').colour}">${fr('snow')}</div></div><p><b>Art only · Abendschnee in Kambara</b><small>Slot Early, School day · since 06:00 · answered 07:42</small></p></section></div>
+<div class="status"><section class="tvstate" aria-label="Now on this display"><div class="tv"><div class="scr mat" style="background:${P('snow').colour}">${fr('snow')}</div></div><p><b>Art only · Evening Snow at Kambara</b><small>Slot Early, School day · since 06:00 · answered 07:42</small></p></section></div>
 <h2>What happened</h2><table class="t"><tbody>${[['07:42', 'Picture changed: Evening Snow at Kambara (rule Winter)'], ['06:00', 'Slot Early started'], ['05:58', 'Presence sensor woke the display'], ['22:00', 'Slot Night: TV off']].map(r => `<tr><td style="width:72px">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
 <div class="two"><div><h2>Connection</h2><label class="f" for="k">Kind</label><select id="k"><option>Samsung The Frame</option><option disabled>Apple TV (later)</option></select>
 <label class="f" for="ip">Network address</label><input type="text" id="ip" value="192.0.2.60">
