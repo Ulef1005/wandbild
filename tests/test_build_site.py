@@ -31,7 +31,7 @@ def test_the_repo_list_is_valid_and_the_admin_frames_get_the_menu_links(tmp_path
     assert all((out / line).is_file() for line in listed if line != build_site.START)
     assert not (out / build_site.START).exists()
     frames = [line for line in listed if build_site.is_admin_frame(line)]
-    assert len(frames) == 16, frames
+    assert len(frames) >= 16, frames  # AD01 to AD04 at four sizes each; later admin screens add more
     assert all(build_site.NAV in (out / line).read_text() for line in frames)
     assert (out / "index.html").read_text() == (ROOT / build_site.START).read_text()
 
