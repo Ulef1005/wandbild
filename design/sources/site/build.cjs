@@ -8,7 +8,7 @@ if (!process.argv[2]) { console.error('Usage: node design/sources/site/build.cjs
 const { chromium } = require(path.resolve(process.argv[2]));
 const D = path.resolve(__dirname, '../..'), OUT = path.join(D, 'site'), rel = f => path.relative(path.dirname(D), f).split(path.sep).join('/');
 
-const ADMIN = [['Slot plan', '13-admin-slot-plan'], ['Vault', '14-admin-vault'], ['Picture', '15-admin-picture'], ['Displays', '16-admin-displays']];
+const ADMIN = [['Slot plan', '13-admin-slot-plan'], ['Vault', '14-admin-vault'], ['Picture', '15-admin-picture'], ['Displays', '16-admin-displays'], ['Templates', '17-admin-templates'], ['Plug-ins', '18-admin-plugins']];
 const PANE = [['03-preview-pane', 'Now and next'], ['04-preview-pane-3h', 'The next 3 hours'], ['05-preview-pane-24h', 'The next 24 hours'],
   ['10-preview-pane-mismatch', 'The TV shows something else'], ['11-preview-pane-normal-tv', 'Normal TV is on'], ['06-preview-pane-loading', 'Loading'],
   ['07-preview-pane-error', 'The TV does not answer']];
@@ -19,12 +19,12 @@ const TV = [['12-school-morning-wall', 'light-1920.html', 'School morning', 'an 
   ...['vermeer', 'wave', 'rembrandt', 'cypress', 'twilight', 'drawing'].map(n => ['01-art-only', `light-1920-${n}.html`, 'Art only', n === 'drawing' ? 'a sample drawing, as a child would make it' : ''])];
 
 // The admin menu: a colour screen where there is one, else the wireframe of that screen.
-const GO = { Plan: '13-admin-slot-plan', Art: '14-admin-vault', Setup: '16-admin-displays', 'Slot plan': '13-admin-slot-plan', Vault: '14-admin-vault',
+const GO = { Plan: '13-admin-slot-plan', Art: '14-admin-vault', Setup: '16-admin-displays', Look: '17-admin-templates', Data: '18-admin-plugins', Templates: '17-admin-templates', 'Plug-ins': '18-admin-plugins', 'Slot plan': '13-admin-slot-plan', Vault: '14-admin-vault',
   Displays: '16-admin-displays', Edit: '15-admin-picture', 'Back to the vault': '14-admin-vault' };
-const WF = { Look: 'wf03-templates', Data: 'wf04-data-services', 'Day types': 'wf07-day-types', Preview: 'wf09-preview', Import: 'wf15-art-import',
-  Review: 'wf05-art-review', Selection: 'wf10-art-selection', Tags: 'wf12-tags', Templates: 'wf03-templates', 'Art settings': 'wf08-art-settings',
-  'Plug-ins': 'wf04-data-services', Relevance: 'wf02-relevance', People: 'wf16-people', Settings: 'wf14-settings', 'Getting started': 'wf19-start' };
-const NAV = `// Links the menu of the admin frames AD01 to AD04 on the public site; scripts/build_site.py adds it to those frames.
+const WF = { 'Day types': 'wf07-day-types', Preview: 'wf09-preview', Import: 'wf15-art-import',
+  Review: 'wf05-art-review', Selection: 'wf10-art-selection', Tags: 'wf12-tags', 'Art settings': 'wf08-art-settings',
+  Relevance: 'wf02-relevance', People: 'wf16-people', Settings: 'wf14-settings', 'Getting started': 'wf19-start' };
+const NAV = `// Links the menu of the admin frames AD01 to AD06 on the public site; scripts/build_site.py adds it to every admin frame.
 (() => {
   const GO = ${JSON.stringify(GO)};
   const WF = ${JSON.stringify(WF)};

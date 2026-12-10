@@ -57,4 +57,4 @@ Read the named section before you use it; the values are there, not here.
 ## Changing the app
 
 The app is a web page in English, for phone and computer, light and dark. 
-Start from the components CO01 to CO09 and CO25 to CO30, the preview pane and the admin screens AD01 to AD04 in `design/screens/`; an admin page has the menu CO28 and follows the wireframe in `design/mockups/`, where AD01 to AD04 win when the two differ. Every page starts with what the person came for. Use the six icons of CO30 or a word.
+Start from the components CO01 to CO09 and CO25 to CO30, the preview pane and the admin screens AD01 to AD06 in `design/screens/`; an admin page has the menu CO28 and follows the wireframe in `design/mockups/`, where AD01 to AD06 win when the two differ. Every page starts with what the person came for. Use the six icons of CO30 or a word.
