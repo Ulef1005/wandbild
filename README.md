@@ -2,7 +2,7 @@
 
 **One app for every screen on your wall that should show more than a black rectangle.** Wandbild composes what each screen shows across the day: a painting in the morning, the children's timetable before school, tomorrow's appointments in the evening, family photos at the weekend. You decide what goes where and when. It runs on your own server, with no cloud of its own.
 
-![A Samsung Frame TV on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right](design/screens/12-school-morning-wall/light-1920.png)
+![A TV on the wall on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right](design/screens/12-school-morning-wall/readme-hero.png)
 
 *An approved design for the school-morning screen, with an invented family (Mia, Jonas and Alex). The painting is public domain.*
 
@@ -14,7 +14,7 @@ A screen on the wall is usually either a picture frame or a dashboard. Art TVs s
 
 ## What it does
 
-Each part below is designed, in black-and-white wireframes and approved colour screens, with invented sample data. **Today** says what runs now.
+Each part below is designed, with invented sample data; the screens shown are approved designs. **Today** says what runs now. Every screen, wireframes included, is in the [clickable design demo](https://ulef1005.github.io/wandbild/design/site/index.html).
 
 ### Your displays
 
@@ -30,13 +30,13 @@ A slot plan per display: Early, Day, Afternoon, Evening and Night, each with its
 
 <img src="design/screens/13-admin-slot-plan/light-1440.png" width="720" alt="The slot plan: five coloured slots across the day, a template per slot and day type, and the editor for one slot on the right">
 
-**Today:** the engine follows a plan set up from a file. The editor and the preview are [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2). Wireframes: [day types](design/mockups/wf07-day-types-1280.png), [preview](design/mockups/wf09-preview-1280.png).
+**Today:** the engine follows a plan set up from a file. The editor and the preview are [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2).
 
 ### Your layouts
 
 Templates set where art and information sit: art only, or art beside one or two columns of data, from three quarters of the screen down to a third. A plug-in can bring its own design for an area of the screen.
 
-<img src="design/mockups/wf03-templates-1280.png" width="720" alt="Wireframe of the template editor: art and data proportions, data columns, custom design areas and a preview">
+<img src="design/screens/17-admin-templates/light-1440.png" width="720" alt="The template editor: art and data proportions, art left or right, data columns, a custom design area for the weather card, and a preview">
 
 **Today:** fixed layouts. The editor is [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2).
 
@@ -46,23 +46,21 @@ Drop in any pictures; an AI model of your choice writes the title, the artist an
 
 <img src="design/screens/14-admin-vault/light-1440.png" width="720" alt="The vault: filters by kind and tag on the left, picture cards with their tags on the right">
 
-**Today:** a picture vault with tagged cards. Import, review and selection rules are [milestone 3](https://github.com/Ulef1005/wandbild/milestone/3). Wireframes: [import](design/mockups/wf15-art-import-1280.png), [selection rules](design/mockups/wf10-art-selection-1280.png), [tags](design/mockups/wf12-tags-1280.png).
+**Today:** a picture vault with tagged cards. Import, review and selection rules are [milestone 3](https://github.com/Ulef1005/wandbild/milestone/3).
 
 ### Your data sources
 
 Plug-ins bring in the calendar, the weather, school timetables, the waste collection, a Home Assistant dashboard, family photos and anything else with an API. A plug-in is a folder with a config file or a little code; each one has a rule for when it is relevant, so the screen shows the bin only the evening before.
 
-<img src="design/mockups/wf04-data-services-1280.png" width="720" alt="Wireframe of the plug-ins page: a list of plug-ins with their state, and a form to add one from a URL with a test fetch">
+<img src="design/screens/18-admin-plugins/light-1440.png" width="720" alt="The plug-ins page: calendar, weather, timetables, pollen, bin days, birthdays, an energy dashboard and family photos with their last fetch, and the pollen plug-in's settings with a test fetch">
 
-**Today:** calendar and picture-vault plug-ins. Plug-ins by config or code are [milestone 4](https://github.com/Ulef1005/wandbild/milestone/4); [milestone 5](https://github.com/Ulef1005/wandbild/milestone/5) is a list of new plug-ins waiting for you. Wireframe: [relevance](design/mockups/wf02-relevance-1280.png).
+**Today:** calendar and picture-vault plug-ins. Plug-ins by config or code are [milestone 4](https://github.com/Ulef1005/wandbild/milestone/4); [milestone 5](https://github.com/Ulef1005/wandbild/milestone/5) is a list of new plug-ins waiting for you.
 
 ### Your sensors
 
 Presence wakes a display and turns it off when nobody is there, motion refreshes it, and light sets the brightness (on the Displays page above).
 
 **Today:** none; the display follows the plan only. Wandbild's sensors are [milestone 6](https://github.com/Ulef1005/wandbild/milestone/6).
-
-All 20 admin wireframes, with what each one decides, are listed in [design/mockups](design/mockups/README.md); the approved colour screens are in [design/screens](design/screens/).
 
 ## Status
 
