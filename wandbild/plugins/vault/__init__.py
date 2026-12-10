@@ -1,4 +1,4 @@
-"""The vault plug-in (wandbild-private#46 slice 4): imports the picture vault's cards again when the vault changed.
+"""The vault plug-in: imports the picture vault's cards again when the vault changed.
 
 Every 10 minutes it hashes what the import reads: `cards.json`, the name, size and change time of every file in
 `pictures/`, and the repo's word list. It runs the import only when that key differs from its last good data, so an
@@ -6,7 +6,7 @@ unchanged vault costs one read and a folder listing. The import reads the folder
 (wandbild.vault).
 
 It runs unattended, so it never retires a card because it is missing from `cards.json` (a retirement is never undone,
-wandbild-private ADR 0004): such cards are counted in `gone`, and a person retires them with `python -m wandbild.vault import`
+in the picture vault): such cards are counted in `gone`, and a person retires them with `python -m wandbild.vault import`
 (with `--retire-many` when more than half of the live cards, at least 5, would go). A card
 the file marks `retired` is retired, as the file says. The counts describe the last import that ran, not the last
 tick. An import that refuses the whole file (no accepted card), or would retire more than half of the live cards by

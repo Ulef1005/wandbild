@@ -40,7 +40,7 @@ def test_migrations_cannot_commit_the_runner_transaction(isolated_db, monkeypatc
         assert connection.execute("SELECT name FROM sqlite_schema WHERE name='items'").fetchone() is None
 
 
-# --- wandbild-private#52: the data model --------------------------------------------------------------------------------------
+# --- the data model --------------------------------------------------------------------------------------
 
 import json  # noqa: E402
 import pathlib  # noqa: E402

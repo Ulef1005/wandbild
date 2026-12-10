@@ -1,4 +1,4 @@
-// The TV status (wandbild-private#64, CO25): what each TV does now, at the top of the preview pane. Read-only: it only GETs /tv and
+// The TV status (CO25): what each TV does now, at the top of the preview pane. Read-only: it only GETs /tv and
 // our own pictures, and never asks a TV for anything. It is always the TV now, also when the pane previews another
 // time with ?at=. The look is CO25's, approved as S5 with PP06 and PP07.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
@@ -43,7 +43,7 @@ export function describe(tv, titles = {}, previewFailed = false) {
   const since = [tv.since && `Since ${time(tv.since)}`, tv.last_answer && `TV answered ${time(tv.last_answer)}`]
     .filter(Boolean).join(' · ');
   const works = previewFailed ? '' : 'The preview still works.';  // only when it is true
-  if (tv.shown === 'never') return { loading: true };  // before the first check: the loading box, no lines (wandbild-private#64)
+  if (tv.shown === 'never') return { loading: true };  // before the first check: the loading box, no lines
   if (tv.shown === 'no-answer' || tv.stale) {
     const last = tv.last_answer ? `Last answer ${time(tv.last_answer)}.` : '';
     return { box: 'none', title: 'The TV does not answer', line: [last, works].filter(Boolean).join(' '), error: true };

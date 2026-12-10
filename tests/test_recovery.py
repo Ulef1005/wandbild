@@ -1,4 +1,4 @@
-"""Recovery (wandbild-private#54): quick tries with a back-off after a failed or wrong check, one give-up row per failing run, never
+"""Recovery: quick tries with a back-off after a failed or wrong check, one give-up row per failing run, never
 for normal TV. The loop wakes for a quick try; nothing waits inside a pass."""
 from datetime import timedelta
 

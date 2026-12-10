@@ -1,7 +1,7 @@
-"""Reads the calendars the day-type rules name and keeps the last good data of each (wandbild-private#56, wandbild-private#109).
+"""Reads the calendars the day-type rules name and keeps the last good data of each (#11).
 
 The calendars, the ordered day-type rules and the children come from the stored plan (`calendars`, `rules`,
-`children`); a plan without them uses wandbild-private#56's configuration: calendar.feiertage and calendar.familie from Home
+`children`); a plan without them uses the default configuration: calendar.feiertage and calendar.familie from Home
 Assistant, daytype.DEFAULT_RULES, daytype.CHILDREN. A calendar is Home Assistant (`entity`), an iCal link or
 CalDAV (`url_env`, an env name starting WANDBILD_CAL_: the link is a secret and never stored in the plan).
 
@@ -13,7 +13,7 @@ every calendar fails nothing is written, so a failed read never replaces good da
 than 6 hours is read again on use; after a failure the next try waits 10 minutes. When no calendar is set up
 nothing is read, and days without data fall back to the playlist's weekday rule.
 
-It is also a plug-in (wandbild-private#35): with APP_PLUGINS=1 the runner reads it every 6 hours as well, through fetch(), and its
+It is also a plug-in: with APP_PLUGINS=1 the runner reads it every 6 hours as well, through fetch(), and its
 data counts as old after 12. `wandbild.calendars` is this module under its old name.
 """
 import base64
@@ -32,7 +32,7 @@ from ... import daytype, store
 
 log = logging.getLogger("wandbild.calendars")
 
-CALENDARS = {"feiertage": "calendar.feiertage", "familie": "calendar.familie"}  # wandbild-private#56's, the default plan's
+CALENDARS = {"feiertage": "calendar.feiertage", "familie": "calendar.familie"}  # the default plan's
 DEFAULT_SOURCES = tuple({"name": name, "kind": "ha", "entity": entity} for name, entity in CALENDARS.items())
 KINDS = ("ha", "ical", "caldav")
 ENV_NAME = re.compile(r"WANDBILD_CAL_[A-Z0-9_]+")  # a plan may name only these: never HA_LONG_LIVED_TOKEN as a URL
@@ -51,7 +51,7 @@ READ_TIMEOUT = 30  # seconds per calendar, the whole answer; the family calendar
 WAIT = False  # the read runs beside the request; tests set True to read in the call
 DEFAULT_WEEKDAYS = ["School day"] * 5 + ["Free day"] * 2
 
-# The plug-in (wandbild-private#35): the runner's reads, beside the reads on use below.
+# The plug-in: the runner's reads, beside the reads on use below.
 INTERVAL = FRESH.total_seconds()
 SETTINGS: dict[str, str] = {}
 TIMEOUT = MAX_CALENDARS * 2 * READ_TIMEOUT + 15  # one after the other; a body's deadline is checked between
@@ -98,11 +98,11 @@ def check_sources(sources) -> None:
 
 
 def config(plan: dict | None = None) -> tuple[tuple, tuple, tuple]:
-    """(calendars, rules, children) from the stored plan, each checked; wandbild-private#56's for a key the plan does not have."""
+    """(calendars, rules, children) from the stored plan, each checked; the default for a key the plan does not have."""
     if plan is None:
         try:
             plan = store.preview_playlist() or {}
-        except Exception as error:  # noqa: BLE001 - no plan readable: wandbild-private#56's configuration
+        except Exception as error:  # noqa: BLE001 - no plan readable: the default configuration
             log.warning("plan not read, default calendars used: %s", type(error).__name__)
             plan = {}
     if not isinstance(plan, dict):
@@ -128,7 +128,7 @@ def ready(source: dict) -> bool:
 
 
 def configured() -> bool:
-    """At least one calendar of the plan can be read (Plugin.configured asks this module, wandbild-private#109)."""
+    """At least one calendar of the plan can be read (Plugin.configured asks this module, #11)."""
     try:
         sources = config()[0]
     except Exception as error:  # noqa: BLE001 - a bad plan never stops the runner's other plug-ins
@@ -271,7 +271,7 @@ def read_caldav(source: dict, start: datetime, end: datetime) -> list[dict]:
 
 
 def keep(name: str, events: list[dict], rules=daytype.DEFAULT_RULES) -> list[dict]:
-    """Only what a rule on this calendar reads (wandbild-private#109): a rule without words keeps the calendar's events, one with
+    """Only what a rule on this calendar reads (#11): a rule without words keeps the calendar's events, one with
     words only the events whose title matches; timed events only for a rule with all_day false. Private titles
     no rule matches are never stored."""
     mine = [rule for rule in rules if rule.get("calendar") == name]
@@ -364,7 +364,7 @@ def collect(now: datetime, previous: dict | None = None, plan: dict | None = Non
 
 
 def fetch(settings: dict, now: datetime) -> dict:
-    """The plug-in's fetch (wandbild-private#35): the runner stores what it returns. It waits for a read on use, never runs beside
+    """The plug-in's fetch: the runner stores what it returns. It waits for a read on use, never runs beside
     one, so Home Assistant is asked once."""
     global _last_failure
     before = stored()
@@ -420,7 +420,7 @@ def _record(failure: CalendarsDown, before, now: datetime) -> None:
 
 
 def _with_time(row) -> dict | None:
-    """A stored row with its fetched_at, so an old row (before wandbild-private#109, without `sources`) still dates its events."""
+    """A stored row with its fetched_at, so an old row (before #11, without `sources`) still dates its events."""
     if not row or not isinstance(row[0], dict):
         return None
     return {**row[0], "fetched_at": row[1].isoformat()}

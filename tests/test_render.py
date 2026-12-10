@@ -1,4 +1,4 @@
-"""The renderer (wandbild-private#15 slice 4): a screen's HTML to the JPEG the engine uploads."""
+"""The renderer: a screen's HTML to the JPEG the engine uploads."""
 import os
 import time
 import importlib.util

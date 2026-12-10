@@ -1,4 +1,4 @@
-"""The something-wrong notice (wandbild-private#37): one Telegram message when a TV or a plug-in has a problem, one when it is fixed.
+"""The something-wrong notice: one Telegram message when a TV or a plug-in has a problem, one when it is fixed.
 
 `problems(now)` reads the store and the plug-in runner; `Notifier` sends what is new or gone and keeps what it sent in
 APP_STATE/notices.json, so a restart sends nothing twice. It runs in its own thread in the app's lifespan, also when
@@ -88,7 +88,7 @@ def problems(now: datetime, runner=None, path: Path | None = None, started: date
             if status["result"] in ("ok", "skipped"):
                 continue
             gave_up = store.gave_up_slot(tv_id, path)
-            if gave_up is not None:  # wandbild-private#54 stopped its quick tries: said at once, since the run's first failure
+            if gave_up is not None:  # the recovery stopped its quick tries: said at once, since the run's first failure
                 slot = _at(gave_up) if gave_up != "unknown" else None
                 what = f"the screen planned from {_when(slot, now)}" if slot else "its planned screen"
                 found[key] = (f"{name}: Wandbild gave up bringing the TV to {what}",
@@ -137,7 +137,7 @@ def problems(now: datetime, runner=None, path: Path | None = None, started: date
                 fetched = _at(entry.get("fetched_at"))
                 found[f"plugin:{entry['name']}:old"] = (text, _when(fetched, now), "old")
             if entry["configured"]:  # also while the whole plug-in is old: its key must not look fixed
-                for part in entry.get("failing") or ():  # one calendar of several (wandbild-private#109): the others still answer
+                for part in entry.get("failing") or ():  # one calendar of several (#11): the others still answer
                     if not part["old"]:
                         continue
                     text = f"plug-in {entry['name']}: {part['name']} does not answer"

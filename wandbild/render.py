@@ -1,7 +1,7 @@
-"""The renderer: a screen's HTML to the JPEG the engine uploads (wandbild-private#15, ADR 0007).
+"""The renderer: a screen's HTML to the JPEG the engine uploads (ADR 0007).
 
 Playwright's Chromium opens the screen's `html` file by its file:// URL (a screen with a `layout` is first composed
-into APP_STATE/pages/ by wandbild.compose, wandbild-private#48), so its stylesheets, fonts and pictures
+into APP_STATE/pages/ by wandbild.compose), so its stylesheets, fonts and pictures
 load from the repo. The page is 1920 x 1080; the device scale is the TV's width / 1920, so a 3840 x 2160 TV gets
 a 3840 x 2160 picture. JPEG quality is APP_JPEG_QUALITY (90).
 

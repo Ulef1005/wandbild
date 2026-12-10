@@ -1,6 +1,6 @@
-"""Layout files (wandbild-private#48, wandbild-private ADR 0008): one small JSON file per screen that names its blocks and where they sit.
+"""Layout files: one small JSON file per screen that names its blocks and where they sit.
 
-A layout is data, never code, simple enough for the editor (wandbild-private#21) to write:
+A layout is data, never code, simple enough for the editor to write:
 
     {"wall": "evening",
      "blocks": [{"block": "tomorrow", "at": 1}, {"block": "timetable", "at": 4, "child": 0, "day": "tomorrow"}]}

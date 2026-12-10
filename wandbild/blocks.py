@@ -1,4 +1,4 @@
-"""Blocks (wandbild-private#48, wandbild-private ADR 0008): the approved TV blocks of design/components (CO14, CO15, CO18, CO21 to CO24), filled from
+"""Blocks: the approved TV blocks of design/components (CO14, CO15, CO18, CO21 to CO24), filled from
 plug-in data.
 
 Each block reads one part of one plug-in's data and returns one `<section class="block ...">`, using only the classes
@@ -6,10 +6,10 @@ of design/components/components.css and blocks.css. `render` wraps every block t
 
 - data older than twice its plug-in's interval gets the time it is from, `Stand HH:MM`;
 - no data at all, or a key missing from the data, keeps the block's place and shows one calm line; a missing key is
-  logged, and the notice (wandbild-private#37) reports a plug-in whose data is old or was never fetched;
+  logged, and the notice reports a plug-in whose data is old or was never fetched;
 - a part that is empty on purpose (no birthday, a free day) is a normal calm state, not an error.
 
-Pictures come from the vault by word (wandbild-private#46) through the `picture` callable the composer hands in, with the vault
+Pictures come from the vault by word through the `picture` callable the composer hands in, with the vault
 place of the block's picture frame: a card names the cuts it suits (w the weather frame 380 x 286, s the wide strip
 552 x 196, j the joke frame 362 x 446, f the full screen; poster-cards). The tomorrow frame (380 x 446) and the side
 frame (252 x 446) are upright and take the joke cut, the nearest upright one. A block whose word has no fitting card

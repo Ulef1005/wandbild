@@ -1,4 +1,4 @@
-"""The composer (wandbild-private#48, wandbild-private ADR 0008): a layout and the plug-ins' data to one page the renderer opens.
+"""The composer: a layout and the plug-ins' data to one page the renderer opens.
 
 The page uses the design's stylesheets by absolute file:// URL, places each block in its cell of the 3 x 2 wall, and
 takes each block's picture from the vault by word (`vault.pick`, with the place of the block's frame). It is written to
@@ -26,13 +26,13 @@ log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 KEEP_PAGES = 24 * 3600  # seconds a screen's older composed page is kept
 _preview_lock = threading.Lock()
-SHEET = ("sheet-1", "sheet-2", "school-morning")  # every block once, for the maintainer's one approval (wandbild-private#48)
+SHEET = ("sheet-1", "sheet-2", "school-morning")  # every block once, for the maintainer's one approval
 STYLES = ("tokens/tokens.css", "tokens/wandbild-tokens.css", "components/components.css", "components/blocks.css")
 DataFor = Callable[[str], blocks.Part]
 
 
 def runner_data(runner, source: str = "live") -> DataFor:
-    """Plug-in data through the runner (wandbild-private#35): its data, the time it was fetched and the twice-its-interval rule;
+    """Plug-in data through the runner: its data, the time it was fetched and the twice-its-interval rule;
     source="sample" gives each plug-in's invented sample (the preview)."""
     def data_for(name: str) -> blocks.Part:
         entry = runner.data(name, source) if runner is not None else None
@@ -174,7 +174,7 @@ def preview(layout_id: str | list[str], runner, source: str, day: date, resoluti
 
 def main(argv: list[str] | None = None) -> int:
     """`python -m wandbild.compose sheet <out.jpg> [--sample] [--day YYYY-MM-DD]`: the preview sheet with every block,
-    from the store's last good plug-in data, at 3840 x 6480, owner-only (for the maintainer's one approval, wandbild-private#48)."""
+    from the store's last good plug-in data, at 3840 x 6480, owner-only (for the maintainer's one approval)."""
     import argparse
     from . import plugins
     parser = argparse.ArgumentParser(prog="python -m wandbild.compose")

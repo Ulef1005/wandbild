@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-12-10
 - **Decided by:** the maintainer, in the admin app's wireframe review
-- **Supersedes:** an earlier plan (wandbild-private ADR 0006) for an on-device Vision step on a Mac at import, the rule that a Mac's on-device model writes every card, and the rule that only a person rates whether a picture is family friendly
+- **Supersedes:** an earlier plan (the card-writing rules) for an on-device Vision step on a Mac at import, the rule that a Mac's on-device model writes every card, and the rule that only a person rates whether a picture is family friendly
 
 ## Context
 

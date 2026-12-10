@@ -1,4 +1,4 @@
-"""The composer (wandbild-private#48 slice 3): a layout and plug-in data to the page the renderer opens."""
+"""The composer: a layout and plug-in data to the page the renderer opens."""
 import json
 import re
 import shutil

@@ -1,7 +1,7 @@
 """Which slot and screen are on at a given time: pure functions over a playlist.
 
-The preview pane (wandbild-private#10) reads a sample with wandbild-private#12's draft; the engine (wandbild-private#15) will
-reuse the same slot resolution over the real playlist (wandbild-private#52). A slot belongs to
+The preview pane reads a sample with its draft playlist; the engine will
+reuse the same slot resolution over the real playlist. A slot belongs to
 the day it starts on, so Monday 02:00 is Sunday's Night.
 """
 import json
@@ -49,12 +49,12 @@ SCHOOL_DAY, FREE_DAY = "School day", "Free day"
 
 
 def _lookup(sample: dict, lookup: daytype.Lookup | None) -> daytype.Lookup:
-    """The children's day types: from the calendars (wandbild-private#56) when given, else the playlist's weekday rule."""
+    """The children's day types: from the calendars when given, else the playlist's weekday rule."""
     return lookup or daytype.weekday_lookup(sample["weekdays"], SCHOOL_DAY)
 
 
 def day_type(sample: dict, day: date, lookup: daytype.Lookup | None = None) -> str:
-    """The playlist's day type: a school day when at least one child has school (wandbild-private#56)."""
+    """The playlist's day type: a school day when at least one child has school."""
     return SCHOOL_DAY if daytype.school_day(_lookup(sample, lookup)(day)) else FREE_DAY
 
 

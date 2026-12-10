@@ -38,7 +38,7 @@ def world(tmp_path):
     clock = {"now": EARLY}
     machine = engine.Engine(lambda row: tvs[row["address"]], render, clock=lambda: clock["now"],
                             lookup=no_calendar)
-    machine.retry_limit = 0  # no quick tries here (wandbild-private#54); tests/test_recovery.py tests them and the give-up row
+    machine.retry_limit = 0  # no quick tries here; tests/test_recovery.py tests them and the give-up row
 
     return {"engine": machine, "tvs": tvs, "tv": tvs["192.0.2.10"], "clock": clock, "pictures": pictures}
 
@@ -402,7 +402,7 @@ def test_the_engine_passes_its_own_time_to_the_calendars(world):
     assert seen == [EARLY]
 
 
-# --- wandbild-private#65: never send while normal TV runs -------------------------------------------------------------------
+# --- never send while normal TV runs -------------------------------------------------------------------
 
 def test_normal_tv_after_the_upload_gets_no_select_and_one_skip(world):
     tv = world["tv"]

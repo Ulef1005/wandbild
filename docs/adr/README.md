@@ -13,3 +13,4 @@ The public record starts with this snapshot and keeps the numbers of the private
 | [0007](0007-data-model-and-engine.md) | Data model and engine | accepted | 2026-12-09 |
 | [0009](0009-no-crop-hint.md) | No crop hint; the chosen tagging model sets the utility flag and proposes Family friendly | accepted | 2026-12-10 |
 | [0011](0011-api-first.md) | API-first: every function is one versioned API route | accepted | 2026-12-10 |
+| [0012](0012-plugin-contract.md) | Plug-ins: one folder per data source | accepted | 2026-12-10 |

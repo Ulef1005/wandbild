@@ -1,6 +1,6 @@
 {
   "sample": true,
-  "note": "Sample playlist for the preview pane (wandbild-private#12, pictures from wandbild-private#13). The school-day rule is a sample until wandbild-private#56; where the real playlist is stored is wandbild-private#52's decision.",
+  "note": "Sample playlist for the preview pane. The school-day rule is a sample; the real playlist is stored in the database.",
   "weekdays": ["School day", "School day", "School day", "School day", "School day", "Free day", "Free day"],
   "slots": [
     {"slot": "Early", "start": "06:00"},

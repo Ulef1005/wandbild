@@ -1,4 +1,4 @@
-"""The picture vault (wandbild-private#46, wandbild-private ADR 0004): cards checked against the schema and the word list, imported from the vault
+"""The picture vault: cards checked against the schema and the word list, imported from the vault
 folder, and a picture for a block by a word.
 
 The vault folder (`~/wandbild-vault` by default, APP_VAULT) holds `cards.json` and `pictures/`; the poster-cards
@@ -137,7 +137,7 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
             spared.add(card_id)
             continue
         if old and old["retired_at"]:
-            continue  # seen, but not counted as recognised: only a live card shows the file is the vault's  # retired stays retired (wandbild-private ADR 0004), whatever its card or picture now
+            continue  # seen, but not counted as recognised: only a live card shows the file is the vault's  # retired stays retired, whatever its card or picture now
         if known_id and card.get("family") == "retired":  # leaving the vault: its picture may already be gone
             if old:
                 recognised.add(card_id)
@@ -169,7 +169,7 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
     gone = [card_id for card_id in live if card_id not in seen and card_id not in spared]
     retiring = len(marked) + (len(gone) if retire_gone else 0)
     left = (set(live) - set(marked) - (set(gone) if retire_gone else set())) | {row[0] for row in rows if row[4] is None}
-    if (retiring > max(5, len(live) // 2) or (live and not left)) and not retire_many:  # never undone (wandbild-private ADR 0004)
+    if (retiring > max(5, len(live) // 2) or (live and not left)) and not retire_many:  # never undone
         raise ValueError(f"cards.json would retire {retiring} of {len(live)} cards; nothing imported "
                          "(run again with --retire-many if that is meant)")
     if not retire_gone:

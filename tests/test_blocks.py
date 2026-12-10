@@ -1,4 +1,4 @@
-"""Blocks (wandbild-private#48 slice 2): each block from the plug-in samples, old data, no data, missing parts."""
+"""Blocks: each block from the plug-in samples, old data, no data, missing parts."""
 import json
 import logging
 import re

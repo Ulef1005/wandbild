@@ -70,7 +70,7 @@ def isolated_db(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_TOKEN_TEST", "test-token")
     for name in ("APP_PLUGINS", "APP_HALLWAY_FILE", "APP_VAULT"):  # no test starts the runner or reads real data
         monkeypatch.delenv(name, raising=False)
-    for name in ("HA_URL", "HA_LONG_LIVED_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):  # no test reads HA (wandbild-private#56) or sends (wandbild-private#37)
+    for name in ("HA_URL", "HA_LONG_LIVED_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):  # no test reads HA or sends
         monkeypatch.delenv(name, raising=False)
     return path
 

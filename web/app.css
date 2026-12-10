@@ -9,8 +9,8 @@ nav, form { display: flex; gap: var(--tw-s-3); flex-wrap: wrap; }
 form { flex-direction: column; }
 button:not(.wb *), input, select { font: inherit; color: var(--tw-text); background: var(--tw-surface); border: var(--tw-focus-width) solid var(--tw-divider); border-radius: var(--tw-r-1); min-height: var(--tw-hit); padding: var(--tw-s-2) var(--tw-s-3); }
 button { cursor: pointer; }
-/* The sync line is .sync: .status is CO25's TV status bar (wandbild-private#64) in components.css. */
-/* The preview pane (wandbild-private#10) brings its own look from components.css; the shell rules above stay out of it. */
+/* The sync line is .sync: .status is CO25's TV status bar in components.css. */
+/* The preview pane brings its own look from components.css; the shell rules above stay out of it. */
 .pane { margin: var(--tw-s-4) calc(-1 * var(--tw-s-6)); }
 .pane .rooms { display: grid; }
 /* The closed room of TV off has no picture box (CO04): one column, not the room's grid. From 1024 px the rooms are

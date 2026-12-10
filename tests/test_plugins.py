@@ -1,4 +1,4 @@
-"""The plug-in runner (wandbild-private#35 slice 1): discovery, intervals, old data, and one broken plug-in never stopping the others."""
+"""The plug-in runner: discovery, intervals, old data, and one broken plug-in never stopping the others."""
 import json
 import os
 import sqlite3

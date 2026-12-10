@@ -30,28 +30,28 @@ Hichert's SUCCESS governs every screen and block: **Say** (one job per block, on
 | Blocks and their states | `design/components/` (CO13 to CO24, CO26, CO27), `design/components/blocks.css` |
 | Block build | `design/sources/blocks/build.cjs` |
 | Approved TV screens | `design/screens/` (surface `tv` in `design/screens/manifest.json`) |
-| Screens from blocks, plug-ins | wandbild-private ADR 0003 |
-| The picture vault | wandbild-private ADR 0004 |
+| Screens from blocks, plug-ins | [ADR 0012](../../../docs/adr/0012-plugin-contract.md) (the plug-in part) |
+| The picture vault | The picture vault: cards, words, places |
 | Design check | `design/DESIGN-CHECK.md` |
 
 ## Rules
 
 - The TV is a picture of 1920 × 1080, in German, read from 3 m and never touched. Nothing is smaller than 36 px, except the museum label.
-- **A screen made only of approved blocks needs no approval** (Ulf, 2026-12-09: "No approval for block-only screens"), neither a review round nor a look in the preview.
-- **Everything else is approved in the app's preview, on the picture of the wall** (Ulf, 2026-12-09): a new or changed block, and a screen that is not made of blocks, is approved when Ulf has seen it in the app's preview, drawn on a picture of the wall where the TV hangs. No test on the live TV is needed.
-- **The wall:** the TV on its wall as the owner set it up, for example white, the TV in a white frame, a low cabinet below it. The frame belongs to the wall picture only; what the TV shows, and CO05's black frame in the app, stay as approved. Until the wall is drawn from a photo of the real one (wandbild-private#51), a plain wall of this kind stands in for it.
+- **A screen made only of approved blocks needs no approval** (the maintainer's rule), neither a review round nor a look in the preview.
+- **Everything else is approved in the app's preview, on the picture of the wall**: a new or changed block, and a screen that is not made of blocks, is approved when the maintainer has seen it in the app's preview, drawn on a picture of the wall where the TV hangs. No test on the live TV is needed.
+- **The wall:** the TV on its wall as the owner set it up, for example white, the TV in a white frame, a low cabinet below it. The frame belongs to the wall picture only; what the TV shows, and CO05's black frame in the app, stay as approved. Until the wall is drawn from a photo of the real one, a plain wall of this kind stands in for it.
 - This skill records no exceptions to the approved design. A gap is an issue in the repo.
 - Before every commit that touches `design/`: `node design/sources/check.cjs <path to the playwright module>`, then `tests/test_brand.py` and `tests/test_design_screens.py`.
 
 ## Changing or adding a TV screen
 
-Ulf wants screens to change fast (wandbild-private ADR 0003). In this order:
+The maintainer wants screens to change fast: screens are built from blocks. In this order:
 
 1. **Rearrange.** Build the screen from the approved blocks (CO13 to CO20, CO22 to CO24, CO26, CO27) on the 3 × 2 grid. This needs no review round of mock-ups: the blocks are approved.
 2. **New data in an old form.** When the data fit a block that exists, only a plug-in is needed. The block stays as it is.
 3. **A new block.** Only when no block fits: one job, one size, `design/components/blocks.css`, built in `design/sources/blocks/build.cjs`, with its states as in CO21. It goes through a review round.
 
-A block asks the vault for a word, such as "rain", and for a place, and gets a picture whose card allows both (wandbild-private ADR 0004). Another picture for the same word needs no review. The posters are private: never put one into the repo, an issue or an artifact, not even a private review artifact. Frames and review rounds use public-domain pictures or our own.
+A block asks the vault for a word, such as "rain", and for a place, and gets a picture whose card allows both. Another picture for the same word needs no review. The posters are private: never put one into the repo, an issue or an artifact, not even a private review artifact. Frames and review rounds use public-domain pictures or our own.
 
 ## Full screens
 
@@ -61,7 +61,7 @@ The slots and their screens (`design/BRAND.md` § 7); not every one is made of b
 - **School morning** (S6, `design/screens/02-school-morning/`) is made of blocks: Today (CO26) over the picture in its shadow box (CO27, with the 22 px museum label), Mia over Jonas on the right (CO18). No time to leave.
 - **Night** is the TV off. Wandbild draws nothing for it.
 - **Evening before a school day** (S4, `design/screens/09-evening/`): Tomorrow (CO22) and the bin (CO24) on top, the timetables and a birthday (CO23) below. Bin and birthday only when there is something to say; otherwise approved blocks take their places.
-- **Art slots until milestone F** hand back to the TV's own Art Mode (Ulf, 2026-12-09: "TV's own Art Mode (Recommended)"); Wandbild's own art screen comes with wandbild-private#62.
+- **Art slots until milestone F** hand back to the TV's own Art Mode (the maintainer's choice); Wandbild's own art screen comes in milestone F.
 - **In the preview pane**, Art Mode is an empty picture frame that says "Art Mode" (CO03, CO04): never draw an artwork Wandbild does not know. The open room of TV off has no "Showing now" tag.
 
 A full screen that is new or changed is approved in the preview, on the picture of the wall.

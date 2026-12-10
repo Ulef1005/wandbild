@@ -1,7 +1,7 @@
-// The preview pane (wandbild-private#10): the coming slots, the screen showing now and a large preview in a TV frame.
-// Read-only: it only GETs /preview, and the TV status on top (tv-status.js) only GETs /tv. Its own module, so the admin PWA (wandbild-private#21) can embed it.
-// Art Mode and the switched-off TV have no picture of ours: their rooms draw the approved states of CO03 and CO04 (wandbild-private#63).
-// Only a slot with the TV switched off cannot be chosen (wandbild-private#12).
+// The preview pane: the coming slots, the screen showing now and a large preview in a TV frame.
+// Read-only: it only GETs /preview, and the TV status on top (tv-status.js) only GETs /tv. Its own module, so the admin PWA can embed it.
+// Art Mode and the switched-off TV have no picture of ours: their rooms draw the approved states of CO03 and CO04.
+// Only a slot with the TV switched off cannot be chosen.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
 import { TvStatus } from './tv-status.js';
 
