@@ -1,6 +1,10 @@
-"""Build the app's site: the user docs from docs/ and mkdocs.yml, rendered by Zensical into OUT_DIR/docs/.
+"""Build the app's site: the user docs from docs/ and mkdocs.yml, rendered by Zensical into OUT_DIR/docs/, and the design click-through.
 
     python scripts/build_site.py OUT_DIR
+
+The click-through is the list in design/site/files.txt (written by design/sources/site/build.cjs), copied to the
+same paths under OUT_DIR. The admin frames (design/screens/<nn>-admin-*/) get design/site/nav.js, which links
+their menus, and design/site/start.html becomes OUT_DIR/index.html.
 
 One script for both hosts: the maintainer's host builds the internal site from main while the repo is private, and the
 optional pages.yml (docs/workflows/) calls it once the repo is public. An app with a landing page or a
@@ -16,6 +20,57 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+LIST = 'design/site/files.txt'
+START = 'design/site/start.html'
+NAV = '<script src="../../site/nav.js"></script>'
+
+
+class SiteError(Exception):
+    """files.txt names a file the click-through cannot use."""
+
+
+def design_files(root):
+    """The paths in files.txt: relative, inside design/, existing, sorted and each once."""
+    root = Path(root).resolve()
+    design = root / 'design'
+    lines = [line.strip() for line in (root / LIST).read_text().splitlines() if line.strip()]
+    if lines != sorted(lines):
+        raise SiteError(f'{LIST}: the paths are not sorted')
+    if len(lines) != len(set(lines)):
+        raise SiteError(f'{LIST}: a path is listed twice')
+    for line in lines:
+        path = (root / line).resolve()
+        if Path(line).is_absolute() or not path.is_relative_to(design):
+            raise SiteError(f'{LIST}: {line} is outside design/')
+        if not path.is_file():
+            raise SiteError(f'{LIST}: {line} does not exist')
+    for needed in (START, 'design/site/nav.js', 'design/site/index.html'):
+        if needed not in lines:
+            raise SiteError(f'{LIST}: {needed} is missing')
+    return lines
+
+
+def is_admin_frame(path):
+    parts = Path(path).parts
+    return path.endswith('.html') and len(parts) == 4 and parts[:2] == ('design', 'screens') and '-admin-' in parts[2]
+
+
+def build_design(root, out):
+    """Copy the click-through to the same paths under out, link the admin frames' menus, write the start page."""
+    root = Path(root).resolve()
+    for line in design_files(root):
+        target = out / line
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if is_admin_frame(line):
+            html = (root / line).read_text()
+            if html.count('</body>') != 1:
+                raise SiteError(f'{line}: needs exactly one </body> for nav.js')
+            target.write_text(html.replace('</body>', NAV + '</body>'))
+        else:
+            shutil.copyfile(root / line, target)
+    shutil.copyfile(root / START, out / 'index.html')
+
+
 REDIRECT = '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=docs/"><a href="docs/">Documentation</a>\n'
 
 
@@ -43,6 +98,7 @@ def main():
     if out.exists():
         shutil.rmtree(out)
     build_docs(out / 'docs')
+    build_design(ROOT, out)
     if not (out / 'index.html').exists():
         (out / 'index.html').write_text(REDIRECT)
 
