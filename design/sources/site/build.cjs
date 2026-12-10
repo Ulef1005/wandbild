@@ -45,6 +45,22 @@ const BARCSS = `.sitebar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;
 .sitebar a[aria-current]{box-shadow:inset 0 -4px 0 currentColor}.sitebar .home{margin-right:auto;padding-left:0}.sitebar img{height:32px;display:block}
 .sitebar a:focus-visible{outline:3px solid var(--tw-accent,#000)}`;
 
+// The TV blocks for the block gallery: folder, name, what the preview shows, and the plug-in issues it is the target for.
+const BLOCKS = [['CO13-WeekCalendar', 'Week calendar', 'default, with a free day', ''],
+  ['CO14-Joke', 'Joke of the day', 'short, long', 'a short text block, the shape for <a href="https://github.com/Ulef1005/wandbild/issues/34">#34 word of the day</a>'],
+  ['CO15-Weather', 'Weather, 3 days', 'default, picture missing', 'the shape for <a href="https://github.com/Ulef1005/wandbild/issues/33">#33 outdoor window</a>'],
+  ['CO16-MountainWeather', 'Mountain weather', 'default', 'with Snow, the target for <a href="https://github.com/Ulef1005/wandbild/issues/35">#35 snow and ski weekend</a>'],
+  ['CO17-Snow', 'Snow', 'default', 'with Mountain weather, the target for <a href="https://github.com/Ulef1005/wandbild/issues/35">#35 snow and ski weekend</a>'],
+  ['CO18-Timetable', 'Timetable', 'a changed and a cancelled lesson, a second child, numbers instead of times', ''],
+  ['CO19-Monstera', 'Monstera', 'fine, thirsty', 'one state with a picture'],
+  ['CO20-Mini', 'Mini', 'not charging, charging', 'one line of state, the shape for <a href="https://github.com/Ulef1005/wandbild/issues/37">#37 house status line</a>'],
+  ['CO21-BlockStates', 'Block states', 'too much (cut with "…"), old data, no data', 'what every block does when its data is long, old or missing'],
+  ['CO22-Tomorrow', 'Tomorrow', 'five entries, two entries, too much, nothing on', ''],
+  ['CO23-Birthday', 'Birthday', 'one, two, picture missing', ''],
+  ['CO24-Bin', 'Bin', 'one, two, picture missing', ''],
+  ['CO26-Today', 'Today', 'two entries, too much, nothing on, old weather', ''],
+  ['CO27-Picture', 'Picture', 'landscape, portrait with its border trimmed, picture missing', '']];
+
 const HEAD = (title, up, bar) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <link rel="stylesheet" href="${up}tokens/tokens.css"><link rel="stylesheet" href="${up}tokens/wandbild-tokens.css"><link rel="stylesheet" href="${up}components/components.css">
@@ -55,11 +71,11 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
 .card{display:flex;flex-direction:column;gap:6px;background:var(--tw-surface,#fff);padding:10px;border:1px solid var(--tw-border,#d8d0c0)}
 .card>a{display:flex;flex-direction:column;gap:6px;text-decoration:none;min-height:44px}.card>a:focus-visible{outline:3px solid var(--tw-accent)}
 .card img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;background:#eee}.card span{font-size:14px}
-.card span a{display:inline-block;padding:12px 4px 4px}.big{font-size:20px;font-weight:600}.big a{display:inline-block;padding:10px 0}${BARCSS}</style></head><body>${bar}<main>`;
+.card span a{display:inline-block;padding:12px 4px 4px}.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;margin-top:16px;align-items:start}.bgrid img{aspect-ratio:auto;object-fit:contain}.bgrid .card span a{display:inline;padding:0}.big{font-size:20px;font-weight:600}.big a{display:inline-block;padding:10px 0}${BARCSS}</style></head><body>${bar}<main>`;
 
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, 'thumbs'), { recursive: true });
-  const loaded = new Set(['design/site/index.html', 'design/site/wireframes.html', 'design/site/nav.js', 'design/site/start.html']);
+  const loaded = new Set(['design/site/index.html', 'design/site/blocks.html', 'design/site/wireframes.html', 'design/site/nav.js', 'design/site/start.html']);
 
   // the clickable wireframes, from the same script as the review dummy
   const r = spawnSync('node', [path.join(D, 'sources/mockups/dummy/proto.cjs'), D, path.join(OUT, 'wireframes.html')], { encoding: 'utf8', timeout: 120000 });
@@ -93,6 +109,21 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
       loaded.add('design/site/' + thumbOf(f));
     }
   }
+  // the blocks: their previews and what those load, one whole-picture thumb each
+  for (const [d] of BLOCKS) {
+    const f = `components/${d}/preview.html`, abs = path.join(D, f); if (!fs.existsSync(abs)) throw new Error('missing block ' + d);
+    loaded.add('design/' + f);
+    for (const m of fs.readFileSync(abs, 'utf8').matchAll(/(?:href|src)="([^"#?]+)"|url\(['"]?([^'")]+)['"]?\)/g)) {
+      const u = m[1] || m[2]; if (/^(https?:|data:)/.test(u)) continue;
+      const t = path.resolve(path.dirname(abs), u); if (!fs.existsSync(t)) throw new Error(`${f} loads ${u}, which is missing`);
+      loaded.add(rel(t));
+    }
+    await p.setContent(`<body style="margin:0"><img src="data:image/png;base64,${fs.readFileSync(path.join(D, 'components', d, 'light.png')).toString('base64')}" style="width:720px;display:block"></body>`);
+    const h = Math.round(await p.$eval('img', i => i.getBoundingClientRect().height));
+    await p.setViewportSize({ width: 720, height: h });
+    await p.screenshot({ path: path.join(OUT, `thumbs/block-${d}.jpg`), type: 'jpeg', quality: 78, clip: { x: 0, y: 0, width: 720, height: h } });
+    loaded.add(`design/site/thumbs/block-${d}.jpg`);
+  }
   } finally { await b.close(); }
   // the stylesheets the frames and pages load, with the fonts and pictures they load in turn
   for (const css of [...loaded].filter(f => f.endsWith('.css'))) {
@@ -115,12 +146,23 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
 <h2>Admin app in colour</h2>
 <p>The approved look for the admin screens, light and dark. The menu links the colour screens and opens the wireframe where no colour screen exists yet.</p>
 <div class="grid">${ADMIN.map(([t, d]) => card(`../screens/${d}/light-1440.html`, thumbOf(`screens/${d}/light-1440.html`), t, `<a href="../screens/${d}/dark-1440.html">Dark</a> · <a href="../screens/${d}/light.html">Phone</a> · <a href="../screens/${d}/dark.html">Phone, dark</a>`)).join('\n')}</div>
+<h2>TV blocks</h2>
+<p>The pieces a TV screen is built from, each with sample data. A plug-in's data shows in one of these. <a href="blocks.html">See every block</a></p>
 <h2>More</h2>
 <p>The brand guide, the components and the design rules are in the repository's <code>design/</code> folder, starting at <code>design/BRAND.md</code>.</p>
 </main></body></html>
 `);
 
   // the site's start page; build_site.py writes it to _site/index.html, beside docs/ and design/
+  // the block gallery: every approved TV block, the target picture for a plug-in author
+  fs.writeFileSync(path.join(OUT, 'blocks.html'), `${HEAD('Wandbild: TV blocks', '../', BAR('../../', 'Design'))}
+<h1>TV blocks</h1>
+<p>A Wandbild TV screen is built from blocks. A plug-in fetches data, and its data shows in a block. These are the approved blocks, each with sample data and the states it has to handle. The TV speaks German, so the blocks do too. If you build a plug-in, find the block it fills here: that is what your data should look like on the wall. The <a href="../../docs/developer/add-a-plugin/">plug-in guide</a> says how to build one.</p>
+<p>Every block also handles too much data, old data and no data the same way: see Block states.</p>
+<div class="bgrid">${BLOCKS.map(([d, t, st, fit]) => `<div class="card"><a href="../components/${d}/preview.html"><img loading="lazy" src="thumbs/block-${d}.jpg" alt="${t}, sample data"><b>${d.slice(0, 4)} ${t}</b></a><span>Shows: ${st}.${fit ? `<br>${fit[0].toUpperCase() + fit.slice(1)}.` : ''}</span></div>`).join('\n')}</div>
+</main></body></html>
+`);
+
   fs.writeFileSync(path.join(OUT, 'start.html'), `${HEAD('Wandbild', 'design/', BAR('', ''))}
 <h1>Wandbild</h1>
 <p>A frame TV becomes a wall that changes through the day: art, the day's plan for the family, what matters now. Self-hosted, open source.</p>
