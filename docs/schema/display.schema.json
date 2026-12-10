@@ -1,0 +1,260 @@
+{
+  "$defs": {
+    "Capabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "delivery": {
+          "description": "push: Wandbild sends the picture; pull: the screen fetches it.",
+          "enum": [
+            "push",
+            "pull"
+          ],
+          "title": "Delivery",
+          "type": "string"
+        },
+        "power": {
+          "description": "It can switch the screen on and off.",
+          "title": "Power",
+          "type": "boolean"
+        },
+        "read": {
+          "description": "It can read what the screen shows.",
+          "title": "Read",
+          "type": "boolean"
+        },
+        "sizes": {
+          "description": "Picture sizes it takes, 'WIDTHxHEIGHT'.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sizes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sizes",
+        "power",
+        "read",
+        "delivery"
+      ],
+      "title": "Capabilities",
+      "type": "object"
+    },
+    "Setting": {
+      "additionalProperties": false,
+      "description": "One setting: what the admin form shows, and where its value comes from.",
+      "properties": {
+        "choices": {
+          "description": "The values a `choice` setting allows.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Choices",
+          "type": "array"
+        },
+        "default": {
+          "default": "",
+          "description": "Used when nothing is set; always a string, as the environment holds.",
+          "title": "Default",
+          "type": "string"
+        },
+        "env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for the names that existed before ADR 0013 (APP_VAULT, APP_HALLWAY_FILE, HA_URL, HA_LONG_LIVED_TOKEN); otherwise the name is APP_<ID>_<KEY>.",
+          "title": "Env"
+        },
+        "help": {
+          "default": "",
+          "description": "One line under the field.",
+          "title": "Help",
+          "type": "string"
+        },
+        "key": {
+          "description": "The key `fetch` reads it by.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "description": "The form's label.",
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "description": "The folder is not configured until it is set.",
+          "title": "Required",
+          "type": "boolean"
+        },
+        "secret": {
+          "default": false,
+          "description": "Never shown, and cut from logged errors; comes from the host's secret manager, so it has no default.",
+          "title": "Secret",
+          "type": "boolean"
+        },
+        "show_if": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShowIf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shown, and required, only while another setting has this value."
+        },
+        "type": {
+          "default": "text",
+          "enum": [
+            "text",
+            "number",
+            "boolean",
+            "choice",
+            "url",
+            "path"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "title": "Setting",
+      "type": "object"
+    },
+    "ShowIf": {
+      "additionalProperties": false,
+      "description": "When a setting is shown: another setting's value equals one value, is any of several, or is not one.",
+      "properties": {
+        "any_of": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Any Of"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "key": {
+          "description": "The other setting's key.",
+          "title": "Key",
+          "type": "string"
+        },
+        "not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Not"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "ShowIf",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "display.json: a display adapter. Its settings are declared for the settings form; the adapter gets them with\nthe admin app (milestone 1), so no display has any yet.",
+  "properties": {
+    "author": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Who wrote it: a GitHub handle, without @.",
+      "title": "Author"
+    },
+    "capabilities": {
+      "$ref": "#/$defs/Capabilities"
+    },
+    "description": {
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "id": {
+      "description": "Stored in tvs.adapter; the folder is the id with _ for -.",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "settings": {
+      "items": {
+        "$ref": "#/$defs/Setting"
+      },
+      "title": "Settings",
+      "type": "array"
+    },
+    "version": {
+      "description": "The folder's own version, X.Y.Z.",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "wandbild": {
+      "description": "The Wandbild versions it works with, such as '>=0.1,<1.0'.",
+      "title": "Wandbild",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "version",
+    "wandbild",
+    "description",
+    "id",
+    "capabilities"
+  ],
+  "title": "DisplayManifest",
+  "type": "object"
+}

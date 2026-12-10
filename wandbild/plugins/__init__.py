@@ -1,15 +1,14 @@
-"""Plug-ins for data APIs (ADR 0012): one folder per source under wandbild/plugins/.
+"""Plug-ins for data APIs (ADR 0013): one folder per source under wandbild/plugins/.
 
-A plug-in folder holds `__init__.py` and `sample.json` (invented data, never real family data). `__init__.py` defines:
+A plug-in folder holds `plugin.json` (the manifest: settings, sizes, hosts, interval, timeout; checked by
+wandbild.manifest), `sample.json` (invented data, never real family data) and `__init__.py`, which defines:
 
-- `INTERVAL`: seconds between fetches; its data counts as old after twice that.
-- `SETTINGS`: env name -> default, handed to `fetch`.
-- `SECRETS`: env names only; when one is unset the plug-in is not configured and never fetched.
-- `REQUIRED` (optional): setting names that must be set too, or the plug-in is not configured.
-- `configured()` (optional): asked after SECRETS and REQUIRED, for a plug-in whose env names come from the plan
-  (calendars, #11); it reads them from the environment itself.
-- `fetch(settings, now)`: returns the data (a dict), or `(data, as_of)` when the data has its own time.
-- `TIMEOUT` (optional): seconds a fetch may take before it counts as hanging (default 60).
+- `fetch(settings, now)`: returns the data (a dict), or `(data, as_of)` when the data has its own time; raises on any
+  failure. `settings` maps each setting's key to its value, a string as the environment holds it.
+- `configured()` (optional): asked after the required settings, for a plug-in whose env names come from
+  the plan (calendars, #11); it reads them from the environment itself.
+
+Start from wandbild/plugins/_template/; docs/developer/add-a-plugin.md walks through it.
 
 The runner fetches each plug-in in a thread of its own, so a failing or hanging plug-in never stops the others. A
 failure keeps the last good data (store.plugin_data); a fetch still running is not started again. Error and busy
@@ -28,11 +27,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 
-from .. import store
+from .. import manifest, store
 
 log = logging.getLogger(__name__)
 
-TIMEOUT = 60  # seconds, a plug-in's default
 CHECK = 60  # seconds between the runner's looks at what is due
 
 
@@ -40,54 +38,56 @@ CHECK = 60  # seconds between the runner's looks at what is due
 class Plugin:
     name: str
     module: ModuleType
-    interval: timedelta
-    settings: dict[str, str]
-    secrets: tuple[str, ...]
-    required: tuple[str, ...]
-    timeout: float
+    manifest: manifest.PluginManifest
     folder: Path
+
+    @property
+    def interval(self) -> timedelta:
+        return timedelta(seconds=self.manifest.interval)
+
+    @property
+    def timeout(self) -> float:
+        return float(self.manifest.timeout)
 
     def configured(self) -> bool:
         values = self.values()
-        if not all(values.get(name) for name in self.secrets + self.required):
+        if not all(values[setting.key] for setting in self.manifest.settings
+                   if setting.required and self.manifest.shown(setting, values)):
             return False
         own = getattr(self.module, "configured", None)  # a plug-in whose env names come from the plan (#11)
         return bool(own()) if callable(own) else True
 
     def values(self) -> dict[str, str]:
-        values = {name: os.environ.get(name) or default for name, default in self.settings.items()}
-        values.update({name: os.environ.get(name, "") for name in self.required if name not in values})
-        values.update({name: os.environ.get(name, "") for name in self.secrets})
-        return values
+        """Each setting's value by key: its env name's value, else its default."""
+        return {setting.key: os.environ.get(self.manifest.env_name(setting)) or setting.default
+                for setting in self.manifest.settings}
+
+    def secrets(self) -> list[str]:
+        """The values of its secret settings that are set, longest first, to cut them from error texts."""
+        values = self.values()
+        return sorted((values[setting.key] for setting in self.manifest.settings
+                       if setting.secret and values[setting.key]), key=len, reverse=True)
 
     def sample(self) -> dict:
-        return json.loads((self.folder / "sample.json").read_text(encoding="utf-8"))
+        return json.loads((self.folder / self.manifest.sample).read_text(encoding="utf-8"))
 
 
-def _names(module: ModuleType, attribute: str) -> tuple[str, ...]:
-    names = getattr(module, attribute, ())
-    if isinstance(names, str) or not all(isinstance(name, str) for name in names):
-        raise ValueError(f"{attribute} must be a list of env names, not one string")
-    return tuple(names)
-
-
-def _load(name: str, module: ModuleType) -> Plugin:
-    interval = getattr(module, "INTERVAL", None)
-    if not isinstance(interval, (int, float)) or isinstance(interval, bool) or interval <= 0:
-        raise ValueError("INTERVAL must be a number of seconds above 0")
+def load(folder: Path, package: str = __name__) -> Plugin:
+    """One plug-in folder, strictly: a manifest that does not match, a Wandbild version outside its range, or a
+    missing fetch or sample raises and names what is wrong."""
+    checked = manifest.plugin(folder)
+    if not manifest.works_with(checked.wandbild):
+        raise manifest.ManifestError(f"{folder / 'plugin.json'}: wandbild: {checked.wandbild!r} does not include "
+                                     f"this Wandbild ({manifest.__version__})")
+    sample = folder / checked.sample
+    if not sample.is_file():
+        raise ValueError(f"{folder}: no {checked.sample}")
+    if not isinstance(json.loads(sample.read_text(encoding="utf-8")), dict):
+        raise ValueError(f"{folder}: {checked.sample} is not an object")
+    module = importlib.import_module(f"{package}.{folder.name}")
     if not callable(getattr(module, "fetch", None)):
-        raise ValueError("no fetch(settings, now)")
-    folder = Path(module.__file__).parent
-    if not (folder / "sample.json").is_file():
-        raise ValueError("no sample.json")
-    if not isinstance(json.loads((folder / "sample.json").read_text(encoding="utf-8")), dict):
-        raise ValueError("sample.json is not an object")
-    settings = dict(getattr(module, "SETTINGS", {}))
-    if not all(isinstance(key, str) and isinstance(value, str) for key, value in settings.items()):
-        raise ValueError("SETTINGS must map env names to default strings")
-    secrets, required = _names(module, "SECRETS"), _names(module, "REQUIRED")
-    timeout = getattr(module, "TIMEOUT", TIMEOUT)
-    return Plugin(name, module, timedelta(seconds=interval), settings, secrets, required, float(timeout), folder)
+        raise ValueError(f"{folder}: no fetch(settings, now)")
+    return Plugin(folder.name, module, checked, Path(module.__file__).parent)
 
 
 def discover(folder: Path | None = None, package: str = __name__) -> list[Plugin]:
@@ -98,7 +98,7 @@ def discover(folder: Path | None = None, package: str = __name__) -> list[Plugin
         if not info.ispkg or info.name.startswith("_"):
             continue
         try:
-            found.append(_load(info.name, importlib.import_module(f"{package}.{info.name}")))
+            found.append(load(folder / info.name, package))
         except (Exception, SystemExit) as error:  # noqa: BLE001 - one broken plug-in never stops the others
             log.warning("plug-in %s not loaded: %s: %s", info.name, type(error).__name__, error)
     return found
@@ -198,7 +198,10 @@ class Runner:
                     store.save_plugin(plugin.name, data, as_of, self.path)
                     error = None
         except Exception as failure:  # noqa: BLE001 - the last good data stays
-            error = f"{type(failure).__name__}: {failure}"[:200]
+            error = f"{type(failure).__name__}: {failure}"
+            for secret in plugin.secrets():  # an error text can carry a key, for example in a URL
+                error = error.replace(secret, "***")
+            error = error[:200]
             log.warning("plug-in %s: fetch failed, last good data kept: %s", plugin.name, error)
         return error
 

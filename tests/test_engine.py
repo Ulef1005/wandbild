@@ -242,14 +242,14 @@ def test_the_app_starts_no_engine_without_app_engine(monkeypatch):
 
 def test_app_engine_uses_the_frame_adapters_and_the_renderer(monkeypatch):
     from fastapi.testclient import TestClient
-    from wandbild import app as app_module, render, tv_frame
+    from wandbild import app as app_module, displays, render
     started = []
     monkeypatch.setattr(engine.Engine, "start", lambda self: started.append(self))
     monkeypatch.setattr(engine.Engine, "stop", lambda self: None)
     monkeypatch.setenv("APP_ENGINE", "1")
     with TestClient(app_module.app):
         pass
-    assert started[0].factory is tv_frame.factory and isinstance(started[0].render, render.Renderer)
+    assert started[0].factory is displays.factory and isinstance(started[0].render, render.Renderer)
 
 
 def test_a_failed_pass_does_not_end_the_loop(world, monkeypatch):

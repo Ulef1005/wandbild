@@ -1,0 +1,25 @@
+{
+  "id": "hallway",
+  "name": "Hallway",
+  "description": "The day's data the hallway display already gathers, read from the file its push writes.",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "settings": [
+    {
+      "key": "file",
+      "label": "Hallway file",
+      "help": "The JSON file the hallway push writes.",
+      "type": "path",
+      "required": true,
+      "env": "APP_HALLWAY_FILE"
+    }
+  ],
+  "sizes": [
+    "cell",
+    "wide",
+    "full"
+  ],
+  "hosts": [],
+  "interval": 1800,
+  "timeout": 10
+}

@@ -1,6 +1,6 @@
 # 0012. Plug-ins: one folder per data source
 
-- **Status:** accepted
+- **Status:** superseded by [0013](0013-plugin-and-display-contract.md) (its Decision section)
 - **Date:** 2026-12-10
 - **Decided by:** the maintainer; this public record restates the plug-in part of a decision that was recorded in the private repository before the public snapshot (2026-12-08)
 

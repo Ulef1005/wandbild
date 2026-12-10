@@ -41,7 +41,7 @@ RESERVED = {"from", "until", "sources", "failing", "plan", "fetched_at"}  # the 
 ENV_KEYS = ("url_env", "user_env", "password_env")
 MAX_EVENTS = 2000  # per calendar, after the title filter
 MAX_OCCURRENCES = 20_000  # per calendar, before it: a FREQ=MINUTELY entry fails the calendar, not the app
-MAX_CALENDARS = 4  # TIMEOUT counts four, one after the other
+MAX_CALENDARS = 4  # READ_ALL counts four, one after the other
 ICAL_MAX_BYTES = 5_000_000  # an iCal feed holds its whole history
 PLUGIN = "calendars"
 FRESH = timedelta(hours=6)
@@ -51,10 +51,9 @@ READ_TIMEOUT = 30  # seconds per calendar, the whole answer; the family calendar
 WAIT = False  # the read runs beside the request; tests set True to read in the call
 DEFAULT_WEEKDAYS = ["School day"] * 5 + ["Free day"] * 2
 
-# The plug-in: the runner's reads, beside the reads on use below.
-INTERVAL = FRESH.total_seconds()
-SETTINGS: dict[str, str] = {}
-TIMEOUT = MAX_CALENDARS * 2 * READ_TIMEOUT + 15  # one after the other; a body's deadline is checked between
+# The plug-in: the runner's reads, beside the reads on use below. plugin.json holds the interval (FRESH) and the
+# timeout, which is READ_ALL (a test keeps them equal).
+READ_ALL = MAX_CALENDARS * 2 * READ_TIMEOUT + 15  # one after the other; a body's deadline is checked between
 # receives, so one calendar can take up to twice READ_TIMEOUT
 
 _last_failure: datetime | None = None
@@ -368,7 +367,7 @@ def fetch(settings: dict, now: datetime) -> dict:
     one, so Home Assistant is asked once."""
     global _last_failure
     before = stored()
-    if not _reading.acquire(timeout=TIMEOUT):
+    if not _reading.acquire(timeout=READ_ALL):
         raise TimeoutError("a read on use is still running")
     try:
         row = stored()

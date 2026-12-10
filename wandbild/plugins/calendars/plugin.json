@@ -1,0 +1,34 @@
+{
+  "id": "calendars",
+  "name": "Calendars",
+  "description": "The calendars the day-type rules name, from Home Assistant, iCal or CalDAV.",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "settings": [
+    {
+      "key": "ha_url",
+      "label": "Home Assistant URL",
+      "help": "Used when a calendar of the plan is in Home Assistant.",
+      "type": "url",
+      "env": "HA_URL"
+    },
+    {
+      "key": "ha_token",
+      "label": "Home Assistant token",
+      "help": "A long-lived access token.",
+      "secret": true,
+      "env": "HA_LONG_LIVED_TOKEN"
+    }
+  ],
+  "sizes": [
+    "cell",
+    "wide",
+    "full"
+  ],
+  "hosts": [
+    "setting:ha_url",
+    "plan"
+  ],
+  "interval": 21600,
+  "timeout": 255
+}

@@ -31,11 +31,16 @@ def folder(tmp_path, monkeypatch):
         gate.set()  # no fetch thread outlives its test
 
 
-def add(root, name, body, interval=600, sample=None, extra=""):
+def add(root, name, body, interval=600, sample=None, extra="", timeout=60, settings=(), sample_file=None,
+        **manifest):
+    """A fake plug-in folder: plugin.json, __init__.py with `fetch` running `body`, and sample.json."""
     folder = root / name
     folder.mkdir()
+    (folder / "plugin.json").write_text(json.dumps({
+        "id": name, "name": name, "version": "0.1.0", "wandbild": ">=0.1", "description": "A fake plug-in.",
+        "sizes": ["cell"], "interval": interval, "timeout": timeout, "settings": list(settings),
+        **({"sample": sample_file} if sample_file else {}), **manifest}))
     (folder / "__init__.py").write_text(textwrap.dedent(f"""
-        INTERVAL = {interval}
         {extra}
         def fetch(settings, now):
         """) + textwrap.indent(textwrap.dedent(body), "    "))
@@ -95,7 +100,7 @@ def test_one_raising_and_one_hanging_never_stop_a_third(folder):
     GATES["hang"] = threading.Event()
     add(root, "raising", "raise RuntimeError('service down')")
     add(root, "hanging", f"import {__name__} as t\nt.GATES['hang'].wait(10)\nreturn {{'late': True}}",
-        extra="TIMEOUT = 30")
+        timeout=30)
     add(root, "fine", "return {'ok': True}")
     r = runner(folder)
     started = r.tick(T0)
@@ -136,20 +141,20 @@ def test_a_failure_keeps_the_last_good_data(folder):
 
 
 def test_an_unset_secret_means_no_fetch(folder, monkeypatch):
-    monkeypatch.delenv("FAKE_PLUGIN_TOKEN", raising=False)
-    add(folder[0], "secret", "return {'token': settings['FAKE_PLUGIN_TOKEN']}",
-        extra="SECRETS = ('FAKE_PLUGIN_TOKEN',)")
+    monkeypatch.delenv("APP_SECRET_TOKEN", raising=False)
+    add(folder[0], "secret", "return {'token': settings['token']}",
+        settings=[{"key": "token", "label": "Token", "secret": True, "required": True}])
     r = runner(folder)
     assert r.tick(T0) == [] and r.status(T0)[0]["configured"] is False
-    monkeypatch.setenv("FAKE_PLUGIN_TOKEN", "abc")
+    monkeypatch.setenv("APP_SECRET_TOKEN", "abc")
     run(r)
     assert store.plugin("secret")[0] == {"token": "abc"}
 
 
 def test_settings_have_defaults(folder, monkeypatch):
-    monkeypatch.delenv("FAKE_PLUGIN_FILE", raising=False)
-    add(folder[0], "setting", "return {'file': settings['FAKE_PLUGIN_FILE']}",
-        extra="SETTINGS = {'FAKE_PLUGIN_FILE': '/default'}")
+    monkeypatch.delenv("APP_SETTING_FILE", raising=False)
+    add(folder[0], "setting", "return {'file': settings['file']}",
+        settings=[{"key": "file", "label": "File", "default": "/default"}])
     r = runner(folder)
     run(r)
     assert store.plugin("setting")[0] == {"file": "/default"}
@@ -288,7 +293,8 @@ def test_calendars_is_a_plugin_under_both_names(monkeypatch):
     from wandbild.plugins import calendars
     assert wandbild.calendars is calendars
     plugin = {p.name: p for p in _real_discover()}["calendars"]
-    assert plugin.interval == timedelta(hours=6) and plugin.timeout > 2 * calendars.READ_TIMEOUT
+    assert plugin.interval == calendars.FRESH == timedelta(hours=6) and plugin.timeout == calendars.READ_ALL
+    assert plugin.timeout > 2 * calendars.READ_TIMEOUT
     assert calendars.usable(plugin.sample())
     assert not plugin.configured()
     monkeypatch.setenv("HA_URL", "http://127.0.0.1:9")
@@ -314,16 +320,16 @@ def test_the_runner_stores_the_calendars_row(monkeypatch):
 # --- review round 1 -----------------------------------------------------------------------------------------------
 
 
-def test_secrets_as_one_string_are_refused(folder):
+def test_a_manifest_that_does_not_match_is_left_out(folder):
     root, package = folder
-    add(root, "bad", "return {}", extra='SECRETS = "TOKEN"')
+    add(root, "bad", "return {}", settings=[{"key": "token", "label": "Token", "secret": "yes please"}])
     add(root, "good", "return {}")
     assert [p.name for p in _real_discover(root, package)] == ["good"]
 
 
 def test_a_required_setting_with_a_default_counts(folder):
     root, package = folder
-    add(root, "dflt", "return {}", extra='SETTINGS = {"WHERE": "/x"}; REQUIRED = ("WHERE",)')
+    add(root, "dflt", "return {}", settings=[{"key": "where", "label": "Where", "default": "/x", "required": True}])
     assert _real_discover(root, package)[0].configured()
 
 
@@ -501,7 +507,7 @@ def test_the_hallway_file_may_start_with_a_tilde(tmp_path, monkeypatch):
 
 def test_bad_settings_or_an_exit_at_import_leave_only_that_plugin_out(folder):
     root, package = folder
-    add(root, "a_bad_settings", "return {}", extra="SETTINGS = {1: 'x'}")
+    add(root, "a_bad_settings", "return {}", settings=[{"key": 1, "label": "x"}])
     (root / "b_exits").mkdir()
     (root / "b_exits" / "__init__.py").write_text("import sys\nsys.exit(1)")
     add(root, "good", "return {'n': 1}")
@@ -523,3 +529,43 @@ def test_the_calendars_fetch_reads_when_the_row_is_old(monkeypatch):
     store.save_plugin(calendars.PLUGIN, {"from": "old"}, T0 - timedelta(hours=6))
     monkeypatch.setattr(calendars, "collect", lambda now, previous=None, plan=None: {"read": True})
     assert calendars.fetch({}, T0) == {"read": True}
+
+
+# --- #79: every real plug-in folder loads strictly ----------------------------------------------------------------
+
+
+def test_a_hidden_required_setting_does_not_block(folder):
+    root, package = folder
+    add(root, "cond", "return {}", settings=[
+        {"key": "mode", "label": "Mode", "default": "ha"},
+        {"key": "url", "label": "URL", "required": True, "show_if": {"key": "mode", "equals": "ical"}}])
+    plugin = _real_discover(root, package)[0]
+    assert plugin.configured()
+
+
+def test_the_manifest_names_the_sample_file(folder):
+    root, package = folder
+    add(root, "named", "return {}", sample=False, sample_file="demo.json")
+    (root / "named" / "demo.json").write_text('{"invented": 1}')
+    assert _real_discover(root, package)[0].sample() == {"invented": 1}
+
+
+def test_a_secret_is_cut_from_the_logged_error(folder, monkeypatch, caplog):
+    monkeypatch.setenv("APP_LEAKY_KEY", "s3cr3t-value")
+    add(folder[0], "leaky", "raise OSError('GET https://api.example.org/?key=' + settings['key'] + ' failed')",
+        settings=[{"key": "key", "label": "Key", "secret": True, "required": True}])
+    r = runner(folder)
+    run(r)
+    error = r.status(T0)[0]["last_error"]
+    assert "s3cr3t-value" not in error and "***" in error and "s3cr3t-value" not in caplog.text
+
+
+def test_every_real_plugin_folder_loads_strictly():
+    """A folder whose manifest, sample or fetch is wrong fails here, naming the file and the field, not only in a log."""
+    from pathlib import Path
+    root = Path(plugins.__file__).parent
+    folders = sorted(path for path in root.iterdir() if path.is_dir() and not path.name.startswith(("_", ".")))
+    assert {folder.name for folder in folders} >= {"calendars", "hallway", "vault"}
+    for folder in folders:
+        loaded = plugins.load(folder)
+        assert loaded.name == folder.name and loaded.manifest.id == folder.name

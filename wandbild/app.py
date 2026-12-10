@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from typing import Literal
 
-from . import __version__, calendars, compose, daytype, engine, layouts, notice, playlist, plugins, render, store, tv_frame
+from . import __version__, calendars, compose, daytype, displays, engine, layouts, notice, playlist, plugins, render, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -26,11 +26,11 @@ log = logging.getLogger(__name__)
 
 
 def start_engine(app: FastAPI) -> engine.Engine | None:
-    """The engine runs only with APP_ENGINE=1 (ADR 0007). It uses the TV adapters of tv_frame and the renderer,
+    """The engine runs only with APP_ENGINE=1 (ADR 0007). It uses the display adapters (wandbild.displays) and the renderer,
     unless app.state carries others (the tests)."""
     if os.environ.get("APP_ENGINE") != "1":
         return None
-    factory = getattr(app.state, "tv_factory", None) or tv_frame.factory
+    factory = getattr(app.state, "tv_factory", None) or displays.factory
     if os.environ.get("APP_PLUGINS") != "1":
         log.warning("APP_PLUGINS is not 1: nothing fetches data, so every block of a layout screen says it has none")
     composer = compose.Composer(compose.runner_data(getattr(app.state, "plugins", None)))

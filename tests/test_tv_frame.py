@@ -6,7 +6,7 @@ import types
 
 import pytest
 
-from wandbild import tv_frame
+from wandbild import displays, tv_frame
 from wandbild.tv import OutsideSession, TvError, TvState
 from wandbild.tv_frame import FrameAdapter2022
 
@@ -179,9 +179,9 @@ def test_calls_outside_a_session_are_refused(paired, library):
 
 
 def test_the_factory_picks_the_adapter_by_name():
-    assert isinstance(tv_frame.factory(ROW), FrameAdapter2022)
+    assert isinstance(displays.factory(ROW), FrameAdapter2022)
     with pytest.raises(TvError, match="no adapter"):
-        tv_frame.factory({**ROW, "adapter": "frame-2024"})
+        displays.factory({**ROW, "adapter": "frame-2024"})
 
 
 def test_a_nested_session_keeps_the_outer_one(paired, library):

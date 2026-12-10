@@ -57,6 +57,22 @@ socket.socket.connect = blocked_connect
 socket.socket.connect_ex = blocked_connect_ex
 
 
+def _plugin_env_names() -> list[str]:
+    """Every env name a plug-in folder's settings read (the template's too), so a test never sees the host's value."""
+    from pathlib import Path
+
+    from wandbild import manifest, plugins
+    names = []
+    for path in sorted(Path(plugins.__file__).parent.glob("*/plugin.json")):
+        try:
+            checked = manifest.plugin(path.parent) if not path.parent.name.startswith("_") else \
+                manifest.PluginManifest.model_validate_json(path.read_text(encoding="utf-8"))
+        except (manifest.ManifestError, ValueError):
+            continue  # the strict test names a broken manifest
+        names += [checked.env_name(setting) for setting in checked.settings]
+    return names
+
+
 @pytest.fixture(autouse=True)
 def isolated_db(tmp_path, monkeypatch):
     path = tmp_path / "app.db"
@@ -68,7 +84,7 @@ def isolated_db(tmp_path, monkeypatch):
         if name.startswith("APP_TOKEN_"):
             monkeypatch.delenv(name)
     monkeypatch.setenv("APP_TOKEN_TEST", "test-token")
-    for name in ("APP_PLUGINS", "APP_HALLWAY_FILE", "APP_VAULT"):  # no test starts the runner or reads real data
+    for name in ("APP_PLUGINS", *_plugin_env_names()):  # no test starts the runner or reads real data
         monkeypatch.delenv(name, raising=False)
     for name in ("HA_URL", "HA_LONG_LIVED_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):  # no test reads HA or sends
         monkeypatch.delenv(name, raising=False)

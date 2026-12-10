@@ -521,30 +521,30 @@ def test_the_vault_plugin_imports_only_when_cards_json_changed(tmp_path, monkeyp
     calls = []
     real = vault.import_
     monkeypatch.setattr(vault, "import_", lambda *a, **k: calls.append(1) or real(*a, **k))
-    data = plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+    data = plugin.fetch({"folder": str(folder)}, NOW)
     assert data["cards"] == 2 and data["added"] == 2 and data["refused"] == []
     store.save_plugin("vault", data, NOW)
-    assert plugin.fetch({"APP_VAULT": str(folder)}, NOW) == data and len(calls) == 1  # unchanged: one read only
+    assert plugin.fetch({"folder": str(folder)}, NOW) == data and len(calls) == 1  # unchanged: one read only
     write_cards(folder, [card(1, "rain.jpg"), card(2, "clouds.jpg", family="retired")])
-    data = plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+    data = plugin.fetch({"folder": str(folder)}, NOW)
     assert len(calls) == 2 and data["cards"] == 1 and data["retired"] == 1
     (folder / "pictures" / "rain.jpg").write_bytes(b"changed")  # a picture changed, cards.json did not
-    data = plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+    data = plugin.fetch({"folder": str(folder)}, NOW)
     assert len(calls) == 3 and data["refused"] == [] and data["updated"] == 1
 
 
 def test_the_vault_plugin_never_retires_a_missing_card_and_raises_on_a_refused_file(tmp_path):
     from wandbild.plugins import vault as plugin
     folder = make_vault(tmp_path, _pics(12))
-    plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+    plugin.fetch({"folder": str(folder)}, NOW)
     write_cards(folder, _pics(1))
-    data = plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+    data = plugin.fetch({"folder": str(folder)}, NOW)
     assert data["gone"] == 11 and data["retired"] == 0 and data["cards"] == 12
     write_cards(folder, [{"id": 99}])
     with pytest.raises(ValueError, match="no card of cards.json was accepted"):
-        plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+        plugin.fetch({"folder": str(folder)}, NOW)
     with pytest.raises(FileNotFoundError):
-        plugin.fetch({"APP_VAULT": str(tmp_path / "none")}, NOW)
+        plugin.fetch({"folder": str(tmp_path / "none")}, NOW)
     assert all(row["retired_at"] is None for row in store.vault_cards().values())
 
 
@@ -561,7 +561,7 @@ def test_the_vault_plugin_imports_again_for_each_part_of_its_key(tmp_path, monke
     monkeypatch.setattr(vault, "import_", lambda *a, **k: calls.append(1) or real(*a, **k))
 
     def tick():
-        store.save_plugin("vault", plugin.fetch({"APP_VAULT": str(folder)}, NOW), NOW)
+        store.save_plugin("vault", plugin.fetch({"folder": str(folder)}, NOW), NOW)
     tick()
     tick()
     assert len(calls) == 1
@@ -584,10 +584,10 @@ def test_the_vault_plugin_imports_again_for_each_part_of_its_key(tmp_path, monke
 def test_the_vault_plugin_caps_retired_marks_and_reads_odd_names(tmp_path):
     from wandbild.plugins import vault as plugin
     folder = make_vault(tmp_path, _pics(12))
-    plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+    plugin.fetch({"folder": str(folder)}, NOW)
     write_cards(folder, [{**c, "family": "retired"} for c in _pics(11)] + _pics(12)[11:])
     with pytest.raises(ValueError, match="would retire 11 of 12"):
-        plugin.fetch({"APP_VAULT": str(folder)}, NOW)
+        plugin.fetch({"folder": str(folder)}, NOW)
     assert all(row["retired_at"] is None for row in store.vault_cards().values())
 
 
@@ -600,7 +600,7 @@ def test_the_vault_plugin_reads_a_picture_name_that_is_not_utf8(tmp_path):
     except (OSError, UnicodeEncodeError):
         pytest.skip("this file system refuses names that are not UTF-8")
     write_cards(folder, _pics(12))
-    assert plugin.fetch({"APP_VAULT": str(folder)}, NOW)["cards"] == 12
+    assert plugin.fetch({"folder": str(folder)}, NOW)["cards"] == 12
 
 
 def test_a_first_import_with_no_accepted_card_raises(tmp_path):
@@ -620,9 +620,9 @@ def test_a_card_written_during_the_import_is_imported_next(tmp_path, monkeypatch
         shutil.copy(PICS / "clouds.jpg", folder / "pictures" / "clouds.jpg")
         return result
     monkeypatch.setattr(vault, "import_", import_then_write)
-    store.save_plugin("vault", plugin.fetch({"APP_VAULT": str(folder)}, NOW), NOW)
+    store.save_plugin("vault", plugin.fetch({"folder": str(folder)}, NOW), NOW)
     monkeypatch.setattr(vault, "import_", real)
-    assert plugin.fetch({"APP_VAULT": str(folder)}, NOW)["cards"] == 2
+    assert plugin.fetch({"folder": str(folder)}, NOW)["cards"] == 2
 
 
 def test_a_small_vault_is_not_retired_whole_by_marks(tmp_path):
@@ -652,7 +652,7 @@ def test_a_marked_card_and_a_new_one_import_in_the_plugin(tmp_path):
     folder = make_vault(tmp_path, [card(1, "rain.jpg")])
     vault.import_(folder, now=NOW)
     write_cards(folder, [card(1, "rain.jpg", family="retired"), card(2, "rain.jpg")])
-    assert plugin.fetch({"APP_VAULT": str(folder)}, NOW)["cards"] == 1
+    assert plugin.fetch({"folder": str(folder)}, NOW)["cards"] == 1
 
 
 def test_every_refusal_is_printed_on_its_own_line(tmp_path, capsys):

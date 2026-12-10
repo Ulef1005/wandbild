@@ -15,6 +15,12 @@ Never put personal data in an issue: no real records, addresses, host names or k
 
 New issues get the `needs-triage` label and land in the **Ideas and bugs** milestone's triage, which runs weekly. Triage adds the maintainer's part as a comment: for a bug, whether it was reproduced, the cause, the fix, the test and any UI design; for an idea, what exists, the decisions, the proposed design, the UI design, facts still to confirm and what is out of scope. The issue is marked `approved` once scope and decisions are settled. The open milestones show the order.
 
+## Where you can help
+
+- **Open for pull requests:** plug-ins ([Add a plug-in](docs/developer/add-a-plugin.md)), display adapters ([Add a display](docs/developer/add-a-display.md)), docs, translations and tests. [Most wanted plug-ins (#93)](https://github.com/Ulef1005/wandbild/issues/93) lists what people ask for.
+- **Ask in an issue first:** the engine, the API contract, sign-in, secrets and storage.
+- **Maintainers only:** releases, deploys and the CI gates.
+
 ## Contributions that are welcome
 
 - Bug fixes with a test that fails before the fix.
