@@ -2,7 +2,7 @@
 
 **One app for every screen on your wall that should show more than a black rectangle.** Wandbild composes what each screen shows across the day: a painting in the morning, the children's timetable before school, tomorrow's appointments in the evening, family photos at the weekend. You decide what goes where and when. It runs on your own server, with no cloud of its own.
 
-![A Samsung Frame TV on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right](design/screens/12-school-morning-wall/light-1920.png)
+![A TV on the wall on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right](design/screens/12-school-morning-wall/readme-hero.png)
 
 *An approved design for the school-morning screen, with an invented family (Mia, Jonas and Alex). The painting is public domain.*
 
@@ -36,6 +36,8 @@ A slot plan per display: Early, Day, Afternoon, Evening and Night, each with its
 
 Templates set where art and information sit: art only, or art beside one or two columns of data, from three quarters of the screen down to a third. A plug-in can bring its own design for an area of the screen.
 
+<img src="design/screens/17-admin-templates/light-1440.png" width="720" alt="The template editor: art and data proportions, art left or right, data columns, a custom design area for the weather card, and a preview">
+
 **Today:** fixed layouts. The editor is [milestone 2](https://github.com/Ulef1005/wandbild/milestone/2).
 
 ### Your art and photos
@@ -49,6 +51,8 @@ Drop in any pictures; an AI model of your choice writes the title, the artist an
 ### Your data sources
 
 Plug-ins bring in the calendar, the weather, school timetables, the waste collection, a Home Assistant dashboard, family photos and anything else with an API. A plug-in is a folder with a config file or a little code; each one has a rule for when it is relevant, so the screen shows the bin only the evening before.
+
+<img src="design/screens/18-admin-plugins/light-1440.png" width="720" alt="The plug-ins page: calendar, weather, timetables, pollen, bin days, birthdays, an energy dashboard and family photos with their last fetch, and the pollen plug-in's settings with a test fetch">
 
 **Today:** calendar and picture-vault plug-ins. Plug-ins by config or code are [milestone 4](https://github.com/Ulef1005/wandbild/milestone/4); [milestone 5](https://github.com/Ulef1005/wandbild/milestone/5) is a list of new plug-ins waiting for you.
 
