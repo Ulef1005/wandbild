@@ -36,7 +36,7 @@ APP_VENV=.venv bash scripts/check.sh
 
 ## Pull requests
 
-**Until the first deploy (milestone D), changes land straight on `main`, without a pull request.** Before each push, `APP_VENV=.venv APP_LOCAL_TESTS=1 bash scripts/check.sh` is green on your machine and the change is reviewed; the `check` run on `main` confirms it, and a red run is fixed before anything else. Dependabot's version updates are paused for the same time. From that deploy on, every change goes through a pull request under the rules below.
+Every change goes through a pull request. Fork the repo, make a branch from `main`, and open the pull request against `main`; the maintainer reviews it and merges it once the `check` run is green. Before each push, `APP_VENV=.venv APP_LOCAL_TESTS=1 bash scripts/check.sh` is green on your machine.
 
 - One concern per pull request: one feature, or one batch of related fixes (same issue, review round or area) with a commit per fix. Unrelated changes go in separate pull requests. With tests, `scripts/check.sh` green before the push, and the `check` run green on the latest commit before the merge.
 - A draft pull request runs no check; marking it ready starts the one run.
