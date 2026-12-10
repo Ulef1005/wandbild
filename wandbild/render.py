@@ -106,6 +106,7 @@ class Renderer:
             folder = (self.state or store.state_dir()) / "pictures"
             folder.mkdir(parents=True, exist_ok=True)
             base = os.path.realpath(folder)
+            folder = Path(base)  # resolved, so _tidy compares the same spelling as `out`
             out = Path(os.path.realpath(os.path.join(base, f"{name}-{key}.jpg")))
             if not str(out).startswith(base + os.sep):  # the name keeps letters, digits, "-" and "_" only
                 raise RenderError(f"screen {slot.get('screen')!r}: picture would be written outside {folder}")

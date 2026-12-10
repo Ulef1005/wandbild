@@ -90,6 +90,7 @@ class Composer:
         folder.mkdir(parents=True, exist_ok=True)
         name = "".join(c if c.isalnum() or c == "-" else "_" for c in screen)[:40]
         base = os.path.realpath(folder)
+        folder = Path(base)  # resolved, so _tidy compares the same spelling as `out`
         out = Path(os.path.realpath(os.path.join(base, f"{name}-{hashlib.sha256(text).hexdigest()[:24]}.html")))
         if not str(out).startswith(base + os.sep):  # the name keeps letters, digits and "-" only; checked again
             raise ValueError(f"page {name!r} would be written outside {folder}")

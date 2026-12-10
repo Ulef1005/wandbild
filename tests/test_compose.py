@@ -239,3 +239,16 @@ def test_two_blocks_of_one_page_get_two_cards_when_two_fit(tmp_path, monkeypatch
     data = {**TWO, "weather": {**SAMPLE["weather"], "cond": "Regen"}}
     html = composer(tmp_path, data=data, folder=folder).html("school-morning", DAY)
     assert (folder / "pictures" / "sun.jpg").as_uri() in html and (folder / "pictures" / "other.jpg").as_uri() in html
+
+
+def test_a_reused_page_stays_when_the_pages_folder_is_a_link(tmp_path):
+    import os
+    real = tmp_path / "elsewhere"
+    real.mkdir()
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "pages").symlink_to(real)
+    made = composer(tmp_path, folder=tmp_path / "none")
+    page = made.page("evening-test", "school", DAY)
+    os.utime(page, (0, 0))  # older than a day, and still the page this text makes
+    assert made.page("evening-test", "school", DAY) == page
+    assert page.is_file()
