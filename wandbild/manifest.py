@@ -1,0 +1,199 @@
+"""Manifests (ADR 0013): `plugin.json` in every plug-in folder, `display.json` in every display adapter folder.
+
+The models below are the one definition of both. They check each manifest when Wandbild loads a folder, and they
+generate the published JSON schemas in docs/schema/: `python -m wandbild.manifest schema` writes them again (needed
+after a pydantic update changes their text; a test says so).
+
+A manifest that does not match raises ManifestError, whose message names the file and the field.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from . import __version__
+
+SCHEMAS = Path(__file__).resolve().parent.parent / "docs" / "schema"
+VERSION = r"^\d+\.\d+\.\d+$"
+WORKS_WITH = re.compile(r"^(>=|<|==)(\d+(?:\.\d+){0,2})$")
+SIZES = ("cell", "wide", "full")  # how much of a screen a plug-in's data can fill; the blocks read it from #27 on
+
+
+class ManifestError(ValueError):
+    """A manifest that is missing, not JSON, or does not match its model; the message names the field."""
+
+
+def _parts(version: str) -> tuple[int, int, int]:
+    numbers = [int(part) for part in version.split(".")]
+    return tuple((numbers + [0, 0])[:3])  # type: ignore[return-value]
+
+
+def works_with(spec: str, version: str = __version__) -> bool:
+    """Whether `version` is in the range `spec`: comma-separated terms such as ">=0.1,<1.0"."""
+    have = _parts(version)
+    for term in spec.split(","):
+        match = WORKS_WITH.match(term.strip())
+        if not match:
+            raise ValueError(f"{term.strip()!r} is not a version term such as '>=0.1' or '<1.0'")
+        operator, want = match.group(1), _parts(match.group(2))
+        if not {">=": have >= want, "<": have < want, "==": have == want}[operator]:
+            return False
+    return True
+
+
+class Setting(BaseModel):
+    """One setting: what the admin form shows, and where its value comes from."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]*$", description="The key `fetch` reads it by.")
+    label: str = Field(min_length=1, description="The form's label.")
+    help: str = Field("", description="One line under the field.")
+    type: Literal["text", "number", "boolean", "choice", "url", "path"] = "text"
+    default: str = Field("", description="Used when nothing is set; always a string, as the environment holds.")
+    choices: list[str] = Field(default_factory=list, description="The values a `choice` setting allows.")
+    secret: bool = Field(False, description="Never shown or logged; comes from the host's secret manager.")
+    required: bool = Field(False, description="The folder is not configured until it is set.")
+    env: str | None = Field(
+        None, pattern=r"^[A-Z][A-Z0-9_]*$",
+        description="Only for names that existed before ADR 0013; otherwise the name is APP_<ID>_<KEY>.")
+
+    @model_validator(mode="after")
+    def _choices(self) -> Setting:
+        if self.type == "choice" and not self.choices:
+            raise ValueError("a choice setting needs choices")
+        if self.type != "choice" and self.choices:
+            raise ValueError("only a choice setting has choices")
+        if self.choices and self.default and self.default not in self.choices:
+            raise ValueError(f"default {self.default!r} is not one of the choices")
+        return self
+
+
+class _Manifest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1)
+    version: str = Field(pattern=VERSION, description="The folder's own version, X.Y.Z.")
+    wandbild: str = Field(description="The Wandbild versions it works with, such as '>=0.1,<1.0'.")
+    description: str = Field(min_length=1)
+    settings: list[Setting] = Field(default_factory=list)
+
+    @field_validator("wandbild")
+    @classmethod
+    def _range(cls, spec: str) -> str:
+        works_with(spec)  # raises on a term it cannot read
+        return spec
+
+    @field_validator("settings")
+    @classmethod
+    def _unique(cls, settings: list[Setting]) -> list[Setting]:
+        keys = [setting.key for setting in settings]
+        if len(keys) != len(set(keys)):
+            raise ValueError("two settings share a key")
+        return settings
+
+
+class PluginManifest(_Manifest):
+    """plugin.json: a data source."""
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", description="The folder's name, and its name in the store.")
+    sizes: list[Literal["cell", "wide", "full"]] = Field(min_length=1, description="What its data can fill.")
+    hosts: list[str] = Field(
+        default_factory=list,
+        description="Hosts it calls: a host name, 'setting:<key>' when a setting holds it, or 'plan' when the "
+                    "stored plan does. Declared and checked in review, not enforced (ADR 0013).")
+    interval: int = Field(gt=0, description="Seconds between fetches; its data counts as old after twice that.")
+    timeout: int = Field(60, gt=0, description="Seconds a fetch may take before it counts as hanging.")
+
+    @model_validator(mode="after")
+    def _hosts(self) -> PluginManifest:
+        keys = {setting.key for setting in self.settings}
+        for host in self.hosts:
+            if host.startswith("setting:") and host.removeprefix("setting:") not in keys:
+                raise ValueError(f"host {host!r} names no setting")
+            if not (host == "plan" or host.startswith("setting:") or re.fullmatch(r"[a-z0-9.-]+", host)):
+                raise ValueError(f"host {host!r} is not a host name, 'setting:<key>' or 'plan'")
+        return self
+
+    def env_name(self, setting: Setting) -> str:
+        return setting.env or f"APP_{self.id.upper()}_{setting.key.upper()}"
+
+
+class Capabilities(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sizes: list[str] = Field(min_length=1, description="Picture sizes it takes, 'WIDTHxHEIGHT'.")
+    power: bool = Field(description="It can switch the screen on and off.")
+    read: bool = Field(description="It can read what the screen shows.")
+    delivery: Literal["push", "pull"] = Field(description="push: Wandbild sends the picture; pull: the screen fetches it.")
+
+    @field_validator("sizes")
+    @classmethod
+    def _sizes(cls, sizes: list[str]) -> list[str]:
+        for size in sizes:
+            if not re.fullmatch(r"[1-9]\d{2,4}x[1-9]\d{2,4}", size):
+                raise ValueError(f"size {size!r} is not WIDTHxHEIGHT")
+        return sizes
+
+
+class DisplayManifest(_Manifest):
+    """display.json: a display adapter."""
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]*$", description="Stored in tvs.adapter; the folder is the id with _ for -.")
+    capabilities: Capabilities
+
+
+def _read(path: Path, model: type[BaseModel]):
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ManifestError(f"{path}: missing") from None
+    except (OSError, ValueError) as error:
+        raise ManifestError(f"{path}: not JSON: {error}") from None
+    try:
+        return model.model_validate(raw)
+    except ValidationError as error:
+        first = error.errors()[0]
+        field = ".".join(str(part) for part in first["loc"]) or "(top level)"
+        raise ManifestError(f"{path}: {field}: {first['msg']}") from None
+
+
+def plugin(folder: Path) -> PluginManifest:
+    """The plug-in folder's checked plugin.json; its id must be the folder's name."""
+    manifest = _read(folder / "plugin.json", PluginManifest)
+    if manifest.id != folder.name:
+        raise ManifestError(f"{folder / 'plugin.json'}: id: {manifest.id!r} is not the folder's name {folder.name!r}")
+    return manifest
+
+
+def display(folder: Path) -> DisplayManifest:
+    """The display folder's checked display.json; the folder's name is its id with _ for -."""
+    manifest = _read(folder / "display.json", DisplayManifest)
+    if manifest.id.replace("-", "_") != folder.name:
+        raise ManifestError(f"{folder / 'display.json'}: id: {manifest.id!r} does not match the folder {folder.name!r}")
+    return manifest
+
+
+def schemas() -> dict[str, str]:
+    """The published schema files, by name, as their text."""
+    return {f"{name}.schema.json": json.dumps(model.model_json_schema(), indent=2, sort_keys=True) + "\n"
+            for name, model in (("plugin", PluginManifest), ("display", DisplayManifest))}
+
+
+def main(argv: list[str]) -> int:
+    if argv != ["schema"]:
+        print("usage: python -m wandbild.manifest schema", file=sys.stderr)
+        return 2
+    SCHEMAS.mkdir(exist_ok=True)
+    for name, text in schemas().items():
+        (SCHEMAS / name).write_text(text, encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
