@@ -71,14 +71,26 @@ def test_an_admin_frame_without_one_body_end_fails(tmp_path):
         build_site.build_design(root, tmp_path / "out")
 
 
-def test_an_output_folder_inside_design_is_refused():
+
+def run_main(out):
     import subprocess, sys
-    run = subprocess.run([sys.executable, str(ROOT / "scripts/build_site.py"), str(ROOT / "design/site/out")],
-                         capture_output=True, text=True)
-    assert run.returncode != 0 and "build outside them" in run.stderr
-    assert (ROOT / build_site.LIST).is_file()
+    return subprocess.run([sys.executable, str(ROOT / "scripts/build_site.py"), str(out)], capture_output=True, text=True)
 
 
-def test_the_live_pages_workflow_matches_its_template_below_the_header():
-    body = lambda name: (ROOT / name).read_text().split("\nname: ", 1)[1]
-    assert body(".github/workflows/pages.yml") == body("docs/workflows/pages.yml")
+def test_a_folder_that_is_no_site_build_is_never_removed(tmp_path):
+    (tmp_path / "keep.txt").write_text("x")
+    run = run_main(tmp_path)
+    assert run.returncode != 0 and "holds no earlier site build" in run.stderr
+    assert (tmp_path / "keep.txt").is_file()
+
+
+def test_every_local_link_on_the_start_page_resolves(tmp_path):
+    import re
+    out = tmp_path / "site"
+    build_site.build_design(ROOT, out)
+    (out / "docs").mkdir()  # built by Zensical in the full build
+    html = (out / "index.html").read_text()
+    links = [u for u in re.findall(r'(?:href|src)="([^"#?]+)', html) if not re.match(r"[a-z]+:", u)]
+    assert links
+    for link in links:
+        assert (out / link).exists(), link

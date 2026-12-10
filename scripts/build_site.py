@@ -22,6 +22,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 LIST = 'design/site/files.txt'
 START = 'design/site/start.html'
+MARKER = '.wandbild-site'
 NAV = '<script src="../../site/nav.js"></script>'
 
 
@@ -92,16 +93,22 @@ def build_docs(out):
         shutil.copytree(Path(tmp) / 'site', out)
 
 
+def is_site(out):
+    """An earlier build: the marker this script writes, or (builds before the marker) the docs site's index page."""
+    return (out / MARKER).is_file() or ((out / 'docs/index.html').is_file() and not (out / '.git').exists())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('out', type=Path)
     out = parser.parse_args().out.resolve()
-    if out == ROOT or ROOT.is_relative_to(out) or out.is_relative_to(ROOT / 'design'):
-        raise SystemExit(f'build_site: {out} would remove the repository or design/; build outside them')
+    if out.exists() and any(out.iterdir()) and not is_site(out):
+        raise SystemExit(f'build_site: {out} is not empty and holds no earlier site build; give an empty or new folder')
     if out.exists():
         shutil.rmtree(out)
     build_docs(out / 'docs')
     build_design(ROOT, out)
+    (out / MARKER).write_text('Built by scripts/build_site.py; the next build replaces this folder.\n')
 
 
 if __name__ == '__main__':
