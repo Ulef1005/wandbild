@@ -14,7 +14,7 @@ A screen on the wall is usually either a picture frame or a dashboard. Art TVs s
 
 ## What it does
 
-Each part below is designed, with invented sample data; the screens shown are approved designs. **Today** says what runs now. Every screen, wireframes included, is in the [clickable design demo](https://ulef1005.github.io/wandbild/).
+Each part below is designed, with invented sample data; the screens shown are approved designs. **Today** says what runs now. Every screen, wireframes included, is in the [clickable design demo](https://ulef1005.github.io/wandbild/design/site/index.html).
 
 ### Your displays
 
