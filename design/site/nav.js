@@ -1,4 +1,4 @@
-// Links the menu of the admin frames AD01 to AD04 on the public site; scripts/build_site.py adds it to those frames.
+// Links the menu of the admin frames AD01 to AD06 on the public site; scripts/build_site.py adds it to every admin frame.
 (() => {
   const GO = {"Plan":"13-admin-slot-plan","Art":"14-admin-vault","Setup":"16-admin-displays","Look":"17-admin-templates","Data":"18-admin-plugins","Templates":"17-admin-templates","Plug-ins":"18-admin-plugins","Slot plan":"13-admin-slot-plan","Vault":"14-admin-vault","Displays":"16-admin-displays","Edit":"15-admin-picture","Back to the vault":"14-admin-vault"};
   const WF = {"Day types":"wf07-day-types","Preview":"wf09-preview","Import":"wf15-art-import","Review":"wf05-art-review","Selection":"wf10-art-selection","Tags":"wf12-tags","Art settings":"wf08-art-settings","Relevance":"wf02-relevance","People":"wf16-people","Settings":"wf14-settings","Getting started":"wf19-start"};

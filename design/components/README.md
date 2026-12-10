@@ -31,7 +31,7 @@ One folder per approved component with `preview.html`, `light.png` and `dark.png
 | CO25 | [TV status](CO25-TvStatus/preview.html) | Wandbild screen, Art Mode, off, normal TV, something else, not as planned, no answer; remote buttons greyed out |
 | CO26 | [Today (TV)](CO26-Today/preview.html) | two entries, too much, nothing on, old weather |
 | CO27 | [Picture (TV)](CO27-Picture/preview.html) | landscape, portrait with its border trimmed, picture missing |
-| CO28 | [Menu (app)](CO28-Menu/preview.html) | the five sections, the logo, the account, a section's pages; the phone layout is in AD01 to AD04 |
+| CO28 | [Menu (app)](CO28-Menu/preview.html) | the five sections, the logo, the account, a section's pages; the phone layout is in AD01 to AD06 |
 | CO29 | [Tag pill (app)](CO29-TagPill/preview.html) | on a card, as a filter (chosen, Few), with its remove button, Add a tag |
 | CO30 | [Icons (app)](CO30-Icons/preview.html) | remove, add, done, drag, edit, open; alone and before a word |
 

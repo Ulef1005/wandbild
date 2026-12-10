@@ -1,4 +1,4 @@
-/* Admin app (#108): the menu CO28, the tag pill CO29, the icons, and the screens Slot plan, Vault, Picture and Displays.
+/* Admin app (#108): the menu CO28, the tag pill CO29, the icons, and the screens Slot plan, Vault, Picture, Displays, Templates and Plug-ins.
    Loaded after components.css. Tokens only; the fixed colours are the TV miniature's white wall and its grey data bars, which are paint (S7). */
 
 /* CO28 menu: sections from the very left, the logo centred, the account on the right; the section's pages below */
@@ -150,7 +150,7 @@ table.sp th.slot input{margin-bottom:var(--tw-s-1)}
 /* AD05 Templates: a template preview names its areas; a custom design area is dashed */
 .scr.tpv{padding:5% 4%}.scr .tpa{flex:1;display:flex;flex-direction:column;gap:5%}
 .scr .tpa>div{flex:2;position:relative;border:1px solid #CFC6B2;padding:5%;display:flex;flex-direction:column;gap:9%;overflow:hidden}
-.scr .tpa>.cust{flex:1;border:2px dashed #6B6253;background:#F6F2E9}
+.scr .tpa.cols2{flex-direction:row}.scr .tpa>.cust{flex:1;border:2px dashed #6B6253;background:#F6F2E9}
 .scr .tpa span{font-size:11px;line-height:1.2;color:#4A4438;font-weight:600}
 .scr .tpa i{display:block;height:9%;background:#DDD3BF}
 .tpl{background:var(--tw-surface);border:1px solid var(--tw-divider);padding:var(--tw-s-3);margin-bottom:var(--tw-s-3)}.tpl.cur{border:2px solid var(--tw-accent)}.tpl .tv{margin-bottom:var(--tw-s-2)}

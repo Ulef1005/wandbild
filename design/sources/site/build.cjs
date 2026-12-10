@@ -24,7 +24,7 @@ const GO = { Plan: '13-admin-slot-plan', Art: '14-admin-vault', Setup: '16-admin
 const WF = { 'Day types': 'wf07-day-types', Preview: 'wf09-preview', Import: 'wf15-art-import',
   Review: 'wf05-art-review', Selection: 'wf10-art-selection', Tags: 'wf12-tags', 'Art settings': 'wf08-art-settings',
   Relevance: 'wf02-relevance', People: 'wf16-people', Settings: 'wf14-settings', 'Getting started': 'wf19-start' };
-const NAV = `// Links the menu of the admin frames AD01 to AD04 on the public site; scripts/build_site.py adds it to those frames.
+const NAV = `// Links the menu of the admin frames AD01 to AD06 on the public site; scripts/build_site.py adds it to every admin frame.
 (() => {
   const GO = ${JSON.stringify(GO)};
   const WF = ${JSON.stringify(WF)};

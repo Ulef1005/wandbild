@@ -158,7 +158,9 @@ const displays = () => `${menu('Displays')}<main class="ad-main"><div class="ad-
 
 // ---------- AD05 Templates (WF03): where art and data sit; which data goes where is set per slot
 // a template preview: the picture in its frame on the white wall, data areas as labelled boxes, a custom area dashed
-const tpv = (id, areas, art = 2) => `<div class="tv"><div class="scr tpv"><div style="flex:${art};display:flex;justify-content:center">${fr(id)}</div><div class="tpa">${areas.map(([k, t]) => `<div class="${k}"><span>${t}</span>${k === 'cust' ? '' : '<i></i><i></i><i></i>'}</div>`).join('')}</div></div></div>`;
+const tpv = (id, areas, art = 2, cols = false) => `<div class="tv"><div class="scr tpv"><div style="flex:${art};display:flex;justify-content:center">${fr(id)}</div><div class="tpa${cols ? ' cols2' : ''}">${areas.map(([k, t]) => `<div class="${k}"><span>${t}</span>${k === 'cust' ? '' : '<i></i><i></i><i></i>'}</div>`).join('')}</div></div></div>`;
+const USED = t => { const ss = []; for (const d of TYPES) for (const [sl, c] of Object.entries(C[d])) if (c[0] === t) ss.push(`${d} › ${sl}`); return ss; };
+const usedBy = t => { const n = USED(t).length; return `Used by ${n} slot${n === 1 ? '' : 's'}`; };
 const tpvArt = id => `<div class="tv"><div class="scr mat" style="background:${P(id).colour}">${fr(id)}</div></div>`;
 const SPLITS = ['Art 100 %', 'Art 3/4 · Data 1/4', 'Art 2/3 · Data 1/3', 'Art 1/2 · Data 1/2', 'Art 1/3 · Data 2/3'];
 const templates = () => `${menu('Templates')}<main class="ad-main"><div class="ad-h"><h1>Templates</h1><button class="btn sm">New template</button></div>
@@ -169,26 +171,26 @@ const templates = () => `${menu('Templates')}<main class="ad-main"><div class="a
 <div><label class="f">Data columns</label><div class="range" role="group" aria-label="Data columns"><button aria-pressed="true">1</button><button aria-pressed="false" disabled>2</button></div><p class="muted">2 columns from Art 1/2 on.</p></div></div>
 <label class="f">Custom design areas</label><div class="tpl row" style="justify-content:space-between"><div><b>Top of the data column, 1/3 high</b><div class="muted">Shows the Weather card from the Weather plug-in</div></div><div class="row tight"><button class="btn sm">Edit</button><button class="btn sm del">${ic('remove')}Remove</button></div></div>
 <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">${ic('add')}Add a custom design area</button></div>
-<p class="muted" style="margin-top:var(--tw-s-2)">A custom design area shows one plug-in's own approved design. With nothing to show, it falls back to the standard blocks.</p>
+<p class="muted" style="margin-top:var(--tw-s-2)">A custom design area shows one plug-in's own approved design. Without one, or with nothing to show, the area falls back to the standard blocks.</p>
 <h2>Preview</h2>${tpv('winter', [['cust', 'Custom: Weather card'], ['d', 'Data 1']])}
-<p class="muted" style="margin-top:var(--tw-s-2)">A template only sets where art and data sit. What goes into Data 1, Data 2 or a custom area is set per slot, in Slot plan. Used by: School day › Early, Free day › Afternoon.</p>
+<p class="muted" style="margin-top:var(--tw-s-2)">A template only sets where art and data sit. What goes into Data 1, Data 2 or a custom area is set per slot, in Slot plan. Used by: ${USED('day').join(', ')}.</p>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button></div></section>
 <aside aria-label="All templates"><h2 class="first">All templates</h2>
-${[['Art only', tpvArt('mountain'), 'Used by 11 slots'], ['Art and the day', tpv('winter', [['cust', 'Weather'], ['d', 'Data 1']]), 'Used by 2 slots', 1], ['Half and half', tpv('wave', [['d', 'Data 1'], ['d', 'Data 2']], 1), 'Used by 1 slot']].map(([n, v, u, cur]) => `<div class="tpl${cur ? ' cur' : ''}">${v}<div class="row" style="justify-content:space-between"><div><b>${n}</b><div class="muted">${u}</div></div><div class="row tight"><button class="btn sm">Edit</button><button class="btn sm del">${ic('remove')}Remove</button></div></div></div>`).join('')}
+${[['Art only', tpvArt('mountain'), usedBy('art')], ['Art and the day', tpv('winter', [['cust', 'Weather'], ['d', 'Data 1']]), usedBy('day'), 1], ['Half and half', tpv('wave', [['d', 'Data 1'], ['d', 'Data 2']], 1, true), usedBy('half')]].map(([n, v, u, cur]) => `<div class="tpl${cur ? ' cur' : ''}">${v}<div class="row" style="justify-content:space-between"><div><b>${n}</b><div class="muted">${u}</div></div><div class="row tight"><button class="btn sm">Edit</button><button class="btn sm del">${ic('remove')}Remove</button></div></div></div>`).join('')}
 </aside></div></main>`;
 
 // ---------- AD06 Plug-ins (WF04): every data source, its state, and adding one by its settings
 const PLUGS = [['Calendar', 'Standard · Home Assistant calendar · every 1 h', 'ok', '06:40'], ['Weather', 'Code · every 1 h · 2 own designs', 'ok', '06:42'], ['Timetables', 'Code · WebUntis · every 6 h · one login per person', 'ok', '06:00'],
-  ['Pollen', 'Config · only when a screen needs it · plain text', 'Old: the last fetch failed (timeout)', '05:10'], ['Bin days', 'Config · every 24 h', 'ok', '05:00'], ['Birthdays', 'Standard · from People · every 24 h', 'ok', '05:00'],
+  ['Pollen', 'Config · only when a screen needs it · plain text', 'Old: the 06:40 fetch failed (timeout)', '05:10'], ['Bin days', 'Config · every 24 h', 'ok', '05:00'], ['Birthdays', 'Standard · from People · every 24 h', 'ok', '05:00'],
   ['Energy dashboard', 'Standard · Home Assistant dashboard as a picture · every 1 h', 'ok', '06:40'], ['Family photos', 'Standard · Immich · albums you pick, kind Photo · every 6 h', 'ok', '06:10']];
 const plugins = () => `${menu('Plug-ins')}<main class="ad-main"><div class="ad-h"><h1>Plug-ins</h1><button class="btn sm">${ic('add')}Add a plug-in</button></div>
 <div class="plan"><section aria-label="All plug-ins">${PLUGS.map(([n, d, st, t], i) => `<button class="dl pl"${i === 3 ? ' aria-current="true"' : ''}><b>${n}</b><span class="muted">${d}</span><span class="${st === 'ok' ? 'muted ok' : 'err'}">${st === 'ok' ? `${ic('done')}Last fetch ${t}` : `${st} · last good ${t}`}</span></button>`).join('')}
 <p class="muted">Standard plug-ins come with Wandbild and need only their settings; the Home Assistant ones use the connection in Settings. Code and Config plug-ins are added ones.</p></section>
-<section class="panel ed" aria-label="Edit a plug-in"><h2 class="first">Pollen</h2><p class="chk-note">The last fetch failed at 05:10 (timeout). The TV shows the 05:10 values until they are 12 h old.</p>
+<section class="panel ed" aria-label="Edit a plug-in"><h2 class="first">Pollen</h2><p class="chk-note">The 06:40 fetch failed (timeout). The TV shows the values from 05:10, the last good fetch, until they are 12 h old.</p>
 <label class="f" for="pn">Name</label><input type="text" id="pn" value="Pollen">
 <label class="f" for="pu">Address</label><input type="text" id="pu" value="https://api.example.org/pollen?lat=…">
 <label class="f" for="ps">Secret, from Settings › Secrets</label><select id="ps"><option>POLLEN_API_KEY</option><option>None</option></select>
-<div class="two"><div><label class="f" for="pe">Fetch every</label><select id="pe"><option>1 h</option><option>15 min</option><option>6 h</option><option>Only when a screen needs it</option></select></div><div><label class="f" for="po">Old after</label><select id="po"><option>12 h</option><option>1 h</option><option>24 h</option></select></div></div>
+<div class="two"><div><label class="f" for="pe">Fetch every</label><select id="pe"><option>1 h</option><option>6 h</option><option>12 h</option><option>24 h</option><option selected>Only when a screen needs it</option></select></div><div><label class="f" for="po">Old after</label><select id="po"><option>12 h</option></select></div></div>
 <label class="f">Fields</label><table class="t"><tbody><tr><td class="muted">In the answer</td><td class="muted">Data key</td></tr><tr><td>data.birch</td><td>pollen_birch</td></tr><tr><td>data.grass</td><td>pollen_grass</td></tr></tbody></table>
 <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">${ic('add')}Add a field</button><button class="btn sm">Test fetch</button></div>
 <p class="muted" style="margin-top:var(--tw-s-1)">Last test: pollen_birch = 2, pollen_grass = 0.</p>
