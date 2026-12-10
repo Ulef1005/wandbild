@@ -87,7 +87,15 @@ Wandbild is built by one person in spare time. With a few more people, it can be
 3. **Build it.** Fork the repo, make a branch, and set up and run the checks as [CONTRIBUTING](CONTRIBUTING.md) describes.
 4. **Open a pull request against `main`** that names the issue. The `check` workflow must pass; the maintainer reviews it and merges it with a squash.
 
+**No code needed:** if you own a Frame TV, comment on [#42](https://github.com/Ulef1005/wandbild/issues/42) with its model and year. That issue builds the list of models Wandbild works on, and a report from your TV counts as a contribution.
+
+Questions, or a wall to show? Use [Discussions](https://github.com/Ulef1005/wandbild/discussions): Q&A for "how do I", Show and tell for your screens, Ideas for what Wandbild should do next.
+
 Got an idea, a bug, or a display you would like to see supported? [Open an issue](https://github.com/Ulef1005/wandbild/issues/new/choose). If you want to build something larger, or anything that changes a screen, talk about it in the issue first: screens follow the approved designs in `design/`.
+
+## Contributors
+
+Every merged plug-in, display adapter and display report is credited here, by its author's GitHub handle. The list starts with the first one.
 
 ## How it works
 
