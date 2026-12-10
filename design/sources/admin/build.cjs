@@ -20,14 +20,14 @@ const ic = n => `<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria
 // Pictures: public domain, from screens/pics/ and blocks/pics/. Kind: a painting is an Artwork, a print a Poster.
 const S = 'sources/screens/pics/', B = 'sources/blocks/pics/';
 const PIC = {
-  snow: [B + 'snow.jpg', 'Abendschnee in Kambara', 'Poster', '#E8E2D4', ['Woodblock', 'Winter', 'Snow', 'Evening', 'Village'], 'Utagawa Hiroshige', '1833, colour woodblock print', 2400, 1546],
-  winter: [S + 'winter.jpg', 'Wintermorgen in Paris', 'Artwork', '#D9D3C6', ['Winter', 'City', 'Morning'], 'Camille Pissarro', '1897, oil on canvas'],
-  mountain: [B + 'mountain.jpg', 'Die Jungfrau', 'Poster', '#F1EDE4', ['Woodcut', 'Winter', 'Mountains'], 'Félix Vallotton', '1892, woodcut'],
-  wave: [S + 'wave.jpg', 'Die große Welle', 'Poster', '#E7DEC8', ['Woodblock', 'Sea', 'Waves'], 'Katsushika Hokusai', 'about 1831, colour woodblock print'],
-  clouds: [B + 'clouds.jpg', 'Sturmwolken', 'Artwork', '#CEC8BC', ['Clouds', 'Storm', 'Autumn'], 'John Henry Twachtman', '1880, oil on canvas'],
-  rain: [B + 'rain.jpg', 'Plötzlicher Regen', 'Poster', '#E5E0D2', ['Woodblock', 'Rain', 'Bridge'], 'Utagawa Hiroshige', '1857, colour woodblock print'],
-  twilight: [S + 'twilight.jpg', 'Dämmerung in der Wildnis', 'Artwork', '#D6CBB8', ['Evening', 'Forest', 'Autumn'], 'Frederic Edwin Church', '1860, oil on canvas'],
-  flowers: [B + 'flowers.jpg', 'Blumen im Glas', 'Artwork', '#D2CABB', ['Spring', 'Flowers'], 'Ambrosius Bosschaert', '1606, oil on copper'],
+  snow: [B + 'snow.jpg', 'Evening Snow at Kambara', 'Poster', '#E8E2D4', ['Woodblock', 'Winter', 'Snow', 'Evening', 'Village'], 'Utagawa Hiroshige', '1833, colour woodblock print', 2400, 1546],
+  winter: [S + 'winter.jpg', 'The Boulevard Montmartre on a Winter Morning', 'Artwork', '#D9D3C6', ['Winter', 'City', 'Morning'], 'Camille Pissarro', '1897, oil on canvas'],
+  mountain: [B + 'mountain.jpg', 'The Jungfrau', 'Poster', '#F1EDE4', ['Woodcut', 'Winter', 'Mountains'], 'Félix Vallotton', '1892, woodcut'],
+  wave: [S + 'wave.jpg', 'The Great Wave', 'Poster', '#E7DEC8', ['Woodblock', 'Sea', 'Waves'], 'Katsushika Hokusai', 'about 1831, colour woodblock print'],
+  clouds: [B + 'clouds.jpg', 'Storm Clouds', 'Artwork', '#CEC8BC', ['Clouds', 'Storm', 'Autumn'], 'John Henry Twachtman', '1880, oil on canvas'],
+  rain: [B + 'rain.jpg', 'Sudden Shower over Shin-Ōhashi Bridge', 'Poster', '#E5E0D2', ['Woodblock', 'Rain', 'Bridge'], 'Utagawa Hiroshige', '1857, colour woodblock print'],
+  twilight: [S + 'twilight.jpg', 'Twilight in the Wilderness', 'Artwork', '#D6CBB8', ['Evening', 'Forest', 'Autumn'], 'Frederic Edwin Church', '1860, oil on canvas'],
+  flowers: [B + 'flowers.jpg', 'Flowers in a Glass', 'Artwork', '#D2CABB', ['Spring', 'Flowers'], 'Ambrosius Bosschaert', '1606, oil on copper'],
 };
 const P = id => { const [f, title, kind, colour, tags, artist, year, w, h] = PIC[id]; return { f, title, kind, colour, tags, artist, year, w, h }; };
 // Tag colours: a topic picks one of eight (--wb-tag-1 to -8); these are the defaults.
@@ -143,7 +143,7 @@ const displays = () => `${menu('Displays')}<main class="ad-main"><div class="ad-
 <p class="muted">Apple TV and Hisense CanvasTV come later, as their own kinds.</p></aside>
 <section><h2 class="first">Hallway</h2>
 <div class="status"><section class="tvstate" aria-label="Now on this display"><div class="tv"><div class="scr mat" style="background:${P('snow').colour}">${fr('snow')}</div></div><p><b>Art only · Abendschnee in Kambara</b><small>Slot Early, School day · since 06:00 · answered 07:42</small></p></section></div>
-<h2>What happened</h2><table class="t"><tbody>${[['07:42', 'Picture changed: Abendschnee in Kambara (rule Winter)'], ['06:00', 'Slot Early started'], ['05:58', 'Presence sensor woke the display'], ['22:00', 'Slot Night: TV off']].map(r => `<tr><td style="width:72px">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
+<h2>What happened</h2><table class="t"><tbody>${[['07:42', 'Picture changed: Evening Snow at Kambara (rule Winter)'], ['06:00', 'Slot Early started'], ['05:58', 'Presence sensor woke the display'], ['22:00', 'Slot Night: TV off']].map(r => `<tr><td style="width:72px">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
 <div class="two"><div><h2>Connection</h2><label class="f" for="k">Kind</label><select id="k"><option>Samsung The Frame</option><option disabled>Apple TV (later)</option></select>
 <label class="f" for="ip">Network address</label><input type="text" id="ip" value="192.0.2.60">
 <ol class="steps"><li><span>TV on, same network</span><span class="muted done">${ic('done')}Done</span></li><li><span>Pair</span><span class="muted done">${ic('done')}Done</span></li><li><span>Allow with the remote</span><span class="muted done">${ic('done')}Done</span></li></ol>
