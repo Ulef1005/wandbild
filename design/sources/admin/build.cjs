@@ -3,7 +3,7 @@
 // scroll, 44 px targets, one filled button, text contrast 4.5. Also exports the menu CO28, the tag pill CO29 and the icons
 // for components/build.cjs. Usage: node design/sources/admin/build.cjs <path to the playwright module>.
 // The content is invented and the pictures are the public-domain ones in screens/pics/ and blocks/pics/. Approved with
-// Ulf's own vault pictures in a private review artifact (deviation W10); those never come into the repo.
+// Ulf's own pictures in a private review; those never come into the repo.
 const fs = require('fs'), os = require('os'), path = require('path');
 const OUT = path.resolve(__dirname, '../../screens'), R = '../../';
 
