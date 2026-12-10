@@ -1,7 +1,7 @@
 """What the engine may ask of a TV, and the per-TV lock around a whole sequence of calls (ADR 0007).
 
 Every call happens inside `with tv.session():`. The session holds the lock of that TV's address, so a send, a
-check and a power change on one TV never overlap (the Docent evidence on wandbild-private#15). An adapter opens its connection
+check and a power change on one TV never overlap (the Docent evidence). An adapter opens its connection
 when the session starts and closes it when the session ends. An adapter maps whatever the TV reports onto
 TvState; a failed or timed-out read is UNKNOWN, and the engine changes nothing on an UNKNOWN TV (ADR 0001).
 """
@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 class TvState(str, Enum):
     OFF = "off"          # standby: the screen is dark
     ART = "art"          # Art Mode: a picture of the art store is shown
-    TV = "tv"            # normal TV: a channel, an app or an input; never sent to (wandbild-private#65)
+    TV = "tv"            # normal TV: a channel, an app or an input; never sent to
     UNKNOWN = "unknown"  # no answer, a timeout or a state the adapter cannot map
 
 

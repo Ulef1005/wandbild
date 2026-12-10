@@ -1,4 +1,4 @@
-"""The picture vault (wandbild-private#46): cards checked against the word list, imported read-only, and a picture by a word.
+"""The picture vault: cards checked against the word list, imported read-only, and a picture by a word.
 
 Every card here is invented; the pictures are the free (CC0) samples in design/sources/blocks/pics/."""
 import json

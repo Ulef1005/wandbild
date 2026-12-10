@@ -1,4 +1,4 @@
-"""The hallway plug-in (wandbild-private#35): the day's data the hallway display (TRMNL) already gathers.
+"""The hallway plug-in: the day's data the hallway display (TRMNL) already gathers.
 
 A hallway display script on the host writes its payload to a file every few minutes; this plug-in reads that file, so Wandbild asks no
 source a second time. The data's time is the file's modification time: a file that stopped changing shows as old.

@@ -1,4 +1,4 @@
-"""Plug-ins for data APIs (wandbild-private#35, wandbild-private ADR 0003): one folder per source under wandbild/plugins/.
+"""Plug-ins for data APIs (ADR 0012): one folder per source under wandbild/plugins/.
 
 A plug-in folder holds `__init__.py` and `sample.json` (invented data, never real family data). `__init__.py` defines:
 
@@ -7,7 +7,7 @@ A plug-in folder holds `__init__.py` and `sample.json` (invented data, never rea
 - `SECRETS`: env names only; when one is unset the plug-in is not configured and never fetched.
 - `REQUIRED` (optional): setting names that must be set too, or the plug-in is not configured.
 - `configured()` (optional): asked after SECRETS and REQUIRED, for a plug-in whose env names come from the plan
-  (calendars, wandbild-private#109); it reads them from the environment itself.
+  (calendars, #11); it reads them from the environment itself.
 - `fetch(settings, now)`: returns the data (a dict), or `(data, as_of)` when the data has its own time.
 - `TIMEOUT` (optional): seconds a fetch may take before it counts as hanging (default 60).
 
@@ -51,7 +51,7 @@ class Plugin:
         values = self.values()
         if not all(values.get(name) for name in self.secrets + self.required):
             return False
-        own = getattr(self.module, "configured", None)  # a plug-in whose env names come from the plan (wandbild-private#109)
+        own = getattr(self.module, "configured", None)  # a plug-in whose env names come from the plan (#11)
         return bool(own()) if callable(own) else True
 
     def values(self) -> dict[str, str]:
@@ -229,14 +229,14 @@ class Runner:
                 "failing": _failing(row[0] if row else None, now, 2 * plugin.interval)}
 
     def status(self, now: datetime) -> list[dict]:
-        """One entry per plug-in: {name, configured, fetched_at, old, busy_since, last_error, failing} (wandbild-private#37 reads
+        """One entry per plug-in: {name, configured, fetched_at, old, busy_since, last_error, failing} (the notice reads
         it)."""
         return [self.status_of(plugin, now) for plugin in self.plugins.values()]
 
 
 def _failing(data, now: datetime, old_after: timedelta) -> list[dict]:
     """The parts of a plug-in's data whose last read failed (the row's `failing` names, with `sources` giving each
-    one's own fetched_at, wandbild-private#109): [{name, fetched_at, error, old}], old once that part is older than twice the
+    one's own fetched_at, #11): [{name, fetched_at, error, old}], old once that part is older than twice the
     interval. A row without them, or in another shape, has none."""
     if not isinstance(data, dict) or not isinstance(data.get("failing"), list):
         return []

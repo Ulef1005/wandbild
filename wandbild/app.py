@@ -41,7 +41,7 @@ def start_engine(app: FastAPI) -> engine.Engine | None:
 
 
 def start_plugins(app: FastAPI) -> plugins.Runner:
-    """The plug-ins (wandbild-private#35) are found on every start, for the preview; they are fetched only with APP_PLUGINS=1."""
+    """The plug-ins are found on every start, for the preview; they are fetched only with APP_PLUGINS=1."""
     runner = plugins.Runner(plugins.discover())
     app.state.plugins = runner
     if os.environ.get("APP_PLUGINS") == "1":
@@ -53,7 +53,7 @@ def start_plugins(app: FastAPI) -> plugins.Runner:
 
 
 def start_notice(app: FastAPI, runner: plugins.Runner) -> notice.Notifier | None:
-    """The something-wrong notice (wandbild-private#37) runs only with TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID set, also without
+    """The something-wrong notice runs only with TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID set, also without
     the engine. The app starts when it cannot."""
     notifier = getattr(app.state, "notifier", None) or notice.from_env(runner)
     if notifier is None:
@@ -104,7 +104,7 @@ def health():
 
 @app.get("/tv", dependencies=[Depends(require_token)])
 def tv_status(at: datetime | None = None):
-    """Every TV's status for the bar (wandbild-private#64), from the store only: this never talks to a TV. `at` is the clock for
+    """Every TV's status for the bar, from the store only: this never talks to a TV. `at` is the clock for
     `stale` only (the tests); the status is always the newest check."""
     try:
         now = playlist.local(at) if at else datetime.now(playlist.TZ)
@@ -117,7 +117,7 @@ def tv_status(at: datetime | None = None):
     for tv in store.tv_names():
         status = store.tv_status(tv["id"], now, stale_after)
         picture = status.pop("picture")
-        status.pop("result", None)  # the notice's (wandbild-private#37), not part of the bar's contract
+        status.pop("result", None)  # the notice's, not part of the bar's contract
         status.pop("reason", None)
         result.append({"id": tv["id"], "name": tv["name"], **status,
                        "picture": f"/tv/{tv['id']}/picture?content_id={quote(picture)}" if picture else None})
@@ -126,7 +126,7 @@ def tv_status(at: datetime | None = None):
 
 @app.get("/tv/{tv_id}/picture", dependencies=[Depends(require_token)])
 def tv_picture(tv_id: int, content_id: str):
-    """Our rendered picture with this content id, as the bar's thumbnail; never asks the TV for one (wandbild-private#64)."""
+    """Our rendered picture with this content id, as the bar's thumbnail; never asks the TV for one."""
     file = store.picture_file(tv_id, content_id)
     if file is None:
         raise HTTPException(status_code=404, detail="no such picture of ours")
@@ -138,7 +138,7 @@ SAMPLE = playlist.load_sample()
 
 @app.get("/preview/plugins/{name}", dependencies=[Depends(require_token)])
 def plugin_data(name: str, source: Literal["sample", "live"] = "live") -> dict:
-    """A plug-in's invented sample data or its last good data with its time (wandbild-private#35); read-only."""
+    """A plug-in's invented sample data or its last good data with its time; read-only."""
     try:
         found = getattr(app.state, "plugins", None)  # None when the app runs without its lifespan
         if found is None:
@@ -154,7 +154,7 @@ def plugin_data(name: str, source: Literal["sample", "live"] = "live") -> dict:
 
 @app.get("/preview/layouts/{layout_id}", dependencies=[Depends(require_token)])
 def layout_picture(layout_id: str, source: Literal["sample", "live"] = "live", day: date | None = None):
-    """A layout composed from the plug-ins' sample or last good data and rendered at 1920 x 1080 (wandbild-private#48). It is a
+    """A layout composed from the plug-ins' sample or last good data and rendered at 1920 x 1080. It is a
     preview: it never changes which vault picture a block keeps (remember=False), and its files are not kept."""
     try:
         layouts.load(layout_id)
@@ -167,7 +167,7 @@ def layout_picture(layout_id: str, source: Literal["sample", "live"] = "live", d
 
 @app.get("/preview/sheet", dependencies=[Depends(require_token)])
 def preview_sheet(source: Literal["sample", "live"] = "live", day: date | None = None):
-    """Every block once on three walls, 1920 x 3240, for the maintainer's one approval of the blocks (wandbild-private#48)."""
+    """Every block once on three walls, 1920 x 3240, for the maintainer's one approval of the blocks."""
     return _layout_preview(list(compose.SHEET), source, day)
 
 
@@ -184,7 +184,7 @@ def _layout_preview(layout_id, source: str, day: date | None) -> Response:
 
 @app.get("/daytypes", dependencies=[Depends(require_token)])
 def daytypes(days: int = 14, at: datetime | None = None):
-    """Each child's day type and the TV's for the coming days (wandbild-private#109, WF07), with each calendar's state. Read
+    """Each child's day type and the TV's for the coming days (#11, WF07), with each calendar's state. Read
     through calendars.load, so the request never waits for a calendar: it gets the data there is."""
     if not 1 <= days <= 62:
         raise HTTPException(status_code=422, detail="days must be 1 to 62")
@@ -227,7 +227,7 @@ def daytypes(days: int = 14, at: datetime | None = None):
 @app.get("/preview", dependencies=[Depends(require_token)])
 def preview(hours: int = 12, at: datetime | None = None):
     """The coming slots with their screens, from the stored playlist (the first TV's), or the sample while none
-    is stored; the day types come from the calendars (wandbild-private#56), which this may read again from Home Assistant when
+    is stored; the day types come from the calendars, which this may read again from Home Assistant when
     they are older than 6 hours."""
     if hours not in playlist.HOURS:
         raise HTTPException(status_code=422, detail=f"hours must be one of {playlist.HOURS}")
@@ -246,7 +246,7 @@ def preview(hours: int = 12, at: datetime | None = None):
             timeline = playlist.timeline(SAMPLE, at, hours, calendars.load(weekdays=SAMPLE["weekdays"]))
         for entry in timeline:
             entry.pop("html", None)  # the renderer's page, not part of the preview (docs/contract.md)
-            entry.pop("layout", None)  # likewise the layout file a screen is composed from (wandbild-private#48)
+            entry.pop("layout", None)  # likewise the layout file a screen is composed from
     except OverflowError:  # a time at the very edge of the calendar
         raise HTTPException(status_code=422, detail="at is out of range") from None
     return {

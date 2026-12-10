@@ -1,4 +1,4 @@
-"""The TV status bar in the app (wandbild-private#64 slice 2, CO25): its states and that it only reads. Runs web/tv-status.js in
+"""The TV status bar in the app (CO25): its states and that it only reads. Runs web/tv-status.js in
 Chromium against a stand-in /tv; skipped where no browser runs (CI)."""
 import functools
 import http.server

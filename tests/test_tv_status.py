@@ -1,4 +1,4 @@
-"""The TV status bar's API (wandbild-private#64 slice 1): read from the store only, never from a TV."""
+"""The TV status bar's API: read from the store only, never from a TV."""
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta

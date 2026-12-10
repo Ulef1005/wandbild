@@ -1,4 +1,4 @@
-"""The day type of each child: pure rules over Home Assistant calendar events (wandbild-private#56).
+"""The day type of each child: pure rules over Home Assistant calendar events.
 
 One calendar entry can drive several displays: a public holiday from calendar.feiertage; school
 holidays and school days off from all-day entries in calendar.familie. End dates of all-day events
@@ -34,7 +34,7 @@ def all_day(event: dict) -> bool:
 
 
 def covers(event: dict, day: date) -> bool:
-    """All-day events end on an exclusive date; a timed event covers every day it touches (wandbild-private#109:
+    """All-day events end on an exclusive date; a timed event covers every day it touches (#11:
     a same-day timed event used to cover no day at all), except a day it only reaches at 00:00."""
     start, end = day_of(event, "start"), day_of(event, "end")
     if all_day(event):
@@ -77,16 +77,16 @@ def day_types(day: date, feiertage: list[dict], familie: list[dict]) -> dict:
     return {child: DAY_OFF if child in off else SCHOOL for child in CHILDREN}
 
 
-# The house's (the TV's) day type: the plan's cells are keyed by these words (wandbild-private#109). "School day"
-# and "Free day" keep their meaning from the D1 playlist, so the wandbild-private#20 measure is unchanged.
+# The house's (the TV's) day type: the plan's cells are keyed by these words (#11). "School day"
+# and "Free day" keep their meaning from the D1 playlist, so the #42 measure is unchanged.
 SCHOOL_DAY, BANK_HOLIDAY, HOLIDAY, FREE_DAY = "School day", "Bank holiday", "Holiday", "Free day"
 HOUSE_TYPES = (SCHOOL_DAY, BANK_HOLIDAY, HOLIDAY, FREE_DAY)
 CHILD_TYPES = (SCHOOL, WEEKEND, PUBLIC_HOLIDAY, SCHOOL_HOLIDAYS, DAY_OFF)
 RULE_KEYS = {"type", "calendar", "words", "word_end", "weekdays", "child", "all_day"}
 
-# wandbild-private#56's rule as the first configuration of the rules (wandbild-private#109): the same days as day_types.
+# The first version's rule as the first configuration of the rules (#11): the same days as day_types.
 DEFAULT_RULES = (
-    {"type": PUBLIC_HOLIDAY, "calendar": "feiertage"},  # all-day only, as wandbild-private#56 stored them
+    {"type": PUBLIC_HOLIDAY, "calendar": "feiertage"},  # all-day only, as the first version stored them
     {"type": SCHOOL_HOLIDAYS, "calendar": "familie", "words": ["ferien"], "word_end": True},
     {"type": WEEKEND, "weekdays": [6, 7]},
     {"type": DAY_OFF, "calendar": "familie", "words": ["schulautonom", "schulfrei"], "child": True},
@@ -164,7 +164,7 @@ def _matches(rule: dict, day: date, events: dict, child: str) -> bool:
 
 
 def resolve(day: date, events: dict, rules=DEFAULT_RULES, children=CHILDREN, default: str = SCHOOL) -> dict:
-    """{child: type} by ordered rules over {calendar name: events}; the first match wins (wandbild-private#109)."""
+    """{child: type} by ordered rules over {calendar name: events}; the first match wins (#11)."""
     return {child: next((rule["type"] for rule in rules if _matches(rule, day, events, child)), default)
             for child in children}
 
@@ -189,5 +189,5 @@ def weekday_lookup(weekdays: list[str], school_day_name: str = "School day", chi
 
 
 def school_day(types: dict) -> bool:
-    """A school day for the playlist when at least one child has school (wandbild-private#56)."""
+    """A school day for the playlist when at least one child has school."""
     return SCHOOL in types.values()

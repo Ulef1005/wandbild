@@ -1,4 +1,4 @@
-"""The something-wrong notice (wandbild-private#37): one message per problem, one when it is fixed, nothing twice."""
+"""The something-wrong notice: one message per problem, one when it is fixed, nothing twice."""
 import json
 import logging
 import re

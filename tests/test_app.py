@@ -95,12 +95,12 @@ def test_preview_pane_is_served_and_read_only():
     assert "from './preview-pane.js'" in (root / "app.js").read_text()
     assert not re.search(r"method\s*:", pane), "the pane may only GET"
     assert "trmnl" not in pane.lower()
-    assert "entry.day_type" in pane and "entry.kind === 'off'" in pane, "wandbild-private#12: day type and kind come from each entry"
+    assert "entry.day_type" in pane and "entry.kind === 'off'" in pane, "day type and kind come from each entry"
     assert "TV off" not in pane, "the words come from the data, not the pane"
 
 
 def test_s4_picture_is_served():
-    """wandbild-private#63: the tomorrow screen's picture (S4) comes through the /design mount unchanged."""
+    """The tomorrow screen's picture (S4) comes through the /design mount unchanged."""
     path = "/design/screens/09-evening/light-1920-evening.png"
     with TestClient(app) as client:
         response = client.get(path)
@@ -109,7 +109,7 @@ def test_s4_picture_is_served():
 
 
 def test_pane_draws_the_room_states_of_13():
-    """wandbild-private#63 done 1: Art Mode and TV off as in CO03 and CO04, with the classes from components.css."""
+    """Art Mode and TV off as in CO03 and CO04, with the classes from components.css."""
     root = Path(__file__).resolve().parent.parent
     pane = (root / "web/preview-pane.js").read_text()
     assert "entry.kind === 'art-mode'" in pane and "entry.kind === 'off'" in pane
@@ -184,7 +184,7 @@ def test_preview_answers_from_the_sample_when_the_stored_body_is_broken():
     assert response.status_code == 200 and response.json()["sample"] is True
 
 
-# --- wandbild-private#109: GET /daytypes ------------------------------------------------------------------------------------------
+# --- #11: GET /daytypes ------------------------------------------------------------------------------------------
 
 
 def test_daytypes_gives_each_child_and_the_house_with_the_calendars_state(monkeypatch):

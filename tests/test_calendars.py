@@ -1,4 +1,4 @@
-"""Reading the calendars from Home Assistant and keeping the last good data (wandbild-private#56). HTTP is stubbed."""
+"""Reading the calendars from Home Assistant and keeping the last good data. HTTP is stubbed."""
 import json
 import re
 import threading
@@ -378,7 +378,7 @@ def test_a_trickling_answer_fails_at_the_deadline(monkeypatch):
         calendars.read_calendar("calendar.familie", NOW, NOW)
 
 
-# --- wandbild-private#109: calendars and rules from the plan ---------------------------------------------------
+# --- #11: calendars and rules from the plan ---------------------------------------------------
 
 ICAL_PLAN = {"calendars": [{"name": "schule", "kind": "ical", "url_env": "WANDBILD_CAL_SCHULE"}],
              "rules": [{"type": "school-holidays", "calendar": "schule", "words": ["ferien"], "word_end": True}, {"type": "weekend", "weekdays": [6, 7]}],
@@ -434,7 +434,7 @@ def test_only_titles_a_rule_reads_are_stored(ha):
 def test_a_rule_without_all_day_keeps_timed_events_of_its_calendar():
     timed = {"summary": "Feiertag", "start": {"dateTime": "2026-12-14T08:00:00+01:00"},
              "end": {"dateTime": "2026-12-14T12:00:00+01:00"}}
-    assert calendars.keep("feiertage", [timed]) == []  # DEFAULT_RULES: all-day only, as wandbild-private#56 stored them
+    assert calendars.keep("feiertage", [timed]) == []  # DEFAULT_RULES: all-day only, as the first version stored them
     loose = [{"type": "public-holiday", "calendar": "feiertage", "all_day": False}]
     assert calendars.keep("feiertage", [timed], loose) == [timed]
     assert calendars.keep("familie", [dict(timed, summary="Schulfrei (Ada)")]) == []
@@ -573,7 +573,7 @@ def test_the_runner_status_names_a_failing_calendar_once_it_is_old(ha):
     assert runner.status_of(plugin, NOW + timedelta(hours=13))["failing"][0]["old"]
 
 
-# --- wandbild-private#109 review round 1 --------------------------------------------------------------------------------------
+# --- #11 review round 1 --------------------------------------------------------------------------------------
 
 
 def test_a_failing_calendar_is_tried_again_after_ten_minutes(ha):
@@ -673,7 +673,7 @@ def test_a_plan_calendar_missing_from_the_row_is_read_again(ha, monkeypatch):
     assert "schule" in store.plugin(calendars.PLUGIN)[0]
 
 
-# --- wandbild-private#109 review round 2 --------------------------------------------------------------------------------------
+# --- #11 review round 2 --------------------------------------------------------------------------------------
 
 
 def test_a_calendar_that_never_answered_gives_the_weekday_rule_not_no_holidays(ha):
@@ -761,7 +761,7 @@ def test_the_runner_status_reads_a_failing_time_without_a_zone():
     assert found["old"] and found["fetched_at"] is None  # read as unknown, never a TypeError
 
 
-# --- wandbild-private#109 review round 4 --------------------------------------------------------------------------------------
+# --- #11 review round 4 --------------------------------------------------------------------------------------
 
 
 def test_an_answer_that_is_no_calendar_fails_instead_of_storing_nothing(monkeypatch):

@@ -1,4 +1,4 @@
-"""The adapter for the 2022 Samsung Frame, on samsungframetv 4.2.0 (wandbild-private#15 slice 5, ADR 0007; tried on our TV in wandbild-private#3).
+"""The adapter for the 2022 Samsung Frame, on samsungframetv 4.2.0 (ADR 0007).
 
 One session is one event loop and one art-channel connection, opened when the session starts and closed when it
 ends. Every library call has a timeout, and every failure becomes a TvError; a read never fails, it is UNKNOWN.
@@ -11,7 +11,7 @@ ends. Every library call has a timeout, and every failure becomes a TvError; a r
   connection without a token makes the TV ask for pairing on its screen. Every read is UNKNOWN until it is paired.
 - Only our own uploads ("MY_F" ids) are ever deleted (ADR 0001); any other id is refused here as well.
 
-The live checks of these calls are wandbild-private#53's. Pairing is `python -m wandbild.tv_frame pair <tv name>` (wandbild-private#53 slice 2): a
+The live checks of these calls are made on a real TV. Pairing is `python -m wandbild.tv_frame pair <tv name>`: a
 person at the TV, which shows normal TV, presses Allow twice. The tokens are written 0600 and never printed.
 """
 import argparse

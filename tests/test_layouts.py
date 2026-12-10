@@ -1,4 +1,4 @@
-"""Layout files (wandbild-private#48 slice 1): the format, its check and the playlist that names one."""
+"""Layout files: the format, its check and the playlist that names one."""
 import json
 
 import pytest

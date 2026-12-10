@@ -1,4 +1,4 @@
-"""The day type of each child from fixed calendar data (wandbild-private#56)."""
+"""The day type of each child from fixed calendar data."""
 from datetime import date
 
 import pytest
@@ -83,7 +83,7 @@ def test_a_time_without_offset_is_local():
     assert daytype.day_of(event, "start") == date(2026, 12, 9)
 
 
-# --- wandbild-private#109: ordered day-type rules -------------------------------------------------------------
+# --- #11: ordered day-type rules -------------------------------------------------------------
 
 from datetime import timedelta  # noqa: E402
 
@@ -98,7 +98,7 @@ PARITY_FAMILIE = FAMILIE + [
     {"summary": None, "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}},
 ]
 PARITY_FEIERTAGE = FEIERTAGE + [timed("Feiertag mit Uhrzeit", "2026-12-22")]
-STORED_FEIERTAGE = [event for event in PARITY_FEIERTAGE if daytype.all_day(event)]  # wandbild-private#56's keep() stored no timed one
+STORED_FEIERTAGE = [event for event in PARITY_FEIERTAGE if daytype.all_day(event)]  # the first keep() stored no timed one
 
 
 def test_the_56_rules_give_the_same_days_as_day_types_over_60_days():

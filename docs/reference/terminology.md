@@ -5,7 +5,7 @@ verified: 0.1
 
 # Terminology
 
-The words Wandbild uses in the app, the code, the issues and the docs. Decided on 2026-12-08 (wandbild-private#8); vault, card, Art Archive, block, layout file and plug-in added on 2026-12-09.
+The words Wandbild uses in the app, the code, the issues and the docs. Decided on 2026-12-08; vault, card, Art Archive, block, layout file and plug-in added on 2026-12-09.
 
 ## Words
 
@@ -14,14 +14,14 @@ The words Wandbild uses in the app, the code, the issues and the docs. Decided o
 | **Source** | Where content comes from | school morning, drawings, family photos, Art Archive |
 | **Screen** | What the TV shows in a slot. Usually one full picture made by Wandbild, built from blocks; two kinds have no Wandbild picture: Art Mode (the TV's own art) and TV off | the school-morning board |
 | **Slot** | A named part of the day | Early |
-| **Day type** | What kind of day it is for the playlist: a school day when at least one child has school, else a free day (wandbild-private#56) | a Saturday is a free day |
+| **Day type** | What kind of day it is for the playlist: a school day when at least one child has school, else a free day | a Saturday is a free day |
 | **Child's day** | What kind of day it is for one child: school day, weekend, public holiday, school holidays or school day off, from the Home Assistant calendars | Ben has a school day off, Ada has school, so the day type is school day |
 | **School day off** | A day without school for one child: an all-day entry in the family calendar with Schulfrei or Schulautonom and the child's name | Schulfrei (Ben) |
 | **Playlist** | Which screen shows in which slot, per day type | school day, Early: school-morning board |
 | **Occasion** | A special day or trip from the Wandbild calendar | Nikolaus, a birthday, a ski trip |
 | **Rotation** | Changing pictures inside one screen | a new artwork every 15 minutes |
 | **Page** | A page of the admin app, never a picture on the TV | Settings |
-| **Vault** | The private store of pictures, with one card for each picture (wandbild-private ADR 0004) | the posters and museum prints |
+| **Vault** | The private store of pictures, with one card for each picture | the posters and museum prints |
 | **Card** | One small file that describes one picture: what it stands for, where it fits on the TV, whether it suits the family | the card of a rain picture |
 | **Art Archive** | The source that rotates art from the vault | an artwork every 15 minutes in the Day slot |
 | **Block** | One part of a screen with one job, such as the weather or a child's timetable, in a fixed size on the screen's grid | the weather block |
@@ -30,7 +30,7 @@ The words Wandbild uses in the app, the code, the issues and the docs. Decided o
 
 ## Slots
 
-Every day has the same five slots. A slot belongs to the day it starts on, so the Night from Sunday to Monday is Sunday's. Which screen shows in each slot is the playlist's draft (wandbild-private#12, 2026-12-09):
+Every day has the same five slots. A slot belongs to the day it starts on, so the Night from Sunday to Monday is Sunday's. Which screen shows in each slot is the playlist's draft (2026-12-09):
 
 | Slot | Time | School day | Free day |
 |---|---|---|---|
@@ -40,9 +40,9 @@ Every day has the same five slots. A slot belongs to the day it starts on, so th
 | **Evening** | 18:00–22:00 | Tomorrow at a glance if the next day is a school day, else Art Mode | the same rule |
 | **Night** | 22:00–06:00 | TV off | TV off |
 
-Art Mode is a screen kind with no Wandbild picture: the TV shows its own art, until milestone F (wandbild-private#62).
+Art Mode is a screen kind with no Wandbild picture: the TV shows its own art, until milestone F.
 
-Which days are school days comes from the calendars in Home Assistant (wandbild-private#56). Public holidays come from the holiday calendar. School holidays (an entry such as "Weihnachtsferien") and school days off come from the family calendar. When there is no calendar data, Monday to Friday count as school days.
+Which days are school days comes from the calendars in Home Assistant. Public holidays come from the holiday calendar. School holidays (an entry such as "Weihnachtsferien") and school days off come from the family calendar. When there is no calendar data, Monday to Friday count as school days.
 
 ## Words to avoid
 

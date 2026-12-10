@@ -1,8 +1,8 @@
-"""The reconcile loop: every check interval, bring each TV to the screen its playlist names for now (wandbild-private#15).
+"""The reconcile loop: every check interval, bring each TV to the screen its playlist names for now.
 
 One pass over one TV, inside its session (tv.py), in this order:
 
-1. Read the TV. UNKNOWN: change nothing, log a failed check. Normal TV: never send, log a skip (wandbild-private#65 adds a read
+1. Read the TV. UNKNOWN: change nothing, log a failed check. Normal TV: never send, log a skip (a read
    before each step), also in an off slot. ART with a picture that is not ours: remember it as the way back (`art_before`).
 2. The slot's kind decides:
    - off: switch the screen off when it shows art.
@@ -10,7 +10,7 @@ One pass over one TV, inside its session (tv.py), in this order:
    - screen: an OFF TV is switched on and read again; when it wakes into normal TV the slot is not tried again.
      Then render the screen; a picture we already sent with the same bytes is selected, else the new one is
      uploaded, recorded (before anything else), selected, and our older pictures are deleted.
-3. Read again and log one check row, also when nothing changed: the measure (wandbild-private#20) reads only these rows.
+3. Read again and log one check row, also when nothing changed: the measure (#42) reads only these rows.
 
 Only pictures in the `pictures` table are ever deleted, and never the one just selected (ADR 0001). An upload
 that returns no id is a failed upload: the engine never claims an id by comparing the TV's list.
@@ -33,7 +33,7 @@ STOP_WAIT = 60  # seconds stop() waits for the step in progress
 STATE_UNKNOWN = "state unknown"
 NO_ART_BEFORE = "no art before"
 WOKE_INTO_TV = "woke into normal TV"
-BLOCKED = object()  # a TV call the guard did not start (wandbild-private#65)
+BLOCKED = object()  # a TV call the guard did not start
 
 
 class GuardReadFailed(TvError):
@@ -43,7 +43,7 @@ Render = Callable[[dict, dict], Path]  # (the slot as playlist.showing gives it,
 
 
 MIN_INTERVAL, MAX_INTERVAL = 5, 86_400
-RETRY_LIMIT = 3  # tries after a failed or wrong pass, APP_RETRY_LIMIT (wandbild-private#54)
+RETRY_LIMIT = 3  # tries after a failed or wrong pass, APP_RETRY_LIMIT
 RETRY_DELAY = 10  # seconds before the first try, doubled for each next one, APP_RETRY_DELAY
 GIVE_UP_AFTER = 900  # seconds from the first failed try in a slot to its give-up row, APP_GIVE_UP_AFTER
 
@@ -134,7 +134,7 @@ class Engine:
             self._stopping.wait(self.next_wait(self.clock()))
 
     def next_wait(self, now: datetime) -> float:
-        """Seconds to the next pass: the check interval, or sooner when a quick try is due (wandbild-private#54). Waiting is never
+        """Seconds to the next pass: the check interval, or sooner when a quick try is due. Waiting is never
         done inside a pass, so one TV's tries never hold up the others."""
         due = [state["next_at"] for state in self._failing.values() if state.get("next_at") is not None]
         if not due:
@@ -156,7 +156,7 @@ class Engine:
     # --- one TV -----------------------------------------------------------------------------------------
 
     def _tick_tv(self, tv: dict, now: datetime) -> None:
-        """One pass, then recovery (wandbild-private#54). A pass whose check failed or showed a wrong screen schedules a quick try
+        """One pass, then recovery. A pass whose check failed or showed a wrong screen schedules a quick try
         after a back-off (APP_RETRY_DELAY, doubled each time, up to APP_RETRY_LIMIT tries), logged as a retry row;
         the loop wakes for it, so nothing waits inside a pass. When the TV has not shown the right screen
         APP_GIVE_UP_AFTER after the first failed check of the slot (read back from the log after a restart), one
@@ -231,7 +231,7 @@ class Engine:
         return self._result, row
 
     def _send(self, adapter, row: dict, method, *args):
-        """A TV call that changes something (wandbild-private#65): not started once stop() was called, and only after a fresh read
+        """A TV call that changes something: not started once stop() was called, and only after a fresh read
         shows the TV is not running normal TV (logged once a pass as a skip "normal TV") and not unknown. The
         stop flag is tested before and after that read; a stop in the instant between the last test and the call
         still lets that one call go out, and stop() waits for it.
@@ -341,7 +341,7 @@ class Engine:
                     return
             except GuardReadFailed:
                 raise
-            except TvError as error:  # e.g. the TV no longer has it: logged; the check still runs (wandbild-private#54 recovers)
+            except TvError as error:  # e.g. the TV no longer has it: logged; the check still runs (recovery follows)
                 self._log(row, "delete", "failed", tv_content_id=old, reason=f"{type(error).__name__}: {error}"[:200])
                 continue
             store.mark_deleted(tv["id"], [old], self.clock().isoformat(), self.path)
@@ -362,7 +362,7 @@ class Engine:
         screen = {TvState.OFF: "off", TvState.TV: "tv"}.get(reading.state) \
             or store.screen_of(tv["id"], reading.content_id, self.path) \
             or ("unknown" if self._is_ours(tv["id"], reading.content_id) else "art")  # ours without a row
-        if reading.state is TvState.TV:  # the family's choice, never a wrong screen (wandbild-private#65): recovery leaves it
+        if reading.state is TvState.TV:  # the family's choice, never a wrong screen: recovery leaves it
             result, reason = "skipped", store.NORMAL_TV
             if not self._guarded:  # normal TV came on during the pass: the measure counts the skip row
                 self._guarded = True

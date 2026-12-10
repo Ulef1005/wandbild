@@ -1,6 +1,6 @@
 """One SQLite database; ordered, transactional schema migrations; the queries the engine and the measure use.
 
-The tables and their writers are in docs/data-model.md (wandbild-private#52).
+The tables and their writers are in docs/data-model.md.
 """
 import argparse
 import json
@@ -14,9 +14,9 @@ from pathlib import Path
 
 from . import playlist
 
-ON_TIME = timedelta(minutes=5)  # the measure: the expected screen up within 5 minutes of the slot's start (wandbild-private#20)
+ON_TIME = timedelta(minutes=5)  # the measure: the expected screen up within 5 minutes of the slot's start (#42)
 MEASURED_SLOT, MEASURED_DAY_TYPE = "Early", "School day"
-NORMAL_TV = "normal TV"  # the skip reason of the normal-TV guard (wandbild-private#65)
+NORMAL_TV = "normal TV"  # the skip reason of the normal-TV guard
 
 
 def database_path() -> Path:
@@ -160,7 +160,7 @@ TV_FIELDS = ("address", "model", "adapter", "resolution")
 REPO = Path(__file__).resolve().parent.parent
 PAGES = "design"  # every page a screen names lives here, and is served without a token: never real family data
 SCREEN_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
-STATUS_WORDS = frozenset({"off", "tv", "art", "unknown", "no-answer", "never"})  # never a screen of ours (wandbild-private#64)
+STATUS_WORDS = frozenset({"off", "tv", "art", "unknown", "no-answer", "never"})  # never a screen of ours
 
 
 def page_in_repo(page: str) -> Path | None:
@@ -192,13 +192,13 @@ def check_playlist(body: dict) -> None:
                 raise ValueError(f"screen id {screen_id!r}: lower-case letters, digits and hyphens only")  # the renderer needs the page of each screen of ours
             if screen["kind"] == "screen":
                 if screen_id in STATUS_WORDS:
-                    raise ValueError(f"screen id {screen_id!r} is a word of the TV status (wandbild-private#64)")
+                    raise ValueError(f"screen id {screen_id!r} is a word of the TV status")
                 page, layout = screen.get("html"), screen.get("layout")
                 if (page is None) == (layout is None):
                     raise ValueError(f"screen {screen_id} needs exactly one of html and layout")
                 if layout is not None:
                     from . import layouts
-                    layouts.load(layout)  # a wrong layout refuses the playlist, never a broken screen (wandbild-private#48)
+                    layouts.load(layout)  # a wrong layout refuses the playlist, never a broken screen
                 else:
                     if not (isinstance(page, str) and page.strip()):
                         raise ValueError(f"screen {screen_id} has no html")
@@ -209,7 +209,7 @@ def check_playlist(body: dict) -> None:
                 playlist._screen(body, slot["slot"], monday + timedelta(days=offset))
         if {"calendars", "rules", "children"} & set(body):
             from .plugins import calendars
-            calendars.config(body)  # a plan the calendars refuse is refused here, never at read time (wandbild-private#109)
+            calendars.config(body)  # a plan the calendars refuse is refused here, never at read time (#11)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError) as error:
         raise ValueError(f"playlist does not resolve: {error}") from None
 
@@ -332,7 +332,7 @@ def save_plugin(plugin: str, data: dict, fetched_at: str | datetime, path: Path 
 
 
 def vault_cards(path: Path | None = None) -> dict[str, dict]:
-    """Every imported vault card (wandbild-private#46): card_id -> {card, sha256, imported_at, retired_at}."""
+    """Every imported vault card: card_id -> {card, sha256, imported_at, retired_at}."""
     with closing(connect(path)) as connection:
         rows = connection.execute("SELECT card_id, card, sha256, imported_at, retired_at FROM vault_cards").fetchall()
     return {row[0]: {"card": _card(row[1]), "sha256": row[2], "imported_at": row[3], "retired_at": row[4]}
@@ -350,7 +350,7 @@ def _card(text: str) -> dict:
 
 def save_vault_cards(rows: list[tuple[str, dict, str, str, str | None]], path: Path | None = None) -> None:
     """Writes the import's rows (card_id, card, sha256, imported_at, retired_at) in one transaction; a retired_at
-    once set is never cleared (wandbild-private ADR 0004)."""
+    once set is never cleared."""
     with closing(connect(path)) as connection, connection:
         connection.executemany(
             "INSERT INTO vault_cards(card_id, card, sha256, imported_at, retired_at) VALUES (?, ?, ?, ?, ?) "
@@ -401,7 +401,7 @@ def readable(row) -> bool:
     return True
 
 
-# --- TV status for the app's bar (wandbild-private#64): read from the log alone, never from the TV ------------------------------
+# --- TV status for the app's bar: read from the log alone, never from the TV ------------------------------
 
 STATUS_PAGE = 500  # check rows read at a time, going back to where the current run began
 STATUS_LIMIT = 10_000  # at most this many check rows back (about a week at 60 s): every request stays bounded
@@ -417,7 +417,7 @@ def _shown(row) -> str:
 
 def gave_up_slot(tv_id: int, path: Path | None = None) -> str | None:
     """The slot of the TV's newest give-up row ("unknown" for one that could not be worked out, else its start), so a
-    restarted engine writes no second give-up row for the same failing run (wandbild-private#54). None once a later check was ok
+    restarted engine writes no second give-up row for the same failing run. None once a later check was ok
     or skipped: that run is over."""
     with closing(connect(path)) as connection:
         found = connection.execute("SELECT id, slot, slot_start FROM log WHERE tv_id=? AND action='give-up' "
@@ -436,7 +436,7 @@ def gave_up_slot(tv_id: int, path: Path | None = None) -> str | None:
 
 def first_failure(tv_id: int, slot: str, slot_start: str, path: Path | None = None) -> datetime | None:
     """When the TV's current failing run in this slot began: the first failed or wrong check of the slot after its
-    last ok or skipped one (wandbild-private#54), so the give-up time counts across a restart. For the slot "unknown" (no slot could
+    last ok or skipped one, so the give-up time counts across a restart. For the slot "unknown" (no slot could
     be worked out, each pass its own start) the run is the TV's newest checks without a slot. Rows whose time cannot
     be read are skipped."""
     with closing(connect(path)) as connection:
@@ -460,7 +460,7 @@ def first_failure(tv_id: int, slot: str, slot_start: str, path: Path | None = No
 
 
 def mismatch_since(tv_id: int, path: Path | None = None) -> datetime | None:
-    """When the TV's newest run of mismatch checks began (wandbild-private#37); None when the newest check is no mismatch. Any other
+    """When the TV's newest run of mismatch checks began; None when the newest check is no mismatch. Any other
     check result ends the run: a normal-TV check is skipped, so normal TV never counts. Unreadable times are skipped."""
     with closing(connect(path)) as connection:
         rows = connection.execute("SELECT at, result FROM log WHERE tv_id=? AND action='check' "
@@ -477,7 +477,7 @@ def mismatch_since(tv_id: int, path: Path | None = None) -> datetime | None:
 
 
 def give_up_since(tv_id: int, path: Path | None = None) -> datetime | None:
-    """For a give-up run that has not recovered (wandbild-private#54): when that run's first failure was, else the give-up row's
+    """For a give-up run that has not recovered: when that run's first failure was, else the give-up row's
     time. None when there is no open give-up."""
     if gave_up_slot(tv_id, path) is None:
         return None
@@ -491,7 +491,7 @@ def give_up_since(tv_id: int, path: Path | None = None) -> datetime | None:
 
 
 def first_check(tv_id: int, path: Path | None = None) -> datetime | None:
-    """The TV's oldest readable check (wandbild-private#37: since when a TV that never answered has not answered)."""
+    """The TV's oldest readable check (since when a TV that never answered has not answered)."""
     with closing(connect(path)) as connection:
         rows = connection.execute("SELECT at FROM log WHERE tv_id=? AND action='check' ORDER BY id LIMIT 50",
                                   (tv_id,)).fetchall()
@@ -586,7 +586,7 @@ def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
     The first rule that holds wins: on_time (a check row showing the expected screen by start + 5 minutes),
     skipped_normal_tv (a normal-TV skip in those 5 minutes), late (shown later in the slot), missed.
     None when the log holds no row of that day's Early slot (the engine did not run, or it is not a school day):
-    the caller (wandbild-private#20) decides how such a day counts, as it decides whether a normal-TV skip counts.
+    the caller (#42) decides how such a day counts, as it decides whether a normal-TV skip counts.
     """
     with closing(connect(path)) as connection:
         connection.row_factory = sqlite3.Row

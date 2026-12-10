@@ -1,4 +1,4 @@
-"""The 2022 Frame adapter (wandbild-private#15 slice 5) against a stand-in for samsungframetv; the live checks are wandbild-private#53's."""
+"""The 2022 Frame adapter against a stand-in for samsungframetv; the live checks are made on a real TV."""
 import asyncio
 import errno
 import sys
@@ -200,7 +200,7 @@ def test_an_odd_answer_is_read_without_failing(paired, library, power, current):
     assert reading.content_id is None
 
 
-# --- pairing (wandbild-private#53 slice 2) -------------------------------------------------------------------------------------
+# --- pairing -------------------------------------------------------------------------------------
 
 @pytest.fixture
 def allow(monkeypatch):

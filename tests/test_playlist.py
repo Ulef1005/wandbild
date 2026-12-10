@@ -137,7 +137,7 @@ def test_sample_is_marked_and_pictures_are_tv_frames():
 
 
 def test_pictures_match_the_approved_preview_frame():
-    """wandbild-private#10 done 3, cut by wandbild-private#12 and wandbild-private#63: only Early still shows PP01's picture (the rearranged S2)."""
+    """Only Early still shows PP01's picture (the rearranged S2)."""
     html = (ROOT / "design/screens/03-preview-pane/light.html").read_text()
     frame = dict(re.findall(r'class="(?:open|room) wall-(\w+)".*?<img src="\.\./([^"]+)"', html, re.S))
     assert len(frame) == 4
@@ -152,13 +152,13 @@ S2 = "/design/screens/02-school-morning/light-1920.png"
 @pytest.mark.parametrize("when, picture", [(at(19, day=SUN), S4), (at(6, 30), S2)],
                          ids=["Sunday 19:00 shows S4", "Wednesday 06:30 shows S2"])
 def test_approved_pictures_of_13(when, picture):
-    """wandbild-private#63 done 2: the evening before a school day and the school morning show the approved frames."""
+    """The evening before a school day and the school morning show the approved frames."""
     assert playlist.showing(SAMPLE, when)["picture"] == picture
     assert (ROOT / picture.lstrip("/")).is_file()
 
 
 def test_saturday_has_no_picture_of_ours():
-    """wandbild-private#63 done 1: before a free day, Art Mode and TV off draw their room states, not a picture."""
+    """Before a free day, Art Mode and TV off draw their room states, not a picture."""
     for hh in (6, 8, 13, 18, 22):
         got = playlist.showing(SAMPLE, at(hh, 30, SAT))
         assert got["kind"] == ("off" if hh == 22 else "art-mode")

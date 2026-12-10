@@ -18,4 +18,4 @@ To see the day as it looks at another time, add `?at=` and a time to the address
 
 If the preview cannot be loaded, a red note says so; choose **Try again**. A picture that cannot be loaded shows the words No picture.
 
-The preview shows a sample playlist. Which days are school days comes from the family calendar and the holiday calendar (wandbild-private#56): a day is a school day when at least one child has school. Without calendar data, Monday to Friday are school days. The calendars are read again when they are older than 6 hours, or 10 minutes after a failed read. After a successful read, the new days show the next time the preview loads.
+The preview shows a sample playlist. Which days are school days comes from the family calendar and the holiday calendar: a day is a school day when at least one child has school. Without calendar data, Monday to Friday are school days. The calendars are read again when they are older than 6 hours, or 10 minutes after a failed read. After a successful read, the new days show the next time the preview loads.
