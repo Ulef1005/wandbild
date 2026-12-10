@@ -40,7 +40,7 @@ const NAV = `// Links the menu of the admin frames AD01 to AD06 on the public si
 // wireframes, which stay light) and the three parts.
 const BAR = (up, cur, dark = true) => `<nav class="sitebar" aria-label="Site"><a class="home" href="${up}index.html"><picture>${dark ? `<source srcset="${up}design/logo/lockup-on-dark.svg" media="(prefers-color-scheme: dark)">` : ''}<img src="${up}design/logo/lockup.svg" alt="Wandbild, start page"></picture></a>
 ${[['Docs', 'docs/'], ['Design', 'design/site/index.html'], ['Wireframes', 'design/site/wireframes.html']].map(([t, h]) => `<a href="${up}${h}"${t === cur ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
-const BARCSS = `.sitebar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--tw-border,#d8d0c0);background:var(--tw-surface,#fff)}
+const BARCSS = `.sitebar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--tw-border,#d8d0c0)}
 .sitebar a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:inherit;text-decoration:none;font-weight:600}
 .sitebar a[aria-current]{box-shadow:inset 0 -4px 0 currentColor}.sitebar .home{margin-right:auto;padding-left:0}.sitebar img{height:32px;display:block}
 .sitebar a:focus-visible{outline:3px solid var(--tw-accent,#000)}`;
