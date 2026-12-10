@@ -21,6 +21,8 @@ New issues get the `needs-triage` label and land in the **Ideas and bugs** miles
 - **Ask in an issue first:** the engine, the API contract, sign-in, secrets and storage.
 - **Maintainers only:** releases, deploys and the CI gates.
 
+Pull requests written with an AI coding assistant are welcome under the same checks and review; [Build a plug-in with an AI coding assistant](docs/developer/build-a-plugin-with-ai.md) has a prompt to start from.
+
 ## Contributions that are welcome
 
 - Bug fixes with a test that fails before the fix.
