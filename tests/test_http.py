@@ -254,7 +254,8 @@ def test_a_prepared_request_keeps_its_own_method_and_headers(server):
     script.append(b"ok")
     req = urllib.request.Request("https://x.invalid/a", data=b"<q/>", headers={"Depth": "1"}, method="REPORT")
     http.request(req, label="a", retries=0)
-    assert seen[0] is req and seen[0].get_method() == "REPORT"
+    assert seen[0] is not req and seen[0].get_method() == "REPORT" and seen[0].data == b"<q/>"
+    assert seen[0].get_header("Depth") == "1"
     with pytest.raises(TypeError):
         http.request(req, label="a", method="GET")
 
@@ -312,13 +313,63 @@ def test_an_absurd_length_is_ignored_not_a_crash(server, monkeypatch):
     assert http.request("https://x.invalid/a", label="a") == b"ok"
 
 
-def test_a_reused_request_drops_a_stale_if_none_match(server, monkeypatch):
+def test_the_callers_request_is_never_changed(server):
     import urllib.request
     script, seen = server
-    req = urllib.request.Request("https://x.invalid/a")
-    script.append((b"v1", '"v1"'))
+    req = urllib.request.Request("https://x.invalid/a", method="PUT", data=b"x", headers={"If-None-Match": "*"})
+    script.append(b"made")
     http.request(req, label="a")
-    http._kept.clear()  # evicted meanwhile
-    script.append(b"v2")
-    assert http.request(req, label="a") == b"v2"
-    assert seen[1].get_header("If-none-match") is None
+    assert seen[0].get_header("If-none-match") == "*" and req.get_header("If-none-match") == "*"
+    get = urllib.request.Request("https://x.invalid/b")
+    script.extend([(b"v1", '"v1"'), failure(304)])
+    http.request(get, label="b")
+    assert http.request(get, label="b") == b"v1"  # the second call found the entry: the key did not drift
+    assert seen[2].get_header("If-none-match") == '"v1"' and get.get_header("If-none-match") is None
+
+
+def test_a_request_http_client_refuses_is_failed_without_its_text(server):
+    script, seen = server
+    script.append(ValueError("Invalid header value b'Bearer abc\\r'"))
+    with pytest.raises(http.HTTPFailed) as raised:
+        http.request("https://x.invalid/a", label="a", headers={"Authorization": "Bearer abc"})
+    assert "abc" not in str(raised.value)
+
+
+def test_any_os_error_is_offline(server):
+    script, seen = server
+    script.extend([OSError(101, "Network is unreachable")] * 3)
+    with pytest.raises(http.Offline):
+        http.request("https://x.invalid/a", label="a", sleep=lambda s: None)
+
+
+def test_the_watchdog_stops_a_server_that_trickles_its_headers():
+    import socket as sockets
+    import threading
+    import time
+    listener = sockets.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    stop = threading.Event()
+
+    def trickle():
+        conn, _ = listener.accept()
+        conn.recv(4096)
+        try:
+            for byte in b"HTTP/1.1 200 OK\r\nX-Slow: " + b"a" * 200:
+                if stop.is_set():
+                    break
+                conn.send(bytes([byte]))
+                time.sleep(0.1)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+    threading.Thread(target=trickle, daemon=True).start()
+    start = time.monotonic()
+    try:
+        with pytest.raises(http.Offline, match="no full answer"):
+            http.request(f"http://127.0.0.1:{listener.getsockname()[1]}/", label="slow", timeout=1, retries=0)
+    finally:
+        stop.set()
+        listener.close()
+    assert time.monotonic() - start < 3  # each byte came within the 1 s socket timeout; only the watchdog ends it

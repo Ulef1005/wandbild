@@ -57,6 +57,7 @@ Every change goes through a pull request. Fork the repo, make a branch from `mai
 
 - Every host `fetch` calls is in `hosts`, and every call goes through `wandbild.plugins.http` (or has its own timeout and size limit).
 - No secret is printed, logged or put in `sample.json`; every sample value is invented.
+- A key or token goes over `https`, or plain `http` only to a host on the home network (such as Home Assistant).
 - A plug-in that both `reads` another plug-in and lists outside `hosts` needs a maintainer review of what it sends.
 
 ## Licence of contributions
