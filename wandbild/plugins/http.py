@@ -2,11 +2,14 @@
 
 `request()` reads a whole answer within a size limit and a deadline, retries with growing waits on a lost
 connection and on server errors, honours Retry-After on 429, and for a plain GET sends If-None-Match and returns the
-kept body on 304. A failure raises one of the kinds below; its text names the `label`, never the URL, which may
-hold a secret. Not a plug-in: `discover` loads only packages.
+kept body on 304. A failed request raises one of the kinds below; an answer over the size limit raises ValueError.
+The text names the `label`, never the URL, which may hold a secret. The deadline is checked while the body arrives;
+connecting and the headers are bounded only by `timeout` per socket operation, so a server that trickles its
+headers can hold an attempt longer. Not a plug-in: `discover` loads only packages.
 """
 import hashlib
 import http.client
+import ssl
 import threading
 import time
 import urllib.error
@@ -86,7 +89,9 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
                 raise Offline(f"{label}: no full answer within {timeout} s")
         headers = getattr(response, "headers", None)
         length = headers.get("Content-Length") if headers is not None else None
-        if length and length.strip().isascii() and length.strip().isdigit() and len(data) < int(length):
+        length = (length or "").strip()
+        if (req.get_method() != "HEAD" and length.isascii() and length.isdigit() and len(length) < 19
+                and len(data) < int(length)):
             raise Offline(f"{label}: answer cut short")
         return data, headers
 
@@ -102,8 +107,9 @@ def _retry_after(error: urllib.error.HTTPError) -> float:
 
 
 def _key(req: urllib.request.Request) -> tuple[str, str]:
-    credential = req.get_header("Authorization") or req.get_header("Cookie") or ""
-    return req.full_url, hashlib.sha256(credential.encode()).hexdigest()
+    # every header a caller set (an API key may travel in any of them), so another credential never gets this answer
+    headers = sorted((name.lower(), value) for name, value in req.header_items() if name.lower() != "if-none-match")
+    return req.full_url, hashlib.sha256(repr(headers).encode()).hexdigest()
 
 
 def request(target: str | urllib.request.Request, *, label: str, timeout: float = 10, method: str | None = None,
@@ -112,10 +118,10 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
     """The whole answer of one request, or one of the kinds above.
 
     `target` is an http(s) URL or a prepared Request (then `method`, `data` and `headers` must be left out).
-    `deadline` is a monotonic time no attempt or wait may pass. By default it is `retries + 1` attempts of
+    `deadline` is a monotonic time no body read or wait may pass. By default it is `retries + 1` attempts of
     `timeout` plus the growing waits, so a Retry-After longer than that raises RateLimited instead of holding the
-    plug-in's thread. Keep the default under the manifest's `timeout`: a server that trickles its headers can still
-    hold each attempt for twice `timeout`. `retries` counts the attempts after the first and applies only to
+    plug-in's thread. Keep the default under the manifest's `timeout`. Connecting and the headers are bounded only
+    per socket operation: a server that trickles its headers can hold an attempt longer than `timeout`. `retries` counts the attempts after the first and applies only to
     idempotent methods. With `keep`, a plain GET keeps its ETag and body in memory (bounded) and asks with
     If-None-Match; pass `keep=False` for an answer that must not stay in memory.
     """
@@ -141,6 +147,8 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
         kept = _kept.get(key) if plain else None
     if kept:
         req.add_header("If-None-Match", kept[0])
+    else:  # a reused Request may carry one from an answer no longer kept
+        req.remove_header("If-none-match")
     wait, failure = BACKOFF, None
     for attempt in range(retries + 1):
         last = attempt == retries
@@ -163,7 +171,10 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
             failure = ServerError(f"{label}: HTTP {code}")
         except Offline as error:
             failure = error
-        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
+        except http.client.InvalidURL:  # a malformed link, not the network; its message quotes the URL
+            raise HTTPFailed(f"{label}: not a valid URL") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError, ssl.SSLError,
+                http.client.HTTPException) as error:
             failure = Offline(f"{label}: {type(error).__name__}")
         else:
             etag = response_headers.get("ETag") if response_headers is not None else None

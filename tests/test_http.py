@@ -263,3 +263,62 @@ def test_the_kinds_are_the_names_telegram_may_send():
     from wandbild import notice
     assert all(notice.ERROR_KIND.fullmatch(kind) for kind in http.KINDS)
     assert all(issubclass(getattr(http, kind), http.FetchError) for kind in http.KINDS)
+
+
+def test_a_key_in_any_header_never_gets_another_keys_answer(server):
+    script, seen = server
+    script.extend([(b"alice", '"v1"'), b"bob"])
+    http.request("https://x.invalid/a", label="a", headers={"X-Api-Key": "A"})
+    assert http.request("https://x.invalid/a", label="a", headers={"X-Api-Key": "B"}) == b"bob"
+    assert seen[1].get_header("If-none-match") is None
+
+
+def test_a_malformed_link_is_not_offline_and_not_quoted(server):
+    import http.client as client
+    script, seen = server
+    script.append(client.InvalidURL("nonnumeric port: 'pass@host'"))
+    with pytest.raises(http.HTTPFailed) as raised:
+        http.request("https://x.invalid/a", label="link", sleep=lambda s: None)
+    assert "pass" not in str(raised.value) and len(seen) == 1
+
+
+def test_a_tls_error_is_offline(server):
+    import ssl
+    script, seen = server
+    script.extend([ssl.SSLError("bad record")] * 3)
+    with pytest.raises(http.Offline):
+        http.request("https://x.invalid/a", label="a", sleep=lambda s: None)
+
+
+def test_a_head_answer_with_a_length_is_whole(server, monkeypatch):
+    script, seen = server
+
+    class Head(Answer):
+        def __init__(self):
+            super().__init__(b"")
+            self.headers["Content-Length"] = "1234"
+    monkeypatch.setattr(http.OPENER, "open", lambda request, timeout: seen.append(request) or Head())
+    assert http.request("https://x.invalid/a", label="a", method="HEAD") == b""
+
+
+def test_an_absurd_length_is_ignored_not_a_crash(server, monkeypatch):
+    script, seen = server
+
+    class Huge(Answer):
+        def __init__(self):
+            super().__init__(b"ok")
+            self.headers["Content-Length"] = "9" * 5000
+    monkeypatch.setattr(http.OPENER, "open", lambda request, timeout: seen.append(request) or Huge())
+    assert http.request("https://x.invalid/a", label="a") == b"ok"
+
+
+def test_a_reused_request_drops_a_stale_if_none_match(server, monkeypatch):
+    import urllib.request
+    script, seen = server
+    req = urllib.request.Request("https://x.invalid/a")
+    script.append((b"v1", '"v1"'))
+    http.request(req, label="a")
+    http._kept.clear()  # evicted meanwhile
+    script.append(b"v2")
+    assert http.request(req, label="a") == b"v2"
+    assert seen[1].get_header("If-none-match") is None
