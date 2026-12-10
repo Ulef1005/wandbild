@@ -12,7 +12,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -168,6 +168,19 @@ class PluginManifest(_Manifest):
                                     "can be shown without accounts or keys.")
     interval: int = Field(gt=0, description="Seconds between fetches; its data counts as old after twice that.")
     timeout: int = Field(60, gt=0, description="Seconds a fetch may take before it counts as hanging.")
+    reads: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]] = Field(
+        default_factory=list,
+        description="Other plug-ins whose last good data fetch gets read-only, as fetch(settings, now, inputs). "
+                    "Declared and checked in review, not enforced (ADR 0013); with outside hosts it needs a "
+                    "maintainer review of what it sends.")
+
+    @model_validator(mode="after")
+    def _reads(self) -> PluginManifest:
+        if self.id in self.reads:
+            raise ValueError(f"reads: {self.id!r} cannot read itself")
+        if len(set(self.reads)) != len(self.reads):
+            raise ValueError("reads: a name is listed twice")
+        return self
 
     @model_validator(mode="after")
     def _hosts(self) -> PluginManifest:

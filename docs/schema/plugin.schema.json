@@ -198,6 +198,15 @@
       "title": "Name",
       "type": "string"
     },
+    "reads": {
+      "description": "Other plug-ins whose last good data fetch gets read-only, as fetch(settings, now, inputs). Declared and checked in review, not enforced (ADR 0013); with outside hosts it needs a maintainer review of what it sends.",
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "type": "string"
+      },
+      "title": "Reads",
+      "type": "array"
+    },
     "sample": {
       "default": "sample.json",
       "description": "The file beside plugin.json with invented data of fetch's shape, so the plug-in can be shown without accounts or keys.",

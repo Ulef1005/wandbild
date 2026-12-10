@@ -4,7 +4,9 @@ A plug-in folder holds `plugin.json` (the manifest: settings, sizes, hosts, inte
 wandbild.manifest), `sample.json` (invented data, never real family data) and `__init__.py`, which defines:
 
 - `fetch(settings, now)`: returns the data (a dict), or `(data, as_of)` when the data has its own time; raises on any
-  failure. `settings` maps each setting's key to its value, a string as the environment holds it.
+  failure. `settings` maps each setting's key to its value, a string as the environment holds it. A plug-in whose
+  manifest lists `reads` gets `fetch(settings, now, inputs)`: `inputs[name]` is that plug-in's `Runner.data()` entry
+  (its last good data, its time and `old`), a fresh copy, or None when that plug-in did not load (#96).
 - `configured()` (optional): asked after the required settings, for a plug-in whose env names come from
   the plan (calendars, #11); it reads them from the environment itself.
 
@@ -91,17 +93,27 @@ def load(folder: Path, package: str = __name__) -> Plugin:
 
 
 def discover(folder: Path | None = None, package: str = __name__) -> list[Plugin]:
-    """Every plug-in folder, by name. One that does not load is logged and left out; the others load."""
+    """Every plug-in folder, by name. One that does not load is logged and left out; the others load. One whose
+    `reads` names a plug-in no folder holds is left out too; one that reads a folder that did not load still loads,
+    and its input is None (#96)."""
     folder = folder or Path(__file__).parent
-    found = []
+    found, names = [], []
     for info in sorted(pkgutil.iter_modules([str(folder)]), key=lambda info: info.name):
         if not info.ispkg or info.name.startswith("_"):
             continue
+        names.append(info.name)
         try:
             found.append(load(folder / info.name, package))
         except (Exception, SystemExit) as error:  # noqa: BLE001 - one broken plug-in never stops the others
             log.warning("plug-in %s not loaded: %s: %s", info.name, type(error).__name__, error)
-    return found
+    kept = []
+    for plugin in found:
+        unknown = [name for name in plugin.manifest.reads if name not in names]
+        if unknown:
+            log.warning("plug-in %s not loaded: reads %s, which no plug-in folder holds", plugin.name, ", ".join(unknown))
+        else:
+            kept.append(plugin)
+    return kept
 
 
 @dataclass
@@ -187,7 +199,10 @@ class Runner:
 
     def _fetch_once(self, plugin: Plugin, now: datetime, run: int) -> str | None:
         try:
-            result = plugin.module.fetch(plugin.values(), now)
+            if plugin.manifest.reads:  # each read is the stored row, parsed afresh: changing it changes nothing
+                result = plugin.module.fetch(plugin.values(), now, {name: self.data(name) for name in plugin.manifest.reads})
+            else:
+                result = plugin.module.fetch(plugin.values(), now)
             data, as_of = result if isinstance(result, tuple) else (result, now)
             if not isinstance(data, dict):
                 raise TypeError(f"fetch returned {type(data).__name__}, not a dict")
