@@ -141,20 +141,20 @@ def test_a_failure_keeps_the_last_good_data(folder):
 
 
 def test_an_unset_secret_means_no_fetch(folder, monkeypatch):
-    monkeypatch.delenv("FAKE_PLUGIN_TOKEN", raising=False)
+    monkeypatch.delenv("APP_SECRET_TOKEN", raising=False)
     add(folder[0], "secret", "return {'token': settings['token']}",
-        settings=[{"key": "token", "label": "Token", "secret": True, "required": True, "env": "FAKE_PLUGIN_TOKEN"}])
+        settings=[{"key": "token", "label": "Token", "secret": True, "required": True}])
     r = runner(folder)
     assert r.tick(T0) == [] and r.status(T0)[0]["configured"] is False
-    monkeypatch.setenv("FAKE_PLUGIN_TOKEN", "abc")
+    monkeypatch.setenv("APP_SECRET_TOKEN", "abc")
     run(r)
     assert store.plugin("secret")[0] == {"token": "abc"}
 
 
 def test_settings_have_defaults(folder, monkeypatch):
-    monkeypatch.delenv("FAKE_PLUGIN_FILE", raising=False)
+    monkeypatch.delenv("APP_SETTING_FILE", raising=False)
     add(folder[0], "setting", "return {'file': settings['file']}",
-        settings=[{"key": "file", "label": "File", "default": "/default", "env": "FAKE_PLUGIN_FILE"}])
+        settings=[{"key": "file", "label": "File", "default": "/default"}])
     r = runner(folder)
     run(r)
     assert store.plugin("setting")[0] == {"file": "/default"}
@@ -548,6 +548,16 @@ def test_the_manifest_names_the_sample_file(folder):
     add(root, "named", "return {}", sample=False, sample_file="demo.json")
     (root / "named" / "demo.json").write_text('{"invented": 1}')
     assert _real_discover(root, package)[0].sample() == {"invented": 1}
+
+
+def test_a_secret_is_cut_from_the_logged_error(folder, monkeypatch, caplog):
+    monkeypatch.setenv("APP_LEAKY_KEY", "s3cr3t-value")
+    add(folder[0], "leaky", "raise OSError('GET https://api.example.org/?key=' + settings['key'] + ' failed')",
+        settings=[{"key": "key", "label": "Key", "secret": True, "required": True}])
+    r = runner(folder)
+    run(r)
+    error = r.status(T0)[0]["last_error"]
+    assert "s3cr3t-value" not in error and "***" in error and "s3cr3t-value" not in caplog.text
 
 
 def test_every_real_plugin_folder_loads_strictly():

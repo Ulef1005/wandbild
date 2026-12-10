@@ -62,7 +62,6 @@
         "env": {
           "anyOf": [
             {
-              "pattern": "^[A-Z][A-Z0-9_]*$",
               "type": "string"
             },
             {
@@ -70,7 +69,7 @@
             }
           ],
           "default": null,
-          "description": "Only for names that existed before ADR 0013; otherwise the name is APP_<ID>_<KEY>.",
+          "description": "Only for the names that existed before ADR 0013 (APP_VAULT, APP_HALLWAY_FILE, HA_URL, HA_LONG_LIVED_TOKEN); otherwise the name is APP_<ID>_<KEY>.",
           "title": "Env"
         },
         "help": {
@@ -99,7 +98,7 @@
         },
         "secret": {
           "default": false,
-          "description": "Never shown or logged; comes from the host's secret manager.",
+          "description": "Never shown, and cut from logged errors; comes from the host's secret manager, so it has no default.",
           "title": "Secret",
           "type": "boolean"
         },
@@ -194,7 +193,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "display.json: a display adapter.",
+  "description": "display.json: a display adapter. Its settings are declared for the settings form; the adapter gets them with\nthe admin app (milestone 1), so no display has any yet.",
   "properties": {
     "author": {
       "anyOf": [

@@ -42,7 +42,9 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 - A newcomer copies a template, fills in one manifest and one function, and the tests say which field is wrong.
 - The admin app (milestone 1) can draw each plug-in's and each display's settings form from its manifest.
-- `fetch` now gets settings by key, not by environment name; the three existing plug-ins and their tests move over, and no environment name on a running host changes.
+- `fetch` now gets settings by key, not by environment name; the hallway and vault plug-ins and their tests move over, and no environment name on a running host changes. The calendars plug-in declares its Home Assistant settings and host but still reads them, and the plan's `WANDBILD_CAL_*` names, from the environment itself: its reads also run on use, outside `fetch` (#11).
+- `secret` no longer stops a fetch by itself, as `SECRETS` did: a plug-in that needs its secret marks it `required` too. A secret has no default, and its value is cut from the error text the runner logs and keeps.
+- Display settings are declared only; the adapter gets them with the admin app (milestone 1).
 - A pydantic update can change the generated schema text: `python -m wandbild.manifest schema` writes it again, and a test says so.
 
 ## Links

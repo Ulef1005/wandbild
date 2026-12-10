@@ -26,6 +26,7 @@
     "full"
   ],
   "hosts": [
+    "setting:ha_url",
     "plan"
   ],
   "interval": 21600,

@@ -43,6 +43,8 @@ def test_a_good_plugin_manifest_loads(tmp_path):
     ({"settings": [{"key": "Mode", "label": "Mode"}]}, "settings.0.key"),
     ({"settings": [{"key": "mode", "label": "Mode", "type": "choice"}]}, "settings.0"),
     ({"colour": "red"}, "colour"),
+    ({"settings": [{"key": "k", "label": "K", "env": "MY_OWN_NAME"}]}, "settings.0.env"),
+    ({"settings": [{"key": "k", "label": "K", "secret": True, "default": "abc"}]}, "settings.0"),
 ])
 def test_a_bad_plugin_manifest_names_the_field(tmp_path, change, field):
     with pytest.raises(manifest.ManifestError) as error:
@@ -132,6 +134,22 @@ def test_the_author_is_a_github_handle(tmp_path, author, ok):
     else:
         with pytest.raises(manifest.ManifestError, match="author"):
             manifest.plugin(folder)
+
+
+def test_a_hidden_setting_switches_nothing_on(tmp_path):
+    settings = [{"key": "source", "label": "Source"},
+                {"key": "mode", "label": "Mode", "show_if": {"key": "source", "equals": "web"}},
+                {"key": "url", "label": "URL", "show_if": {"key": "mode", "equals": "ical"}}]
+    loaded = manifest.plugin(write(tmp_path, "example", "plugin.json", {**PLUGIN, "settings": settings}))
+    assert not loaded.shown(loaded.settings[2], {"source": "file", "mode": "ical"})
+    assert loaded.shown(loaded.settings[2], {"source": "web", "mode": "ical"})
+
+
+def test_a_show_if_circle_is_refused(tmp_path):
+    settings = [{"key": "a", "label": "A", "show_if": {"key": "b", "equals": "x"}},
+                {"key": "b", "label": "B", "show_if": {"key": "a", "equals": "x"}}]
+    with pytest.raises(manifest.ManifestError, match="circle"):
+        manifest.plugin(write(tmp_path, "example", "plugin.json", {**PLUGIN, "settings": settings}))
 
 
 def test_the_settings_keys_are_unique(tmp_path):

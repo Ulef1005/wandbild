@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plug-ins and display adapters follow one contract (ADR 0013, #79): each folder has a manifest, `plugin.json` or `display.json`, checked on load with an error that names the field, and published as a JSON schema in `docs/schema/`. `fetch(settings, now)` now gets settings by key; the module constants `INTERVAL`, `SETTINGS`, `SECRETS`, `REQUIRED` and `TIMEOUT` are gone. Settings can show only when another has a value (`show_if`); a manifest can name its author. Templates to copy are in `wandbild/plugins/_template/` and `wandbild/displays/_template/`, with the guides Add a plug-in and Add a display. The Frame adapter moved to `wandbild/displays/frame_2022/`; `python -m wandbild.tv_frame pair` still works, and no environment name on a running host changes.
+
 - The timetable block reads the hallway push's real lesson shape: each lesson's start time, cancelled and changed lessons marked as in CO18, the kit to bring; a child without school shows "Schulfrei" under their name
 
 - The school morning (S6): the blocks today (CO26) and picture (CO27, a vault poster in the shadow box with its museum label) and the layout `school-morning`

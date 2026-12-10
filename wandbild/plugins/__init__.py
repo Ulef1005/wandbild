@@ -62,6 +62,12 @@ class Plugin:
         return {setting.key: os.environ.get(self.manifest.env_name(setting)) or setting.default
                 for setting in self.manifest.settings}
 
+    def secrets(self) -> list[str]:
+        """The values of its secret settings that are set, longest first, to cut them from error texts."""
+        values = self.values()
+        return sorted((values[setting.key] for setting in self.manifest.settings
+                       if setting.secret and values[setting.key]), key=len, reverse=True)
+
     def sample(self) -> dict:
         return json.loads((self.folder / self.manifest.sample).read_text(encoding="utf-8"))
 
@@ -192,7 +198,10 @@ class Runner:
                     store.save_plugin(plugin.name, data, as_of, self.path)
                     error = None
         except Exception as failure:  # noqa: BLE001 - the last good data stays
-            error = f"{type(failure).__name__}: {failure}"[:200]
+            error = f"{type(failure).__name__}: {failure}"
+            for secret in plugin.secrets():  # an error text can carry a key, for example in a URL
+                error = error.replace(secret, "***")
+            error = error[:200]
             log.warning("plug-in %s: fetch failed, last good data kept: %s", plugin.name, error)
         return error
 

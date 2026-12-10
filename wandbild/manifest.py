@@ -21,6 +21,7 @@ from . import __version__
 SCHEMAS = Path(__file__).resolve().parent.parent / "docs" / "schema"
 VERSION = r"^\d+\.\d+\.\d+$"
 WORKS_WITH = re.compile(r"^(>=|<|==)(\d+(?:\.\d+){0,2})$")
+LEGACY_ENV = ("APP_VAULT", "APP_HALLWAY_FILE", "HA_URL", "HA_LONG_LIVED_TOKEN")  # names from before ADR 0013
 SIZES = ("cell", "wide", "full")  # how much of a screen a plug-in's data can fill; the blocks read it from #27 on
 
 
@@ -81,15 +82,25 @@ class Setting(BaseModel):
     type: Literal["text", "number", "boolean", "choice", "url", "path"] = "text"
     default: str = Field("", description="Used when nothing is set; always a string, as the environment holds.")
     choices: list[str] = Field(default_factory=list, description="The values a `choice` setting allows.")
-    secret: bool = Field(False, description="Never shown or logged; comes from the host's secret manager.")
+    secret: bool = Field(False, description="Never shown, and cut from logged errors; comes from the host's secret "
+                                            "manager, so it has no default.")
     required: bool = Field(False, description="The folder is not configured until it is set.")
     env: str | None = Field(
-        None, pattern=r"^[A-Z][A-Z0-9_]*$",
-        description="Only for names that existed before ADR 0013; otherwise the name is APP_<ID>_<KEY>.")
+        None, description="Only for the names that existed before ADR 0013 (APP_VAULT, APP_HALLWAY_FILE, HA_URL, "
+                          "HA_LONG_LIVED_TOKEN); otherwise the name is APP_<ID>_<KEY>.")
     show_if: ShowIf | None = Field(None, description="Shown, and required, only while another setting has this value.")
+
+    @field_validator("env")
+    @classmethod
+    def _legacy(cls, env: str | None) -> str | None:
+        if env is not None and env not in LEGACY_ENV:
+            raise ValueError(f"{env!r} is not one of the names from before ADR 0013; leave env out")
+        return env
 
     @model_validator(mode="after")
     def _choices(self) -> Setting:
+        if self.secret and self.default:
+            raise ValueError("a secret has no default: its value never sits in the repo")
         if self.type == "choice" and not self.choices:
             raise ValueError("a choice setting needs choices")
         if self.type != "choice" and self.choices:
@@ -122,14 +133,25 @@ class _Manifest(BaseModel):
         keys = [setting.key for setting in settings]
         if len(keys) != len(set(keys)):
             raise ValueError("two settings share a key")
+        by_key = {setting.key: setting for setting in settings}
         for setting in settings:
             if setting.show_if and (setting.show_if.key == setting.key or setting.show_if.key not in keys):
                 raise ValueError(f"show_if of {setting.key!r} names no other setting")
+            seen, current = {setting.key}, setting
+            while current.show_if:  # a chain may not come back to where it started
+                current = by_key[current.show_if.key]
+                if current.key in seen:
+                    raise ValueError(f"show_if of {setting.key!r} goes round in a circle")
+                seen.add(current.key)
         return settings
 
     def shown(self, setting: Setting, values: dict[str, str]) -> bool:
-        """Whether the setting applies, given every setting's value by key."""
-        return setting.show_if is None or setting.show_if.holds(values.get(setting.show_if.key, ""))
+        """Whether the setting applies, given every setting's value by key: its condition holds, and the setting it
+        depends on applies too (a hidden setting's value switches nothing on)."""
+        if setting.show_if is None:
+            return True
+        parent = next(other for other in self.settings if other.key == setting.show_if.key)
+        return self.shown(parent, values) and setting.show_if.holds(values.get(parent.key, ""))
 
 
 class PluginManifest(_Manifest):
@@ -179,7 +201,8 @@ class Capabilities(BaseModel):
 
 
 class DisplayManifest(_Manifest):
-    """display.json: a display adapter."""
+    """display.json: a display adapter. Its settings are declared for the settings form; the adapter gets them with
+    the admin app (milestone 1), so no display has any yet."""
 
     id: str = Field(pattern=r"^[a-z][a-z0-9-]*$", description="Stored in tvs.adapter; the folder is the id with _ for -.")
     capabilities: Capabilities
