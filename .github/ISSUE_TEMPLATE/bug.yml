@@ -1,0 +1,62 @@
+name: Bug
+description: Something in Wandbild does not work as it should
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Never put personal data here: no real names, calendars, addresses, host names, IP addresses or tokens. Use sample data in screenshots. Security problems go to SECURITY.md, not an issue."
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw. Paste exact error text if there is any.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, image tag or commit you run, and how you installed it.
+      placeholder: "v0.2.0, Docker Compose"
+    validations:
+      required: true
+  - type: dropdown
+    id: display
+    attributes:
+      label: Display type
+      options:
+        - Samsung The Frame
+        - Another TV or display
+        - The preview in the admin app
+        - Not about a display
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: The lines around the error, with personal data removed.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Personal data
+      options:
+        - label: This issue contains no personal data, and any screenshots or logs use sample data.
+          required: true

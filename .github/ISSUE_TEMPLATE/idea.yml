@@ -1,0 +1,33 @@
+name: Idea
+description: Something Wandbild should help you get done
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: "Describe the job, not only the feature. Never put personal data here."
+  - type: textarea
+    id: job
+    attributes:
+      label: The job
+      description: "When ___, I want ___, so that ___."
+      placeholder: "When the children leave for school, I want the TV to show what to bring, so that nothing is forgotten."
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: How often you hit this, and what you do today instead.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered (optional)
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Personal data
+      options:
+        - label: This issue contains no personal data, and any screenshots use sample data.
+          required: true

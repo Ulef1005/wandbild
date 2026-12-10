@@ -4,13 +4,16 @@ Thank you for helping. Wandbild is maintained by one person in spare time, so th
 
 ## Report a bug or suggest a feature
 
-- **Bugs:** open an issue with the **Bug** template. Say what happened, what you expected, the steps, and where (version, install method, device and browser).
-- **Features:** open an issue with the **Enhancement** template and describe the job, not only the feature: *"When ___, I want to ___, so I can ___."* Say how you do it today.
+Ideas and bugs: open an issue with a form; it is triaged into a milestone or answered.
+
+- **Bug:** what happened, what you expected, the steps, the version and the display type, and logs with personal data removed.
+- **Idea:** the job, not only the feature: *"When ___, I want ___, so that ___."*, why it matters, and the alternatives.
+- **New display or plug-in:** the device or service, a link to its API or documentation, and whether you would build it.
 - **Security problems:** do not open an issue; see [SECURITY.md](SECURITY.md).
 
 Never put personal data in an issue: no real records, addresses, host names or keys. Use sample data in screenshots.
 
-New issues get the `needs-triage` label. The maintainer triages them, fills the design outline below the divider, and marks them `approved` once scope and decisions are settled. The open milestones show the order.
+New issues get the `needs-triage` label and land in the **Ideas and bugs** milestone's triage, which runs weekly. Triage adds the maintainer's part as a comment: for a bug, whether it was reproduced, the cause, the fix, the test and any UI design; for an idea, what exists, the decisions, the proposed design, the UI design, facts still to confirm and what is out of scope. The issue is marked `approved` once scope and decisions are settled. The open milestones show the order.
 
 ## Contributions that are welcome
 

@@ -12,8 +12,10 @@ GITHUB = [
     ".github/workflows/check.yml",
     ".github/dependabot.yml",
     ".github/labels.json",
-    ".github/ISSUE_TEMPLATE/bug.md",
-    ".github/ISSUE_TEMPLATE/enhancement.md",
+    ".github/ISSUE_TEMPLATE/bug.yml",
+    ".github/ISSUE_TEMPLATE/idea.yml",
+    ".github/ISSUE_TEMPLATE/display-or-plugin.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
 ]
 OPTIONAL_WORKFLOWS = ["docs/workflows/docker.yml", "docs/workflows/pages.yml", "docs/workflows/README.md"]
 USER_DOCS = ["mkdocs.yml", "scripts/build_site.py", "scripts/check_docs.py", "docs/index.md", "docs/tutorials/index.md",
@@ -72,10 +74,26 @@ def test_check_workflow_runs_the_gate():
     assert "pull-requests: read" in text
 
 
-def test_issue_templates_set_type_and_triage_labels():
-    for name, label in (("bug.md", "bug"), ("enhancement.md", "enhancement")):
-        front = (ROOT / ".github/ISSUE_TEMPLATE" / name).read_text().split("---")[1]
-        assert label in front and "needs-triage" in front, name
+@pytest.mark.parametrize("name, label", [("bug.yml", "bug"), ("idea.yml", "enhancement"),
+                                         ("display-or-plugin.yml", "enhancement")])
+def test_issue_forms_set_type_and_triage_labels(name, label):
+    import yaml
+    form = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE" / name).read_text())
+    assert form["name"] and form["description"] and form["body"], name
+    assert label in form["labels"] and "needs-triage" in form["labels"], name
+    ids = [item["id"] for item in form["body"] if item["type"] != "markdown"]
+    assert len(ids) == len(set(ids)), name
+    privacy = [item for item in form["body"] if item.get("id") == "privacy"]
+    assert privacy and privacy[0]["attributes"]["options"][0]["required"] is True, name
+
+
+def test_no_blank_issues():
+    import yaml
+    config = yaml.safe_load((ROOT / ".github/ISSUE_TEMPLATE/config.yml").read_text())
+    assert config["blank_issues_enabled"] is False
+    assert any(link["url"].endswith("CONTRIBUTING.md") for link in config["contact_links"])
+    names = {p.name for p in (ROOT / ".github/ISSUE_TEMPLATE").iterdir()}
+    assert names == {"bug.yml", "idea.yml", "display-or-plugin.yml", "config.yml"}
 
 
 def test_license_names_a_holder_placeholder_or_year():
