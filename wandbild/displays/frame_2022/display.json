@@ -1,0 +1,16 @@
+{
+  "id": "frame-2022",
+  "name": "Samsung The Frame (2022)",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "description": "Uploads each screen to the Frame's art store over the local network and shows it in Art Mode.",
+  "settings": [],
+  "capabilities": {
+    "sizes": [
+      "3840x2160"
+    ],
+    "power": true,
+    "read": true,
+    "delivery": "push"
+  }
+}

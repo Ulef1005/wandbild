@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from wandbild import playlist, store, tv_frame
+from wandbild import displays, playlist, store
 from wandbild.app import app
 
 AUTH = {"Authorization": "Bearer test-token"}
@@ -17,7 +17,7 @@ T0 = datetime(2026, 12, 14, 6, 0, tzinfo=playlist.TZ)
 def tv(monkeypatch):
     def never(*_args, **_kwargs):
         raise AssertionError("the status bar asked a TV")
-    monkeypatch.setattr(tv_frame, "factory", never)  # any adapter call fails the test
+    monkeypatch.setattr(displays, "factory", never)  # any adapter call fails the test
     monkeypatch.delenv("APP_ENGINE", raising=False)
     monkeypatch.delenv("APP_CHECK_INTERVAL", raising=False)  # stale after 3 minutes
     store.migrate()
