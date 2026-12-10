@@ -69,5 +69,6 @@ nav:
       - developer/index.md
       - developer/code-reference.md
       - developer/add-a-plugin.md
+      - developer/add-a-display.md
   - Design: ../design/site/index.html
   - Wireframes: ../design/site/wireframes.html
