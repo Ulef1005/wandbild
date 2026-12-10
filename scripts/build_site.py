@@ -4,7 +4,7 @@
 
 The click-through is the list in design/site/files.txt (written by design/sources/site/build.cjs), copied to the
 same paths under OUT_DIR. The admin frames (design/screens/<nn>-admin-*/) get design/site/nav.js, which links
-their menus, and design/site/start.html becomes OUT_DIR/index.html.
+their menus, and design/site/start.html becomes OUT_DIR/index.html (the site's start page, linking the docs).
 
 One script for both hosts: the maintainer's host builds the internal site from main while the repo is private, and the
 optional pages.yml (docs/workflows/) calls it once the repo is public. An app with a landing page or a
@@ -59,6 +59,8 @@ def build_design(root, out):
     """Copy the click-through to the same paths under out, link the admin frames' menus, write the start page."""
     root = Path(root).resolve()
     for line in design_files(root):
+        if line == START:
+            continue  # published once, as the site's index.html, where its relative links resolve
         target = out / line
         target.parent.mkdir(parents=True, exist_ok=True)
         if is_admin_frame(line):
@@ -71,7 +73,6 @@ def build_design(root, out):
     shutil.copyfile(root / START, out / 'index.html')
 
 
-REDIRECT = '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=docs/"><a href="docs/">Documentation</a>\n'
 
 
 def build_docs(out):
@@ -95,12 +96,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('out', type=Path)
     out = parser.parse_args().out.resolve()
+    if out == ROOT or ROOT.is_relative_to(out) or out.is_relative_to(ROOT / 'design'):
+        raise SystemExit(f'build_site: {out} would remove the repository or design/; build outside them')
     if out.exists():
         shutil.rmtree(out)
     build_docs(out / 'docs')
     build_design(ROOT, out)
-    if not (out / 'index.html').exists():
-        (out / 'index.html').write_text(REDIRECT)
 
 
 if __name__ == '__main__':

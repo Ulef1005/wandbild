@@ -28,7 +28,8 @@ def test_the_repo_list_is_valid_and_the_admin_frames_get_the_menu_links(tmp_path
     out = tmp_path / "site"
     build_site.build_design(ROOT, out)
     listed = build_site.design_files(ROOT)
-    assert all((out / line).is_file() for line in listed)
+    assert all((out / line).is_file() for line in listed if line != build_site.START)
+    assert not (out / build_site.START).exists()
     frames = [line for line in listed if build_site.is_admin_frame(line)]
     assert len(frames) == 16, frames
     assert all(build_site.NAV in (out / line).read_text() for line in frames)
@@ -68,3 +69,16 @@ def test_an_admin_frame_without_one_body_end_fails(tmp_path):
     (root / FRAME).write_text("<html>no end</html>")
     with pytest.raises(build_site.SiteError, match="exactly one </body>"):
         build_site.build_design(root, tmp_path / "out")
+
+
+def test_an_output_folder_inside_design_is_refused():
+    import subprocess, sys
+    run = subprocess.run([sys.executable, str(ROOT / "scripts/build_site.py"), str(ROOT / "design/site/out")],
+                         capture_output=True, text=True)
+    assert run.returncode != 0 and "build outside them" in run.stderr
+    assert (ROOT / build_site.LIST).is_file()
+
+
+def test_the_live_pages_workflow_matches_its_template_below_the_header():
+    body = lambda name: (ROOT / name).read_text().split("\nname: ", 1)[1]
+    assert body(".github/workflows/pages.yml") == body("docs/workflows/pages.yml")
