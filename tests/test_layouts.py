@@ -84,3 +84,13 @@ def test_the_slot_carries_the_layout(tmp_path, monkeypatch):
 def test_every_wall_is_a_colour_of_the_design():
     css = (layouts.FOLDER.parent.parent / "design" / "components" / "components.css").read_text()
     assert all(f".wall-{wall}{{" in css for wall in layouts.WALLS)
+
+
+@pytest.mark.parametrize("layout_id", ["../tomorrow", "a/b", "..", "", "Tomorrow", None])
+def test_a_layout_id_never_leaves_the_layouts_folder(layout_id):
+    with pytest.raises(layouts.LayoutError):
+        layouts.path_of(layout_id)
+
+
+def test_a_layout_path_is_inside_the_layouts_folder():
+    assert layouts.path_of("tomorrow").parent == layouts.FOLDER.resolve()
