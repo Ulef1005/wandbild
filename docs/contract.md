@@ -1,0 +1,123 @@
+Serves App Standard stage 1: versioned API contract.
+
+# Wandbild API contract v0.1.0
+
+## Authentication
+
+`Authorization: Bearer <token>`; nonempty tokens configured as APP_TOKEN_<CALLER>. Missing, malformed or invalid tokens return 401 with WWW-Authenticate: Bearer. Caller names and tokens are never logged together. Static shell assets are public.
+
+## GET /health
+
+200 JSON: `{"status":"ok","version":"0.1.0","store":<schema version>}`. The version comes from wandbild.__version__; store is the database schema version (`PRAGMA user_version`), which equals the number of migrations. The app migrates the database at start, creating it if it is missing, so a fresh empty database also reports the newest version. A database that cannot be read, or one replaced by an older version while the app runs, surfaces as a server error. Clients must not cache this endpoint.
+
+## GET /preview
+
+Changes no data of its own; it may start a new read of the school calendars from Home Assistant, which stores them after the answer (wandbild-private#56), and never waits for it. Query: `hours` (3, 12 or 24, default 12) and `at` (ISO date and time; without an offset it is local time, Europe/Vienna; default now). Any other `hours` or an unreadable `at` returns 422. 200 JSON:
+
+```json
+{"at": "2026-12-09T06:30:00+01:00", "hours": 12, "sample": true,
+ "timeline": [{"slot": "Early", "date": "2026-12-09", "start": "2026-12-09T06:00:00+01:00",
+               "end": "2026-12-09T08:00:00+01:00", "screen": "school-morning", "kind": "screen",
+               "title": "School morning", "sources": ["School morning", "Art Archive"],
+               "picture": "/design/screens/02-school-morning/light-1920.png", "day_type": "School day",
+               "children": {"Ada": "school", "Ben": "day-off"}, "now": true},
+              {"slot": "Day", "date": "2026-12-09", "start": "2026-12-09T08:00:00+01:00",
+               "end": "2026-12-09T13:00:00+01:00", "screen": "art-mode", "kind": "art-mode",
+               "title": "Art Mode", "sources": [], "picture": null, "day_type": "School day",
+               "children": {"Ada": "school", "Ben": "day-off"}, "now": false}]}
+```
+
+`timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (School day when at least one child has school, else Free day; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by weekday when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of wandbild-private#12's draft with the pictures approved in wandbild-private#13 (`"sample": true`).
+
+## GET /tv
+
+Read-only, from the store alone: it never talks to a TV (wandbild-private#64). Query: `at` (as for `/preview`, default now; a time outside the years 2000 to 2100 is 422). `at` is only the clock for `stale`: the status is always the newest check. 200 JSON, one entry per TV:
+
+```json
+{"tvs": [{"id": 1, "name": "living room", "shown": "school-morning", "since": "2026-12-14T06:01:00+01:00",
+          "checked_at": "2026-12-14T06:03:00+01:00", "last_answer": "2026-12-14T06:03:00+01:00",
+          "stale": false, "mismatch": false, "screen_expected": "school-morning",
+          "picture": "/tv/1/picture?content_id=MY_F0001"}]}
+```
+
+`shown` is what the engine's newest check found: `off`, `tv` (normal TV), `art` (Art Mode with other art), a screen id of ours, `unknown` (the TV's state could not be read: unpaired, a timeout or a state the adapter does not know), `no-answer` (the check failed: the read, or an earlier step of that pass) or `never` (no check yet). These words are never a screen id of ours: a playlist naming a screen so is refused. `since` is the first of the unbroken checks that showed the same, reading at most 10,000 checks back (about a week at 60 s), `last_answer` the newest check the TV answered with off, Art Mode or normal TV. Check rows whose time cannot be read are skipped. `stale` is true when the newest check is older than three check intervals (at least 3 minutes): the engine is not checking, so nothing is current. `mismatch` says the newest check did not show what the playlist wants (`screen_expected`); normal TV is never a mismatch (wandbild-private#65). `picture` is set only for a screen of ours while not stale; other art never gets one.
+
+## GET /preview/plugins/{name}
+
+Read-only (wandbild-private#35). Query: `source`, `live` (default) or `sample`. 200 JSON: `{"name", "source", "data", "fetched_at", "old"}`; `data` is the plug-in's invented sample, or its last good data (null when it was never fetched) with the time of that data and whether it is old (more than twice the plug-in's interval). An unknown name is 404.
+
+## GET /preview/layouts/{id}
+
+Read-only (wandbild-private#48). Query: `source`, `live` (default) or `sample`; `day`, `YYYY-MM-DD` (default today), the day the layout shows. 200 `image/jpeg`, 1920 × 1080: the layout composed from the plug-ins' data and rendered. It never changes which vault picture a block keeps, and neither its page nor its picture is kept. One preview renders at a time. A block whose data says "today" and "tomorrow" shows "Keine aktuellen Daten" when the data was written on another day than `day`. An unknown layout is 404, a malformed id or layout file 422, a failed render 503.
+
+## GET /preview/sheet
+
+Read-only (wandbild-private#48). Query: `source` and `day` as above. 200 `image/jpeg`, 1920 × 3240: every block once on three walls (`wandbild/layouts/sheet-1.json`, `sheet-2.json` and `school-morning.json`), for the one approval of the blocks. `python -m wandbild.compose sheet <out.jpg>` writes the same sheet at 3840 × 4320.
+
+## GET /tv/{id}/picture
+
+Query: `content_id`. Our rendered JPEG for that content id, from APP_STATE/pictures; any other id, or a file outside that folder, is 404. The TV is never asked for a thumbnail.
+
+## GET /daytypes
+
+Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first day shown). Changes no data of its own; like `/preview` it may start a new read of the calendars, decided by the real clock, which stores them after the answer, and it never waits for it (wandbild-private#109). Answer:
+
+```json
+{"at": "2026-12-08T07:00:00+01:00",
+ "days": [{"date": "2026-12-08", "children": {"Ada": "public-holiday", "Ben": "public-holiday"},
+           "house": "Bank holiday", "source": "calendar"}],
+ "calendars": [{"name": "familie", "kind": "ha", "ready": true, "fetched_at": "2026-12-07T05:00:00+01:00",
+                "error": "OSError", "failing": true}]}
+```
+
+A child's type is one of `school`, `weekend`, `public-holiday`, `school-holidays`, `day-off`. `house` is the TV's: `School day` when one child has school, else the first of `Bank holiday`, `Holiday`, `Free day`. `source` is `weekdays` for a day the stored calendars do not cover (the playlist's weekday rule). Per calendar: `ready` (its env is set), its own `fetched_at`, the kind of its last `error` and whether it is `failing` (it keeps its last good events).
+
+## Compatibility policy
+
+Fill in before extending the API. Unknown newer database schemas refuse startup.
+
+## Dated addenda
+
+### 2026-12-10 (wandbild-private#109)
+
+New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holiday` for the TV; `/preview` keeps `School day` and `Free day` until the slot plan (wandbild-private#103) uses the new words.
+
+### 2026-12-10 (wandbild-private#48)
+
+New read-only `GET /preview/layouts/{id}` and `GET /preview/sheet`: a layout, or every block on one sheet, rendered from the plug-ins' data. `/preview` entries never carry a screen's `layout`.
+
+### 2026-12-09 (wandbild-private#35)
+
+New read-only `GET /preview/plugins/{name}`: a plug-in's sample or last good data.
+
+### 2026-12-09 (wandbild-private#64)
+
+New read-only `GET /tv` and `GET /tv/{id}/picture` for the TV status bar.
+
+### 2026-12-09 (wandbild-private#15)
+
+No change to the shape. `/preview` shows the stored playlist of the first TV, and the sample only while none is stored; `sample` says which.
+
+### 2026-12-09 (wandbild-private#56)
+
+Each `/preview` entry gains `children`. `day_type` comes from the calendars: a school day when at least one child has school. The endpoint may read Home Assistant and store the result.
+
+### 2026-12-09 (items dropped)
+
+`GET /health`: `store` is the database schema version instead of the count of rows in the example `items` table, which is gone. A database not at the newest version while the app runs answers 500.
+
+### 2026-12-09 (wandbild-private#63)
+
+No change to the shape. In the sample, the screen `tomorrow` now has a picture: `/design/screens/09-evening/light-1920-evening.png`, the approved evening before a school day.
+
+### 2026-12-09 (wandbild-private#12)
+
+`GET /preview` drops the top-level `day_type` and `playlist`; each timeline entry gains `kind` and `day_type`. TV off is the screen `off` instead of null. The sample holds both day types of wandbild-private#12's draft.
+
+### 2026-12-09
+
+Read-only `GET /preview` for the preview pane (wandbild-private#10), serving sample data.
+
+### 2026-10-12
+
+Initial authenticated health endpoint and static PWA shell.

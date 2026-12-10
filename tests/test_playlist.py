@@ -1,0 +1,196 @@
+import json
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from wandbild import playlist
+
+ROOT = Path(__file__).resolve().parent.parent
+SAMPLE = playlist.load_sample()
+WED = datetime(2026, 12, 9)
+FRI, SAT, SUN, MON = (datetime(2026, 12, d) for d in (11, 12, 13, 14))
+
+
+def at(hh, mm=0, day=WED):
+    return day.replace(hour=hh, minute=mm)
+
+
+@pytest.mark.parametrize("day, rows", [
+    (WED, [("Early", "school-morning", "screen"), ("Day", "art-mode", "art-mode"),
+           ("Afternoon", "art-mode", "art-mode"), ("Evening", "tomorrow", "screen"), ("Night", "off", "off")]),
+    (SAT, [("Early", "art-mode", "art-mode"), ("Day", "art-mode", "art-mode"),
+           ("Afternoon", "art-mode", "art-mode"), ("Evening", "art-mode", "art-mode"), ("Night", "off", "off")]),
+], ids=["school day", "free day"])
+def test_every_slot_of_both_day_types(day, rows):
+    kind_of_day = "School day" if day == WED else "Free day"
+    for (slot, screen, kind), hh in zip(rows, (6, 8, 13, 18, 22)):
+        got = playlist.showing(SAMPLE, at(hh, 30, day))
+        assert (got["slot"], got["screen"], got["kind"], got["day_type"]) == (slot, screen, kind, kind_of_day)
+
+
+@pytest.mark.parametrize("when, screen", [(at(19, day=SUN), "tomorrow"), (at(19, day=FRI), "art-mode")],
+                         ids=["Sunday evening", "Friday evening"])
+def test_evening_follows_the_next_day(when, screen):
+    assert playlist.showing(SAMPLE, when)["screen"] == screen
+
+
+def test_night_belongs_to_the_day_it_starts_on():
+    got = playlist.showing(SAMPLE, at(2, day=MON))
+    assert (got["slot"], got["screen"], got["day_type"]) == ("Night", "off", "Free day")
+    assert got["start"].startswith("2026-12-13T22:00")
+
+
+def test_24h_from_friday_evening_crosses_into_a_free_day():
+    entries = playlist.timeline(SAMPLE, at(18, 30, FRI), 24)
+    assert entries[0]["day_type"] == "School day" and entries[-1]["day_type"] == "Free day"
+    assert [e["slot"] for e in entries] == ["Evening", "Night", "Early", "Day", "Afternoon", "Evening"]
+
+
+def test_night_spans_midnight():
+    got = playlist.showing(SAMPLE, at(2))
+    assert got["start"].startswith("2026-12-08T22:00") and got["end"].startswith("2026-12-09T06:00")
+    assert (got["screen"], got["kind"], got["title"], got["picture"]) == ("off", "off", "TV off", None)
+
+
+@pytest.mark.parametrize("hours, slots", [
+    (3, ["Early", "Day"]),
+    (12, ["Early", "Day", "Afternoon", "Evening"]),
+    (24, ["Early", "Day", "Afternoon", "Evening", "Night", "Early"]),
+])
+def test_timeline_ranges(hours, slots):
+    entries = playlist.timeline(SAMPLE, at(6, 30), hours)
+    assert [e["slot"] for e in entries] == slots
+
+
+def test_timeline_24h_ends_with_next_days_early():
+    last = playlist.timeline(SAMPLE, at(6, 30), 24)[-1]
+    assert last["date"] == "2026-12-10" and last["screen"] == "school-morning"
+
+
+@pytest.mark.parametrize("hours", playlist.HOURS)
+def test_timeline_covers_the_window_with_whole_slots(hours):
+    when = playlist.local(at(6, 30))
+    entries = playlist.timeline(SAMPLE, when, hours)
+    starts = [datetime.fromisoformat(e["start"]) for e in entries]
+    ends = [datetime.fromisoformat(e["end"]) for e in entries]
+    assert starts[0] <= when < ends[0]
+    assert starts[-1] < when + timedelta(hours=hours) <= ends[-1]
+    assert starts[1:] == ends[:-1]
+    assert [e["now"] for e in entries] == [True] + [False] * (len(entries) - 1)
+
+
+def test_entries_carry_the_slots_own_times():
+    """The tag says until 13:00 for Day, whatever the range (review finding)."""
+    first = playlist.timeline(SAMPLE, at(9), 3)[0]
+    assert first["start"][11:16] == "08:00" and first["end"][11:16] == "13:00"
+    night = playlist.timeline(SAMPLE, at(22), 3)[0]
+    assert night["end"].startswith("2026-12-10T06:00")
+
+
+def test_now_mark_moves_with_the_clock():
+    assert playlist.timeline(SAMPLE, at(6, 30), 12)[0]["slot"] == "Early"
+    assert playlist.timeline(SAMPLE, at(14), 12)[0]["slot"] == "Afternoon"
+    assert playlist.timeline(SAMPLE, at(23), 12)[0]["slot"] == "Night"
+
+
+def test_aware_time_is_converted_to_local():
+    utc = datetime.fromisoformat("2026-12-09T06:30:00+00:00")  # 07:30 in Vienna
+    assert playlist.showing(SAMPLE, utc)["slot"] == "Early"
+
+
+def test_other_hours_are_refused():
+    with pytest.raises(ValueError):
+        playlist.timeline(SAMPLE, at(6), 6)
+
+
+def test_sample_holds_both_day_types_with_five_slots():
+    slots = [s["slot"] for s in SAMPLE["slots"]]
+    assert slots == ["Early", "Day", "Afternoon", "Evening", "Night"]
+    assert SAMPLE["weekdays"] == ["School day"] * 5 + ["Free day"] * 2
+    assert set(SAMPLE["playlist"]) == set(SAMPLE["weekdays"])
+    used = set()
+    for row in SAMPLE["playlist"].values():
+        assert list(row) == slots
+        for value in row.values():
+            ids = value.values() if isinstance(value, dict) else [value]
+            if isinstance(value, dict):
+                assert set(value) == set(SAMPLE["weekdays"])
+            for screen_id in ids:
+                assert screen_id in SAMPLE["screens"]
+                used.add(screen_id)
+    assert used == set(SAMPLE["screens"])
+    assert {s["kind"] for s in SAMPLE["screens"].values()} == {"screen", "art-mode", "off"}
+
+
+def test_sample_is_marked_and_pictures_are_tv_frames():
+    assert SAMPLE["sample"] is True
+    manifest = json.loads((ROOT / "design/screens/manifest.json").read_text())
+    tv_folders = {e["folder"] for e in manifest["screens"] if e["surface"] == "tv"}
+    for screen in SAMPLE["screens"].values():
+        if screen["picture"] is None:
+            continue
+        path = ROOT / screen["picture"].lstrip("/")
+        assert path.is_file(), path
+        assert path.parent.name in tv_folders, path
+
+
+def test_pictures_match_the_approved_preview_frame():
+    """wandbild-private#10 done 3, cut by wandbild-private#12 and wandbild-private#63: only Early still shows PP01's picture (the rearranged S2)."""
+    html = (ROOT / "design/screens/03-preview-pane/light.html").read_text()
+    frame = dict(re.findall(r'class="(?:open|room) wall-(\w+)".*?<img src="\.\./([^"]+)"', html, re.S))
+    assert len(frame) == 4
+    early = playlist.showing(SAMPLE, at(6, 30))
+    assert early["picture"] == f"/design/screens/{frame['early']}"
+
+
+S4 = "/design/screens/09-evening/light-1920-evening.png"
+S2 = "/design/screens/02-school-morning/light-1920.png"
+
+
+@pytest.mark.parametrize("when, picture", [(at(19, day=SUN), S4), (at(6, 30), S2)],
+                         ids=["Sunday 19:00 shows S4", "Wednesday 06:30 shows S2"])
+def test_approved_pictures_of_13(when, picture):
+    """wandbild-private#63 done 2: the evening before a school day and the school morning show the approved frames."""
+    assert playlist.showing(SAMPLE, when)["picture"] == picture
+    assert (ROOT / picture.lstrip("/")).is_file()
+
+
+def test_saturday_has_no_picture_of_ours():
+    """wandbild-private#63 done 1: before a free day, Art Mode and TV off draw their room states, not a picture."""
+    for hh in (6, 8, 13, 18, 22):
+        got = playlist.showing(SAMPLE, at(hh, 30, SAT))
+        assert got["kind"] == ("off" if hh == 22 else "art-mode")
+        assert got["picture"] is None
+
+
+def lookup_with(off: dict):
+    """Fixed day types: the given dates map to {child: type}, other dates are school days."""
+    from wandbild.daytype import SCHOOL
+    return lambda day: off.get(day.isoformat(), {"Ada": SCHOOL, "Ben": SCHOOL})
+
+
+def test_one_child_at_school_keeps_the_school_morning():
+    types = lookup_with({"2026-12-09": {"Ada": "school", "Ben": "day-off"}})
+    got = playlist.showing(SAMPLE, at(6, 30), types)
+    assert (got["screen"], got["day_type"]) == ("school-morning", "School day")
+    assert got["children"] == {"Ada": "school", "Ben": "day-off"}
+
+
+def test_both_children_off_is_a_free_day():
+    types = lookup_with({"2026-12-09": {"Ada": "day-off", "Ben": "day-off"}})
+    got = playlist.showing(SAMPLE, at(6, 30), types)
+    assert (got["screen"], got["kind"], got["day_type"]) == ("art-mode", "art-mode", "Free day")
+
+
+def test_the_evening_before_a_day_both_are_off_is_art_mode():
+    types = lookup_with({"2026-12-10": {"Ada": "public-holiday", "Ben": "public-holiday"}})
+    assert playlist.showing(SAMPLE, at(19), types)["screen"] == "art-mode"
+    assert playlist.showing(SAMPLE, at(19))["screen"] == "tomorrow"  # without calendars: the weekday rule
+
+
+def test_timeline_carries_the_children():
+    types = lookup_with({"2026-12-10": {"Ada": "school", "Ben": "day-off"}})
+    entries = playlist.timeline(SAMPLE, at(18, 30), 24, types)
+    assert entries[-1]["date"] == "2026-12-10" and entries[-1]["children"]["Ben"] == "day-off"

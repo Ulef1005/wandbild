@@ -1,0 +1,23 @@
+{
+ "wall": "day",
+ "blocks": [
+  {
+   "block": "weather",
+   "at": 1
+  },
+  {
+   "block": "birthday",
+   "at": 3,
+   "day": "tomorrow"
+  },
+  {
+   "block": "tomorrow",
+   "at": 4
+  },
+  {
+   "block": "bin",
+   "at": 6,
+   "day": "tomorrow"
+  }
+ ]
+}

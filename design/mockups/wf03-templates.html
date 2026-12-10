@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Templates</title><link rel="stylesheet" href="../tokens/tokens.css"><style>
+body{margin:0;background:var(--tw-bg);color:var(--tw-text);font-family:var(--tw-font);font-size:16px;line-height:1.4}
+.wf{box-sizing:border-box;padding:16px;min-height:100vh}
+.wf *{box-sizing:border-box}
+.wf-top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:16px}
+.wf-top h1{margin:0;font-size:22px}
+.wf-nav{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.wf-nav .wf-sub{border-bottom:1px solid #000;padding-bottom:8px}
+.wf-nav .wf-sub button{min-height:44px;border-width:1px}
+.wf-nav button[aria-current]{background:#000;color:#fff}
+.wf button{min-height:44px;min-width:44px;padding:0 14px;border:2px solid #000;background:#fff;color:#000;font:inherit;border-radius:0}
+.wf button.pri{background:#000;color:#fff}
+.wf h2{font-size:18px;margin:20px 0 8px}
+.wf h3{font-size:16px;margin:0 0 6px}
+.wf p{margin:0 0 8px}
+.wf .hint{color:#555;font-size:14px}
+.wf .box{border:2px solid #000;padding:12px}
+.wf .thin{border:1px solid #000;padding:10px}
+.wf .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wf .sp{justify-content:space-between}
+.wf .tag{display:inline-block;border:1px solid #000;padding:2px 8px;margin:2px 4px 2px 0;font-size:14px}
+.wf .tag.on{background:#000;color:#fff}
+.wf .pic{background:repeating-linear-gradient(45deg,#fff 0 8px,#ddd 8px 9px);border:1px solid #000;display:flex;align-items:center;justify-content:center;font-size:14px;color:#555}
+.wf label{display:block;font-weight:700;margin:12px 0 4px}
+.wf input,.wf select{width:100%;min-height:44px;border:2px solid #000;padding:0 10px;font:inherit;background:#fff;border-radius:0}
+.wf table{border-collapse:collapse;width:100%}
+.wf th,.wf td{border:1px solid #000;padding:8px;vertical-align:top;text-align:left}
+.wf th{background:#eee}
+.wf .stack>*+*{margin-top:12px}
+.wf .grid{display:grid;gap:16px}
+.wf .check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400;margin:0}
+.wf .check input{width:24px;min-height:24px}
+.wf input[type=checkbox]{accent-color:#000}
+.wf button[aria-pressed=true]{background:#000;color:#fff}
+@media(min-width:900px){.wf .tagrow{padding-left:52px}.wf .grid.two.vault{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.wf{padding:24px 32px}.wf .two{grid-template-columns:3fr 2fr}.wf .three{grid-template-columns:repeat(3,1fr)}.wf .m-only{display:none}}
+@media(max-width:899px){.wf .d-only{display:none}}
+</style></head><body><div class="wf"><nav class="wf-nav" aria-label="Admin"><div class="row sp" style="gap:4px"><div class="row" style="gap:4px"><button data-go="Slot plan">Plan</button><button data-go="Art import">Art</button><button data-go="Templates" aria-current="true">Look</button><button data-go="Plug-ins">Data</button><button data-go="Getting started">Setup</button></div><button data-go="Sign in" aria-label="Signed in as [Alex], Admin. Sign out">[Alex] · Sign out</button></div>
+<div class="row wf-sub" style="gap:4px"><button data-go="Templates" aria-current="page">Templates</button><button data-go="Art settings">Art settings</button></div></nav><div class="wf-top"><h1>Templates</h1><button class="pri">New template</button></div><div class="grid two"><div class="box stack"><h2 style="margin-top:0">Edit template</h2>
+<label>Name</label><input value="[Art and the day]">
+<label>Art and data</label><div class="row"><button aria-pressed="false">Art 100 %</button><button aria-pressed="false">Art 3/4 · Data 1/4</button><button aria-pressed="true">Art 2/3 · Data 1/3</button><button aria-pressed="false">Art 1/2 · Data 1/2</button><button aria-pressed="false">Art 1/3 · Data 2/3</button></div>
+<label>Art on the</label><div class="row"><button aria-pressed="true">Left</button><button aria-pressed="false">Right</button></div>
+<label>Data columns</label><div class="row"><button aria-pressed="true">1</button><button aria-pressed="false" disabled>2</button><span class="hint">2 columns from Data 1/2 on</span></div>
+<label>Custom design areas</label><div class="thin row sp"><div><strong>[Top of the data column, 1/3 high]</strong><br><span class="hint">Shows: [Weather card] from [Weather]</span></div><div class="row" style="flex:none"><button>Edit</button><button>Delete</button></div></div><button>Add a custom design area</button><p class="hint">A custom design area shows one plug-in's own approved design. Without one, or with nothing to show, the area falls back to the standard blocks.</p>
+<label>Preview</label><div class="row" style="aspect-ratio:16/9;width:100%;flex-wrap:nowrap;gap:6px;border:2px solid #000;padding:6px"><div class="pic" style="flex:0.6666666666666666;height:100%">Art </div><div class="row" style="flex:0.33333333333333337;height:100%;flex-wrap:nowrap;gap:4px"><div style="flex:1;height:100%;display:flex;flex-direction:column;gap:4px"><div class="thin" style="flex:1;font-size:13px;border-style:dashed;border-width:2px">[Custom: Weather card]</div><div class="thin" style="flex:2;font-size:13px">[Data 1]</div></div></div></div>
+<p class="hint">A template only sets where art and data sit. Which information goes into [Data 1], [Data 2] or a custom area is set per slot (Slot plan › Edit). Used by: [School day › Early], [Free day › Afternoon].</p>
+<div class="row"><button class="pri">Save</button><button>Cancel</button></div></div>
+<div class="stack"><h2>Templates</h2><div class="thin stack"><div class="row" style="aspect-ratio:16/9;width:100%;flex-wrap:nowrap;gap:6px;border:2px solid #000;padding:6px"><div class="pic" style="flex:1;height:100%">Art </div></div><div class="row sp"><h3>Art only</h3><div class="row"><button>Edit</button><button>Delete</button></div></div></div><div class="thin stack"><div class="row" style="aspect-ratio:16/9;width:100%;flex-wrap:nowrap;gap:6px;border:2px solid #000;padding:6px"><div class="pic" style="flex:0.6666666666666666;height:100%">Art </div><div class="row" style="flex:0.33333333333333337;height:100%;flex-wrap:nowrap;gap:4px"><div style="flex:1;height:100%;display:flex;flex-direction:column;gap:4px"><div class="thin" style="flex:1;font-size:13px;border-style:dashed;border-width:2px">[Custom: Weather card]</div><div class="thin" style="flex:2;font-size:13px">[Data 1]</div></div></div></div><div class="row sp"><h3>[Art and the day]</h3><div class="row"><button>Edit</button><button>Delete</button></div></div></div><div class="thin stack"><div class="row" style="aspect-ratio:16/9;width:100%;flex-wrap:nowrap;gap:6px;border:2px solid #000;padding:6px"><div class="pic" style="flex:0.5;height:100%">Art </div><div class="row" style="flex:0.5;height:100%;flex-wrap:nowrap;gap:4px"><div class="thin" style="flex:1;height:100%;font-size:13px">[Data 1]</div><div class="thin" style="flex:1;height:100%;font-size:13px">[Data 2]</div></div></div><div class="row sp"><h3>[Half and half]</h3><div class="row"><button>Edit</button><button>Delete</button></div></div></div></div></div></div></body></html>

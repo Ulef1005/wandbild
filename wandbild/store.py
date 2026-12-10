@@ -1,0 +1,634 @@
+"""One SQLite database; ordered, transactional schema migrations; the queries the engine and the measure use.
+
+The tables and their writers are in docs/data-model.md (wandbild-private#52).
+"""
+import argparse
+import json
+import os
+import re
+import sqlite3
+import sys
+from contextlib import closing
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from . import playlist
+
+ON_TIME = timedelta(minutes=5)  # the measure: the expected screen up within 5 minutes of the slot's start (wandbild-private#20)
+MEASURED_SLOT, MEASURED_DAY_TYPE = "Early", "School day"
+NORMAL_TV = "normal TV"  # the skip reason of the normal-TV guard (wandbild-private#65)
+
+
+def database_path() -> Path:
+    return Path(os.environ.get("APP_DB") or "~/.local/share/wandbild/wandbild.db").expanduser()
+
+
+def state_dir() -> Path:
+    """Files beside the database: the rendered pictures and the TVs' pairing tokens."""
+    return Path(os.environ.get("APP_STATE") or "~/.local/share/wandbild").expanduser().resolve()  # a relative APP_STATE would be read against the renderer's cwd
+
+
+def connect(path: Path | None = None) -> sqlite3.Connection:
+    """Every connection opens here: FULL sync so a power cut never loses the row that proves a picture is ours
+    (ADR 0001) or a log row the measure needs. synchronous is set per connection; WAL stays set in the file
+    once migrate() has switched it on."""
+    connection = sqlite3.connect(path or database_path())
+    try:
+        connection.execute("PRAGMA synchronous=FULL")
+        connection.execute("PRAGMA foreign_keys=ON")
+    except sqlite3.Error:
+        connection.close()
+        raise
+    return connection
+
+
+class MigrationConnection:
+    """What a migration gets: statements inside the runner's BEGIN IMMEDIATE transaction.
+
+    No executescript(): sqlite3 commits the open transaction before running a script, which would end the
+    lock and make the remaining migrations non-atomic. Run one execute() per statement instead.
+    """
+
+    def __init__(self, connection: sqlite3.Connection):
+        self.execute = connection.execute
+        self.executemany = connection.executemany
+
+
+def migration_1(connection: MigrationConnection) -> None:
+    connection.execute(
+        "CREATE TABLE items(id INTEGER PRIMARY KEY, title TEXT NOT NULL, created TEXT NOT NULL)"
+    )
+
+
+def migration_2(connection: MigrationConnection) -> None:
+    for statement in (
+        """CREATE TABLE playlists(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            body TEXT NOT NULL)""",
+        """CREATE TABLE tvs(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            address TEXT NOT NULL,
+            model TEXT NOT NULL,
+            adapter TEXT NOT NULL,
+            resolution TEXT NOT NULL,
+            playlist_id INTEGER REFERENCES playlists(id),
+            art_before TEXT)""",
+        """CREATE TABLE pictures(
+            id INTEGER PRIMARY KEY,
+            tv_id INTEGER NOT NULL REFERENCES tvs(id),
+            content_id TEXT NOT NULL,
+            screen TEXT NOT NULL,
+            slot TEXT NOT NULL,
+            slot_start TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            file TEXT NOT NULL,
+            uploaded_at TEXT NOT NULL,
+            deleted_at TEXT,
+            UNIQUE(tv_id, content_id))""",
+        """CREATE TABLE log(
+            id INTEGER PRIMARY KEY,
+            at TEXT NOT NULL,
+            tv_id INTEGER NOT NULL REFERENCES tvs(id),
+            slot TEXT NOT NULL,
+            slot_start TEXT NOT NULL,
+            day_type TEXT NOT NULL,
+            action TEXT NOT NULL CHECK(action IN
+                ('upload', 'select', 'delete', 'check', 'power', 'retry', 'give-up', 'skip')),
+            screen_expected TEXT,
+            tv_state TEXT,
+            tv_content_id TEXT,
+            tv_screen TEXT,
+            result TEXT NOT NULL CHECK(result IN ('ok', 'mismatch', 'failed', 'skipped')),
+            reason TEXT,
+            help INTEGER NOT NULL DEFAULT 0 CHECK(help IN (0, 1)))""",
+        "CREATE INDEX log_slot_run ON log(tv_id, slot, slot_start)",
+        """CREATE TABLE plugin_data(
+            plugin TEXT PRIMARY KEY,
+            data TEXT NOT NULL,
+            fetched_at TEXT NOT NULL)""",
+        """CREATE TABLE vault_cards(
+            card_id TEXT PRIMARY KEY,
+            card TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            imported_at TEXT NOT NULL,
+            retired_at TEXT)""",
+    ):
+        connection.execute(statement)
+
+
+def migration_3(connection: MigrationConnection) -> None:
+    connection.execute("DROP TABLE IF EXISTS items")  # the template's example table; nothing wrote it (the maintainer, 2026-12-09)
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3]
+
+
+def migrate(path: Path | None = None) -> None:
+    path = path or database_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(connect(path)) as connection, connection:
+        if connection.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+            raise RuntimeError(f"{path} cannot use WAL")
+        # Serialize schema checks and upgrades across simultaneous starts.
+        connection.execute("BEGIN IMMEDIATE")
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            raise RuntimeError(f"Unknown database schema version {version}; latest is {len(MIGRATIONS)}")
+        for number, migration in enumerate(MIGRATIONS, start=1):
+            if number > version:
+                migration(MigrationConnection(connection))
+                connection.execute(f"PRAGMA user_version={number}")
+
+
+def health() -> int:
+    """The schema version, which must be the newest: a missing or unmigrated database fails the check."""
+    with closing(connect()) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version != len(MIGRATIONS):
+        raise RuntimeError(f"database at schema version {version}, expected {len(MIGRATIONS)}")
+    return version
+
+
+# --- TVs and playlists -------------------------------------------------------------------------------------------
+
+PLAYLIST_KEYS = ("weekdays", "slots", "screens", "playlist")
+TV_FIELDS = ("address", "model", "adapter", "resolution")
+
+
+REPO = Path(__file__).resolve().parent.parent
+PAGES = "design"  # every page a screen names lives here, and is served without a token: never real family data
+SCREEN_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
+STATUS_WORDS = frozenset({"off", "tv", "art", "unknown", "no-answer", "never"})  # never a screen of ours (wandbild-private#64)
+
+
+def page_in_repo(page: str) -> Path | None:
+    """The file a screen's `html` names, when it is a file in the repo's design/ folder (the renderer opens only
+    those); else None."""
+    try:
+        path = (REPO / page).resolve()
+        return path if path.is_relative_to(REPO / PAGES) and path.is_file() else None
+    except (OSError, RuntimeError, ValueError, TypeError):  # a name too long, a symlink loop, a NUL byte
+        return None
+
+
+def check_playlist(body: dict) -> None:
+    """The shape playlist.py reads (sample_playlist.json): every slot of every weekday resolves to a screen."""
+    if not isinstance(body, dict):
+        raise ValueError("playlist is not an object")
+    missing = [key for key in PLAYLIST_KEYS if key not in body]
+    if missing:
+        raise ValueError(f"playlist lacks {', '.join(missing)}")
+    monday = date(2026, 1, 5)
+    try:
+        if len(body["weekdays"]) != 7:
+            raise ValueError("playlist needs seven weekdays")
+        starts = [start for _, start in playlist._starts(body, monday)]
+        if not starts or starts != sorted(set(starts)):
+            raise ValueError("slots need distinct start times in ascending order")
+        for screen_id, screen in body["screens"].items():
+            if not SCREEN_ID.fullmatch(screen_id):
+                raise ValueError(f"screen id {screen_id!r}: lower-case letters, digits and hyphens only")  # the renderer needs the page of each screen of ours
+            if screen["kind"] == "screen":
+                if screen_id in STATUS_WORDS:
+                    raise ValueError(f"screen id {screen_id!r} is a word of the TV status (wandbild-private#64)")
+                page, layout = screen.get("html"), screen.get("layout")
+                if (page is None) == (layout is None):
+                    raise ValueError(f"screen {screen_id} needs exactly one of html and layout")
+                if layout is not None:
+                    from . import layouts
+                    layouts.load(layout)  # a wrong layout refuses the playlist, never a broken screen (wandbild-private#48)
+                else:
+                    if not (isinstance(page, str) and page.strip()):
+                        raise ValueError(f"screen {screen_id} has no html")
+                    if not page_in_repo(page):
+                        raise ValueError(f"screen {screen_id}: {page} is not a page in the repo (a path under design/)")
+        for offset in range(7):  # each weekday, and each next-day rule of the Evening
+            for slot in body["slots"]:
+                playlist._screen(body, slot["slot"], monday + timedelta(days=offset))
+        if {"calendars", "rules", "children"} & set(body):
+            from .plugins import calendars
+            calendars.config(body)  # a plan the calendars refuse is refused here, never at read time (wandbild-private#109)
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError) as error:
+        raise ValueError(f"playlist does not resolve: {error}") from None
+
+
+def seed(data: dict, path: Path | None = None) -> None:
+    """Insert or update playlists and TVs by name, all or nothing. Rows the file does not name are kept."""
+    with closing(connect(path)) as connection, connection:
+        if not isinstance(data, dict):
+            raise ValueError("seed file is not an object")
+        playlists = data.get("playlists") or {}
+        if not isinstance(playlists, dict):
+            raise ValueError("playlists is not an object")
+        for name, body in playlists.items():
+            check_playlist(body)
+            connection.execute(
+                "INSERT INTO playlists(name, body) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
+                (name, json.dumps(body, ensure_ascii=False)))
+        tvs_ = data.get("tvs") or []
+        if not isinstance(tvs_, list):
+            raise ValueError("tvs is not a list")
+        for tv in tvs_:
+            if not isinstance(tv, dict):
+                raise ValueError(f"TV entry is not an object: {tv!r}")
+            missing = [field for field in ("name", *TV_FIELDS, "playlist") if not tv.get(field)]
+            if missing:
+                raise ValueError(f"TV {tv.get('name', '?')} lacks {', '.join(missing)}")
+            row = connection.execute("SELECT id FROM playlists WHERE name=?", (tv["playlist"],)).fetchone()
+            if row is None:
+                raise ValueError(f"TV {tv['name']}: no playlist {tv['playlist']}")
+            connection.execute(
+                """INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id) VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(name) DO UPDATE SET address=excluded.address, model=excluded.model,
+                   adapter=excluded.adapter, resolution=excluded.resolution, playlist_id=excluded.playlist_id""",
+                (tv["name"], *(tv[field] for field in TV_FIELDS), row[0]))
+
+
+def preview_playlist(path: Path | None = None) -> dict | None:
+    """The playlist the preview shows: the first TV's, else the first stored one; None when none is stored."""
+    with closing(connect(path)) as connection:
+        row = connection.execute(
+            """SELECT body FROM playlists ORDER BY
+               (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id) IS NULL,
+               (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id), id LIMIT 1""").fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def tvs(path: Path | None = None) -> list[dict]:
+    """Every TV with its playlist body, as playlist.py reads it."""
+    with closing(connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """SELECT tvs.*, playlists.body AS playlist FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
+               ORDER BY tvs.id""").fetchall()
+    return [dict(row, playlist=json.loads(row["playlist"]) if row["playlist"] else None) for row in rows]
+
+
+# --- Pictures: only our own ids are ever deleted (ADR 0001) -----------------------------------------------------
+
+def record_picture(tv_id: int, content_id: str, screen: str, slot: str, slot_start: str, sha256: str, file: str,
+                   uploaded_at: str, path: Path | None = None) -> None:
+    """Called right after an upload returns, before the select: this row is the only proof the id is ours."""
+    with closing(connect(path)) as connection, connection:
+        connection.execute(
+            """INSERT INTO pictures(tv_id, content_id, screen, slot, slot_start, sha256, file, uploaded_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(tv_id, content_id) DO UPDATE SET screen=excluded.screen, slot=excluded.slot,
+               slot_start=excluded.slot_start, sha256=excluded.sha256, file=excluded.file,
+               uploaded_at=excluded.uploaded_at, deleted_at=NULL""",
+            (tv_id, content_id, screen, slot, slot_start, sha256, file, uploaded_at))
+
+
+def own_ids(tv_id: int, path: Path | None = None) -> list[str]:
+    """The ids a delete may take: pictures we uploaded to this TV and have not deleted yet."""
+    with closing(connect(path)) as connection:
+        return [row[0] for row in connection.execute(
+            "SELECT content_id FROM pictures WHERE tv_id=? AND deleted_at IS NULL ORDER BY id", (tv_id,))]
+
+
+def mark_deleted(tv_id: int, content_ids: list[str], at: str, path: Path | None = None) -> None:
+    with closing(connect(path)) as connection, connection:
+        connection.executemany(
+            "UPDATE pictures SET deleted_at=? WHERE tv_id=? AND content_id=? AND deleted_at IS NULL",
+            [(at, tv_id, content_id) for content_id in content_ids])
+
+
+def picture_by_hash(tv_id: int, sha256: str, path: Path | None = None) -> str | None:
+    """Our newest picture on this TV with these bytes and not deleted: the engine selects it instead of uploading."""
+    with closing(connect(path)) as connection:
+        row = connection.execute(
+            "SELECT content_id FROM pictures WHERE tv_id=? AND sha256=? AND deleted_at IS NULL ORDER BY id DESC",
+            (tv_id, sha256)).fetchone()
+    return row[0] if row else None
+
+
+def screen_of(tv_id: int, content_id: str | None, path: Path | None = None) -> str | None:
+    """The screen id of one of our pictures (deleted or not), or None for an id we never uploaded."""
+    if not content_id:
+        return None
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT screen FROM pictures WHERE tv_id=? AND content_id=?",
+                                 (tv_id, content_id)).fetchone()
+    return row[0] if row else None
+
+
+def set_art_before(tv_id: int, content_id: str, path: Path | None = None) -> None:
+    """The art the family had on before our picture: the way back for an Art Mode slot (ADR 0007)."""
+    with closing(connect(path)) as connection, connection:
+        connection.execute("UPDATE tvs SET art_before=? WHERE id=?", (content_id, tv_id))
+
+
+# --- Plug-in data: each plug-in's last good data ---------------------------------------------------------------
+
+def save_plugin(plugin: str, data: dict, fetched_at: str | datetime, path: Path | None = None) -> None:
+    """Replace a plug-in's last good data; only a successful read calls this."""
+    with closing(connect(path)) as connection, connection:
+        connection.execute(
+            "INSERT INTO plugin_data(plugin, data, fetched_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(plugin) DO UPDATE SET data=excluded.data, fetched_at=excluded.fetched_at",
+            (plugin, json.dumps(data), aware(fetched_at).isoformat()))
+
+
+def vault_cards(path: Path | None = None) -> dict[str, dict]:
+    """Every imported vault card (wandbild-private#46): card_id -> {card, sha256, imported_at, retired_at}."""
+    with closing(connect(path)) as connection:
+        rows = connection.execute("SELECT card_id, card, sha256, imported_at, retired_at FROM vault_cards").fetchall()
+    return {row[0]: {"card": _card(row[1]), "sha256": row[2], "imported_at": row[3], "retired_at": row[4]}
+            for row in rows}
+
+
+def _card(text: str) -> dict:
+    """A stored card; a damaged row reads as an empty card, which pick skips and an import replaces."""
+    try:
+        card = json.loads(text)
+    except (TypeError, ValueError):
+        return {}
+    return card if isinstance(card, dict) else {}
+
+
+def save_vault_cards(rows: list[tuple[str, dict, str, str, str | None]], path: Path | None = None) -> None:
+    """Writes the import's rows (card_id, card, sha256, imported_at, retired_at) in one transaction; a retired_at
+    once set is never cleared (wandbild-private ADR 0004)."""
+    with closing(connect(path)) as connection, connection:
+        connection.executemany(
+            "INSERT INTO vault_cards(card_id, card, sha256, imported_at, retired_at) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(card_id) DO UPDATE SET card=excluded.card, sha256=excluded.sha256, "
+            "imported_at=excluded.imported_at, retired_at=COALESCE(vault_cards.retired_at, excluded.retired_at)",
+            [(card_id, json.dumps(card, ensure_ascii=False), sha, at, retired) for card_id, card, sha, at, retired in rows])
+
+
+def plugin(plugin: str, path: Path | None = None) -> tuple[dict, datetime] | None:
+    """A plug-in's last good data and when it was fetched, or None if it never was."""
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT data, fetched_at FROM plugin_data WHERE plugin=?", (plugin,)).fetchone()
+    return (json.loads(row[0]), aware(row[1])) if row else None
+
+# --- The send and check log, and the measure --------------------------------------------------------------------
+
+LOG_FIELDS = ("at", "tv_id", "slot", "slot_start", "day_type", "action", "screen_expected", "tv_state",
+              "tv_content_id", "tv_screen", "result", "reason", "help")
+
+
+def aware(value: str | datetime) -> datetime:
+    """A log time: ISO-8601 with its UTC offset, so times of one slot run compare and sort."""
+    parsed = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError(f"time without offset: {value}")
+    return parsed
+
+
+def log(path: Path | None = None, **row) -> None:
+    """One row of the send and check log; help defaults to 0 (the engine's own actions are never help)."""
+    unknown = set(row) - set(LOG_FIELDS)
+    if unknown:
+        raise TypeError(f"unknown log fields: {', '.join(sorted(unknown))}")
+    for field in ("at", "slot_start"):
+        if field in row:
+            row[field] = aware(row[field]).isoformat()
+    row.setdefault("help", 0)
+    with closing(connect(path)) as connection, connection:
+        connection.execute(f"INSERT INTO log({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                           [int(value) if isinstance(value, bool) else value for value in row.values()])
+
+
+def readable(row) -> bool:
+    try:
+        aware(row["at"]), aware(row["slot_start"])
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+# --- TV status for the app's bar (wandbild-private#64): read from the log alone, never from the TV ------------------------------
+
+STATUS_PAGE = 500  # check rows read at a time, going back to where the current run began
+STATUS_LIMIT = 10_000  # at most this many check rows back (about a week at 60 s): every request stays bounded
+ANSWERED = ("off", "art", "tv")  # tv_state values of a read the TV answered
+
+
+def _shown(row) -> str:
+    """What one check row says the TV showed: off, tv, art, a screen id of ours, unknown (the TV's state could not be
+    read: unpaired, a timeout or a state the adapter does not know), or no-answer (the check failed: the read, or an
+    earlier step of that pass)."""
+    return row["tv_screen"] or "no-answer"
+
+
+def gave_up_slot(tv_id: int, path: Path | None = None) -> str | None:
+    """The slot of the TV's newest give-up row ("unknown" for one that could not be worked out, else its start), so a
+    restarted engine writes no second give-up row for the same failing run (wandbild-private#54). None once a later check was ok
+    or skipped: that run is over."""
+    with closing(connect(path)) as connection:
+        found = connection.execute("SELECT id, slot, slot_start FROM log WHERE tv_id=? AND action='give-up' "
+                                   "ORDER BY id DESC LIMIT 1", (tv_id,)).fetchone()
+        if found is None or connection.execute(
+                "SELECT 1 FROM log WHERE tv_id=? AND action='check' AND result IN ('ok', 'skipped') AND id>? LIMIT 1",
+                (tv_id, found[0])).fetchone():
+            return None
+    if found[1] == "unknown":
+        return "unknown"
+    try:
+        return aware(found[2]).isoformat()
+    except (TypeError, ValueError):  # an unreadable time: as if there were no give-up row
+        return None
+
+
+def first_failure(tv_id: int, slot: str, slot_start: str, path: Path | None = None) -> datetime | None:
+    """When the TV's current failing run in this slot began: the first failed or wrong check of the slot after its
+    last ok or skipped one (wandbild-private#54), so the give-up time counts across a restart. For the slot "unknown" (no slot could
+    be worked out, each pass its own start) the run is the TV's newest checks without a slot. Rows whose time cannot
+    be read are skipped."""
+    with closing(connect(path)) as connection:
+        if slot == "unknown":
+            rows = connection.execute("SELECT at, result, slot FROM log WHERE tv_id=? AND action='check' "
+                                      "ORDER BY id DESC LIMIT 2000", (tv_id,)).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT at, result, slot FROM log WHERE tv_id=? AND action='check' AND slot=? AND slot_start=? "
+                "ORDER BY id DESC LIMIT 2000", (tv_id, slot, slot_start)).fetchall()
+    first = None
+    for at, result, row_slot in rows:
+        if result in ("ok", "skipped") or row_slot != slot:
+            break
+        if result in ("failed", "mismatch"):
+            try:
+                first = aware(at)
+            except (TypeError, ValueError):
+                continue
+    return first
+
+
+def mismatch_since(tv_id: int, path: Path | None = None) -> datetime | None:
+    """When the TV's newest run of mismatch checks began (wandbild-private#37); None when the newest check is no mismatch. Any other
+    check result ends the run: a normal-TV check is skipped, so normal TV never counts. Unreadable times are skipped."""
+    with closing(connect(path)) as connection:
+        rows = connection.execute("SELECT at, result FROM log WHERE tv_id=? AND action='check' "
+                                  "ORDER BY id DESC LIMIT 2000", (tv_id,)).fetchall()
+    first = None
+    for at, result in rows:
+        if result != "mismatch":
+            break
+        try:
+            first = aware(at)
+        except (TypeError, ValueError):
+            continue
+    return first
+
+
+def give_up_since(tv_id: int, path: Path | None = None) -> datetime | None:
+    """For a give-up run that has not recovered (wandbild-private#54): when that run's first failure was, else the give-up row's
+    time. None when there is no open give-up."""
+    if gave_up_slot(tv_id, path) is None:
+        return None
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT at, slot, slot_start FROM log WHERE tv_id=? AND action='give-up' "
+                                 "ORDER BY id DESC LIMIT 1", (tv_id,)).fetchone()
+    try:
+        return first_failure(tv_id, row[1], row[2], path) or aware(row[0])
+    except (TypeError, ValueError):
+        return None
+
+
+def first_check(tv_id: int, path: Path | None = None) -> datetime | None:
+    """The TV's oldest readable check (wandbild-private#37: since when a TV that never answered has not answered)."""
+    with closing(connect(path)) as connection:
+        rows = connection.execute("SELECT at FROM log WHERE tv_id=? AND action='check' ORDER BY id LIMIT 50",
+                                  (tv_id,)).fetchall()
+    for (at,) in rows:
+        try:
+            return aware(at)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def tv_status(tv_id: int, now: datetime, stale_after: float, path: Path | None = None) -> dict:
+    """The TV's newest check, since when it shows that, when it last answered and whether that matches the playlist.
+    `now` is only the clock for `stale`: true when the newest check is older than stale_after seconds (the engine is
+    not checking); then nothing is current. `picture` is the content id of our picture only while the TV shows one
+    of our screens. Rows whose time cannot be read are skipped. At most STATUS_LIMIT check rows are read back, so a
+    state older than that shows the oldest of them as `since`, and an older answer as no answer."""
+    with closing(connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        query = """SELECT id, at, tv_content_id, tv_screen, result, screen_expected, reason FROM log
+                   WHERE tv_id=? AND action='check' AND id<? ORDER BY id DESC LIMIT ?"""
+        newest = shown = since = None
+        before, read, top = 2 ** 63 - 1, 0, 0
+        while read < STATUS_LIMIT:
+            size = min(STATUS_PAGE, STATUS_LIMIT - read)
+            rows = connection.execute(query, (tv_id, before, size)).fetchall()
+            read += len(rows)
+            top = top or (rows[0]["id"] if rows else 0)  # rows written after this are not part of this answer
+            for row in rows:
+                if not readable({"at": row["at"], "slot_start": row["at"]}):
+                    continue
+                if newest is None:
+                    newest, shown = row, _shown(row)
+                elif _shown(row) != shown:
+                    break
+                since = row["at"]
+            else:
+                if len(rows) == size and read < STATUS_LIMIT:  # a short page was the last
+                    before = rows[-1]["id"]
+                    continue
+            break
+        floor = connection.execute(  # the oldest of the newest STATUS_LIMIT checks: the window for the answer too
+            "SELECT id FROM log WHERE tv_id=? AND action='check' AND id<=? ORDER BY id DESC LIMIT 1 OFFSET ?",
+            (tv_id, top, STATUS_LIMIT - 1)).fetchone()
+        oldest = floor[0] if floor else 0
+        answers = connection.execute(
+            f"""SELECT at FROM log WHERE tv_id=? AND action='check' AND id>=? AND id<=?
+                AND tv_state IN ({', '.join('?' * len(ANSWERED))}) ORDER BY id DESC""", (tv_id, oldest, top, *ANSWERED))
+        answer = next((row[0] for row in answers if readable({"at": row[0], "slot_start": row[0]})), None)
+    if newest is None:
+        return {"shown": "never", "since": None, "checked_at": None, "last_answer": answer, "stale": False,
+                "mismatch": False, "screen_expected": None, "picture": None, "result": None, "reason": None}
+    stale = (aware(now) - aware(newest["at"])).total_seconds() > stale_after
+    ours = shown not in STATUS_WORDS
+    return {"shown": shown, "since": aware(since).isoformat(), "checked_at": aware(newest["at"]).isoformat(),
+            "last_answer": aware(answer).isoformat() if answer else None, "stale": stale,
+            "mismatch": newest["result"] == "mismatch", "screen_expected": newest["screen_expected"],
+            "result": newest["result"], "reason": newest["reason"],
+            "picture": newest["tv_content_id"] if ours and not stale else None}
+
+
+def tv_names(path: Path | None = None) -> list[dict]:
+    """Every TV's id and name, without its playlist (a broken playlist body never hides the status bar)."""
+    with closing(connect(path)) as connection:
+        return [{"id": row[0], "name": row[1]} for row in connection.execute("SELECT id, name FROM tvs ORDER BY id")]
+
+
+def picture_files(path: Path | None = None) -> set[str]:
+    """Every rendered file a picture row names: those stay, the bar shows them."""
+    with closing(connect(path)) as connection:
+        return {row[0] for row in connection.execute("SELECT DISTINCT file FROM pictures") if row[0]}
+
+
+def picture_file(tv_id: int, content_id: str, path: Path | None = None) -> Path | None:
+    """The rendered file of one of our pictures, only if it lies under APP_STATE/pictures and still exists."""
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT file FROM pictures WHERE tv_id=? AND content_id=? ORDER BY id DESC",
+                                 (tv_id, content_id)).fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        folder, file = (state_dir() / "pictures").resolve(), Path(row[0]).resolve()
+        return file if file.is_relative_to(folder) and file.is_file() else None
+    except (OSError, RuntimeError, ValueError):  # a symlink loop, a permission error, a broken path
+        return None
+
+
+def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
+    """One school day's Early slot, read from the log alone: on_time, skipped_normal_tv, late or missed, and help.
+
+    Rows belong to a slot run by their slot and slot_start, so "before the slot ends" means "logged in this run".
+    The first rule that holds wins: on_time (a check row showing the expected screen by start + 5 minutes),
+    skipped_normal_tv (a normal-TV skip in those 5 minutes), late (shown later in the slot), missed.
+    None when the log holds no row of that day's Early slot (the engine did not run, or it is not a school day):
+    the caller (wandbild-private#20) decides how such a day counts, as it decides whether a normal-TV skip counts.
+    """
+    with closing(connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """SELECT * FROM log WHERE tv_id=? AND slot=? AND day_type=? AND substr(slot_start, 1, 10)=?
+               ORDER BY id""", (tv_id, MEASURED_SLOT, MEASURED_DAY_TYPE, day.isoformat())).fetchall()
+    rows = [row for row in rows if readable(row)]  # a row written outside log() never stops the measure
+    if not rows:
+        return None
+    start = aware(rows[0]["slot_start"])
+    deadline = start + ON_TIME
+    shown = sorted(aware(row["at"]) for row in rows
+                   if row["action"] == "check" and row["tv_screen"] is not None
+                   and row["tv_screen"] == row["screen_expected"] and aware(row["at"]) >= start)
+    if shown and shown[0] <= deadline:
+        result = "on_time"
+    elif any(row["action"] == "skip" and row["reason"] == NORMAL_TV
+             and start <= aware(row["at"]) <= deadline for row in rows):
+        result = "skipped_normal_tv"
+    elif shown:
+        result = "late"
+    else:
+        result = "missed"
+    return {"result": result, "help": any(row["help"] for row in rows)}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m wandbild.store", description="Wandbild store commands.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    seed_command = commands.add_parser("seed", help="insert or update TVs and playlists from a JSON file")
+    seed_command.add_argument("file", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        data = json.loads(args.file.read_text(encoding="utf-8"))
+        migrate()
+        seed(data)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:  # JSONDecodeError is a ValueError
+        print(f"seed failed, no TV or playlist written: {error}", file=sys.stderr)
+        return 1
+    print(f"seeded {database_path()}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

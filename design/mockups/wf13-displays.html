@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Displays</title><link rel="stylesheet" href="../tokens/tokens.css"><style>
+body{margin:0;background:var(--tw-bg);color:var(--tw-text);font-family:var(--tw-font);font-size:16px;line-height:1.4}
+.wf{box-sizing:border-box;padding:16px;min-height:100vh}
+.wf *{box-sizing:border-box}
+.wf-top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:16px}
+.wf-top h1{margin:0;font-size:22px}
+.wf-nav{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.wf-nav .wf-sub{border-bottom:1px solid #000;padding-bottom:8px}
+.wf-nav .wf-sub button{min-height:44px;border-width:1px}
+.wf-nav button[aria-current]{background:#000;color:#fff}
+.wf button{min-height:44px;min-width:44px;padding:0 14px;border:2px solid #000;background:#fff;color:#000;font:inherit;border-radius:0}
+.wf button.pri{background:#000;color:#fff}
+.wf h2{font-size:18px;margin:20px 0 8px}
+.wf h3{font-size:16px;margin:0 0 6px}
+.wf p{margin:0 0 8px}
+.wf .hint{color:#555;font-size:14px}
+.wf .box{border:2px solid #000;padding:12px}
+.wf .thin{border:1px solid #000;padding:10px}
+.wf .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wf .sp{justify-content:space-between}
+.wf .tag{display:inline-block;border:1px solid #000;padding:2px 8px;margin:2px 4px 2px 0;font-size:14px}
+.wf .tag.on{background:#000;color:#fff}
+.wf .pic{background:repeating-linear-gradient(45deg,#fff 0 8px,#ddd 8px 9px);border:1px solid #000;display:flex;align-items:center;justify-content:center;font-size:14px;color:#555}
+.wf label{display:block;font-weight:700;margin:12px 0 4px}
+.wf input,.wf select{width:100%;min-height:44px;border:2px solid #000;padding:0 10px;font:inherit;background:#fff;border-radius:0}
+.wf table{border-collapse:collapse;width:100%}
+.wf th,.wf td{border:1px solid #000;padding:8px;vertical-align:top;text-align:left}
+.wf th{background:#eee}
+.wf .stack>*+*{margin-top:12px}
+.wf .grid{display:grid;gap:16px}
+.wf .check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400;margin:0}
+.wf .check input{width:24px;min-height:24px}
+.wf input[type=checkbox]{accent-color:#000}
+.wf button[aria-pressed=true]{background:#000;color:#fff}
+@media(min-width:900px){.wf .tagrow{padding-left:52px}.wf .grid.two.vault{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.wf{padding:24px 32px}.wf .two{grid-template-columns:3fr 2fr}.wf .three{grid-template-columns:repeat(3,1fr)}.wf .m-only{display:none}}
+@media(max-width:899px){.wf .d-only{display:none}}
+</style></head><body><div class="wf"><nav class="wf-nav" aria-label="Admin"><div class="row sp" style="gap:4px"><div class="row" style="gap:4px"><button data-go="Slot plan">Plan</button><button data-go="Art import">Art</button><button data-go="Templates">Look</button><button data-go="Plug-ins">Data</button><button data-go="Getting started" aria-current="true">Setup</button></div><button data-go="Sign in" aria-label="Signed in as [Alex], Admin. Sign out">[Alex] · Sign out</button></div>
+<div class="row wf-sub" style="gap:4px"><button data-go="Getting started">Start</button><button data-go="Displays" aria-current="page">Displays</button><button data-go="People">People</button><button data-go="Settings">Settings</button></div></nav><div class="wf-top"><h1>Displays</h1><button class="pri">Add a display</button></div><div class="grid two"><div class="stack"><h2>Edit display</h2>
+<label>Name</label><input value="[Hallway]">
+<label>Kind</label><select><option>Samsung The Frame (built in)</option><option disabled>Apple TV (later)</option><option disabled>Hisense CanvasTV (later)</option></select>
+<p class="hint">A display kind is a plug-in, like any other: it brings its own settings fields and says what the display can do.</p>
+<h2>Settings of this kind</h2>
+<label>Address on the home network</label><input value="[192.0.2.50]">
+<label>Pairing</label><div class="thin stack"><p><strong>[Paired 3 Dec]</strong> · secret [FRAME_HALLWAY_TOKEN]</p>
+<p class="hint">First time, or after a TV reset:</p><p>1. Turn the TV on, on the same network as Wandbild.</p><p>2. Press Pair. The TV asks "Allow [Wandbild]?"</p><p>3. Choose Allow with the TV remote. Wandbild stores the TV's token as a secret.</p>
+<div class="row"><button>Pair</button><span class="hint">Waiting 60 s for the TV</span></div></div>
+<p class="hint">Read from the display: [3840 × 2160, Art Mode, matte off]</p>
+<h2>Now on this display</h2><div class="thin stack"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="pic" style="width:160px;aspect-ratio:16/9;flex:none">[What the TV shows]</div><div><p><strong>[Art Mode · since 06:42]</strong></p><p class="hint">Slot [Early] on a [School day] · template [Art and the day] · picture [Hunters in the Snow]</p></div></div>
+<label>What happened</label><table><tr><th>Time</th><th>Event</th></tr><tr><td>06:42</td><td>Picture changed: slot [Early] started</td></tr><tr><td>06:40</td><td>Presence: someone there, display woken</td></tr><tr><td>05:10</td><td>[Pollen] fetch failed (timeout); its data shows as old</td></tr><tr><td>22:10</td><td>Nobody there for 10 min: display off</td></tr><tr><td>22:00</td><td>Slot [Night]: TV off</td></tr></table><button>Show the whole log</button></div>
+<h2>What it shows</h2>
+<label>Own or shared</label><table><tr><th>Setting</th><th>For [Hallway]</th></tr><tr><td>Slot plan</td><td><select aria-label="Slot plan"><option>Own</option><option>Shared</option></select></td></tr><tr><td>Slot names and times (in the slot plan)</td><td><select aria-label="Slot names and times (in the slot plan)"><option>Shared</option><option>Own</option></select></td></tr><tr><td>Art selection rules</td><td><select aria-label="Art selection rules"><option>Shared</option><option>Own</option></select></td></tr><tr><td>Art settings (wall, frame)</td><td><select aria-label="Art settings (wall, frame)"><option>Own</option><option>Shared</option></select></td></tr><tr><td>Templates, tags, plug-ins, people</td><td><span class="hint">Always shared</span></td></tr></table>
+<p class="hint">Own starts as a copy of the shared one. A screen with an own setting gets a Display picker at the top.</p>
+<label>Refresh the screen every</label><select><option>5 min</option><option>1 min</option><option>15 min</option><option>1 h</option><option>Only when the slot or its data changes</option></select>
+<p class="hint">A new picture or new data shows at the next refresh. The Frame takes a few seconds to change its picture.</p>
+<h2>Sensors</h2>
+<div class="thin row sp" style="flex-wrap:nowrap;align-items:flex-start"><div style="min-width:0"><h3>Presence</h3><p style="overflow-wrap:anywhere">[binary_sensor.hallway_presence]</p><p class="hint">Wake the display when someone is there; off after [10 min] with nobody</p></div><div class="row" style="flex:none"><label class="check"><input type="checkbox" checked> On</label><button>Edit</button><button>Delete</button></div></div><div class="thin row sp" style="flex-wrap:nowrap;align-items:flex-start"><div style="min-width:0"><h3>Motion</h3><p style="overflow-wrap:anywhere">[binary_sensor.hallway_motion]</p><p class="hint">Refresh the screen at once when someone passes</p></div><div class="row" style="flex:none"><label class="check"><input type="checkbox" checked> On</label><button>Edit</button><button>Delete</button></div></div><div class="thin row sp" style="flex-wrap:nowrap;align-items:flex-start"><div style="min-width:0"><h3>Light</h3><p style="overflow-wrap:anywhere">[sensor.hallway_lux]</p><p class="hint">Brightness follows the room light; off below [5 lx]</p></div><div class="row" style="flex:none"><label class="check"><input type="checkbox" checked> On</label><button>Edit</button><button>Delete</button></div></div>
+<div class="box stack"><h3>Edit sensor: Presence</h3>
+<label>Kind</label><select><option>Presence</option><option>Motion</option><option>Light</option></select>
+<label>Entity</label><select><option>[binary_sensor.hallway_presence] (Home Assistant)</option><option>[wandbild/hallway/presence] (MQTT)</option></select>
+<p class="hint">State now: [on] · [06:40]</p>
+<label>When someone is there</label><select><option>Wake the display</option><option>Do nothing</option></select>
+<label>Off after nobody for</label><select><option>10 min</option><option>2 min</option><option>30 min</option><option>Never</option></select>
+<label class="check"><input type="checkbox" checked> Only while the slot is not TV off</label>
+<div class="row"><button class="pri">Save</button><button>Cancel</button></div></div>
+<button>Add a sensor</button>
+<p class="hint">Sensors come through the Home Assistant or MQTT connection (Settings). Without a sensor, the display follows only the slot plan.</p>
+<label class="check"><input type="checkbox" checked> Show its state in the app's status bar</label>
+<div class="row"><button>Show a test picture</button><button class="pri">Save</button><button>Cancel</button></div></div>
+<div class="stack"><h2>Displays</h2>
+<div class="thin row sp"><div><h3>[Hallway]</h3><p>Samsung The Frame</p><p class="hint">[Art Mode · 06:42 ok]</p></div><button>Open</button></div><div class="thin row sp"><div><h3>[Living room]</h3><p>Samsung The Frame</p><p class="hint">[Off since 22:00] · why: slot [Night] is TV off</p></div><button>Open</button></div><div class="thin row sp"><div><h3>[Kitchen]</h3><p>Samsung The Frame</p><p class="hint"><strong>[Not reachable since 07:15]</strong> · why: no answer at [192.0.2.52]; is the TV on the network?</p></div><button>Open</button></div>
+<div class="thin"><h3>Later kinds</h3><p class="hint">Apple TV and Hisense CanvasTV come as display plug-ins in a later phase. A kind that cannot show something (for example no Art Mode) says so, and the slot plan hides what it cannot do.</p></div></div></div></div></body></html>

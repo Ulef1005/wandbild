@@ -1,0 +1,103 @@
+Serves App Standard stage 3: data model and store ownership.
+
+# Wandbild data model
+
+## Stores and writers
+
+- **SQLite:** `~/.local/share/wandbild/wandbild.db` (override with APP_DB). Only Wandbild writes it: the backend with its engine, the seed command and the vault import (`vault_cards` only); the migration runner owns schema changes and switches on WAL. Every connection opens through `store.connect()`: `synchronous=FULL` (a power cut never loses the row that proves a picture is ours, or a log row the measure needs), foreign keys on. Log times are ISO-8601 with their UTC offset; `store.log()` refuses a time without one. Schema version in PRAGMA user_version; an unknown version refuses to start.
+- **State folder:** `~/.local/share/wandbild/` (override with APP_STATE). It holds `pages/`, the composed pages of layout screens (family data, never served without the token; wandbild-private#48), `pictures/`, the rendered screens the engine uploads, and `tv-<id>.token` and `tv-<id>.ip.token`, a TV's pairing tokens for the art channel and IP control (mode 0600, written by the TV adapter at pairing; ADR 0007). The token stays out of the database, so it stays out of the database dumps; losing it means pairing the TV again. `notices.json` (wandbild-private#37, mode 0600, written atomically by the notice thread) keeps the problems a Telegram message was sent for, `{key: {text, since, kind, sent_at}}`, so a restart sends nothing twice; losing it means a problem still open is sent once more. `vault-shown.json` keeps which vault card each block showed and on which day (wandbild-private#46): `{"cards": {card_id: day}, "blocks": {block: {day, word, card_id}}}`, written only by `vault.pick` with remember on (the engine), atomically; losing it only means the next picks start from the oldest card again.
+- **Picture vault:** `~/wandbild-vault` (override with APP_VAULT), `cards.json` and `pictures/`. The poster-cards skill writes it; with APP_PLUGINS=1 and APP_VAULT set, the vault plug-in imports it again whenever `cards.json`, a picture or the word list changes, and never retires a card by its absence; Wandbild only reads it (`python -m wandbild.vault import`). One run never retires more than half of the live cards (more than 5 at the least), nor leaves no live card, unless `--retire-many` is given, since a retirement is never undone; a file that lists no live card is refused, and every entry of an id listed twice is refused. The pictures stay there; the store keeps each card and its picture's hash.
+- **Seed:** `python -m wandbild.store seed <file.json>` inserts or updates TVs and playlists by name, all or nothing, from a file kept outside Git; a playlist is refused unless every slot of every weekday resolves to a screen (`{"playlists": {name: body}, "tvs": [{name, address, model, adapter, resolution, playlist}]}`).
+
+## Tables
+
+Migration 1 made the template's `items` table, which nothing wrote; migration 3 drops it (the maintainer, 2026-12-09). `health()` returns the schema version.
+
+### playlists (migration 2)
+
+Writer: the seed command (later the playlist editor, D2).
+
+- `id`: INTEGER PRIMARY KEY.
+- `name`: TEXT NOT NULL UNIQUE; the seed's key.
+- `body`: TEXT NOT NULL; JSON in the shape of `wandbild/sample_playlist.json` (weekdays, slots with start times, screens with their kind, the screen per day type and slot). A screen of kind `screen` names exactly one of `html`, a page under `design/` that the renderer opens (wandbild-private#15), or `layout`, the name of a layout file in `wandbild/layouts/` (wandbild-private#48, wandbild-private ADR 0008); the seed refuses a screen with both, neither, or a layout that fails its check, which `playlist.py` reads. The day types are named `School day` and `Free day` (wandbild-private#56 picks between them); `weekdays` is the fallback when there is no calendar data.
+
+### tvs (migration 2)
+
+Writer: the seed command; `art_before` the engine.
+
+- `id`: INTEGER PRIMARY KEY.
+- `name`: TEXT NOT NULL UNIQUE; the seed's key.
+- `address`: TEXT NOT NULL; the fixed IP address the router gives the TV (no discovery).
+- `model`: TEXT NOT NULL; the TV's model, such as `QE55LS03B`.
+- `adapter`: TEXT NOT NULL; which TV adapter speaks to it, such as `frame-2022`.
+- `resolution`: TEXT NOT NULL; the picture size the renderer makes, such as `3840x2160`.
+- `playlist_id`: INTEGER; the TV's playlist.
+- `art_before`: TEXT; the TV's own art content ID last seen in Art Mode, the way back after our screen.
+
+### pictures (migration 2)
+
+Writer: the engine, right after an upload returns and before the select. A delete takes its IDs only from here (`own_ids`), so a picture the TV holds from anyone else is never deleted (ADR 0001). If the process dies between an upload and this row, the TV keeps one picture the app does not know; the app never deletes it, and a person can remove it on the TV.
+
+- `id`: INTEGER PRIMARY KEY.
+- `tv_id`: INTEGER NOT NULL; the TV it was sent to.
+- `content_id`: TEXT NOT NULL; the TV's ID for the picture; unique per TV.
+- `screen`: TEXT NOT NULL; the playlist's screen it shows.
+- `slot`: TEXT NOT NULL; the slot it was made for.
+- `slot_start`: TEXT NOT NULL; local ISO-8601 start of that slot.
+- `sha256`: TEXT NOT NULL; hash of the picture, so an unchanged screen is only selected, not uploaded.
+- `file`: TEXT NOT NULL; the rendered picture under the state folder.
+- `uploaded_at`: TEXT NOT NULL; local ISO-8601 time.
+- `deleted_at`: TEXT; set when the engine deleted it from the TV.
+
+### log (migration 2)
+
+The send and check log. Writer: the engine; person actions later from the app (wandbild-private#66). The measure reads it alone.
+
+- `id`: INTEGER PRIMARY KEY.
+- `at`: TEXT NOT NULL; local ISO-8601 time.
+- `tv_id`: INTEGER NOT NULL; the TV.
+- `slot`, `slot_start`: TEXT NOT NULL; the slot run the row belongs to.
+- `day_type`: TEXT NOT NULL; the day type of that run, such as School day.
+- `action`: TEXT NOT NULL; upload, select, delete, check, power, retry, give-up or skip.
+- `screen_expected`: TEXT; the playlist's screen for the slot.
+- `tv_state`: TEXT; what the TV reported: OFF, ART, TV (normal TV) or UNKNOWN.
+- `tv_content_id`: TEXT; the content ID the TV reported.
+- `tv_screen`: TEXT; the screen the TV showed: the playlist's screen ID for our own picture, else art, off, tv or unknown.
+- `result`: TEXT NOT NULL; ok, mismatch, failed or skipped. A check that finds normal TV is `skipped` with reason `normal TV`, never a mismatch: watching TV is the family's choice, and recovery (wandbild-private#54) leaves it alone (wandbild-private#65).
+- `reason`: TEXT; why, such as `normal TV` for a skip.
+- `help`: INTEGER NOT NULL, 0 or 1; 1 for every action by a person. The engine's own re-sends are 0. Nothing writes 1 until the remote buttons (wandbild-private#66); help outside the app is recorded on the issue.
+
+### plugin_data (migration 2)
+
+Writer: the plug-in runner (`wandbild/plugins/`, wandbild-private#35), for each plug-in folder; the calendars plug-in also when a read finds its data older than 6 hours. One row per plug-in, overwritten only by good data. Data is old when `fetched_at` is more than twice the plug-in's `INTERVAL` ago; a failed or hanging fetch keeps the row, so old data is how a fetch that keeps failing shows.
+
+The first row is `calendars`, written by the calendars plug-in, `wandbild/plugins/calendars/` (wandbild-private#56, wandbild-private#35, wandbild-private#109), when at least one of its calendars answered. The calendars, the ordered day-type rules and the children come from the stored playlist (`calendars`, `rules`, `children`); without them it uses wandbild-private#56's: `feiertage` and `familie` from Home Assistant. A calendar is read from Home Assistant (`entity`), an iCal link or a CalDAV server (`url_env`, and for CalDAV `user_env` and `password_env`: env names starting `WANDBILD_CAL_`, so the link and the password never sit in the plan; the link must be https). iCal texts are parsed with `icalendar` and `recurring-ical-events`, which expand repeating entries over the window. Its `data`: `from` and `until` (the dates covered, `until` exclusive: from yesterday up to and with today + 63 days, so a 24-hour preview from day 60 still knows the next day of each Evening, also when the row was read the evening before); one key per calendar, holding only the events a rule on that calendar reads (a rule without words keeps all of that calendar's events, one with words only those whose title matches; timed events only for a rule with `all_day: false`; no other entries are stored, at most 2,000 per calendar); `sources` (per calendar its own `fetched_at` and `error`, the error's kind only); and `failing` (the calendars whose last read failed: they keep their last good events, and the row is read again after 10 minutes). When every calendar fails, the last good row is kept with its old `fetched_at`, every calendar marked failing. Each `sources` entry also holds the `from` and `until` its events were read for. A calendar that never answered has no key in the row; for a day without a calendar's events (never answered, or past the window of its last good events) what the other calendars say holds, and a child no rule matches gets the playlist's weekday table, never "no entries". `plan` holds a short hash of the calendars and rules the row was read for: a plan with other calendars or rules is read again. A plan's rules need Saturday and Sunday in a rule with weekdays and no calendar (the weekend), and at most four calendars; `seed` refuses a plan the calendars refuse. Each event keeps only `start`, `end` and `summary`. A row from before wandbild-private#109 has only `from`, `until`, `feiertage` and `familie`, and is read the same way. It is read again when `fetched_at` is older than 6 hours, in a thread of its own: the request that notices it gets the data there is, and after a successful read the next request gets the new data. A read has 30 s per calendar for connecting and for each receive, and the body's 30 s are checked between receives, so one calendar can take up to about 60 s. An iCal answer must be a VCALENDAR and a CalDAV answer a multistatus whose entries carry calendar data, else the calendar counts as failing, never as "no entries". A calendar no rule reads never changes a day type. The plan is the stored playlist of the first TV (`preview_playlist`); with one TV that is the only playlist, and per-TV plans come with wandbild-private#103.
+
+- `plugin`: TEXT PRIMARY KEY; the plug-in's folder name.
+- `data`: TEXT NOT NULL; its last good data as JSON.
+- `fetched_at`: TEXT NOT NULL; the time of the data: when it was fetched, or the source's own time when the plug-in gives one (the hallway file's modification time).
+
+### vault_cards (migration 2)
+
+Writer: the vault import (wandbild-private#46, `python -m wandbild.vault import [folder]`). Every card is checked against `vault.check_card` and the word list `wandbild/vault-words.json` (the master copy); a refused card is named and left as it was. A retired card is kept, and stays retired (wandbild-private ADR 0004).
+
+- `card_id`: TEXT PRIMARY KEY; the card's ID in the vault.
+- `card`: TEXT NOT NULL; the card as JSON, plus `_file` (the picture's size and modification time at the import, so a lookup hashes the picture again only when they changed).
+- `sha256`: TEXT NOT NULL; the picture's hash.
+- `imported_at`: TEXT NOT NULL; when it was imported.
+- `retired_at`: TEXT; when the card was marked retired or left the vault. Set once, never cleared.
+
+## The measure
+
+`store.measure(day, tv_id)` reads one school day's Early slot from the log alone. The first rule that holds wins:
+
+1. `on_time`: a check row at or after the slot's start shows the expected screen by the start plus 5 minutes.
+2. `skipped_normal_tv`: a skip with reason `normal TV` in those 5 minutes. Whether it counts against the measure is wandbild-private#20's.
+3. `late`: a later check row of the same slot run shows it. The engine tags every row with the slot that is on at that moment, so a row of the Early run is logged within the Early slot.
+4. `missed`: no check row of the run shows it. A row whose time cannot be read is left out.
+
+`help` is true when any row of that slot has help 1. With no row for that day's Early slot, the result is empty and the caller decides.
+
+## Retention
+
+Nothing is pruned yet. The log grows by a few rows per check interval; pruning is decided when its size matters.

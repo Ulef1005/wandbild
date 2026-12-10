@@ -1,0 +1,130 @@
+{
+ "sun": {
+  "id": 111654,
+  "title": "South Wind, Clear Sky, from Thirty-Six Views of Mount Fuji",
+  "creator": "Katsushika Hokusai (Japanese, 1760–1849)",
+  "date": "early 1830s",
+  "technique": "color woodblock print",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1930.189",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0.03,
+   0.03,
+   0.975,
+   0.96
+  ]
+ },
+ "clouds": {
+  "id": 115050,
+  "title": "Storm Clouds",
+  "creator": "John Henry Twachtman (American, 1853–1902)",
+  "date": "1880",
+  "technique": "oil on canvas",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1935.217",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0.01,
+   0.01,
+   0.985,
+   0.985
+  ]
+ },
+ "rain": {
+  "id": 103244,
+  "title": "Sudden Shower over Shin-Ōhashi Bridge and Atake, from One Hundred Famous Views of Edo",
+  "creator": "Utagawa Hiroshige (Japanese, 1797–1858)",
+  "date": "1857",
+  "technique": "color woodblock print",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1921.318",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0.06,
+   0.065,
+   0.93,
+   0.95
+  ]
+ },
+ "snow": {
+  "id": 152495,
+  "title": "Evening Snow at Kambara (number sixteen of the series Fifty-three Stations of the Tokaido)",
+  "creator": "Utagawa Hiroshige (Japanese, 1797–1858)",
+  "date": "1833",
+  "technique": "color woodblock print",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1985.317",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0.055,
+   0.075,
+   0.955,
+   0.945
+  ]
+ },
+ "mountain": {
+  "id": 161759,
+  "title": "The Jungfrau",
+  "creator": "Félix Vallotton (Swiss French, 1865–1925)",
+  "date": "1892",
+  "technique": "woodcut",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/2001.100",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0.06,
+   0.095,
+   0.945,
+   0.872
+  ]
+ },
+ "joke": {
+  "id": 129201,
+  "title": "May Milton",
+  "creator": "Henri de Toulouse-Lautrec (French, 1864–1901)",
+  "date": "1895",
+  "technique": "color lithograph",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1952.10",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0.01,
+   0.01,
+   0.99,
+   0.99
+  ]
+ },
+ "flowers": {
+  "id": 136207,
+  "title": "Flowers in a Glass",
+  "creator": "Ambrosius Bosschaert (Dutch, 1573–1621)",
+  "date": "1606",
+  "technique": "oil on copper",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1960.108",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0,
+   0,
+   1,
+   1
+  ]
+ },
+ "paper": {
+  "id": 147520,
+  "title": "Card Rack with a Jack of Hearts",
+  "creator": "John F. Peto (American, 1854–1907)",
+  "date": "c. 1895",
+  "technique": "oil on canvas",
+  "licence": "CC0",
+  "url": "https://clevelandart.org/art/1973.30",
+  "museum": "The Cleveland Museum of Art",
+  "crop": [
+   0,
+   0,
+   1,
+   1
+  ]
+ }
+}

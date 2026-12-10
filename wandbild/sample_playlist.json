@@ -1,0 +1,22 @@
+{
+  "sample": true,
+  "note": "Sample playlist for the preview pane (wandbild-private#12, pictures from wandbild-private#13). The school-day rule is a sample until wandbild-private#56; where the real playlist is stored is wandbild-private#52's decision.",
+  "weekdays": ["School day", "School day", "School day", "School day", "School day", "Free day", "Free day"],
+  "slots": [
+    {"slot": "Early", "start": "06:00"},
+    {"slot": "Day", "start": "08:00"},
+    {"slot": "Afternoon", "start": "13:00"},
+    {"slot": "Evening", "start": "18:00"},
+    {"slot": "Night", "start": "22:00"}
+  ],
+  "screens": {
+    "school-morning": {"kind": "screen", "title": "School morning", "sources": ["School morning", "Art Archive"], "picture": "/design/screens/02-school-morning/light-1920.png", "html": "design/screens/02-school-morning/light-1920.html"},
+    "tomorrow": {"kind": "screen", "title": "Tomorrow at a glance", "sources": [], "picture": "/design/screens/09-evening/light-1920-evening.png", "layout": "tomorrow"},
+    "art-mode": {"kind": "art-mode", "title": "Art Mode", "sources": [], "picture": null, "html": null},
+    "off": {"kind": "off", "title": "TV off", "sources": [], "picture": null, "html": null}
+  },
+  "playlist": {
+    "School day": {"Early": "school-morning", "Day": "art-mode", "Afternoon": "art-mode", "Evening": {"School day": "tomorrow", "Free day": "art-mode"}, "Night": "off"},
+    "Free day": {"Early": "art-mode", "Day": "art-mode", "Afternoon": "art-mode", "Evening": {"School day": "tomorrow", "Free day": "art-mode"}, "Night": "off"}
+  }
+}

@@ -1,0 +1,64 @@
+{
+ "from": "2026-12-08",
+ "until": "2027-02-14",
+ "feiertage": [
+  {
+   "start": {
+    "date": "2026-12-08"
+   },
+   "end": {
+    "date": "2026-12-09"
+   },
+   "summary": "Mariä Empfängnis"
+  },
+  {
+   "start": {
+    "date": "2026-12-25"
+   },
+   "end": {
+    "date": "2026-12-26"
+   },
+   "summary": "Christtag"
+  },
+  {
+   "start": {
+    "date": "2027-01-01"
+   },
+   "end": {
+    "date": "2027-01-02"
+   },
+   "summary": "Neujahr"
+  },
+  {
+   "start": {
+    "date": "2027-01-06"
+   },
+   "end": {
+    "date": "2027-01-07"
+   },
+   "summary": "Heilige Drei Könige"
+  }
+ ],
+ "familie": [
+  {
+   "start": {
+    "date": "2026-12-24"
+   },
+   "end": {
+    "date": "2027-01-07"
+   },
+   "summary": "Weihnachtsferien"
+  }
+ ],
+ "sources": {
+  "feiertage": {
+   "fetched_at": "2026-12-09T05:00:00+01:00",
+   "error": null
+  },
+  "familie": {
+   "fetched_at": "2026-12-09T05:00:00+01:00",
+   "error": null
+  }
+ },
+ "failing": []
+}

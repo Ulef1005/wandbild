@@ -1,0 +1,31 @@
+@font-face { font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 400; font-display: swap; src: url('/design/fonts/hanken-grotesk-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 600; font-display: swap; src: url('/design/fonts/hanken-grotesk-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Hanken Grotesk'; font-style: normal; font-weight: 800; font-display: swap; src: url('/design/fonts/hanken-grotesk-latin-800-normal.woff2') format('woff2'); }
+* { box-sizing: border-box; }
+body { margin: var(--tw-s-0); background: var(--tw-bg); color: var(--tw-text); font-family: var(--tw-font); font-size: var(--tw-fs-body); line-height: var(--tw-lh-body); }
+main { padding: calc(var(--tw-s-6) + var(--tw-safe-top)) var(--tw-s-6) calc(var(--tw-s-6) + var(--tw-safe-bottom)); }
+h1 { font-size: var(--tw-fs-h1); line-height: var(--tw-lh-h1); }
+nav, form { display: flex; gap: var(--tw-s-3); flex-wrap: wrap; }
+form { flex-direction: column; }
+button:not(.wb *), input, select { font: inherit; color: var(--tw-text); background: var(--tw-surface); border: var(--tw-focus-width) solid var(--tw-divider); border-radius: var(--tw-r-1); min-height: var(--tw-hit); padding: var(--tw-s-2) var(--tw-s-3); }
+button { cursor: pointer; }
+/* The sync line is .sync: .status is CO25's TV status bar (wandbild-private#64) in components.css. */
+/* The preview pane (wandbild-private#10) brings its own look from components.css; the shell rules above stay out of it. */
+.pane { margin: var(--tw-s-4) calc(-1 * var(--tw-s-6)); }
+.pane .rooms { display: grid; }
+/* The closed room of TV off has no picture box (CO04): one column, not the room's grid. From 1024 px the rooms are
+   columns side by side, and it keeps their layout so its time lines up with theirs. */
+.pane .room.is-off { display: block; padding: var(--tw-s-4) var(--tw-gutter); }
+@media (min-width: 1024px) {
+  .pane .rooms { grid-template-columns: 1fr; grid-auto-flow: column; grid-auto-columns: 176px; }
+  .pane .open { padding: 32px !important; }
+  .pane .open .tv { max-width: 848px; }
+  .pane .room { display: flex; flex-direction: column; align-items: stretch; gap: 20px; padding: 32px 16px; }
+  .pane .room > span:first-child { height: 104px; }
+  .pane .room.is-off { display: flex; padding: 32px 16px; }
+}
+button[aria-current='page'] { color: var(--tw-accent-text); border-color: var(--tw-accent); }
+.sync { font-family: var(--tw-mono); font-size: var(--tw-fs-small); }
+.sync[data-state='synced'] { color: var(--tw-success); }
+.sync[data-state='syncing'] { color: var(--tw-info); }
+.sync[data-state='offline'], .error { color: var(--tw-danger); }

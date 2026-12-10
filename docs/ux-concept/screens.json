@@ -1,0 +1,22 @@
+{"stage": "Serves App Standard stage 7: screen inventory.",
+  "screens": [
+    {
+      "screen": "Token entry",
+      "purpose": "Configure the bearer token for Wandbild",
+      "components": ["App title", "Token label", "Password input", "Continue button", "Error message"],
+      "states": ["empty", "entered", "rejected token", "storage unavailable"]
+    },
+    {
+      "screen": "Home",
+      "purpose": "Check connectivity and display the backend version",
+      "components": ["App title", "Navigation", "Sync status", "Version", "Sync now button", "Error message"],
+      "states": ["offline", "syncing", "synced", "health error"]
+    },
+    {
+      "screen": "Settings",
+      "purpose": "Choose appearance and manage the stored token",
+      "components": ["Navigation", "Sync status", "Theme select", "Forget token button", "Error message"],
+      "states": ["system", "light", "dark", "storage unavailable"]
+    }
+  ]
+}

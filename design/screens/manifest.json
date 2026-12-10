@@ -1,0 +1,253 @@
+{
+  "app": "wandbild",
+  "artifact": "private review artifact",
+  "screens": [
+    {
+      "id": "TV01",
+      "folder": "01-art-only",
+      "screen": "Art only",
+      "state": "one artwork with its museum label",
+      "surface": "tv",
+      "sizes": [
+        1920
+      ],
+      "themes": [
+        "light"
+      ],
+      "approved": "2026-12-08",
+      "built": false
+    },
+    {
+      "id": "TV02",
+      "folder": "02-school-morning",
+      "screen": "School morning",
+      "state": "a school day, made of blocks (S6, replaced by TV04)",
+      "surface": "tv",
+      "sizes": [
+        1920
+      ],
+      "themes": [
+        "light"
+      ],
+      "approved": "2026-12-10",
+      "built": false
+    },
+    {
+      "id": "TV03",
+      "folder": "09-evening",
+      "screen": "Evening before a school day",
+      "state": "tomorrow with a bin and a birthday; an ordinary evening",
+      "surface": "tv",
+      "sizes": [
+        1920
+      ],
+      "themes": [
+        "light"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "TV04",
+      "folder": "12-school-morning-wall",
+      "screen": "School morning",
+      "state": "a school day on a white wall: the picture framed, the day in black and white",
+      "surface": "tv",
+      "sizes": [
+        1920
+      ],
+      "themes": [
+        "light"
+      ],
+      "approved": "2026-12-10",
+      "built": false
+    },
+    {
+      "id": "PP01",
+      "folder": "03-preview-pane",
+      "screen": "Preview pane",
+      "state": "12 h",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "PP02",
+      "folder": "04-preview-pane-3h",
+      "screen": "Preview pane",
+      "state": "3 h",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "PP03",
+      "folder": "05-preview-pane-24h",
+      "screen": "Preview pane",
+      "state": "24 h",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "PP04",
+      "folder": "06-preview-pane-loading",
+      "screen": "Preview pane",
+      "state": "loading",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "PP05",
+      "folder": "07-preview-pane-error",
+      "screen": "Preview pane",
+      "state": "the TV does not answer, one picture missing",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "PP06",
+      "folder": "10-preview-pane-mismatch",
+      "state": "the TV shows something other than the playlist",
+      "screen": "Preview pane",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "PP07",
+      "folder": "11-preview-pane-normal-tv",
+      "state": "normal TV, Wandbild waits",
+      "screen": "Preview pane",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-09",
+      "built": false
+    },
+    {
+      "id": "AD01",
+      "folder": "13-admin-slot-plan",
+      "screen": "Admin app: Slot plan",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-10",
+      "built": false
+    },
+    {
+      "id": "AD02",
+      "folder": "14-admin-vault",
+      "screen": "Admin app: Vault",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-10",
+      "built": false
+    },
+    {
+      "id": "AD03",
+      "folder": "15-admin-picture",
+      "screen": "Admin app: Picture",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-10",
+      "built": false
+    },
+    {
+      "id": "AD04",
+      "folder": "16-admin-displays",
+      "screen": "Admin app: Displays",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-10",
+      "built": false
+    }
+  ]
+}

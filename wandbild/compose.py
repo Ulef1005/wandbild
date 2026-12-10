@@ -1,0 +1,192 @@
+"""The composer (wandbild-private#48, wandbild-private ADR 0008): a layout and the plug-ins' data to one page the renderer opens.
+
+The page uses the design's stylesheets by absolute file:// URL, places each block in its cell of the 3 x 2 wall, and
+takes each block's picture from the vault by word (`vault.pick`, with the place of the block's frame). It is written to
+`APP_STATE/pages/`, never under `design/`: a composed page holds family data, and `design/` is served without a
+token. A page is named by its content, so the renderer's cache keeps working and an unchanged page is not rewritten.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+import threading
+import time
+from datetime import date, datetime
+from pathlib import Path
+from typing import Callable
+
+from . import blocks, layouts, playlist, store, vault
+
+log = logging.getLogger(__name__)
+ROOT = Path(__file__).resolve().parent.parent
+KEEP_PAGES = 24 * 3600  # seconds a screen's older composed page is kept
+_preview_lock = threading.Lock()
+SHEET = ("sheet-1", "sheet-2", "school-morning")  # every block once, for the maintainer's one approval (wandbild-private#48)
+STYLES = ("tokens/tokens.css", "tokens/wandbild-tokens.css", "components/components.css", "components/blocks.css")
+DataFor = Callable[[str], blocks.Part]
+
+
+def runner_data(runner, source: str = "live") -> DataFor:
+    """Plug-in data through the runner (wandbild-private#35): its data, the time it was fetched and the twice-its-interval rule;
+    source="sample" gives each plug-in's invented sample (the preview)."""
+    def data_for(name: str) -> blocks.Part:
+        entry = runner.data(name, source) if runner is not None else None
+        if not entry or entry.get("data") is None:
+            return blocks.Part(None)
+        fetched = entry.get("fetched_at")
+        if isinstance(fetched, str):
+            fetched = datetime.fromisoformat(fetched)
+        if isinstance(fetched, datetime):
+            fetched = playlist.local(fetched)  # the day check compares house days, never UTC ones
+        return blocks.Part(entry["data"], fetched, bool(entry.get("old")))
+    return data_for
+
+
+class Composer:
+    def __init__(self, data_for: DataFor, *, state: Path | None = None, root: Path = ROOT, remember: bool = True,
+                 folder: Path | None = None, path: Path | None = None):
+        self.data_for, self.state, self.root = data_for, state, Path(root).resolve()
+        self.remember, self.folder, self.path = remember, folder, path
+        self._used: set[str] = set()  # the cards already on the page being composed
+
+    def html(self, layout_id: str | list[str], day: date) -> str:
+        """One wall, or for a list of layouts their walls stacked (the preview sheet, 1080 px each)."""
+        self._used = set()
+        ids = list(layout_id) if isinstance(layout_id, (list, tuple)) else [layout_id]
+        design = self.root / store.PAGES
+        head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
+        cache: dict[str, blocks.Part] = {}
+        walls = "".join(self._wall(one, day, cache) for one in ids)
+        return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
+                f'<meta name="frame-size" content="1920 {1080 * len(ids)}">{head}</head><body class="wb">'
+                f'{walls}</body></html>\n')
+
+    def _wall(self, layout_id: str, day: date, cache: dict) -> str:
+        layout = layouts.load(layout_id)
+        sections = []
+        for entry in sorted(layout["blocks"], key=lambda item: item["at"]):
+            plugin = blocks.BLOCKS[entry["block"]][0]
+            if plugin not in cache:
+                cache[plugin] = self.data_for(plugin)
+            block_id = f"{layout_id}/{entry['at']}"
+            markup = blocks.render(entry, cache[plugin], day, self._picture(day), block_id, self._art(day))
+            row, column = divmod(entry["at"] - 1, layouts.COLUMNS)
+            span = " / span 2" if layouts.BLOCKS[entry["block"]]["wide"] else ""
+            markup = markup.replace('<section class="block ', f'<section style="grid-row:{row + 1};grid-column:'
+                                                             f'{column + 1}{span}" class="block ', 1)
+            sections.append(markup)
+        return f'<main class="wall wall-{layout["wall"]}">{"".join(sections)}</main>'
+
+
+    def page(self, layout_id: str | list[str], screen: str, day: date) -> Path:
+        """Writes the composed page to APP_STATE/pages/ and returns it."""
+        text = self.html(layout_id, day).encode("utf-8")
+        folder = (self.state or store.state_dir()) / "pages"
+        folder.mkdir(parents=True, exist_ok=True)
+        name = "".join(c if c.isalnum() or c == "-" else "_" for c in screen)[:40]
+        out = folder / f"{name}-{hashlib.sha256(text).hexdigest()[:24]}.html"
+        if not out.is_file():
+            part = out.with_suffix(".part")
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # family data: the owner only
+            with os.fdopen(fd, "wb") as file:
+                file.write(text)
+                file.flush()
+                os.fsync(file.fileno())  # a power cut never leaves an empty page that is then kept
+            part.replace(out)
+        self._tidy(folder, name, out)
+        return out
+
+    @staticmethod
+    def _tidy(folder: Path, name: str, keep: Path) -> None:
+        """This screen's older pages go after a day: data changes every few minutes, and each change is a page."""
+        limit = time.time() - KEEP_PAGES
+        mine = re.compile(re.escape(name) + r"-[0-9a-f]{24}\.(html|part)")  # never another screen whose id starts so
+        for old in folder.glob(f"{name}-*"):
+            try:
+                if old != keep and mine.fullmatch(old.name) and old.stat().st_mtime < limit:
+                    old.unlink()
+            except OSError as error:
+                log.warning("old page %s not removed: %s", old.name, error)
+
+    def _pick(self, word: str, block_id: str, place: str, day: date) -> dict | None:
+        if not word:
+            return None
+        try:
+            found = vault.pick(word, place, block_id, day, remember=self.remember, folder=self.folder, path=self.path,
+                               avoid=self._used)
+        except (OSError, ValueError, sqlite3.Error) as error:
+            log.warning("no vault picture for %s (%s): %s", block_id, word, error)
+            return None
+        if found:
+            self._used.add(found["card_id"])
+        return found
+
+    def _art(self, day: date) -> blocks.Art:
+        def art(word: str, block_id: str, place: str) -> dict | None:
+            found = self._pick(word, block_id, place, day)
+            return {**found, "uri": Path(found["file"]).as_uri()} if found else None
+        return art
+
+    def _picture(self, day: date) -> blocks.Picture:
+        def picture(word: str, block_id: str, place: str) -> str:
+            found = self._pick(word, block_id, place, day)
+            if not found:
+                return f'<div class="nopic">{blocks.e(word)}</div>'
+            x, y = found["focus"]
+            return (f'<img class="pic" src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}"'
+                    f' style="object-position:{x * 100:g}% {y * 100:g}%">')
+        return picture
+
+
+def preview(layout_id: str | list[str], runner, source: str, day: date, resolution: str = "1920x1080") -> bytes:
+    """A layout (or the sheet's walls) rendered from live or sample data for a person to look at: it never changes
+    which vault picture a block keeps, and its files are not kept. Raises render.RenderError."""
+    from . import render  # render imports store only; imported here so compose stays importable without it
+    parent = store.state_dir() / "preview"
+    parent.mkdir(parents=True, exist_ok=True)
+    name = "sheet" if isinstance(layout_id, (list, tuple)) else f"preview-{layout_id}"
+    with _preview_lock:  # one preview at a time in this process: one Chromium beside the engine's
+        for stale in parent.iterdir():  # a preview killed mid-render left its folder: gone after an hour
+            try:
+                if stale.is_dir() and time.time() - stale.stat().st_mtime > 3600:
+                    shutil.rmtree(stale, ignore_errors=True)
+            except OSError:
+                pass
+        state = Path(tempfile.mkdtemp(dir=parent))  # its own folder: another process's preview never touches it
+        try:
+            composer = Composer(runner_data(runner, source), remember=False, state=state)
+            file = render.Renderer(state, composer=composer)(
+                {"screen": name, "layout": layout_id, "start": day.isoformat()}, {"resolution": resolution})
+            return file.read_bytes()
+        finally:  # a preview keeps nothing: its page holds family data
+            shutil.rmtree(state, ignore_errors=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """`python -m wandbild.compose sheet <out.jpg> [--sample] [--day YYYY-MM-DD]`: the preview sheet with every block,
+    from the store's last good plug-in data, at 3840 x 6480, owner-only (for the maintainer's one approval, wandbild-private#48)."""
+    import argparse
+    from . import plugins
+    parser = argparse.ArgumentParser(prog="python -m wandbild.compose")
+    parser.add_argument("what", choices=["sheet"])
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--sample", action="store_true", help="the plug-ins' invented samples instead of live data")
+    parser.add_argument("--day", type=date.fromisoformat, default=None)
+    args = parser.parse_args(argv)
+    store.migrate()
+    runner = plugins.Runner(plugins.discover())
+    data = preview(list(SHEET), runner, "sample" if args.sample else "live", args.day or datetime.now(playlist.TZ).date(), "3840x2160")
+    fd = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # family data
+    with os.fdopen(fd, "wb") as file:
+        file.write(data)
+    print(f"{args.out}: {len(data)} bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

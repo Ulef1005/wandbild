@@ -1,0 +1,26 @@
+# Weekly version updates for the pinned Python dependencies and the pinned Actions.
+# Add a docker entry when the app ships a Dockerfile (see docs/workflows/README.md).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0   # paused until the first deploy (milestone D); then back to 10, so open majors do not hold back the group pull request
+    groups:   # minor and patch: one pull request per ecosystem and week; each major its own (Repo Gates)
+      # Coupled pins move together, majors included: give them a group above the catch-all, without update-types
+      # (the first matching group wins). Uncomment and list the app's pairs, e.g.:
+      # coupled:
+      #   patterns: ["pydantic", "pydantic-core", "fastapi", "starlette"]
+      pip:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0   # paused until the first deploy (milestone D); then remove this line
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

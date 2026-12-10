@@ -1,0 +1,39 @@
+/* Wandbild blocks, CO13 to CO24, CO26 and CO27, for a 1920 x 1080 TV page. A screen is a wall with 3 x 2 places; a wide block takes two. Loaded after components.css. Tokens only. */
+.wall{width:1920px;height:1080px;padding:36px;display:grid;grid-template-columns:repeat(3,592px);grid-template-rows:repeat(2,486px);gap:36px;overflow:hidden}
+.block{width:592px;height:486px;padding:32px 34px;position:relative;overflow:hidden;background:var(--wb-mount);color:var(--wb-on-mount);font-size:38px;line-height:46px}
+.block.wide{width:1220px;grid-column:span 2}
+.block h3{font-size:38px;line-height:46px;font-weight:800;margin-bottom:12px}.block .big{display:block;font-size:var(--wb-tv-title);line-height:1.05;font-weight:800;letter-spacing:-.02em}
+.row{display:flex;justify-content:space-between;gap:16px;white-space:nowrap}.row b,.block th{font-weight:800}
+.week li{display:flex;height:52px;line-height:52px;white-space:nowrap}.week li>b{width:132px;font-weight:800}.week span{margin-right:44px}.week span b{font-weight:600}
+.snow{width:100%;border-collapse:collapse}.snow td,.snow th{text-align:right;padding:0;line-height:72px}.snow :is(td,th):first-child{text-align:left}.snow thead th{font-weight:400;font-size:36px;line-height:46px}
+.joke p{font-size:46px;line-height:56px}.joke p+p{font-weight:800;margin-top:24px}.joke.long p{font-size:36px;line-height:43px}
+.plan{background:var(--wb-child-1);color:var(--wb-on-child)}.plan.two{background:var(--wb-child-2)}.plan h3{font-size:56px;line-height:56px;margin:0}.plan header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.plan li{display:flex;align-items:center;height:46px;white-space:nowrap}.plan time{flex:none;width:118px}.plan li span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.plan .new{font-weight:800}.plan em{font-style:normal;font-weight:600;font-size:36px;line-height:40px;flex:none;margin-left:16px}.plan .new em{border:3px solid;padding:0 10px}.plan .off span{text-decoration:line-through;text-decoration-thickness:3px}
+.plan .bring{position:absolute;left:34px;bottom:30px;background:var(--wb-mount);color:var(--wb-on-mount);font-weight:600;padding:5px 16px}
+.plant img{position:absolute;left:0;bottom:0;width:430px;height:430px}.plant div{position:absolute;right:30px;top:32px;width:226px;text-align:right}.plant .big{font-size:62px}
+.car{padding-top:18px}.car img{width:500px;margin:0 auto}.car .row{align-items:baseline;margin-top:4px}.bar{height:26px;border:3px solid;margin:8px 0 10px}.bar i{display:block;height:100%;background:currentColor}
+/* Pictures from the archive instead of icons. A 20 px cream mount keeps every picture off the wall colour. A picture that fails keeps its box and shows its word. */
+.pic{display:block;object-fit:cover;background:var(--wb-mount)}.nopic{display:flex;align-items:center;justify-content:center;border:3px solid;font-size:38px;font-weight:800}
+.wb .three{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px}.three :is(.pic,.nopic){width:100%;height:286px}.three figcaption{padding:14px 8px 0}
+.wb .top{padding:230px 34px 0}.top>.pic{position:absolute;left:20px;top:20px;width:552px;height:196px}.top .peaks li+li{margin-top:16px}.top .snow :is(td,th){line-height:54px}.top .snow thead th{line-height:50px}.top .snow thead th:first-child{font-weight:800;font-size:38px}
+.wb .joke{padding:40px 48px 0 430px}.joke>.pic{position:absolute;left:20px;top:20px;width:362px;height:446px}.joke p{font-size:56px;line-height:66px}.wb .week h3{line-height:50px}
+/* CO21 block states. More than it holds: 7 or 8 lessons stand closer, a full day counts the rest, a long entry ends in dots. Old data: the time they are from. No data: the block keeps its place and says so. */
+.wb .dense{padding-top:24px;font-size:36px}.wb .dense header{margin-bottom:4px}.wb .dense h3{font-size:52px;line-height:52px}.dense li{height:40px;line-height:40px}.wb .dense em{line-height:34px}.wb .dense .bring{bottom:20px;padding:2px 16px;line-height:44px}
+.week li>b{flex:none}.week li span{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}.week li>span:last-child{margin-right:0}
+.asof{position:absolute;right:0;bottom:0;background:var(--wb-on-mount);color:var(--wb-mount);font-size:36px;font-weight:600;line-height:44px;padding:6px 16px;white-space:nowrap}.three .asof{left:20px;top:20px;right:auto;bottom:auto}
+.none .big{margin-top:8px}
+/* Evening before a school day. CO22 Tomorrow: every entry of tomorrow, the word "Morgen" and the date on top. CO23 Birthday and CO24 Bin: a picture on the left, the word beside it. */
+.wb .tomorrow{padding:28px 434px 0 34px}.tomorrow>.pic{position:absolute;right:20px;top:20px;width:380px;height:446px}.tomorrow header{display:flex;align-items:baseline;gap:24px;margin-bottom:14px}.tomorrow header .big{font-size:var(--wb-tv-title)}.tomorrow header span{font-weight:600}
+.tomorrow li{display:flex;height:52px;line-height:52px;white-space:nowrap}.tomorrow li time{width:132px;font-weight:800;flex:none}.tomorrow li span{overflow:hidden;text-overflow:ellipsis}
+.wb .side{padding:32px 30px 0 302px}.side>.pic,.side>.nopic{position:absolute;left:20px;top:20px;width:252px;height:446px}.side h3{margin-bottom:6px}.side .big{font-size:62px;line-height:66px;overflow-wrap:anywhere}.side p{margin-top:10px}.side p+p{margin-top:0}
+.side .act{position:absolute;left:302px;bottom:30px;background:var(--wb-on-mount);color:var(--wb-mount);font-weight:600;padding:5px 16px;margin:0}
+
+/* School morning (S6). CO26 Today: today's entries under the date and the weather, CO22's form. CO27 Picture: the artwork in a shadow box, the museum label beside it; the 22 px label is the one text under 36 px. */
+.wb .today{padding:28px 434px 0 34px}.today>.pic,.today>.nopic{position:absolute;right:20px;top:20px;width:380px;height:446px}.today header{display:flex;align-items:baseline;gap:24px}.today header .big{font-size:var(--wb-tv-title)}.today header span{font-weight:600}
+.today .wx{font-weight:800;margin:6px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.today li{display:flex;height:52px;line-height:52px;white-space:nowrap}.today li time{width:132px;font-weight:800;flex:none}.today li span{overflow:hidden;text-overflow:ellipsis}
+.today .free{font-size:var(--wb-tv-title);font-weight:800;line-height:1.05;margin-top:16px}.wb .today .asof{right:20px;top:20px;bottom:auto}
+.wb .picture{padding:0;display:flex;align-items:flex-end;justify-content:center;gap:28px}
+.picture .box{flex:none;position:relative;overflow:hidden;margin:20px 0;border:8px solid var(--wb-on-mount)}.picture .box img{position:absolute;max-width:none}
+.picture .box::after{content:"";position:absolute;inset:0;box-shadow:inset 6px 10px 18px color-mix(in srgb,var(--wb-on-mount) 70%,transparent)}
+.picture .nopic{flex:none;width:551px;height:446px;margin:20px 0}
+.picture .museum{margin:0 0 20px;padding:14px 18px 15px;border:solid color-mix(in srgb,var(--wb-on-mount) 20%,var(--wb-mount));border-width:0 3px 3px 0;font-size:22px;line-height:27px;max-width:300px}.picture .museum b{font-weight:800}

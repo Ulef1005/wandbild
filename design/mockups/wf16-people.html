@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>People</title><link rel="stylesheet" href="../tokens/tokens.css"><style>
+body{margin:0;background:var(--tw-bg);color:var(--tw-text);font-family:var(--tw-font);font-size:16px;line-height:1.4}
+.wf{box-sizing:border-box;padding:16px;min-height:100vh}
+.wf *{box-sizing:border-box}
+.wf-top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:16px}
+.wf-top h1{margin:0;font-size:22px}
+.wf-nav{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.wf-nav .wf-sub{border-bottom:1px solid #000;padding-bottom:8px}
+.wf-nav .wf-sub button{min-height:44px;border-width:1px}
+.wf-nav button[aria-current]{background:#000;color:#fff}
+.wf button{min-height:44px;min-width:44px;padding:0 14px;border:2px solid #000;background:#fff;color:#000;font:inherit;border-radius:0}
+.wf button.pri{background:#000;color:#fff}
+.wf h2{font-size:18px;margin:20px 0 8px}
+.wf h3{font-size:16px;margin:0 0 6px}
+.wf p{margin:0 0 8px}
+.wf .hint{color:#555;font-size:14px}
+.wf .box{border:2px solid #000;padding:12px}
+.wf .thin{border:1px solid #000;padding:10px}
+.wf .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wf .sp{justify-content:space-between}
+.wf .tag{display:inline-block;border:1px solid #000;padding:2px 8px;margin:2px 4px 2px 0;font-size:14px}
+.wf .tag.on{background:#000;color:#fff}
+.wf .pic{background:repeating-linear-gradient(45deg,#fff 0 8px,#ddd 8px 9px);border:1px solid #000;display:flex;align-items:center;justify-content:center;font-size:14px;color:#555}
+.wf label{display:block;font-weight:700;margin:12px 0 4px}
+.wf input,.wf select{width:100%;min-height:44px;border:2px solid #000;padding:0 10px;font:inherit;background:#fff;border-radius:0}
+.wf table{border-collapse:collapse;width:100%}
+.wf th,.wf td{border:1px solid #000;padding:8px;vertical-align:top;text-align:left}
+.wf th{background:#eee}
+.wf .stack>*+*{margin-top:12px}
+.wf .grid{display:grid;gap:16px}
+.wf .check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400;margin:0}
+.wf .check input{width:24px;min-height:24px}
+.wf input[type=checkbox]{accent-color:#000}
+.wf button[aria-pressed=true]{background:#000;color:#fff}
+@media(min-width:900px){.wf .tagrow{padding-left:52px}.wf .grid.two.vault{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.wf{padding:24px 32px}.wf .two{grid-template-columns:3fr 2fr}.wf .three{grid-template-columns:repeat(3,1fr)}.wf .m-only{display:none}}
+@media(max-width:899px){.wf .d-only{display:none}}
+</style></head><body><div class="wf"><nav class="wf-nav" aria-label="Admin"><div class="row sp" style="gap:4px"><div class="row" style="gap:4px"><button data-go="Slot plan">Plan</button><button data-go="Art import">Art</button><button data-go="Templates">Look</button><button data-go="Plug-ins">Data</button><button data-go="Getting started" aria-current="true">Setup</button></div><button data-go="Sign in" aria-label="Signed in as [Alex], Admin. Sign out">[Alex] · Sign out</button></div>
+<div class="row wf-sub" style="gap:4px"><button data-go="Getting started">Start</button><button data-go="Displays">Displays</button><button data-go="People" aria-current="page">People</button><button data-go="Settings">Settings</button></div></nav><div class="wf-top"><h1>People</h1><button class="pri">Add a person</button></div><div class="grid two"><div class="stack"><h2>Edit person</h2>
+<label>Name on the TV</label><input value="[Mia]">
+<label>Kind</label><div class="row"><button aria-pressed="true">Child</button><button aria-pressed="false">Adult</button><button aria-pressed="false">Guest</button></div>
+<label>Colour</label><div class="row"><button aria-label="Person colour" style="padding:0 10px"><span class="pic" style="display:inline-flex;width:56px;height:24px;font-size:12px">[P1]</span></button><span class="hint">Marks this person on the TV, each person has their own colour</span></div>
+<label>Birthday</label><input value="[14.3.2016]">
+<h2>Sign-in</h2>
+<label>Role in the app</label><div class="row"><button aria-pressed="true">No sign-in</button><button aria-pressed="false">Family</button><button aria-pressed="false">Admin</button></div>
+<label>Signs in with</label><input value="" placeholder="[e-mail for the sign-in link]" aria-label="E-mail for the sign-in link">
+<p class="hint">Children usually have no sign-in. See the roles table on the right.</p>
+<h2>Timetable and school</h2>
+<label>Timetable</label><select><option>[WebUntis: Mia, 4b]</option><option>None</option></select>
+<label>Own calendar for day types</label><input value="[calendar.mia]">
+<label class="check"><input type="checkbox" checked> Counts for the day type (school day, day off)</label>
+<h2>Drawings</h2><p class="hint">[23] drawings in the vault name [Mia] as the artist.</p>
+<div class="row"><button class="pri">Save</button><button>Cancel</button></div></div>
+<div class="stack"><h2>People</h2>
+<div class="thin row sp"><div><h3>[Mia]</h3><p class="hint">Child · timetable · [23] drawings</p></div><div class="row" style="flex:none"><button>Edit</button><button>Delete</button></div></div><div class="thin row sp"><div><h3>[Jonas]</h3><p class="hint">Child · timetable · [11] drawings</p></div><div class="row" style="flex:none"><button>Edit</button><button>Delete</button></div></div><div class="thin row sp"><div><h3>[Anna]</h3><p class="hint">Adult · birthday only</p></div><div class="row" style="flex:none"><button>Edit</button><button>Delete</button></div></div><div class="thin row sp"><div><h3>[Grandma]</h3><p class="hint">Guest · birthday only</p></div><div class="row" style="flex:none"><button>Edit</button><button>Delete</button></div></div>
+<p class="hint">People are used by timetables, day types, birthdays and the artist of a drawing. Deleting a person asks what happens to their drawings first: keep them without a name, or give them to someone else.</p>
+<h2>Roles</h2><table><tr><th>Can</th><th>Family</th><th>Admin</th></tr><tr><td>See Preview and the vault</td><td>✓</td><td>✓</td></tr><tr><td>Review art, pin, show it now</td><td>✓</td><td>✓</td></tr><tr><td>Import pictures</td><td>✓</td><td>✓</td></tr><tr><td>Change plan, templates, rules, tags</td><td>–</td><td>✓</td></tr><tr><td>Displays, plug-ins, people, settings, secrets</td><td>–</td><td>✓</td></tr></table>
+<p class="hint">At least one person stays Admin. A Family user sees the Setup menu without its buttons.</p></div></div></div></body></html>

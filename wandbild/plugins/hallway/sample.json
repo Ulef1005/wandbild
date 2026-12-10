@@ -1,0 +1,23 @@
+{
+ "mode": "morning",
+ "updated": "06:42",
+ "date": "Mittwoch, 9. Dezember",
+ "weather": {"cond": "bewölkt", "temp": 2, "hi": 5, "lo": -1, "rain": "ab 15 Uhr Regen", "uv": 0.4, "wind": 12, "aqi": 28, "aqi_label": "gut"},
+ "warning": "",
+ "garbage": "",
+ "garbage_tomorrow": "Papier",
+ "school_today": "Schule",
+ "school_tomorrow": "Schule",
+ "countdown": [{"title": "Weihnachtsferien", "days": 14}],
+ "kids_today": "",
+ "family_today": ["Turnen", "16:30 Musikschule"],
+ "family_tomorrow": ["bis 12:00 Elternsprechtag"],
+ "timetable_today": [{"name": "Kind A", "until": "12:50", "lessons": [{"n": "Deutsch", "t": "7:45", "s": ""}, {"n": "Mathematik", "t": "8:40", "s": "c"}, {"n": "Mathematik", "t": "9:45", "s": ""}, {"n": "Sport", "t": "10:40", "s": "x"}], "gear": ["Turnsachen"], "changes": 2}, {"name": "Kind B", "until": "", "lessons": [], "gear": [], "changes": 0}],
+ "timetable_tomorrow": [],
+ "school_end": [{"name": "Kind A", "until": "12:50"}],
+ "joke": {"setup": "Was macht ein Pirat am Computer?", "punch": "Er drückt die Enter-Taste."},
+ "forecast": [{"d": "Mi", "c": "bewölkt", "hi": 5, "lo": -1, "p": 1.2}, {"d": "Do", "c": "sonnig", "hi": 4, "lo": -3, "p": 0}, {"d": "Fr", "c": "Schnee", "hi": 1, "lo": -4, "p": 3.5}],
+ "sun": {"rise": "07:38", "set": "16:12", "turn": "noch 12 Tage bis zur Wintersonnwende"},
+ "birthday": "",
+ "birthday_tomorrow": "Oma Beispiel"
+}

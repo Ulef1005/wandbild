@@ -1,0 +1,271 @@
+"""Blocks (wandbild-private#48, wandbild-private ADR 0008): the approved TV blocks of design/components (CO14, CO15, CO18, CO21 to CO24), filled from
+plug-in data.
+
+Each block reads one part of one plug-in's data and returns one `<section class="block ...">`, using only the classes
+of design/components/components.css and blocks.css. `render` wraps every block the same way (CO21):
+
+- data older than twice its plug-in's interval gets the time it is from, `Stand HH:MM`;
+- no data at all, or a key missing from the data, keeps the block's place and shows one calm line; a missing key is
+  logged, and the notice (wandbild-private#37) reports a plug-in whose data is old or was never fetched;
+- a part that is empty on purpose (no birthday, a free day) is a normal calm state, not an error.
+
+Pictures come from the vault by word (wandbild-private#46) through the `picture` callable the composer hands in, with the vault
+place of the block's picture frame: a card names the cuts it suits (w the weather frame 380 x 286, s the wide strip
+552 x 196, j the joke frame 362 x 446, f the full screen; poster-cards). The tomorrow frame (380 x 446) and the side
+frame (252 x 446) are upright and take the joke cut, the nearest upright one. A block whose word has no fitting card
+shows the word in the empty frame (`.nopic`).
+"""
+from __future__ import annotations
+
+import html
+import sqlite3
+import logging
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Callable
+
+from . import layouts
+
+log = logging.getLogger(__name__)
+WEEKDAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+SHORT = {name[:2]: name for name in WEEKDAYS}
+MONTHS = ("Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
+          "Dezember")
+WEATHER_WORDS = (("schnee", "snow"), ("regen", "rain"), ("gewitter", "storm"), ("hagel", "hail"), ("nebel", "fog"),
+                 ("wind", "wind"), ("sonn", "sun"), ("heiter", "sun"), ("klar", "sun"), ("wolk", "clouds"), ("wölk", "clouds"), ("bedeckt", "clouds"))
+TOMORROW_LINES = 5  # more entries end in "und N weitere" (CO22)
+TODAY_LINES = 5  # lines under the weather, "und N weitere" included (CO26)
+ART_HEIGHT, ART_WIDTH, ART_FRAME = 430, 820, 16  # CO27: the picture is 430 high, or narrower than 820 when very wide
+DENSE = 6  # a timetable with more lessons stands closer (CO21)
+LONG_JOKE = 90  # characters; a longer joke uses the smaller type (CO14)
+TIME = re.compile(r"^(\d{1,2}:\d{2})\s+(.+)$")
+Picture = Callable[[str, str, str], str]  # (word, block id, vault place) -> <img class="pic"> or <div class="nopic">
+Art = Callable[[str, str, str], "dict | None"]  # (word, block id, vault place) -> the picked card (vault.pick) or None
+
+
+@dataclass
+class Part:
+    """One plug-in's data as a block sees it: None when it was never fetched."""
+    data: dict | None
+    fetched_at: datetime | None = None
+    old: bool = False
+
+
+def e(value) -> str:
+    return "" if value is None else html.escape(str(value), quote=True)
+
+
+def _cap(text: str) -> str:
+    """The first letter upper case, the rest as it is ("Leichter Regen", not "Leichter regen")."""
+    return text[:1].upper() + text[1:]
+
+
+def _section(classes: str, body: str) -> str:
+    return f'<section class="block {classes}">{body}</section>'
+
+
+def _none(classes: str, title: str, line: str) -> str:
+    return _section(f"none {classes}".strip(), f"<h3>{e(title)}</h3><b class=\"big\">{e(line)}</b>")
+
+
+def _long_date(day: date) -> str:
+    return f"{WEEKDAYS[day.weekday()]}, {day.day}. {MONTHS[day.month - 1]}"
+
+
+def weather_word(condition: str) -> str | None:
+    lower = condition.lower()
+    return next((word for key, word in WEATHER_WORDS if key in lower), None)
+
+
+def _frame(picture, word: str, block_id: str, label: str, empty: bool = True) -> str:
+    """The block's picture, or when no card fits: the design's empty frame with the German label (CO21) where the
+    design has one (the weather and side frames), else no frame at all (tomorrow, joke)."""
+    markup = picture(word, block_id) if word else '<div class="nopic"></div>'
+    if not markup.startswith('<div class="nopic"'):
+        return markup
+    return f'<div class="nopic">{e(label)}</div>' if empty else ""
+
+
+def _degrees(value) -> str:
+    return f"{value:g}°".replace("-", "−")
+
+
+# --- the blocks: (data, params, day, picture, block id) -> markup; KeyError/TypeError means the data lacks a part ---
+
+def weather(data, params, day, picture, block_id):
+    days = data["forecast"][:3]
+    if not days:
+        return _none("wide three", "Wetter", "Keine Vorhersage")
+    figures = []
+    for n, entry in enumerate(days):
+        name = SHORT.get(str(entry["d"])[:2], "" if entry["d"] is None else str(entry["d"]))
+        rain = float(entry.get("p") or 0)
+        wet = "trocken" if rain == 0 else f"{rain:g} mm".replace(".", ",")
+        word = weather_word(str(entry["c"] or "")) or ""
+        label = _cap(str(entry["c"] or ""))
+        figures.append(f"<figure>{_frame(picture, word, f'{block_id}/{n}', label)}<figcaption><b style=\"font-weight:800\">{e(name)}"
+                       f"</b><p>{e(_degrees(entry['lo']))} bis {e(_degrees(entry['hi']))}</p><p class=\"row\"><span>"
+                       f"{e(label)}</span><span>{e(wet)}</span></p></figcaption></figure>")
+    return _section("wide three", "".join(figures))
+
+
+def timetable(data, params, day, picture, block_id):
+    when = params.get("day", "today")
+    child = params["child"]
+    classes = "plan two" if child % 2 else "plan"
+    plans = data[f"timetable_{when}"]
+    if child >= len(plans):
+        names = [entry.get("name") for entry in data.get("school_end", []) if isinstance(entry, dict)]
+        name = names[child] if child < len(names) else "Stundenplan"
+        return _none(classes, name, "Schulfrei")
+    plan = plans[child]
+    if not plan["lessons"]:  # the push lists every child, one without school with no lessons
+        return _none(classes, plan["name"], "Schulfrei")
+    lessons, period = [], 1
+    for lesson in plan["lessons"]:  # the hallway push: {n: subject, t: "8:00" or "", s: "" | "x" off | "c" changed}
+        mark = {"x": ("off", "<em>entfällt</em>"), "c": ("new", "<em>anders</em>")}.get(lesson.get("s"), ("", ""))
+        time_ = lesson.get("t") or f"{period}."
+        lessons.append(f'<li class="{mark[0]}"><time>{e(time_)}</time><span>{e(lesson["n"])}</span>{mark[1]}</li>')
+        period += 1
+    if len(lessons) > DENSE:
+        classes += " dense"
+    until = f"<span>aus um <b>{e(plan['until'])}</b></span>" if plan.get("until") else ""
+    gear = [str(g) for g in plan.get("gear") or [] if g]
+    bring = f'<p class="bring">{e(", ".join(gear))}</p>' if gear else ""
+    return _section(classes, f"<header><h3>{e(plan['name'])}</h3>{until}</header><ul>{''.join(lessons)}</ul>{bring}")
+
+
+def tomorrow(data, params, day, picture, block_id):
+    following = day + timedelta(days=1)
+    forecast = data.get("forecast") or []
+    word = weather_word(str(forecast[1].get("c") or "")) if len(forecast) > 1 and isinstance(forecast[1], dict) else None
+    head = (f"{_frame(picture, word or '', block_id, '', empty=False)}<header><b class=\"big\">Morgen</b>"
+            f"<span>{e(_long_date(following))}</span></header>")
+    entries = [str(entry) for entry in data["family_tomorrow"] if entry]
+    if not entries:
+        return _section("wide tomorrow none", f"{head}<b class=\"big\">frei</b>")
+    return _section("wide tomorrow", f"{head}<ul>{_entries(entries, TOMORROW_LINES, TOMORROW_LINES)}</ul>")
+
+
+def _entries(entries: list[str], shown: int, keep: int) -> str:
+    """The entries as CO22 lists them: "HH:MM text" splits into time and text; past `shown`, `keep` entries and
+    "und N weitere"."""
+    if len(entries) > shown:
+        entries, more = entries[:keep], len(entries) - keep
+    else:
+        more = 0
+    lines = []
+    for entry in entries:
+        match = TIME.match(entry)
+        at, text = (match.group(1), match.group(2)) if match else ("", entry)
+        lines.append(f"<li><time>{e(at)}</time><span>{e(text)}</span></li>")
+    if more:
+        lines.append(f"<li><time></time><span>und {more} weitere</span></li>")
+    return "".join(lines)
+
+
+def today(data, params, day, picture, block_id):
+    weather_now = data["weather"]
+    condition = str(weather_now.get("cond") or "")
+    extra = weather_now.get("rain") or _cap(condition)
+    line = f"{_degrees(weather_now['lo'])} bis {_degrees(weather_now['hi'])}" + (f", {extra}" if extra else "")
+    head = (f"{_frame(picture, weather_word(condition) or '', block_id, _cap(condition))}<header><b class=\"big\">Heute"
+            f"</b><span>{e(_long_date(day))}</span></header><p class=\"wx\">{e(line)}</p>")
+    entries = [str(entry) for entry in data["family_today"] if entry]
+    if not entries:
+        return _section("wide today", f"{head}<p class=\"free\">frei</p>")
+    return _section("wide today", f"{head}<ul>{_entries(entries, TODAY_LINES, TODAY_LINES - 1)}</ul>")
+
+
+def artwork(data, params, day, art, block_id):
+    """CO27: one vault poster by word, never cropped, in the shadow box, with its museum label."""
+    word = params.get("word") or weather_word(str((data.get("weather") or {}).get("cond") or "")) or ""
+    card = art(word, block_id) if word else None
+    if not card:
+        return _section("wide picture", '<div class="nopic">Kein Bild</div>')
+    top, right, bottom, left = (float(share) for share in card["trim"])
+    ratio = card["w"] * (1 - left - right) / (card["h"] * (1 - top - bottom))
+    height = round(min(ART_HEIGHT, ART_WIDTH / ratio))
+    width = round(height * ratio)
+    full_w, full_h = width / (1 - left - right), height / (1 - top - bottom)
+    box = (f'<div class="box" style="width:{width + ART_FRAME}px;height:{height + ART_FRAME}px"><img src="{e(card["uri"])}"'
+           f' alt="" data-sha256="{e(card["sha256"])}" style="width:{full_w:.1f}px;height:{full_h:.1f}px;'
+           f'left:{-left * full_w + 0:.1f}px;top:{-top * full_h + 0:.1f}px"></div>')  # + 0: never "-0.0"
+    what = ", ".join(part for part in (f"<i>{e(card['title'])}</i>" if card.get("title") else "", e(card.get("year")),
+                                       e(card.get("technique"))) if part)
+    label = (f"<p><b>{e(card['artist'])}</b></p>" if card.get("artist") else "") + (f"<p>{what}</p>" if what else "")
+    return _section("wide picture", box + (f'<div class="museum">{label}</div>' if label else ""))
+
+
+def _side(title, big, line, act, word, picture, block_id):
+    return _section("side", f"{_frame(picture, word, block_id, title)}<h3>{e(title)}</h3><b class=\"big\">{e(big)}</b>"
+                            f"<p>{e(line)}</p><p class=\"act\">{e(act)}</p>")
+
+
+def birthday(data, params, day, picture, block_id):
+    when = params.get("day", "tomorrow")
+    who = data["birthday_tomorrow" if when == "tomorrow" else "birthday"]
+    if not who:
+        return _none("side", "Geburtstag", "keiner")
+    return _side("Geburtstag", who, f"hat {'morgen' if when == 'tomorrow' else 'heute'} Geburtstag", "Anrufen",
+                 "birthday", picture, block_id)
+
+
+def bin_(data, params, day, picture, block_id):
+    when = params.get("day", "tomorrow")
+    what = data["garbage_tomorrow" if when == "tomorrow" else "garbage"]
+    if not what:
+        return _none("side", "Müll", "nichts")
+    return _side("Müll", what, f"wird {'morgen' if when == 'tomorrow' else 'heute'} geholt",
+                 "Heute raus" if when == "tomorrow" else "Gleich raus", "", picture, block_id)
+
+
+def joke(data, params, day, picture, block_id):
+    setup, punch = data["joke"]["setup"], data["joke"]["punch"]
+    if not setup:
+        return _none("wide joke", "Witz des Tages", "keiner")
+    classes = "wide joke long" if len(setup) + len(punch) > LONG_JOKE else "wide joke"
+    return _section(classes, f"{_frame(picture, '', block_id, '', empty=False)}<h3>Witz des Tages</h3><p>{e(setup)}</p><p>{e(punch)}</p>")
+
+
+# their "today", "tomorrow" and first forecast day are the data's own day
+DAY_BOUND = {"weather", "timetable", "tomorrow", "birthday", "bin", "today", "joke"}  # the joke is the day's
+# block -> (plug-in it reads, title for the calm state, the classes of its calm state, the function, vault place)
+BLOCKS = {
+    "weather": ("hallway", "Wetter", "wide three", weather, "w"),
+    "timetable": ("hallway", "Stundenplan", "plan", timetable, None),
+    "tomorrow": ("hallway", "Morgen", "wide tomorrow", tomorrow, "j"),
+    "birthday": ("hallway", "Geburtstag", "side", birthday, "j"),
+    "bin": ("hallway", "Müll", "side", bin_, "j"),
+    "joke": ("hallway", "Witz des Tages", "wide joke", joke, "j"),
+    "today": ("hallway", "Heute", "wide today", today, "j"),
+    "picture": ("hallway", "Bild", "wide picture", artwork, "f"),  # the full cut: an artwork is never cropped
+}
+assert set(BLOCKS) == set(layouts.BLOCKS), "blocks.py and layouts.py name different blocks"
+
+
+def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, art: Art | None = None) -> str:
+    """One block of a layout, wrapped for old data and no data (CO21). Never raises for missing data."""
+    name = entry["block"]
+    plugin, title, classes, make, place = BLOCKS[name]
+    params = {key: value for key, value in entry.items() if key not in ("block", "at")}
+    if name == "timetable":
+        classes = "plan two" if params.get("child", 0) % 2 else "plan"
+    if not isinstance(part.data, dict):
+        return _none(classes, title, "Keine Daten")
+    if name in DAY_BOUND and part.fetched_at is not None and part.fetched_at.date() != day:
+        # the data says "today" and "tomorrow" of the day it was written: under another day's date it would lie
+        return _none(classes, title, "Keine aktuellen Daten")
+    try:
+        if name == "picture":
+            markup = make(part.data, params, day, lambda word, at: (art(word, at, place) if art else None), block_id)
+        else:
+            markup = make(part.data, params, day, lambda word, at: picture(word, at, place), block_id)
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError, sqlite3.Error) as error:
+        log.warning("block %s: the %s data lacks a part: %s: %s", name, plugin, type(error).__name__, error)
+        return _none(classes, title, "Keine Daten")
+    if part.old and part.fetched_at is not None:
+        stamp = f"{part.fetched_at.hour}:{part.fetched_at.minute:02d}"
+        markup = markup[:-len("</section>")] + f'<p class="asof">Stand {e(stamp)}</p></section>'
+    return markup

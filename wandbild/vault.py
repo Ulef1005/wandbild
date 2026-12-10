@@ -1,0 +1,345 @@
+"""The picture vault (wandbild-private#46, wandbild-private ADR 0004): cards checked against the schema and the word list, imported from the vault
+folder, and a picture for a block by a word.
+
+The vault folder (`~/wandbild-vault` by default, APP_VAULT) holds `cards.json` and `pictures/`; the poster-cards
+skill writes it, the app only reads it. The import keeps each card and its picture's sha256 in `vault_cards`; the
+pictures stay in the folder. A card retired once stays retired. Which card each block showed, and when, is kept in
+APP_STATE/vault-shown.json, written only by `pick` with remember=True (the engine).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import sqlite3
+import sys
+import tempfile
+import threading
+from datetime import date, datetime
+from pathlib import Path
+
+from . import store
+
+WORDS_FILE = Path(__file__).with_name("vault-words.json")
+STATUSES = ("ok", "ask", "no", "template", "retired")  # the card field `family`; only ok is shown
+PLACES = "wsjf"
+_shown_lock = threading.Lock()
+log = logging.getLogger(__name__)
+
+
+def word_list(path: Path = WORDS_FILE) -> dict[str, str]:
+    """The word list, the master copy: group -> its words, separated by spaces (the shape of `list` in cards.json)."""
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def words(groups: dict[str, str]) -> set[str]:
+    return {word for group in groups.values() for word in group.split()}
+
+
+def _number(value, low: float, high: float, name: str, below: bool = False) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:  # value != value: NaN
+        raise ValueError(f"{name} is not a number")
+    if value < low or (value >= high if below else value > high):
+        raise ValueError(f"{name} {value} is out of range")
+
+
+def check_card(card, known: set[str]) -> None:
+    """Raises ValueError naming what is wrong. Fields not named here pass unchecked."""
+    if not isinstance(card, dict):
+        raise ValueError("not an object")
+    if isinstance(card.get("id"), bool) or not isinstance(card.get("id"), (int, str)) or card["id"] == "":
+        raise ValueError("no id")
+    for field in ("words", "also"):
+        value = card.get(field)
+        if not isinstance(value, list) or not all(isinstance(word, str) for word in value):
+            raise ValueError(f"{field} is not a list of words")
+        if field == "words" and not value:
+            raise ValueError("words is empty")
+        unknown = sorted(set(value) - known)
+        if unknown:
+            raise ValueError(f"{field}: not in the word list: {', '.join(unknown)}")
+    if card.get("family") not in STATUSES:
+        raise ValueError(f"family {card.get('family')!r} is not one of {', '.join(STATUSES)}")
+    places = card.get("places")
+    if not isinstance(places, str) or not places or set(places) - set(PLACES):
+        raise ValueError(f"places {places!r} is not made of {PLACES}")
+    focus, trim = card.get("focus"), card.get("trim")
+    if not isinstance(focus, list) or len(focus) != 2:
+        raise ValueError("focus is not [x, y]")
+    for value in focus:
+        _number(value, 0, 1, "focus")
+    if not isinstance(trim, list) or len(trim) != 4:
+        raise ValueError("trim is not four numbers")
+    for value in trim:
+        _number(value, 0, 0.4, "trim", below=True)
+    file = card.get("file")
+    if not isinstance(file, str) or not file or "/" in file or "\\" in file or file.startswith("."):
+        raise ValueError(f"file {file!r} is not a file name in pictures/")
+    if not isinstance(card.get("private"), bool):
+        raise ValueError("private is not true or false")
+    for field in ("w", "h"):
+        if isinstance(card.get(field), bool) or not isinstance(card.get(field), int) or card[field] <= 0:
+            raise ValueError(f"{field} is not a size in pixels")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class Refused(ValueError):
+    """No card was accepted: nothing imported. `refused` holds every card's reason."""
+
+    def __init__(self, message: str, refused: list) -> None:
+        super().__init__(message)
+        self.refused = refused
+
+
+def import_(folder: Path, *, now: datetime | None = None, path: Path | None = None, retire_many: bool = False,
+            retire_gone: bool = True) -> dict:
+    """Reads `cards.json` and the pictures (never writes the folder) and updates `vault_cards`.
+
+    A new card is added; a known one gets its card and hash again; a card marked retired, or gone from the vault, gets
+    `retired_at` once and keeps it. With `retire_gone=False` (the plug-in, which runs unattended) a card gone from the
+    file is left as it is and only counted in `gone`: a retirement is never undone, so only a person retires by
+    absence. Returns {added, updated, retired, gone, refused: [[id, reason]], list_differences}."""
+    folder = Path(folder)
+    now = (now or datetime.now().astimezone()).isoformat()
+    vault = json.loads((folder / "cards.json").read_text(encoding="utf-8"))
+    if not isinstance(vault, dict) or not isinstance(vault.get("cards"), list) or not vault["cards"]:
+        raise ValueError("cards.json has no list of cards; nothing imported")  # never retire a whole vault
+    master = word_list()
+    known = words(master)
+    groups = vault.get("list")
+    theirs = words(groups) if isinstance(groups, dict) and all(isinstance(v, str) for v in groups.values()) else set()
+    differences = ([f"only in the vault: {word}" for word in sorted(theirs - known)]
+                   + [f"only in the repo: {word}" for word in sorted(known - theirs)])
+    stored = store.vault_cards(path)
+    rows, refused, seen, recognised, spared, marked = [], [], set(), set(), set(), set()
+    counts = {"added": 0, "updated": 0, "retired": 0}
+    ids = [str(c.get("id")) for c in vault["cards"] if isinstance(c, dict) and isinstance(c.get("id"), (int, str))
+           and not isinstance(c.get("id"), bool) and c.get("id") != ""]
+    twice = {card_id for card_id in ids if ids.count(card_id) > 1}  # every entry of a repeated id is refused
+    for card in vault["cards"]:
+        raw_id = card.get("id") if isinstance(card, dict) else None
+        known_id = isinstance(raw_id, (int, str)) and not isinstance(raw_id, bool) and raw_id != ""
+        card_id = str(raw_id) if known_id else "?"
+        old = stored.get(card_id) if known_id else None
+        if known_id:
+            seen.add(card_id)
+        if known_id and card_id in twice:
+            refused.append([card_id, "id twice in cards.json"])
+            spared.add(card_id)
+            continue
+        if old and old["retired_at"]:
+            continue  # seen, but not counted as recognised: only a live card shows the file is the vault's  # retired stays retired (wandbild-private ADR 0004), whatever its card or picture now
+        if known_id and card.get("family") == "retired":  # leaving the vault: its picture may already be gone
+            if old:
+                recognised.add(card_id)
+                marked.add(card_id)  # a live card the file now marks retired: counts against the cap below
+                rows.append((card_id, {**old["card"], "family": "retired"}, old["sha256"], old["imported_at"], now))
+            else:  # kept as retired, so it is never imported later as new
+                rows.append((card_id, card, "", now, now))
+            counts["retired"] += 1
+            continue
+        try:
+            check_card(card, known)
+            picture = _picture(folder, card["file"])
+            if picture is None:
+                raise ValueError(f"no picture {card['file']}")
+            info = picture.stat()
+            sha = _sha256(picture)
+        except (ValueError, OSError) as error:
+            refused.append([card_id, str(error)])
+            if known_id:
+                spared.add(card_id)  # a stored card whose entry is refused is not retired
+            continue
+        recognised.add(card_id)
+        kept = {**card, "_file": {"size": info.st_size, "mtime": info.st_mtime}}
+        counts["updated" if old else "added"] += 1
+        rows.append((card_id, kept, sha, now, None))
+    if not recognised and (refused or (stored and any(not old["retired_at"] for old in stored.values()))):
+        raise Refused("no card of cards.json was accepted; nothing imported", refused)  # never retire a whole vault
+    live = [card_id for card_id, old in stored.items() if not old["retired_at"]]
+    gone = [card_id for card_id in live if card_id not in seen and card_id not in spared]
+    retiring = len(marked) + (len(gone) if retire_gone else 0)
+    left = (set(live) - set(marked) - (set(gone) if retire_gone else set())) | {row[0] for row in rows if row[4] is None}
+    if (retiring > max(5, len(live) // 2) or (live and not left)) and not retire_many:  # never undone (wandbild-private ADR 0004)
+        raise ValueError(f"cards.json would retire {retiring} of {len(live)} cards; nothing imported "
+                         "(run again with --retire-many if that is meant)")
+    if not retire_gone:
+        store.save_vault_cards(rows, path)
+        return {**counts, "gone": len(gone), "refused": refused, "list_differences": differences}
+    for card_id in gone:
+        old = stored[card_id]
+        rows.append((card_id, old["card"], old["sha256"], old["imported_at"], now))  # gone from the vault
+        counts["retired"] += 1
+    store.save_vault_cards(rows, path)
+    return {**counts, "gone": 0, "refused": refused, "list_differences": differences}
+
+
+# --- a picture by a word ------------------------------------------------------------------------------------------
+
+
+def shown_file() -> Path:
+    return store.state_dir() / "vault-shown.json"
+
+
+def _shown() -> dict:
+    try:
+        shown = json.loads(shown_file().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"cards": {}, "blocks": {}}
+    except ValueError as error:  # a damaged file: start from the oldest card again, never fail the block
+        log.warning("vault-shown.json cannot be read, picks start afresh: %s", error)
+        return {"cards": {}, "blocks": {}}
+    except OSError as error:  # maybe only for a moment: pick without it, and never overwrite it
+        log.warning("vault-shown.json cannot be read, not saved this time: %s", type(error).__name__)
+        return {"cards": {}, "blocks": {}, "unreadable": True}
+    cards = shown.get("cards") if isinstance(shown, dict) else None
+    blocks = shown.get("blocks") if isinstance(shown, dict) else None
+    cards = {k: v for k, v in cards.items() if isinstance(v, str)} if isinstance(cards, dict) else {}
+    blocks = {k: v for k, v in blocks.items() if isinstance(v, dict)} if isinstance(blocks, dict) else {}
+    return {"cards": cards, "blocks": blocks}
+
+
+def _save_shown(shown: dict) -> None:
+    target = shown_file()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(shown, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temp, target)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+
+
+def _picture(folder: Path, file: str) -> Path | None:
+    """The picture file, only when it is a plain file inside pictures/ (a link out of the vault is refused)."""
+    try:
+        root = (folder / "pictures").resolve()
+        picture = (root / file).resolve()
+        return picture if picture.is_relative_to(root) and picture.is_file() else None
+    except (OSError, RuntimeError, ValueError, TypeError):  # a link loop, a permission error
+        return None
+
+
+def _usable(row: dict, folder: Path) -> Path | None:
+    """The picture, when it is there and unchanged since the import: same size and time count as unchanged, else
+    it is hashed again. The sha256 `pick` returns is the one taken at the import."""
+    file = row["card"].get("file") if isinstance(row.get("card"), dict) else None
+    picture = _picture(folder, file) if isinstance(file, str) and file else None
+    if picture is None:
+        return None
+    try:
+        info = picture.stat()
+        kept = row["card"].get("_file")
+        kept = kept if isinstance(kept, dict) else {}
+        if (info.st_size, info.st_mtime) != (kept.get("size"), kept.get("mtime")) and _sha256(picture) != row["sha256"]:
+            return None
+    except OSError:
+        return None
+    return picture
+
+
+def _whole(card) -> bool:
+    """A stored card still in the shape check_card wants (an older or hand-edited row is skipped, never raised)."""
+    try:
+        own = set(card.get("words", [])) | set(card.get("also", []))
+        check_card(card, own)
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return True
+
+
+def vault_folder() -> Path:
+    return Path(os.environ.get("APP_VAULT") or "~/wandbild-vault").expanduser()
+
+
+def pick(word: str, place: str, block: str, day: date, *, remember: bool = True, folder: Path | None = None,
+         path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset()) -> dict | None:
+    """The picture for a block: an ok card, not retired, with the word in `words` (not `also`: those words are visible
+    but not the subject, as the poster-cards instruction says) and the place in `places`. A block
+    keeps its card for that word all day; on a new day it gets the fitting card shown longest ago (never shown first,
+    ties by id). A card in `avoid` (already on the same screen) comes last, so two blocks show one card only when
+    nothing else fits. None: no picture fits, and the block shows the word. remember=False (the preview) writes
+    nothing."""
+    if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
+        raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
+    folder = Path(folder) if folder else vault_folder()
+    with _shown_lock:
+        shown = _shown()
+        rows = store.vault_cards(path)
+        fitting = {card_id: row for card_id, row in rows.items()
+                   if not row["retired_at"] and _whole(row["card"]) and row["card"]["family"] == "ok"
+                   and word in row["card"]["words"] and place in set(row["card"]["places"])}
+        today = day.isoformat()
+        kept = shown["blocks"].get(block)
+        order = sorted(fitting, key=lambda card_id: (shown["cards"].get(card_id, ""), card_id))
+        order.sort(key=lambda card_id: card_id in avoid)  # stable: the order above holds within each group
+        if kept and kept.get("day") == today and kept.get("word") == word \
+                and isinstance(kept.get("card_id"), str) and kept["card_id"] in fitting:
+            order.remove(kept["card_id"])
+            order.insert(0, kept["card_id"])  # a block keeps its card all day, even one another block took
+        for card_id in order:
+            picture = _usable(fitting[card_id], folder)
+            if picture is None:
+                continue
+            card = fitting[card_id]["card"]
+            keep = {"day": today, "word": word, "card_id": card_id}
+            if remember and not shown.get("unreadable") and (shown["cards"].get(card_id) != today
+                                                             or shown["blocks"].get(block) != keep):
+                shown["cards"][card_id] = today
+                shown["blocks"][block] = keep
+                try:
+                    _save_shown(shown)
+                except OSError as error:  # the block still gets its picture; the next pick may differ
+                    log.warning("vault-shown.json not saved: %s", error)
+            return {"card_id": card_id, "file": str(picture), "sha256": fitting[card_id]["sha256"],
+                    "focus": card["focus"], "trim": card["trim"], "title": card.get("title", ""),
+                    "w": card["w"], "h": card["h"], "artist": card.get("artist") or "",
+                    "year": card.get("year") or "", "technique": card.get("technique") or ""}
+    return None
+
+
+def _line(text: str) -> str:
+    """One output line: a newline from cards.json never forges a line of its own."""
+    return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m wandbild.vault")
+    commands = parser.add_subparsers(dest="command", required=True)
+    command = commands.add_parser("import", help="import cards.json and the pictures' hashes; never writes the folder")
+    command.add_argument("folder", nargs="?", type=Path)
+    command.add_argument("--retire-many", action="store_true",
+                         help="allow one run to retire more than half of the cards (never undone)")
+    args = parser.parse_args(argv)
+    try:
+        store.migrate()
+        result = import_(args.folder or vault_folder(), retire_many=args.retire_many)
+    except (OSError, ValueError, AttributeError, TypeError, RuntimeError, sqlite3.Error) as error:
+        print(f"import failed, nothing written: {type(error).__name__}: {_line(str(error))}", file=sys.stderr)
+        for card_id, reason in getattr(error, "refused", []):
+            print(f"refused {card_id!r}: {_line(reason)}", file=sys.stderr)
+        return 1
+    print(f"added {result['added']}, updated {result['updated']}, retired {result['retired']}, "
+          f"refused {len(result['refused'])}")
+    for card_id, reason in result["refused"]:
+        print(f"refused {card_id!r}: {_line(reason)}")
+    for line in result["list_differences"]:
+        print(f"word list: {line}")
+    return 1 if result["refused"] else 0  # a refused card is a failure to look at, also when others were written
+
+
+if __name__ == "__main__":
+    sys.exit(main())

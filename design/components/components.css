@@ -1,0 +1,40 @@
+/* Wandbild components. Tokens only: no colour value is written here. */
+@font-face{font-family:'Hanken Grotesk';font-weight:400;src:url(../fonts/hanken-grotesk-latin-400-normal.woff2)}
+@font-face{font-family:'Hanken Grotesk';font-style:italic;font-weight:400;src:url(../fonts/hanken-grotesk-latin-400-italic.woff2)}
+@font-face{font-family:'Hanken Grotesk';font-weight:600;src:url(../fonts/hanken-grotesk-latin-600-normal.woff2)}
+@font-face{font-family:'Hanken Grotesk';font-weight:800;src:url(../fonts/hanken-grotesk-latin-800-normal.woff2)}
+.wb,.wb *{box-sizing:border-box;margin:0;padding:0;min-width:0}
+.wb{font:400 var(--tw-fs-body)/var(--tw-lh-body) var(--tw-font);color:var(--tw-text);background:var(--tw-bg)}
+.wb img{display:block;width:100%}.wb ul{list-style:none}.wb button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left;border-radius:0}
+.wb h1{font-size:var(--tw-fs-h1);line-height:var(--tw-lh-h1);font-weight:800;letter-spacing:-.02em}
+.wall-early{--w:var(--wb-early);--on:var(--wb-on-early)}.wall-day{--w:var(--wb-day);--on:var(--wb-on-day)}.wall-afternoon{--w:var(--wb-afternoon);--on:var(--wb-on-afternoon)}.wall-evening{--w:var(--wb-evening);--on:var(--wb-on-evening)}.wall-night{--w:var(--wb-night);--on:var(--wb-on-night)}
+[class*=wall-]{background:var(--w)!important;color:var(--on)!important;--tw-focus-color:var(--on)}
+/* CO01 page header, CO02 range switch */
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--tw-s-3);padding:var(--tw-s-3) var(--tw-gutter)}
+.range{display:flex;flex:none;border:2px solid var(--tw-accent)}.wb .range button{min-width:var(--tw-hit);height:var(--tw-hit);padding:0 var(--tw-s-3);text-align:center;font-weight:600;font-size:var(--tw-fs-small)}.wb .range [aria-pressed=true]{background:var(--tw-accent);color:var(--tw-on-accent)}
+/* CO03 open room, CO04 closed room */
+.open{padding:var(--tw-s-6) var(--tw-gutter)}.open h2{font-size:var(--tw-fs-display);line-height:var(--tw-lh-display);font-weight:800;letter-spacing:-.02em;margin:var(--tw-s-2) 0 var(--tw-s-4)}
+.facts{display:flex;flex-wrap:wrap;gap:var(--tw-s-2) var(--tw-s-7);margin-top:var(--tw-s-4)}.facts dt{font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);font-weight:600}
+.wb .room{display:grid;grid-template-columns:1fr 128px;gap:var(--tw-s-4);width:100%;padding:var(--tw-s-4) var(--tw-gutter);align-items:start}.room b{display:block;font-size:var(--tw-fs-h2);line-height:var(--tw-lh-h2);font-weight:800}.room strong{display:block;font-weight:600}.room small{font-size:var(--tw-fs-small);line-height:var(--tw-lh-small)}
+.wb .room:hover strong{text-decoration:underline}.wb :focus-visible,.wb .is-focus{outline:3px solid var(--tw-focus-color);outline-offset:-6px}
+/* CO05 TV frame, CO06 mount: the picture never touches the wall */
+.tv{background:var(--wb-night);padding:8px}.tv>*,.mount>*{aspect-ratio:16/9;object-fit:cover}.mount{display:block;background:var(--wb-mount);padding:8px}
+.ph{display:grid!important;place-content:center;text-align:center;background:var(--wb-mount);color:var(--wb-on-mount);font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);padding:var(--tw-s-2)}.mount .ph{font-size:var(--tw-fs-label);line-height:var(--tw-lh-label);padding:0}
+/* CO07 tag, CO08 button, CO09 notice */
+.tag{display:inline-block;background:var(--wb-on-mount);color:var(--wb-mount);font-weight:600;font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);padding:var(--tw-s-1) 10px}
+.wb .btn{min-height:var(--tw-hit);padding:0 var(--tw-s-5);font-weight:600;border:2px solid var(--tw-accent)}.wb .btn.pri{background:var(--tw-accent);color:var(--tw-on-accent)}.wb .btn.del{border-color:var(--tw-danger);color:var(--tw-danger)}.wb .btn:disabled{border-color:var(--tw-divider-strong);border-style:dashed;color:var(--tw-text-muted);cursor:default}.wb .btn.is-focus,.wb .btn:focus-visible{outline-offset:3px}
+.note{background:var(--tw-surface-2);padding:var(--tw-s-4)}.note b{display:block;font-weight:800}.note.err{background:var(--tw-danger-soft)}.note.err b{color:var(--tw-danger)}.note .btn{margin-top:var(--tw-s-3)}
+/* TV parts, for a 1920 x 1080 page: CO10 time to leave, CO11 child card, CO12 picture with label */
+.leave{font-size:52px;line-height:1.2;font-weight:600}.leave b{display:block;font-size:var(--wb-tv-time);line-height:.9;font-weight:800;letter-spacing:-.05em}
+.child{--c:var(--wb-child-1);width:580px;padding:34px 44px;font-size:var(--wb-tv-text);line-height:48px}.child.two{--c:var(--wb-child-2)}.child h3{font-size:var(--wb-tv-name);line-height:1;font-weight:800}.child ul{margin:16px 0 20px}.child .bring{display:inline-block;font-weight:600;padding:12px 20px}
+.child{background:var(--c);color:var(--wb-on-child);border-top:20px solid var(--c)}.child .bring{background:var(--wb-mount);color:var(--wb-on-mount)}
+.art{width:1160px;background:var(--wb-mount);color:var(--wb-on-mount);padding:34px;display:grid;grid-template-columns:730px 1fr;gap:34px;align-items:end;font-size:var(--wb-tv-label);line-height:1.2}.art img{height:411px;object-fit:cover}
+/* Art Mode and TV off (#13). Wandbild does not know which artwork the TV's own Art Mode shows: the box shows an empty picture frame and says so. TV off (.tv-off) is the black screen. */
+.art-mode{display:grid!important;place-content:center;text-align:center;background:var(--wb-mount);color:var(--wb-on-mount);box-shadow:inset 0 0 0 10px var(--wb-mount),inset 0 0 0 12px var(--wb-on-mount);font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);font-weight:600;padding:var(--tw-s-3)}.mount .art-mode{font-size:var(--tw-fs-label);line-height:var(--tw-lh-label);box-shadow:inset 0 0 0 6px var(--wb-mount),inset 0 0 0 8px var(--wb-on-mount);padding:0}
+.tv-off{display:grid!important;place-content:center;background:var(--wb-night);color:var(--wb-mount);font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--wb-mount) 30%,var(--wb-night))}
+/* CO25 TV status (#64): what the TV does now, on a neutral surface, never a wall colour; the box reuses the TV frame, Art Mode and TV off. The remote buttons (#66) sit beside it, room only until #66 is approved. */
+.status{display:flex;flex-wrap:wrap;align-items:center;gap:var(--tw-s-3) var(--tw-s-5);background:var(--tw-surface-2);padding:var(--tw-s-3) var(--tw-gutter)}.status.err{background:var(--tw-danger-soft)}.status.err .tvstate b{color:var(--tw-danger)}
+.tvstate{display:flex;align-items:center;gap:var(--tw-s-4);flex:1 1 260px}.tvstate .tv{flex:none;width:120px;padding:4px}.tvstate .tv>*{font-size:var(--tw-fs-label);line-height:var(--tw-lh-label);padding:0}.tvstate .art-mode{box-shadow:inset 0 0 0 5px var(--wb-mount),inset 0 0 0 7px var(--wb-on-mount)}
+.tvstate b{display:block;font-weight:800;font-size:var(--tw-fs-h3)}.tvstate small{display:block;font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);color:var(--tw-text-muted)}.tvstate .off{display:block;font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);font-weight:600;color:var(--tw-danger)}
+.remote{display:flex;flex-wrap:wrap;align-items:center;gap:var(--tw-s-2)}.wb .remote .btn{padding:0 var(--tw-s-4);font-size:var(--tw-fs-small)}.remote p{flex-basis:100%;font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);color:var(--tw-text-muted)}
+@media(max-width:999px){.remote{flex:1 1 100%;display:grid;grid-template-columns:repeat(3,1fr)}.wb .remote .btn{padding:0 var(--tw-s-1);text-align:center;line-height:1.15}.remote p{grid-column:1/-1}}

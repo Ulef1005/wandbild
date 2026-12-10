@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#FCF7EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161925" media="(prefers-color-scheme: dark)">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Wandbild</title>
+  <script>
+    try {
+      const theme = localStorage.getItem('wandbild-theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.classList.add('tw-' + theme);
+    } catch (_) {}
+  </script>
+  <link rel="icon" href="/design/app-icon/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/design/app-icon/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/design/app-icon/icon-180.png">
+  <link rel="apple-touch-startup-image" href="/design/app-icon/splash-light.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (prefers-color-scheme: light)">
+  <link rel="apple-touch-startup-image" href="/design/app-icon/splash-dark.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (prefers-color-scheme: dark)">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/design/tokens/tokens.css">
+  <link rel="stylesheet" href="/design/tokens/wandbild-tokens.css">
+  <link rel="stylesheet" href="/design/components/components.css">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body><div id="app"></div><noscript>Enable JavaScript to use Wandbild.</noscript></body>
+</html>

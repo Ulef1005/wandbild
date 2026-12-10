@@ -1,0 +1,149 @@
+/* Admin app (#108): the menu CO28, the tag pill CO29, the icons, and the screens Slot plan, Vault, Picture and Displays.
+   Loaded after components.css. Tokens only; the fixed colours are the TV miniature's white wall and its grey data bars, which are paint (S7). */
+
+/* CO28 menu: sections from the very left, the logo centred, the account on the right; the section's pages below */
+.ad-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--tw-s-2) var(--tw-s-5);padding:var(--tw-s-2) var(--tw-gutter) var(--tw-s-2) 0;border-bottom:1px solid var(--tw-divider)}
+.ad-groups{display:flex;gap:var(--tw-s-1);justify-self:start}
+.ad-logo{display:flex;justify-self:center}.ad-logo img{height:28px;width:auto}
+.ad-logo .on-dark{display:none}
+.wb .ad-groups button,.wb .ad-sub button,.wb .ad-acct{min-height:var(--tw-hit);padding:0 var(--tw-s-3);font-weight:600;border-bottom:4px solid transparent}
+.wb .ad-groups [aria-current],.wb .ad-sub [aria-current]{border-bottom-color:var(--tw-accent)}
+.wb .ad-acct{justify-self:end;white-space:nowrap;font-size:var(--tw-fs-small);color:var(--tw-text-muted)}
+.ad-sub{display:flex;flex-wrap:wrap;gap:var(--tw-s-1);background:var(--tw-surface-2)}
+.wb .ad-sub button{font-size:var(--tw-fs-small);border-bottom-width:3px}
+
+/* page */
+.ad-main{padding:var(--tw-s-5) var(--tw-gutter) var(--tw-s-8)}
+.ad-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--tw-s-3);margin-bottom:var(--tw-s-4)}
+.ad-h small,.muted{color:var(--tw-text-muted);font-size:var(--tw-fs-small);line-height:var(--tw-lh-small)}
+.ad-main h2{font-size:var(--tw-fs-h3);line-height:var(--tw-lh-h3);font-weight:800;margin:var(--tw-s-5) 0 var(--tw-s-2)}
+.ad-main h2.first{margin-top:0}
+.ad-main h3{font-size:var(--tw-fs-body);font-weight:800}
+.wb label.f{display:block;font-weight:600;font-size:var(--tw-fs-small);margin:var(--tw-s-4) 0 var(--tw-s-1)}
+.wb .ad-main input[type=text],.wb .ad-main select{font:inherit;color:var(--tw-text);background:var(--tw-surface);border:2px solid var(--tw-divider-strong);border-radius:0;min-height:var(--tw-hit);padding:0 var(--tw-s-3);width:100%}
+.wb input[type=checkbox]{accent-color:var(--tw-accent);width:22px;height:22px;flex:none}
+.chk{display:flex;align-items:center;gap:var(--tw-s-2);min-height:var(--tw-hit)}
+.row{display:flex;flex-wrap:wrap;gap:var(--tw-s-2);align-items:center}
+.row.tight{flex-wrap:nowrap}
+.btn.sm{font-size:var(--tw-fs-small);padding:0 var(--tw-s-3)}
+.wb .link{min-height:var(--tw-hit);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.panel{background:var(--tw-surface);border:1px solid var(--tw-divider);padding:var(--tw-s-4)}
+.wb .ad-main .range{display:inline-flex;width:max-content;max-width:100%}
+.wb .ad-main .range.wrap{flex-wrap:wrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--tw-s-5)}
+.foot{display:flex;flex-wrap:wrap;gap:var(--tw-s-2);margin-top:var(--tw-s-6)}
+table.t{border-collapse:collapse;width:100%;background:var(--tw-surface)}
+table.t td{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-align:left;font-size:var(--tw-fs-small);vertical-align:middle}
+
+/* icons: 24 px, 2 px stroke in the text colour, square ends; alone, an icon is a 44 px button with its name for screen readers */
+.ic{flex:none;display:inline-block;vertical-align:middle}
+.btn .ic{margin-right:var(--tw-s-1);width:20px;height:20px}
+.wb .icbtn{display:inline-flex;align-items:center;justify-content:center;width:var(--tw-hit);height:var(--tw-hit);flex:none;color:inherit}
+.done{display:inline-flex;align-items:center;gap:var(--tw-s-1)}.done .ic{width:18px;height:18px}
+
+/* CO29 tag pill: the one round shape, so a tag never looks like a button; ink text on a tag colour */
+.tg-1{--tc:var(--wb-tag-1)}.tg-2{--tc:var(--wb-tag-2)}.tg-3{--tc:var(--wb-tag-3)}.tg-4{--tc:var(--wb-tag-4)}
+.tg-5{--tc:var(--wb-tag-5)}.tg-6{--tc:var(--wb-tag-6)}.tg-7{--tc:var(--wb-tag-7)}.tg-8{--tc:var(--wb-tag-8)}
+.tgs{display:flex;flex-wrap:wrap;gap:var(--tw-s-1)}
+.tg{display:inline-flex;align-items:center;background:var(--tc);color:var(--tw-text);font-size:var(--tw-fs-small);font-weight:600;line-height:1;padding:6px 12px;border-radius:999px}
+.chips{display:flex;flex-wrap:wrap;gap:var(--tw-s-1)}
+.chips .tg{padding:0 0 0 14px;min-height:var(--tw-hit)}
+.tg .icbtn{margin-left:calc(-1 * var(--tw-s-1))}
+.wb .chip{min-height:var(--tw-hit);padding:0 var(--tw-s-3);border:2px solid var(--tw-divider-strong);font-size:var(--tw-fs-small);font-weight:600;background:var(--tw-surface)}
+.wb .chip.tg{border:2px solid transparent;background:var(--tc);border-radius:999px}
+.wb .chip.add{border-radius:0}
+.wb .chip.few{border-color:var(--tw-text-muted);border-style:dashed}
+.wb .chip[aria-pressed=true]{background:var(--tw-accent);color:var(--tw-on-accent);border-color:var(--tw-accent)}
+.chip em{font-style:normal;font-weight:800}
+
+/* TV miniature inside the CO05 TV frame: the white wall of S7, a frame in the mat colour, grey bars for the data */
+.scr{aspect-ratio:16/9;display:flex;gap:4%;padding:6% 5%;background:#FFFFFF;overflow:hidden}
+.scr>*{min-height:0;min-width:0}
+.scr.mat{justify-content:center;align-items:center;padding:5%}
+.scr .fr{display:flex;justify-content:center;align-items:center;height:100%;padding:3%;background:var(--m)}
+.scr.mat .fr{padding:0;background:none}
+.scr .fr img{height:100%;width:auto;max-width:100%;object-fit:contain}
+.scr .data{flex:1;display:flex;flex-direction:column;gap:8%}
+.scr .data i{display:block;height:10%;background:#DDD3BF}
+.scr .data i:first-child{height:16%;width:60%;background:var(--wb-on-mount)}
+.scr .cols{flex:1;display:flex;gap:6%}
+
+/* slot plan */
+.timeline{display:flex;height:var(--tw-hit);margin:var(--tw-s-3) 0 2px}
+.timeline span{display:flex;align-items:center;padding:0 var(--tw-s-2);font-size:var(--tw-fs-small);font-weight:600;overflow:hidden;white-space:nowrap}
+.ticks{display:flex;justify-content:space-between}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--tw-s-1);margin:var(--tw-s-3) 0}
+.week div{background:var(--tw-surface);border:1px solid var(--tw-divider);padding:var(--tw-s-2);text-align:center}
+.week b{display:block;font-size:var(--tw-fs-small)}
+.plan{display:grid;grid-template-columns:1fr 400px;gap:var(--tw-s-5);align-items:start;margin-top:var(--tw-s-4)}
+table.sp{border-collapse:collapse;width:100%;background:var(--tw-surface)}
+table.sp th,table.sp td{border:1px solid var(--tw-divider);padding:var(--tw-s-2);vertical-align:top;text-align:left;font-size:var(--tw-fs-small);line-height:var(--tw-lh-small)}
+table.sp thead th{background:var(--tw-surface-2);font-weight:800}
+table.sp thead th .chk,table.sp thead th .muted{font-weight:400}
+table.sp th.slot{width:150px}
+table.sp th.slot input{margin-bottom:var(--tw-s-1)}
+.wb .ad-main input.time{width:84px;flex:none}
+.cell .tv{padding:4px;margin-bottom:var(--tw-s-1)}
+.cell b{display:block;font-weight:600}
+.cell .btn{margin-top:var(--tw-s-2)}
+.items{color:var(--tw-text-2)}
+.ed .tv{padding:6px}
+.ed select.grow{flex:1}
+.itemrow{display:grid;grid-template-columns:1fr 170px;gap:var(--tw-s-2);align-items:center;padding:var(--tw-s-1) 0;border-bottom:1px solid var(--tw-divider)}
+.itemrow .chk{align-items:flex-start;padding-top:var(--tw-s-1)}
+.src{display:block;font-size:var(--tw-fs-small);line-height:1.2;color:var(--tw-text-muted);font-weight:400}
+.slotcard{margin-top:var(--tw-s-3);padding:0}
+.slotcard>.row{padding:var(--tw-s-2) var(--tw-s-3)}
+.slotcard>div+div{padding:var(--tw-s-3)}
+.only-m{display:none}
+
+/* vault: a card is tinted by its kind and shows the picture, its title and its tags */
+.vault{display:grid;grid-template-columns:320px 1fr;gap:var(--tw-s-6);align-items:start}
+.topic{border-top:1px solid var(--tw-divider);padding:var(--tw-s-2) 0}
+.kindkey{display:flex;flex-wrap:wrap;gap:var(--tw-s-1)}
+.wb .kindkey .chip{border-color:var(--tw-divider)}
+.k-artwork{background:var(--wb-kind-artwork)}.k-poster{background:var(--wb-kind-poster)}
+.k-photo{background:var(--wb-kind-photo)}.k-drawing{background:var(--wb-kind-drawing)}
+.wb .kindkey .chip.k-artwork{background:var(--wb-kind-artwork)}.wb .kindkey .chip.k-poster{background:var(--wb-kind-poster)}
+.wb .kindkey .chip.k-photo{background:var(--wb-kind-photo)}.wb .kindkey .chip.k-drawing{background:var(--wb-kind-drawing)}
+.bulk{display:flex;flex-wrap:wrap;gap:var(--tw-s-2);align-items:center;padding:var(--tw-s-2) 0 var(--tw-s-4)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--tw-s-4)}
+.card{padding:var(--tw-s-3);display:flex;flex-direction:column;gap:var(--tw-s-2);border:1px solid var(--tw-divider)}
+.card .mount{display:flex;justify-content:center;align-items:center;height:220px;padding:12px}
+.card .mount img{aspect-ratio:auto;max-height:100%;width:auto;height:auto;max-width:100%;object-fit:contain}
+
+/* picture (edit) */
+.bigmount{display:flex;justify-content:center;padding:24px}
+.bigmount img{aspect-ratio:auto;max-height:640px;width:auto;height:auto;max-width:100%;object-fit:contain}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:2px var(--tw-s-2);font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);margin:0}
+.meta dt{font-weight:600}.meta dd{margin:0;color:var(--tw-text-2);overflow-wrap:anywhere}
+.sw{display:inline-block;width:14px;height:14px;border:1px solid var(--tw-divider-strong);vertical-align:-2px;margin-right:4px}
+.chk-note{font-size:var(--tw-fs-small);line-height:var(--tw-lh-small);background:var(--tw-surface-2);padding:var(--tw-s-1) var(--tw-s-2);border-left:3px solid var(--tw-text)}
+
+/* displays */
+.disp{display:grid;grid-template-columns:340px 1fr;gap:var(--tw-s-6);align-items:start}
+.wb .dl{display:block;width:100%;text-align:left;padding:var(--tw-s-3);border:1px solid var(--tw-divider);background:var(--tw-surface);margin-bottom:var(--tw-s-2)}
+.wb .dl[aria-current]{border:2px solid var(--tw-accent)}
+.dl b{display:block;font-weight:800}.dl .err{color:var(--tw-danger);font-weight:600;font-size:var(--tw-fs-small)}
+.steps{list-style:none;margin-top:var(--tw-s-3);counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:36px 1fr auto;gap:var(--tw-s-2);align-items:center;padding:var(--tw-s-2) 0;border-bottom:1px solid var(--tw-divider)}
+.steps li::before{content:counter(s);font-weight:800;text-align:center}
+
+@media (max-width:999px){
+  .plan,.vault,.disp,.two{grid-template-columns:1fr}
+  .only-d{display:none}.only-m{display:block}
+  .week div{padding:var(--tw-s-1) 0}.week b{font-size:var(--tw-fs-label)}.week span{display:none}
+  .ad-logo img{height:22px}
+  .ad-logo{grid-column:2;grid-row:1}.wb .ad-acct{grid-column:3;grid-row:1}
+  .ad-groups{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between}
+  .wb .ad-groups button{padding:0 var(--tw-s-2)}
+  .cards{grid-template-columns:1fr 1fr}
+  .itemrow{grid-template-columns:1fr 140px}
+}
+@media (max-width:360px){
+  .ad-top{grid-template-columns:auto 1fr}.ad-logo{grid-column:1;justify-self:start}.wb .ad-acct{grid-column:2}
+}
+
+/* dark: the on-dark logo; the TV miniature keeps its white wall */
+@media (prefers-color-scheme: dark){html:not(.tw-light) .ad-logo .on-light{display:none}html:not(.tw-light) .ad-logo .on-dark{display:block}}
+.tw-dark .ad-logo .on-light{display:none}.tw-dark .ad-logo .on-dark{display:block}

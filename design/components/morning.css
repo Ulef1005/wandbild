@@ -1,0 +1,22 @@
+/* School morning (S7): a white wall. The picture fills the left two thirds, in a frame in its mat colour, set back like in a
+   shadow box, with a shadow on the wall and a small paper sign under an artwork (none under a poster). The right third is
+   Heute and the day in black and white, like the hallway TRMNL. Built by design/sources/morning/build.cjs. */
+.sm{position:relative;width:1920px;height:1080px;overflow:hidden;background:#fff;color:#000;font-family:'Hanken Grotesk',sans-serif}
+.sm-art{position:absolute;left:0;top:0;width:1280px;height:1080px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px}
+.sm-frame{position:relative;flex:none;box-sizing:content-box;border:34px solid var(--fc);box-shadow:0 22px 36px -8px rgba(20,20,30,.34),0 5px 10px rgba(20,20,30,.18),inset 0 0 0 2px rgba(0,0,0,.12)}
+.sm-frame::before{content:"";position:absolute;inset:-5px;border:5px solid;border-color:var(--dk) var(--lt) var(--lt) var(--dk);pointer-events:none}
+.sm-frame .in{position:absolute;inset:0;overflow:hidden}.sm-frame img{position:absolute;max-width:none}
+.sm-frame .in::after{content:"";position:absolute;inset:0;box-shadow:inset 8px 12px 22px rgba(0,0,0,.55),inset -2px -2px 6px rgba(0,0,0,.18)}
+.sm-sign{background:#fbfaf6;border:1px solid #d8d4ca;box-shadow:0 2px 3px rgba(0,0,0,.10);font-size:22px;line-height:28px;padding:10px 16px;color:#222}.sm-sign p{margin:0}.sm-sign b{font-weight:800}
+.sm-info{position:absolute;left:1280px;top:0;width:640px;height:1080px;padding:48px 52px 40px 44px;box-sizing:border-box;border-left:3px solid #000;display:flex;flex-direction:column;gap:22px;font-size:36px;line-height:44px}
+.sm-info h1{margin:0;font-size:60px;line-height:62px;font-weight:800}.sm-info h1 span{display:block;font-size:36px;line-height:44px;font-weight:600}
+.sm-info .wx{font-weight:800;margin:0}
+.sm-info ul{list-style:none;margin:0;padding:0}.sm-info li{display:flex;white-space:nowrap}
+.sm-info li time{flex:none;width:118px;color:#555}.sm-info li span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sm-info .ev time{color:#000;font-weight:800}
+.sm-kid h2{margin:0 0 6px;font-size:40px;line-height:48px;font-weight:800;display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid #000;padding-bottom:4px}.sm-kid h2 span{font-size:36px;font-weight:600}
+.sm-kid em{flex:none;margin-left:14px;font-style:normal;font-weight:800}
+.sm-kid .new span{font-weight:800}.sm-kid .new em{background:#000;color:#fff;padding:0 10px}
+.sm-kid .off span{text-decoration:line-through;text-decoration-thickness:3px}.sm-kid .off em{border:3px solid #000;padding:0 8px;line-height:38px}
+.sm-kid .bring{display:inline-block;margin:8px 0 0;background:#000;color:#fff;font-weight:800;padding:2px 14px}
+.sm-info.dense li{line-height:40px}

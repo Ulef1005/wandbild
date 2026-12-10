@@ -1,0 +1,15 @@
+# Architecture Decision Records
+
+One file per decision that binds future work: the API contract, the data model, licence, scope, a dependency or a security rule. UI details and bug fixes do not get an ADR.
+
+- **Write one** when the maintainer has made a decision that binds future work: copy [`0000-template.md`](0000-template.md) to `NNNN-kebab-title.md` with the next number and link it on the issue the decision affects. An issue whose work waits on a decision carries the label `waiting-on-ulf`.
+- **Never edit an accepted ADR's decision.** To change it, write a new ADR and set the old one's status to "superseded by NNNN".
+
+The public record starts with this snapshot and keeps the numbers of the private one, so the numbering has gaps; the other records stay in the private repository.
+
+| # | Decision | Status | Date |
+|---|---|---|---|
+| [0001](0001-stack-for-tv-and-views.md) | How Wandbild talks to the TV and makes its views | accepted | 2026-12-08 |
+| [0007](0007-data-model-and-engine.md) | Data model and engine | accepted | 2026-12-09 |
+| [0009](0009-no-crop-hint.md) | No crop hint; the chosen tagging model sets the utility flag and proposes Family friendly | accepted | 2026-12-10 |
+| [0011](0011-api-first.md) | API-first: every function is one versioned API route | accepted | 2026-12-10 |

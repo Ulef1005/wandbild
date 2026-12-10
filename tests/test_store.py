@@ -1,0 +1,356 @@
+import sqlite3
+
+import pytest
+
+from wandbild import store
+
+
+def test_fresh_database(isolated_db):
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
+
+
+def test_unknown_schema_refuses_start(isolated_db):
+    with sqlite3.connect(isolated_db) as connection:
+        connection.execute(f"PRAGMA user_version={len(store.MIGRATIONS) + 1}")
+    with pytest.raises(RuntimeError, match="Unknown database schema"):
+        store.migrate()
+
+
+def test_rows_survive_repeat_migration(isolated_db):
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        connection.execute("INSERT INTO playlists(name, body) VALUES (?, ?)", ("Example", "{}"))
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        assert connection.execute("SELECT name, body FROM playlists").fetchall() == [("Example", "{}")]
+
+
+def test_migrations_cannot_commit_the_runner_transaction(isolated_db, monkeypatch):
+    def scripted(connection):
+        connection.executescript("CREATE TABLE extra(id INTEGER);")
+
+    monkeypatch.setattr(store, "MIGRATIONS", [store.migration_1, scripted])
+    with pytest.raises(AttributeError):
+        store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        # Nothing of the failed run is kept: migration 1 rolled back with it.
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert connection.execute("SELECT name FROM sqlite_schema WHERE name='items'").fetchone() is None
+
+
+# --- wandbild-private#52: the data model --------------------------------------------------------------------------------------
+
+import json  # noqa: E402
+import pathlib  # noqa: E402
+from datetime import date  # noqa: E402
+
+from wandbild import playlist  # noqa: E402
+
+SLOT_START = "2026-12-14T06:00:00+01:00"
+
+
+def seeded():
+    store.migrate()
+    body = playlist.load_sample()
+    store.seed({"playlists": {"home": body},
+                "tvs": [{"name": "living room", "address": "192.0.2.10", "model": "QE55LS03B", "adapter": "frame-2022",
+                         "resolution": "3840x2160", "playlist": "home"}]})
+    return store.tvs()[0]["id"]
+
+
+def connect_raw(path):
+    return closing_commit(sqlite3.connect(path))
+
+
+class closing_commit:
+    """A raw connection that commits and closes on leaving the block (sqlite3's own one only commits)."""
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    def __enter__(self):
+        return self.connection
+
+    def __exit__(self, *exc):
+        with self.connection:
+            pass
+        self.connection.close()
+
+
+def test_a_v1_database_reaches_the_newest_version(isolated_db, monkeypatch):
+    oldest = store.MIGRATIONS[:1]
+    with monkeypatch.context() as v1:
+        v1.setattr(store, "MIGRATIONS", oldest)
+        store.migrate()
+    with connect_raw(isolated_db) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == len(oldest)
+    store.migrate()
+    assert store.health() == len(store.MIGRATIONS)
+
+
+def test_the_template_items_table_is_gone(isolated_db):
+    store.migrate()
+    with connect_raw(isolated_db) as connection:
+        assert connection.execute("SELECT name FROM sqlite_schema WHERE name='items'").fetchone() is None
+    assert store.health() == len(store.MIGRATIONS)
+
+
+def test_a_v2_database_loses_items_and_keeps_its_rows(isolated_db, monkeypatch):
+    with monkeypatch.context() as v2:
+        v2.setattr(store, "MIGRATIONS", store.MIGRATIONS[:2])
+        store.migrate()
+    with connect_raw(isolated_db) as connection:
+        connection.execute("INSERT INTO playlists(name, body) VALUES ('kept', '{}')")
+        assert connection.execute("SELECT name FROM sqlite_schema WHERE name='items'").fetchone() is not None
+    store.migrate()
+    with connect_raw(isolated_db) as connection:
+        assert connection.execute("SELECT name FROM sqlite_schema WHERE name='items'").fetchone() is None
+        assert connection.execute("SELECT name FROM playlists").fetchall() == [("kept",)]
+
+
+def test_migration_3_runs_when_items_was_dropped_by_hand(isolated_db, monkeypatch):
+    with monkeypatch.context() as v2:
+        v2.setattr(store, "MIGRATIONS", store.MIGRATIONS[:2])
+        store.migrate()
+    with connect_raw(isolated_db) as connection:
+        connection.execute("DROP TABLE items")
+    store.migrate()
+    assert store.health() == len(store.MIGRATIONS)
+
+
+def test_health_fails_on_an_unmigrated_database(isolated_db):
+    with pytest.raises(RuntimeError, match="schema version 0"):
+        store.health()
+
+
+def test_every_connection_syncs_fully(isolated_db, monkeypatch):
+    seen = []
+    real = store.connect
+
+    def recording(path=None):
+        connection = real(path)
+        seen.append(connection.execute("PRAGMA synchronous").fetchone()[0])
+        return connection
+
+    monkeypatch.setattr(store, "connect", recording)
+    store.migrate()
+    store.health()
+    assert seen == [2, 2]  # FULL in migrate() and in health()
+    with connect_raw(isolated_db) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_conftest_refuses_state_under_the_real_data_dir():
+    import conftest
+
+    with pytest.raises(RuntimeError, match="APP_STATE"):
+        conftest.assert_safe(str(conftest.REAL_DATA / "wandbild"))
+
+
+def test_state_dir_is_isolated(isolated_db, tmp_path):
+    assert store.state_dir() == tmp_path / "state"
+
+
+def test_everything_survives_a_restart(isolated_db):
+    tv = seeded()
+    store.record_picture(tv, "MY_F0001", "school-morning", "Early", SLOT_START, "ab" * 32, "pictures/a.jpg",
+                         "2026-12-14T06:00:04+01:00")
+    store.log(at="2026-12-14T06:00:05+01:00", tv_id=tv, slot="Early", slot_start=SLOT_START, day_type="School day",
+              action="check", screen_expected="school-morning", tv_state="ART", tv_content_id="MY_F0001",
+              tv_screen="school-morning", result="ok")
+    with connect_raw(store.database_path()) as connection:
+        connection.execute("UPDATE tvs SET art_before='SAM-S0042' WHERE id=?", (tv,))
+        connection.execute("INSERT INTO plugin_data VALUES ('hallway', '{\"t\": 4}', '2026-12-14T05:50:00+01:00')")
+        connection.execute("INSERT INTO vault_cards VALUES ('c1', '{}', 'aa', '2026-12-01', NULL)")
+        connection.execute("INSERT INTO vault_cards VALUES ('c2', '{}', 'bb', '2026-12-01', '2026-12-08')")
+    store.migrate()  # a restart runs the migrations again
+    [row] = store.tvs()
+    assert (row["name"], row["address"], row["model"], row["adapter"], row["resolution"], row["art_before"]) == (
+        "living room", "192.0.2.10", "QE55LS03B", "frame-2022", "3840x2160", "SAM-S0042")
+    assert row["playlist"] == playlist.load_sample()
+    assert store.own_ids(tv) == ["MY_F0001"]
+    with connect_raw(store.database_path()) as connection:
+        assert connection.execute("SELECT screen, slot, slot_start, uploaded_at, deleted_at FROM pictures").fetchall() \
+            == [("school-morning", "Early", SLOT_START, "2026-12-14T06:00:04+01:00", None)]
+        assert connection.execute("SELECT action, tv_screen, result, reason, help FROM log").fetchall() == [
+            ("check", "school-morning", "ok", None, 0)]
+        assert connection.execute("SELECT plugin, data, fetched_at FROM plugin_data").fetchall() == [
+            ("hallway", '{"t": 4}', "2026-12-14T05:50:00+01:00")]
+        assert connection.execute("SELECT card_id, retired_at FROM vault_cards ORDER BY card_id").fetchall() == [
+            ("c1", None), ("c2", "2026-12-08")]
+
+
+class FakeArtStore:
+    """The TV's art store: delete() removes what it is given, as the real TV does."""
+
+    def __init__(self, ids):
+        self.ids = set(ids)
+
+    def delete(self, ids):
+        self.ids -= set(ids)
+
+
+def test_only_our_own_ids_can_be_deleted(isolated_db):
+    tv = seeded()
+    store.seed({"tvs": [{"name": "kitchen", "address": "192.0.2.12", "model": "QE32LS03B", "adapter": "frame-2022",
+                         "resolution": "1920x1080", "playlist": "home"}]})
+    kitchen = store.tvs()[1]["id"]
+    store.record_picture(tv, "MY_F0001", "school-morning", "Early", SLOT_START, "ab", "a.jpg", SLOT_START)
+    store.record_picture(kitchen, "MY_F0002", "school-morning", "Early", SLOT_START, "ab", "b.jpg", SLOT_START)
+    # SAM-S0042: the TV's own art, never uploaded by us; MY_F0002 is ours, but on the other TV.
+    living_room = FakeArtStore({"MY_F0001", "SAM-S0042", "MY_F0002"})
+    deletable = store.own_ids(tv)
+    living_room.delete(deletable)
+    store.mark_deleted(tv, deletable, "2026-12-14T08:00:00+01:00")
+    assert living_room.ids == {"SAM-S0042", "MY_F0002"}
+    assert store.own_ids(tv) == []
+    assert store.own_ids(kitchen) == ["MY_F0002"]
+
+
+def test_seed_updates_by_name_and_refuses_a_broken_file(isolated_db, tmp_path, monkeypatch, capsys):
+    tv = seeded()
+    data = {"tvs": [{"name": "living room", "address": "192.0.2.11", "model": "QE55LS03B", "adapter": "frame-2022",
+                     "resolution": "3840x2160", "playlist": "home"}]}
+    file = tmp_path / "seed.json"
+    file.write_text(json.dumps(data))
+    assert store.main(["seed", str(file)]) == 0
+    assert [(row["id"], row["address"]) for row in store.tvs()] == [(tv, "192.0.2.11")]
+    with pytest.raises(ValueError, match="no playlist"):
+        store.seed({"tvs": [dict(data["tvs"][0], name="kitchen", playlist="none")]})
+    with pytest.raises(ValueError, match="seven weekdays"):
+        store.seed({"playlists": {"bad": dict(playlist.load_sample(), weekdays=[])}})
+    assert len(store.tvs()) == 1
+
+
+def test_seed_is_all_or_nothing(isolated_db):
+    seeded()
+    with pytest.raises(ValueError, match="no playlist"):
+        store.seed({"playlists": {"second": playlist.load_sample()},
+                    "tvs": [{"name": "kitchen", "address": "192.0.2.12", "model": "m", "adapter": "frame-2022",
+                             "resolution": "3840x2160", "playlist": "missing"}]})
+    with connect_raw(store.database_path()) as connection:
+        assert connection.execute("SELECT name FROM playlists").fetchall() == [("home",)]
+
+
+@pytest.mark.parametrize("change", [
+    {"slots": []},
+    {"weekdays": None},
+    {"slots": [{"slot": "Early", "start": "08:00"}, {"slot": "Day", "start": "06:00"}]},
+    {"screens": {}},
+    {"playlist": {"School day": {}}},
+])
+def test_a_playlist_that_does_not_resolve_is_refused(isolated_db, change):
+    store.migrate()
+    with pytest.raises(ValueError):
+        store.seed({"playlists": {"bad": dict(playlist.load_sample(), **change)}})
+
+
+def test_seed_command_reports_a_broken_file(isolated_db, tmp_path, capsys):
+    file = tmp_path / "seed.json"
+    file.write_text("{not json")
+    assert store.main(["seed", str(file)]) == 1
+    assert store.main(["seed", str(tmp_path / "missing.json")]) == 1
+    for shape in ('{"playlists": ["a"]}', '{"tvs": {"a": 1}}', '["a"]'):
+        file.write_text(shape)
+        assert store.main(["seed", str(file)]) == 1
+    assert "no TV or playlist written" in capsys.readouterr().err
+
+
+def test_recording_a_picture_twice_keeps_one_row(isolated_db):
+    tv = seeded()
+    for _ in range(2):
+        store.record_picture(tv, "MY_F0001", "school-morning", "Early", SLOT_START, "ab", "a.jpg", SLOT_START)
+    assert store.own_ids(tv) == ["MY_F0001"]
+
+
+def test_log_refuses_unknown_fields_and_times_without_offset(isolated_db):
+    tv = seeded()
+    with pytest.raises(TypeError, match="unknown log fields"):
+        store.log(at=SLOT_START, tv_id=tv, colour="red")
+    with pytest.raises(ValueError, match="without offset"):
+        store.log(at="2026-12-14T06:00:00", tv_id=tv, slot="Early", slot_start=SLOT_START, day_type="School day",
+                  action="check", result="ok")
+
+
+def log_day(tv, day, *rows):
+    slot_start = f"{day}T06:00:00+01:00"
+    for minute, action, tv_screen, extra in rows:
+        store.log(at=f"{day}T06:{minute:02d}:00+01:00", tv_id=tv, slot="Early", slot_start=slot_start,
+                  day_type="School day", action=action, screen_expected="school-morning", tv_screen=tv_screen,
+                  result=extra.pop("result", "ok"), **extra)
+
+
+def test_measure_reads_the_log_alone(isolated_db):
+    tv = seeded()
+    log_day(tv, "2026-12-14", (0, "upload", None, {}), (1, "check", "school-morning", {}))
+    log_day(tv, "2026-12-15", (1, "check", "art", {"result": "mismatch"}), (9, "check", "school-morning", {}))
+    log_day(tv, "2026-12-16", (1, "check", "art", {"result": "mismatch"}), (40, "check", "off", {"result": "mismatch"}))
+    log_day(tv, "2026-12-17", (0, "skip", None, {"reason": store.NORMAL_TV, "result": "skipped"}),
+            (30, "check", "school-morning", {}))
+    log_day(tv, "2026-12-18", (2, "check", "school-morning", {}), (20, "select", None, {"help": True}))
+    store.log(at="2026-12-21T05:58:00+01:00", tv_id=tv, slot="Early", slot_start="2026-12-21T06:00:00+01:00",
+              day_type="School day", action="check", screen_expected="school-morning", tv_screen="school-morning",
+              result="ok")  # before the slot's start: does not count
+    assert store.measure(date(2026, 12, 14), tv) == {"result": "on_time", "help": False}
+    assert store.measure(date(2026, 12, 15), tv) == {"result": "late", "help": False}
+    assert store.measure(date(2026, 12, 16), tv) == {"result": "missed", "help": False}
+    assert store.measure(date(2026, 12, 17), tv) == {"result": "skipped_normal_tv", "help": False}
+    assert store.measure(date(2026, 12, 18), tv) == {"result": "on_time", "help": True}
+    assert store.measure(date(2026, 12, 19), tv) is None  # nothing logged that day
+    assert store.measure(date(2026, 12, 21), tv) == {"result": "missed", "help": False}
+    with connect_raw(store.database_path()) as connection:  # a row written outside log(), without offset
+        connection.execute(
+            "INSERT INTO log(at, tv_id, slot, slot_start, day_type, action, result) "
+            "VALUES ('2026-12-14T06:30:00', ?, 'Early', '2026-12-14T06:00:00+01:00', 'School day', 'check', 'ok')",
+            (tv,))
+    assert store.measure(date(2026, 12, 14), tv) == {"result": "on_time", "help": False}
+
+
+def test_a_screen_of_ours_needs_its_page():
+    import json
+    from wandbild import playlist as playlist_module
+    body = json.loads(json.dumps(playlist_module.load_sample()))
+    del body["screens"]["tomorrow"]["layout"]
+    with pytest.raises(ValueError, match="tomorrow needs exactly one of html and layout"):
+        store.check_playlist(body)
+    body["screens"]["tomorrow"]["html"] = "design/screens/09-evening/light-1920-evening.html"
+    body["screens"]["art-mode"].pop("html")  # art mode and off have no page
+    store.check_playlist(body)
+
+
+@pytest.mark.parametrize("page", ["/design/screens/02-school-morning/light-1920.html", "   ",
+                                  "design/screens/nothing.html", "../etc/hosts"])
+def test_a_page_the_renderer_cannot_open_is_refused(page):
+    import json
+    from wandbild import playlist as playlist_module
+    body = json.loads(json.dumps(playlist_module.load_sample()))
+    body["screens"]["tomorrow"].pop("layout")  # else "exactly one of html and layout" refuses it first
+    body["screens"]["tomorrow"]["html"] = page
+    with pytest.raises(ValueError, match="tomorrow") as refused:
+        store.check_playlist(body)
+    assert "exactly one" not in str(refused.value)
+
+
+def test_a_screen_id_is_a_plain_name():
+    import json
+    from wandbild import playlist as playlist_module
+    body = json.loads(json.dumps(playlist_module.load_sample()))
+    body["screens"]["../up"] = body["screens"]["tomorrow"]
+    with pytest.raises(ValueError, match="screen id"):
+        store.check_playlist(body)
+
+
+def test_a_relative_state_folder_is_made_absolute(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("APP_STATE", "rel")
+    assert store.state_dir() == (tmp_path / "rel").resolve()
+
+
+@pytest.mark.parametrize("plan", [{"children": "Clara"}, {"rules": [{"type": "day-off", "calendar": "familie"}]},
+                                  {"calendars": [{"name": "x", "kind": "ical", "url_env": "HA_LONG_LIVED_TOKEN"}]}])
+def test_a_plan_the_calendars_refuse_is_refused_by_seed(plan):
+    body = dict(json.loads((pathlib.Path(__file__).parent.parent / "wandbild" / "sample_playlist.json").read_text()), **plan)
+    with pytest.raises(ValueError):
+        store.check_playlist(body)

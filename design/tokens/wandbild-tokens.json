@@ -1,0 +1,502 @@
+{
+  "app": "wandbild",
+  "note": "Colour roles per theme, with the contrast of every text pair. Written with wandbild-tokens.css by design/sources/tokens/tokens.cjs; kept in step by tests/test_app_tokens.py.",
+  "themes": {
+    "light": {
+      "--tw-bg": "#FCF7EC",
+      "--tw-surface": "#FFFFFF",
+      "--tw-surface-2": "#F1E9D8",
+      "--tw-divider": "#DDD3BF",
+      "--tw-divider-strong": "#857D6C",
+      "--tw-text": "#1E2233",
+      "--tw-text-2": "#3A3F52",
+      "--tw-text-muted": "#5A5D6E",
+      "--tw-text-faint": "#5A5D6E",
+      "--tw-accent": "#1E2233",
+      "--tw-accent-soft": "#E6DFD0",
+      "--tw-accent-text": "#1E2233",
+      "--tw-on-accent": "#FCF7EC",
+      "--tw-success": "#1E2233",
+      "--tw-success-soft": "#F1E9D8",
+      "--tw-warning": "#1E2233",
+      "--tw-warning-soft": "#F1E9D8",
+      "--tw-danger": "#A8123A",
+      "--tw-danger-soft": "#FBE3E6",
+      "--tw-info": "#1E2233",
+      "--tw-info-soft": "#F1E9D8",
+      "--tw-scrim": "rgba(12, 14, 22, 0.45)",
+      "--tw-viz-ac": "#1E2233",
+      "--tw-viz-py": "#857D6C",
+      "--tw-viz-n1": "#DDD3BF",
+      "--tw-viz-n2": "#5A5D6E",
+      "--wb-early": "#E6AC4F",
+      "--wb-on-early": "#1E2233",
+      "--wb-day": "#2F6B52",
+      "--wb-on-day": "#FCF7EC",
+      "--wb-afternoon": "#A9503A",
+      "--wb-on-afternoon": "#FCF7EC",
+      "--wb-evening": "#2E3A5C",
+      "--wb-on-evening": "#FCF7EC",
+      "--wb-night": "#0C0E16",
+      "--wb-on-night": "#FCF7EC",
+      "--wb-mount": "#FCF7EC",
+      "--wb-on-mount": "#1E2233",
+      "--wb-child-1": "#7A3B57",
+      "--wb-child-2": "#1F5C70",
+      "--wb-on-child": "#FCF7EC",
+      "--wb-kind-artwork": "#F3E4E6",
+      "--wb-kind-poster": "#E4E9F1",
+      "--wb-kind-photo": "#E9E5F2",
+      "--wb-kind-drawing": "#E2EFEA",
+      "--wb-tag-1": "#F5D9A8",
+      "--wb-tag-2": "#C3DDF0",
+      "--wb-tag-3": "#CDE5C4",
+      "--wb-tag-4": "#F4C9B4",
+      "--wb-tag-5": "#EBC6DA",
+      "--wb-tag-6": "#D9D0F0",
+      "--wb-tag-7": "#E3E0DA",
+      "--wb-tag-8": "#F1E9D8"
+    },
+    "dark": {
+      "--tw-bg": "#161925",
+      "--tw-surface": "#1F2333",
+      "--tw-surface-2": "#2A2F42",
+      "--tw-divider": "#383E54",
+      "--tw-divider-strong": "#7E859C",
+      "--tw-text": "#FCF7EC",
+      "--tw-text-2": "#DAD6CF",
+      "--tw-text-muted": "#ABAEBC",
+      "--tw-text-faint": "#ABAEBC",
+      "--tw-accent": "#FCF7EC",
+      "--tw-accent-soft": "#383E54",
+      "--tw-accent-text": "#FCF7EC",
+      "--tw-on-accent": "#161925",
+      "--tw-success": "#FCF7EC",
+      "--tw-success-soft": "#2A2F42",
+      "--tw-warning": "#FCF7EC",
+      "--tw-warning-soft": "#2A2F42",
+      "--tw-danger": "#FF96A8",
+      "--tw-danger-soft": "#4A1C2A",
+      "--tw-info": "#FCF7EC",
+      "--tw-info-soft": "#2A2F42",
+      "--tw-scrim": "rgba(0, 0, 0, 0.60)",
+      "--tw-viz-ac": "#FCF7EC",
+      "--tw-viz-py": "#7E859C",
+      "--tw-viz-n1": "#383E54",
+      "--tw-viz-n2": "#ABAEBC",
+      "--wb-early": "#E6AC4F",
+      "--wb-on-early": "#1E2233",
+      "--wb-day": "#2F6B52",
+      "--wb-on-day": "#FCF7EC",
+      "--wb-afternoon": "#A9503A",
+      "--wb-on-afternoon": "#FCF7EC",
+      "--wb-evening": "#2E3A5C",
+      "--wb-on-evening": "#FCF7EC",
+      "--wb-night": "#0C0E16",
+      "--wb-on-night": "#FCF7EC",
+      "--wb-mount": "#FCF7EC",
+      "--wb-on-mount": "#1E2233",
+      "--wb-child-1": "#7A3B57",
+      "--wb-child-2": "#1F5C70",
+      "--wb-on-child": "#FCF7EC",
+      "--wb-kind-artwork": "#40292F",
+      "--wb-kind-poster": "#26324A",
+      "--wb-kind-photo": "#342D47",
+      "--wb-kind-drawing": "#223B33",
+      "--wb-tag-1": "#6B4E1A",
+      "--wb-tag-2": "#1E4A66",
+      "--wb-tag-3": "#2C5530",
+      "--wb-tag-4": "#6B3826",
+      "--wb-tag-5": "#5E2C47",
+      "--wb-tag-6": "#45396E",
+      "--wb-tag-7": "#47433C",
+      "--wb-tag-8": "#3A3527"
+    }
+  },
+  "contrast": {
+    "light": [
+      [
+        "--tw-text",
+        "--tw-bg",
+        14.7
+      ],
+      [
+        "--tw-text-2",
+        "--tw-bg",
+        9.7
+      ],
+      [
+        "--tw-text-muted",
+        "--tw-bg",
+        6
+      ],
+      [
+        "--tw-danger",
+        "--tw-bg",
+        6.9
+      ],
+      [
+        "--tw-text",
+        "--tw-surface",
+        15.7
+      ],
+      [
+        "--tw-text-2",
+        "--tw-surface",
+        10.4
+      ],
+      [
+        "--tw-text-muted",
+        "--tw-surface",
+        6.5
+      ],
+      [
+        "--tw-danger",
+        "--tw-surface",
+        7.4
+      ],
+      [
+        "--tw-text",
+        "--tw-surface-2",
+        13
+      ],
+      [
+        "--tw-text-2",
+        "--tw-surface-2",
+        8.6
+      ],
+      [
+        "--tw-text-muted",
+        "--tw-surface-2",
+        5.3
+      ],
+      [
+        "--tw-danger",
+        "--tw-surface-2",
+        6.1
+      ],
+      [
+        "--tw-on-accent",
+        "--tw-accent",
+        14.7
+      ],
+      [
+        "--tw-accent-text",
+        "--tw-accent-soft",
+        11.8
+      ],
+      [
+        "--tw-danger",
+        "--tw-danger-soft",
+        6.1
+      ],
+      [
+        "--tw-divider-strong",
+        "--tw-bg",
+        3.8
+      ],
+      [
+        "--wb-on-mount",
+        "--wb-mount",
+        14.7
+      ],
+      [
+        "--wb-child-1",
+        "--wb-mount",
+        7.5
+      ],
+      [
+        "--wb-child-2",
+        "--wb-mount",
+        6.9
+      ],
+      [
+        "--wb-on-child",
+        "--wb-child-1",
+        7.5
+      ],
+      [
+        "--wb-on-child",
+        "--wb-child-2",
+        6.9
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-artwork",
+        12.8
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-poster",
+        12.9
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-photo",
+        12.7
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-drawing",
+        13.3
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-1",
+        11.5
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-2",
+        11.2
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-3",
+        11.7
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-4",
+        10.4
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-5",
+        10.2
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-6",
+        10.6
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-7",
+        11.9
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-8",
+        13
+      ],
+      [
+        "--wb-on-early",
+        "--wb-early",
+        7.7
+      ],
+      [
+        "--wb-on-day",
+        "--wb-day",
+        5.8
+      ],
+      [
+        "--wb-on-afternoon",
+        "--wb-afternoon",
+        5
+      ],
+      [
+        "--wb-on-evening",
+        "--wb-evening",
+        10.4
+      ],
+      [
+        "--wb-on-night",
+        "--wb-night",
+        18
+      ]
+    ],
+    "dark": [
+      [
+        "--tw-text",
+        "--tw-bg",
+        16.3
+      ],
+      [
+        "--tw-text-2",
+        "--tw-bg",
+        12
+      ],
+      [
+        "--tw-text-muted",
+        "--tw-bg",
+        7.9
+      ],
+      [
+        "--tw-danger",
+        "--tw-bg",
+        8.4
+      ],
+      [
+        "--tw-text",
+        "--tw-surface",
+        14.5
+      ],
+      [
+        "--tw-text-2",
+        "--tw-surface",
+        10.7
+      ],
+      [
+        "--tw-text-muted",
+        "--tw-surface",
+        7
+      ],
+      [
+        "--tw-danger",
+        "--tw-surface",
+        7.5
+      ],
+      [
+        "--tw-text",
+        "--tw-surface-2",
+        12.4
+      ],
+      [
+        "--tw-text-2",
+        "--tw-surface-2",
+        9.1
+      ],
+      [
+        "--tw-text-muted",
+        "--tw-surface-2",
+        6
+      ],
+      [
+        "--tw-danger",
+        "--tw-surface-2",
+        6.4
+      ],
+      [
+        "--tw-on-accent",
+        "--tw-accent",
+        16.3
+      ],
+      [
+        "--tw-accent-text",
+        "--tw-accent-soft",
+        9.9
+      ],
+      [
+        "--tw-danger",
+        "--tw-danger-soft",
+        6.8
+      ],
+      [
+        "--tw-divider-strong",
+        "--tw-bg",
+        4.7
+      ],
+      [
+        "--wb-on-mount",
+        "--wb-mount",
+        14.7
+      ],
+      [
+        "--wb-child-1",
+        "--wb-mount",
+        7.5
+      ],
+      [
+        "--wb-child-2",
+        "--wb-mount",
+        6.9
+      ],
+      [
+        "--wb-on-child",
+        "--wb-child-1",
+        7.5
+      ],
+      [
+        "--wb-on-child",
+        "--wb-child-2",
+        6.9
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-artwork",
+        12.4
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-poster",
+        12
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-photo",
+        12.1
+      ],
+      [
+        "--tw-text",
+        "--wb-kind-drawing",
+        11.2
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-1",
+        7.1
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-2",
+        8.8
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-3",
+        8
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-4",
+        8.8
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-5",
+        10.1
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-6",
+        9.5
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-7",
+        9.2
+      ],
+      [
+        "--tw-text",
+        "--wb-tag-8",
+        11.4
+      ],
+      [
+        "--wb-on-early",
+        "--wb-early",
+        7.7
+      ],
+      [
+        "--wb-on-day",
+        "--wb-day",
+        5.8
+      ],
+      [
+        "--wb-on-afternoon",
+        "--wb-afternoon",
+        5
+      ],
+      [
+        "--wb-on-evening",
+        "--wb-evening",
+        10.4
+      ],
+      [
+        "--wb-on-night",
+        "--wb-night",
+        18
+      ]
+    ]
+  }
+}
