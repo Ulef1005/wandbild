@@ -2,3 +2,5 @@
    so the dark one is swapped in here. The SVGs are copies of design/logo/ (tests/test_docs_site.py checks them). */
 .md-header__button.md-logo img { height: 1.4rem; width: auto; }
 [data-md-color-scheme="slate"] .md-header__button.md-logo img { content: url("logo/lockup-on-dark.svg"); }
+/* The lockup already says "Wandbild": hide the site name beside it, keep the page title that replaces it on scroll. */
+.md-header__title .md-header__topic:first-child { display: none; }
