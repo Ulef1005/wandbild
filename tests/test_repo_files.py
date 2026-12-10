@@ -49,7 +49,7 @@ def test_labels_json():
     assert "waiting-on-ulf" in names and "decision" not in names
 
 
-@pytest.mark.parametrize("name", [".github/workflows/check.yml", "docs/workflows/docker.yml", "docs/workflows/pages.yml"])
+@pytest.mark.parametrize("name", [".github/workflows/check.yml", ".github/workflows/pages.yml", "docs/workflows/docker.yml", "docs/workflows/pages.yml"])
 def test_workflow_shape_and_pins(name):
     text = (ROOT / name).read_text()
     lines = text.splitlines()
