@@ -175,3 +175,4 @@ table.sp th.slot input{margin-bottom:var(--tw-s-1)}
 tr.gone td{color:var(--tw-text-muted)}
 @media (prefers-color-scheme: dark){html:not(.tw-light) .ad-solo .on-light{display:none}html:not(.tw-light) .ad-solo .on-dark{display:block}}
 .tw-dark .ad-solo .on-light{display:none}.tw-dark .ad-solo .on-dark{display:block}
+.ad-solo code{font-weight:600;overflow-wrap:anywhere}
