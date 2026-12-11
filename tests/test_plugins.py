@@ -1,5 +1,6 @@
 """The plug-in runner: discovery, intervals, old data, and one broken plug-in never stopping the others."""
 import json
+import logging
 import os
 import sqlite3
 import sys
@@ -10,7 +11,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from wandbild import playlist, plugins, store
+from wandbild import manifest, playlist, plugins, store
 
 T0 = datetime(2026, 12, 14, 6, 0, tzinfo=playlist.TZ)
 GATES: dict[str, threading.Event] = {}
@@ -32,7 +33,7 @@ def folder(tmp_path, monkeypatch):
 
 
 def add(root, name, body, interval=600, sample=None, extra="", timeout=60, settings=(), sample_file=None,
-        **manifest):
+        args="settings, now", **manifest):
     """A fake plug-in folder: plugin.json, __init__.py with `fetch` running `body`, and sample.json."""
     folder = root / name
     folder.mkdir()
@@ -42,7 +43,7 @@ def add(root, name, body, interval=600, sample=None, extra="", timeout=60, setti
         **({"sample": sample_file} if sample_file else {}), **manifest}))
     (folder / "__init__.py").write_text(textwrap.dedent(f"""
         {extra}
-        def fetch(settings, now):
+        def fetch({args}):
         """) + textwrap.indent(textwrap.dedent(body), "    "))
     if sample is not False:
         (folder / "sample.json").write_text(json.dumps(sample or {"invented": True}))
@@ -569,3 +570,73 @@ def test_every_real_plugin_folder_loads_strictly():
     for folder in folders:
         loaded = plugins.load(folder)
         assert loaded.name == folder.name and loaded.manifest.id == folder.name
+
+
+# --- reads (#96) --------------------------------------------------------------------------------------------------
+
+def test_a_plugin_reads_another_ones_last_good_data(folder):
+    root, _ = folder
+    add(root, "source", "return {'n': 2}")
+    add(root, "reader", "return {'twice': inputs['source']['data']['n'] * 2, 'old': inputs['source']['old']}",
+        args="settings, now, inputs", reads=["source"])
+    r = runner(folder)
+    run(r)
+    run(r, T0 + timedelta(minutes=11))  # the reader's second fetch sees the source's first
+    assert r.data("reader")["data"] == {"twice": 4, "old": False}
+
+
+def test_an_input_is_a_fresh_copy(folder):
+    root, _ = folder
+    add(root, "source", "return {'n': 2}")
+    add(root, "reader", "inputs['source']['data']['n'] = 99\nreturn {}", args="settings, now, inputs",
+        reads=["source"])
+    r = runner(folder)
+    run(r)
+    run(r, T0 + timedelta(minutes=11))
+    assert r.data("source")["data"] == {"n": 2}
+
+
+def test_a_reader_of_a_folder_that_did_not_load_gets_none(folder):
+    root, _ = folder
+    add(root, "broken", "return {}", sample=False)
+    add(root, "reader", "return {'got': inputs['broken']}", args="settings, now, inputs", reads=["broken"])
+    r = runner(folder)
+    assert set(r.plugins) == {"reader"}
+    run(r)
+    assert r.data("reader")["data"] == {"got": None}
+
+
+def test_a_reader_of_an_unknown_plugin_is_left_out(folder, caplog):
+    root, _ = folder
+    add(root, "reader", "return {}", args="settings, now, inputs", reads=["nowhere"])
+    add(root, "other", "return {}")
+    with caplog.at_level(logging.WARNING):
+        found = plugins.discover(*folder)
+    assert [plugin.name for plugin in found] == ["other"] and "nowhere" in caplog.text
+
+
+def test_a_plugin_cannot_read_itself_or_one_name_twice(folder):
+    root, _ = folder
+    add(root, "selfish", "return {}", args="settings, now, inputs", reads=["selfish"])
+    add(root, "twice", "return {}", args="settings, now, inputs", reads=["a", "a"])
+    for name, text in (("selfish", "cannot read itself"), ("twice", "listed twice")):
+        with pytest.raises(manifest.ManifestError, match=text):
+            plugins.load(root / name, folder[1])
+
+
+def test_a_plugin_without_reads_keeps_the_two_argument_fetch(folder):
+    root, _ = folder
+    add(root, "plain", "return {'ok': True}")
+    r = runner(folder)
+    run(r)
+    assert r.status(T0)[0]["last_error"] is None
+
+
+def test_every_real_reads_names_a_real_plugin_folder():
+    """A typo in `reads` fails here, not only as a warning at start."""
+    from pathlib import Path
+    root = Path(plugins.__file__).parent
+    names = {path.name for path in root.iterdir() if path.is_dir() and not path.name.startswith(("_", "."))}
+    for name in sorted(names):
+        for read in plugins.load(root / name).manifest.reads:
+            assert read in names, f"{name}/plugin.json: reads {read!r}, which is no plug-in folder"

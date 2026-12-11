@@ -23,12 +23,12 @@ import logging
 import os
 import re
 import threading
-from time import monotonic
 import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, time, timedelta
 
 from ... import daytype, store
+from .. import http
 
 log = logging.getLogger("wandbild.calendars")
 
@@ -136,37 +136,15 @@ def configured() -> bool:
     return any(ready(source) for source in sources)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """The token must not follow a redirect to another address."""
-
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-def opener() -> urllib.request.OpenerDirector:
-    """No redirects, and never through a proxy (an empty ProxyHandler replaces the one that reads http_proxy)."""
-    return urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({}))
-
-
-OPENER = opener()
-MAX_BYTES = 1_000_000
-CHUNK = 65_536
+# The careful HTTP path lives in plugins/http.py (#96); these names stay for the tests and older imports.
+_NoRedirect, opener, OPENER, MAX_BYTES = http._NoRedirect, http.opener, http.OPENER, http.MAX_BYTES
 
 
 def _body(request: urllib.request.Request, label: str, limit: int | None = None) -> bytes:
-    """The whole answer, within MAX_BYTES (or `limit`) and READ_TIMEOUT; `label` names it in errors (never a secret
-    URL)."""
-    limit = limit or MAX_BYTES
-    deadline = monotonic() + READ_TIMEOUT  # a deadline for the body too: the socket timeout is per read
-    body = b""
-    with OPENER.open(request, timeout=READ_TIMEOUT) as response:
-        while chunk := response.read1(CHUNK):  # one receive at a time, so the deadline is checked between them
-            body += chunk
-            if len(body) > limit:
-                raise ValueError(f"{label}: answer larger than {limit} bytes")
-            if monotonic() > deadline:
-                raise TimeoutError(f"{label}: no full answer within {READ_TIMEOUT} s")
-    return body
+    """The whole answer, within MAX_BYTES (or `limit`) and READ_TIMEOUT, one attempt (READ_ALL counts no retries);
+    `label` names it in errors (never a secret URL)."""
+    return http.request(request, label=label, timeout=READ_TIMEOUT, limit=limit or MAX_BYTES, retries=0,
+                        keep=False)  # a feed's titles are filtered before anything is kept
 
 
 def read_calendar(entity: str, start: datetime, end: datetime) -> list[dict]:

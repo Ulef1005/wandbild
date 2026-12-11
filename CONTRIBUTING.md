@@ -53,6 +53,13 @@ Every change goes through a pull request. Fork the repo, make a branch from `mai
 - Write commit messages that say what changed and why.
 - **A squash merge keeps the trailers in its own message.** GitHub builds the squash commit from the pull request title and body, and the checks read that commit on `main`. Put every trailer the pull request's commits carry (`Docs: none, <reason>`, and an app's own trailers such as `Rendered: passed`) at the end of the squash message body when you merge, by hand if need be.
 
+### What review checks in a plug-in
+
+- Every host `fetch` calls is in `hosts`, and every call goes through `wandbild.plugins.http` (or has its own timeout and size limit).
+- No secret is printed, logged or put in `sample.json`; every sample value is invented.
+- A key or token goes over `https`, or plain `http` only to a host on the home network (such as Home Assistant).
+- A plug-in that both `reads` another plug-in and lists outside `hosts` needs a maintainer review of what it sends.
+
 ## Licence of contributions
 
 Wandbild is MIT-licensed. By submitting a contribution you agree that it is licensed under the same [MIT licence](LICENSE) as the project (inbound = outbound). No sign-off or CLA is required.
