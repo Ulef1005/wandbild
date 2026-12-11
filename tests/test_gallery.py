@@ -86,7 +86,9 @@ def test_a_folder_the_runner_would_refuse_is_red(folder):
     (root / "loose" / "__init__.py").rename(root / "loose" / "loose.py")
     add(root, "fan", "return {}", args="settings, now, inputs", reads=["loose"])  # reads a folder the runner skips
     add(root, "leaky", "return {}", extra="raise ValueError(__file__)")
-    (root / "leftover").mkdir()  # only a cache left of a removed plug-in: not a card
+    (root / "leftover" / "__pycache__").mkdir(parents=True)  # only a cache and a Finder file left: not a card
+    (root / "leftover" / ".DS_Store").write_bytes(b"")
+    (root / "empty").mkdir()
     page, broken = gallery.build(root, package)
     assert broken == ["board", "fan", "leaky", "loose"]
     assert "which no plug-in folder holds" in page and "no __init__.py" in page
@@ -116,16 +118,21 @@ def test_a_missing_folder_is_an_empty_gallery(tmp_path):
 
 def test_one_unreadable_folder_is_a_red_card_not_an_empty_page(folder):
     import os
+    import pytest
     root, package = folder
     add(root, "good", "return {}")
     add(root, "locked", "return {}")
     (root / "notes").mkdir()
     (root / "notes" / "README.md").write_text("left over", encoding="utf-8")  # not a plug-in, but not hidden
+    add(root, "nosearch", "return {}")
     os.chmod(root / "locked", 0)
+    os.chmod(root / "nosearch", 0o644)  # listable, but its files cannot be reached
     try:
+        if os.access(root / "locked", os.R_OK | os.X_OK) or os.access(root / "nosearch", os.X_OK):
+            pytest.skip("this user can read folders without permission (root)")
         page, broken = gallery.build(root, package)
     finally:
         os.chmod(root / "locked", 0o755)
-    if os.geteuid() != 0:  # root can read anything
-        assert "locked" in broken and "<h2>good</h2>" in page
-    assert "notes" in broken and "<h2>good</h2>" in page
+        os.chmod(root / "nosearch", 0o755)
+    assert broken == ["locked", "nosearch", "notes"] and "<h2>good</h2>" in page
+    assert "PermissionError" in page and page.count("no __init__.py") == 1  # only notes has none

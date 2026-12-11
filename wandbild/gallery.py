@@ -52,15 +52,18 @@ def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:
         entries = sorted(path for path in folder.iterdir() if not path.name.startswith(("_", ".")))
     except OSError:  # the plug-ins folder went away or cannot be read: an empty gallery, not a failed page
         return []
-    folders = [path for path in entries if _safe(path.is_dir)]
-    names = {path.name for path in folders if _safe((path / "__init__.py").is_file)}  # what the runner sees
+    names = {path.name for path in entries if _safe((path / "__init__.py").is_file)}  # what the runner sees
     found = []
-    for path in folders:
+    for path in entries:
         try:
-            if all(child.name == "__pycache__" for child in path.iterdir()):
-                continue  # only a cache left of a removed plug-in (or empty): not a plug-in
-            if path.name not in names:
-                raise ValueError("no __init__.py, so the runner never sees this folder")
+            if not path.is_dir():
+                continue
+            if all(child.name == "__pycache__" or child.name.startswith(".") for child in path.iterdir()):
+                continue  # empty, or only a cache and hidden files left of a removed plug-in: not a plug-in
+            try:
+                (path / "__init__.py").stat()  # a folder that cannot be searched raises here, with its own reason
+            except FileNotFoundError:
+                raise ValueError("no __init__.py, so the runner never sees this folder") from None
             plugin = plugins.load(path, package)
             checked = plugin.manifest
             unknown = [name for name in checked.reads if name not in names]
@@ -76,7 +79,8 @@ def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:
 
 
 def _safe(check) -> bool:
-    """A path check that is False when the path cannot be read; the folder's own card then says why."""
+    """A path check that is False when the path cannot be read (used for the names a plug-in may read; an
+    unreadable folder gets its own red card in the loop)."""
     try:
         return check()
     except OSError:
