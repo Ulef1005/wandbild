@@ -23,7 +23,7 @@ Each part below is designed, with invented sample data; the screens shown are ap
 
 ### Your displays
 
-Every screen in one list: its state, a log of what it showed and why, pairing, how often it refreshes, and settings of its own or shared with the others. Each kind of display has an adapter behind one interface, so a new kind of screen is one new adapter.
+Every screen in one list: its state, what it shows now, a log of what it showed, and pairing. Each kind of display has an adapter behind one interface, so a new kind of screen is one new adapter. [Milestone 1](https://github.com/Ulef1005/wandbild/milestone/1) brings that interface, the Samsung Frame adapter, the web screen ([#52](https://github.com/Ulef1005/wandbild/issues/52)) and pairing from the admin app. Planned after it: how often each display refreshes and its own or shared art settings ([#60](https://github.com/Ulef1005/wandbild/issues/60)), and turning the screen on and off with a room sensor ([#40](https://github.com/Ulef1005/wandbild/issues/40)).
 
 <img src="design/screens/16-admin-displays/light-1440.png" width="720" alt="The Displays page: four displays on the left, one not reachable; the selected one's picture now, Try now, its log, connection and pairing steps on the right">
 <br><sub><b>Designed</b>, not built yet</sub>
