@@ -1,0 +1,58 @@
+.sitebar{--sitebar-h:60px;box-sizing:border-box;position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:4px;flex-wrap:wrap;width:100%;max-width:100%;height:var(--sitebar-h);padding:0 24px;background:var(--tw-bg);color:var(--tw-text);border-bottom:1px solid var(--tw-divider);font:600 15px/1.2 var(--tw-font)}
+.sitebar :is(a,summary){box-sizing:border-box;display:inline-flex;align-items:center;min-height:var(--tw-hit,44px);padding:0 12px;max-width:100%;color:inherit;text-decoration:none;font-weight:600;white-space:normal}
+.sitebar :is(a,summary):focus-visible{outline:var(--tw-focus-width) solid var(--tw-focus-color);outline-offset:var(--tw-focus-offset)}
+.sitebar a:hover{background:var(--tw-accent-soft);color:var(--tw-accent-text)}
+.sitebar a[aria-current="page"]{box-shadow:inset 0 -4px 0 currentColor}
+.sitebar .home{margin-right:auto;padding-left:0;flex:0 0 auto}
+.sitebar .home :is(img,picture){display:block;height:32px;width:auto;max-width:100%}
+.sitebar .sitebar-gh{margin-left:8px;padding:0 14px;border:1px solid var(--tw-divider-strong)}
+.sitebar .sitebar-links{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:2px;min-width:0;max-width:100%}
+.sitebar .sitemenu{display:none;flex:0 0 auto;min-width:0;max-width:100%;margin-left:auto;position:static;background:inherit;color:inherit}
+.sitebar .sitemenu > summary{display:none;list-style:none;cursor:pointer}
+.sitebar .sitemenu > summary::-webkit-details-marker{display:none}
+.sitebar .sitemenu > .sitemenu-list{display:none;margin:0;padding:0;list-style:none;background:inherit;color:inherit;border:0}
+.sitebar .sitemenu[open] > .sitemenu-list{display:flex;flex-direction:column;align-items:stretch;gap:0;position:absolute;left:0;right:0;top:100%;z-index:1001;max-width:100%;max-height:calc(100vh - var(--sitebar-h));overflow-y:auto;background:inherit;color:inherit;border:1px solid var(--tw-divider)}
+.sitebar .sitemenu[open] > .sitemenu-list > [href]{width:100%;min-height:44px;padding:0 16px;justify-content:flex-start;color:inherit;border:0;border-bottom:1px solid var(--tw-divider)}
+.sitebar .sitemenu[open] > .sitemenu-list > .sitebar-gh{margin-left:0;border:0;border-bottom:1px solid var(--tw-divider)}
+.sitebar .sitemenu[open] > .sitemenu-list > [href]:last-child{border-bottom:0}
+
+.sitebar:is(body[data-md-color-scheme="slate"] *){background:var(--tw-text);color:var(--tw-bg);border-bottom-color:var(--tw-divider-strong)}
+@media (prefers-color-scheme: dark) {
+  .sitebar:is(body[data-md-color-scheme="slate"] *){background:var(--tw-bg);color:var(--tw-text);border-bottom-color:var(--tw-divider)}
+  .sitebar:is(body[data-md-color-scheme="default"] *){background:var(--tw-accent);color:var(--tw-on-accent);border-bottom-color:var(--tw-divider-strong)}
+  .sitebar:is(body[data-md-color-scheme="default"] *) .sitemenu > summary{background:var(--tw-on-accent);color:var(--tw-accent);border-color:var(--tw-on-accent)}
+}
+.sitebar:is(.tw-dark body[data-md-color-scheme="slate"] *){background:var(--tw-bg);color:var(--tw-text);border-bottom-color:var(--tw-divider)}
+.sitebar:is(.tw-dark body[data-md-color-scheme="default"] *){background:var(--tw-accent);color:var(--tw-on-accent);border-bottom-color:var(--tw-divider-strong)}
+.sitebar:is(.tw-dark body[data-md-color-scheme="default"] *) .sitemenu > summary{background:var(--tw-on-accent);color:var(--tw-accent);border-color:var(--tw-on-accent)}
+
+@media (min-width:901px) and (max-width:1100px) {
+  .sitebar{gap:0;padding:0 12px}
+  .sitebar :is(a,summary){font-size:13px;padding:0 6px}
+  .sitebar .sitebar-gh{margin-left:4px;padding:0 8px}
+  .sitebar .home :is(img,picture){height:28px}
+}
+@media (min-width:901px) {
+  .sitebar .sitebar-links{display:flex}
+  .sitebar .sitemenu,.sitebar .sitemenu > summary{display:none}
+}
+@media (max-width:900px) {
+  .sitebar{padding:0 16px;flex-wrap:nowrap;gap:8px}
+  .sitebar .home :is(img,picture){height:28px}
+  .sitebar .sitebar-links{display:none}
+  .sitebar .sitemenu{display:block;max-width:calc(100% - 120px)}
+  .sitebar .sitemenu > summary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;background:var(--tw-accent);color:var(--tw-on-accent);border:1px solid var(--tw-accent);font-weight:600}
+  .sitebar .sitemenu[open] > .sitemenu-list{position:absolute;top:100%;left:0;right:0;max-height:calc(100vh - var(--sitebar-h));background:var(--tw-bg);color:var(--tw-text)}
+  .sitebar:is(body[data-md-color-scheme="slate"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-text);color:var(--tw-bg)}
+}
+@media (max-width:900px) and (prefers-color-scheme: dark) {
+  .sitebar:is(body[data-md-color-scheme="slate"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-bg);color:var(--tw-text)}
+  .sitebar:is(body[data-md-color-scheme="default"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-accent);color:var(--tw-on-accent)}
+}
+@media (max-width:900px) {
+  .sitebar:is(.tw-dark body[data-md-color-scheme="slate"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-bg);color:var(--tw-text)}
+  .sitebar:is(.tw-dark body[data-md-color-scheme="default"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-accent);color:var(--tw-on-accent)}
+}
+/* Only the sitebar: its desktop row, its phone <details> menu and their focus and light/dark ink. */
+/* Docs set body[data-md-color-scheme="slate"] .sitebar; the :is() rules above keep the bar's ink. */
+.sitebar ~ .md-header .md-header__button.md-logo,.sitebar ~ .md-header .md-header__title{visibility:hidden}

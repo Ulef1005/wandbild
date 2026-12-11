@@ -1,0 +1,186 @@
+@font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url('../design/fonts/hanken-grotesk-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:600;font-display:swap;src:url('../design/fonts/hanken-grotesk-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:800;font-display:swap;src:url('../design/fonts/hanken-grotesk-latin-800-normal.woff2') format('woff2')}
+
+:root{color-scheme:light dark;scroll-padding-top:72px}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;max-width:100%}
+html{font-family:var(--tw-font)}
+body:not([data-md-color-scheme]){background:var(--tw-bg);color:var(--tw-text);font:400 17px/1.5 var(--tw-font)}
+img,picture{max-width:100%;height:auto}
+img{display:block}
+:where(a,button){min-height:var(--tw-hit)}
+a,button{font:inherit}
+a:focus-visible,button:focus-visible{outline:var(--tw-focus-width) solid var(--tw-focus-color);outline-offset:var(--tw-focus-offset)}
+a,button,p,li,h1,h2,h3,figcaption{max-width:100%;overflow-wrap:anywhere}
+main#main,.hero,.band,.grid,.card,.buttons,.tag,.figure,.milestones,.footer{max-width:100%}
+main#main > *,.hero > *,.grid > *,.card > *,.footer-inner > *{min-width:0;max-width:100%}
+
+.skip{position:fixed;top:8px;left:16px;z-index:1001;display:inline-flex;align-items:center;min-height:var(--tw-hit);padding:0 16px;transform:translateY(-200%);background:var(--tw-surface);color:var(--tw-text);border:1px solid var(--tw-divider);font-weight:600;text-decoration:none}
+.skip:focus{transform:translateY(0)}
+
+/* Site pages: the small set of layout classes from the approved desktop and phone mockups. The bar's CSS lives in bar.css. */
+main#main{width:min(100%,1128px);margin:0 auto;padding:0 24px 64px;line-height:1.5}
+/* The approved homepage uses the mockup's 1280px inner measure; other pages keep the narrower measure. */
+main#main:has(> .hero){width:min(100%,1280px)}
+main#main a{display:inline-flex;align-items:center;min-height:var(--tw-hit);color:var(--tw-text);text-decoration-thickness:1px;text-underline-offset:3px}
+main#main a:hover{color:var(--tw-text-2)}
+main#main p,main#main li,main#main h1,main#main h2,main#main h3{max-width:70ch;line-height:1.5;overflow-wrap:anywhere}
+main#main p{font-size:17px;margin:0 0 16px;color:var(--tw-text-2)}
+main#main h1{font-size:clamp(38px,5vw,56px);line-height:1.05;font-weight:800;letter-spacing:-.01em;margin:0 0 16px}
+main#main h2{font-size:clamp(28px,3.5vw,36px);line-height:1.15;font-weight:800;margin:0 0 8px}
+main#main h3{font-size:24px;line-height:1.2;font-weight:600;margin:0 0 10px}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center;padding:72px 0 56px}
+.hero > div{display:flex;flex-direction:column;gap:20px;min-width:0;max-width:100%}
+.hero h1{margin:0}
+.hero p{font-size:19px;color:var(--tw-text-2)}
+.band{padding:48px 0;background:var(--tw-surface-2);border-top:1px solid var(--tw-divider);border-bottom:1px solid var(--tw-divider)}
+.band p{color:var(--tw-text-2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:48px 40px;margin-top:24px}
+.card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:20px;background:var(--tw-surface);border:1px solid var(--tw-divider)}
+.card > a{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:var(--tw-hit);text-decoration:none}
+.card h3{margin:0}
+.card p{margin:0}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;max-width:100%;padding:0 20px;background:var(--tw-bg);color:var(--tw-text);border:2px solid var(--tw-accent);font-size:16px;font-weight:600;line-height:1.2;text-decoration:none}
+.btn:hover{background:var(--tw-accent-soft);color:var(--tw-accent-text);border-color:var(--tw-accent)}
+.btn-primary,.btn-primary:hover,.btn-primary:focus-visible{background:var(--tw-accent);color:var(--tw-on-accent);border-color:var(--tw-accent)}
+/* main#main a and .btn:hover would otherwise outweigh the single .btn-primary class. */
+main#main a.btn-primary,main#main a.btn-primary:hover,main#main a.btn-primary:focus-visible{background:var(--tw-accent);color:var(--tw-on-accent);border-color:var(--tw-accent)}
+main#main a.btn-primary:focus-visible{outline-color:var(--tw-accent)}
+.tag{display:inline-block;padding:3px 8px;background:var(--tw-surface);color:var(--tw-text-2);border:1px solid var(--tw-divider-strong);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.figure,main#main figure{margin:0;min-width:0;max-width:100%}
+.figure img,main#main figure img,.hero .figure img{display:block;width:100%;max-width:100%;height:auto;object-fit: contain;background:var(--tw-surface);border:1px solid var(--tw-divider)}
+.hero .figure img,.hero figure img,.hero img{aspect-ratio: 1760/1040;object-fit: contain}
+.figure figcaption,main#main figcaption{margin-top:8px;color:var(--tw-text-muted);font-size:13px;line-height:1.5}
+.milestones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:16px;margin:0;padding:0;list-style:none;border-top:2px solid var(--tw-accent)}
+.milestones li{padding:14px 12px 0 0;min-width:0}
+.milestones b{display:block;color:var(--tw-text-muted);font-size:14px}
+
+.footer{padding:40px 24px;background:var(--tw-surface-2);color:var(--tw-text);border-top:1px solid var(--tw-divider)}
+.footer-inner{display:grid;grid-template-columns:2fr repeat(3,minmax(0,1fr));gap:32px;width:min(100%,1280px);margin:0 auto;font-size:15px;line-height:1.4}
+.footer-brand > a{display:inline-flex;align-items:center;min-height:44px}
+.footer-brand img{height:28px;width:auto}
+.footer-brand p{margin:8px 0 0;color:var(--tw-text-2);line-height:1.5}
+.footer-col ul{margin:4px 0 0;padding:0;list-style:none}
+.footer-col a{display:inline-flex;align-items:center;min-height:var(--tw-hit);min-height:44px;color:var(--tw-text);text-decoration:none}
+.footer-col a:hover{color:var(--tw-text-2)}
+
+/* Homepage details from the desktop mockup. The base classes above stay available to the other pages. */
+.highlights{width:100%;max-width:100%;margin:0;padding:48px 0;background:var(--tw-surface-2);border:0;position:relative;z-index:0;box-shadow:0 0 0 100vmax var(--tw-surface-2);clip-path:inset(0 -100vmax)}
+main#main .band-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin:0}
+.band-label{display:block;font-size:16px;font-weight:600;line-height:1.5;letter-spacing:.05em;text-transform:uppercase;color:var(--tw-text-muted)}
+main#main .band-label{color:var(--tw-text-muted)}
+main#main .band-grid > div:last-child > .band-label{color:var(--tw-text)}
+.band-statement{margin:8px 0 0;font-size:28px;line-height:1.3;font-weight:600;color:var(--tw-text)}
+main#main .band-statement{margin:8px 0 0;font-size:28px;line-height:1.3;font-weight:600;color:var(--tw-text)}
+main#main .band-grid > div > div:first-child{font-size:16px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--tw-text-muted)}
+main#main .band-grid > div > p{margin:8px 0 0;font-size:28px;line-height:1.3;font-weight:600;color:var(--tw-text)}
+
+main#main .hero .tags{display:flex;gap:8px;flex-wrap:wrap}
+main#main .hero .buttons{margin-top:0}
+main#main .hero h1{margin:0;font-size:clamp(38px,5vw,56px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
+main#main .hero p{margin:0;color:var(--tw-text-2)}
+main#main .hero .lede{font-size:19px;line-height:1.5}
+main#main .hero .note{font-size:14px;line-height:1.5;color:var(--tw-text-muted)}
+main#main .hero .tag,main#main .features .card .tag{background:var(--tw-bg)}
+main#main .hero .figure img{display:block;width:100%;height:auto;max-width:100%;aspect-ratio:1760/1040;object-fit:contain;border:1px solid var(--tw-divider)}
+
+.features{padding:72px 0 24px}
+main#main .features > h2{margin:0 0 8px;font-size:36px;line-height:1.15;font-weight:800}
+main#main .features > p{margin:0 0 40px;font-size:17px;line-height:1.5;color:var(--tw-text-2)}
+main#main .features .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px 40px;margin:0}
+.features .card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:0;background:var(--tw-bg);border:0}
+main#main .features .card h3{margin:0;font-size:24px;line-height:1.2;font-weight:600}
+main#main .features .card p{margin:0;font-size:16px;line-height:1.5;color:var(--tw-text-2)}
+main#main .features .card p:last-child{font-size:15px;color:var(--tw-text)}
+.features .card .figure{display:block;width:100%;max-width:100%;height:auto;aspect-ratio:4/3;overflow:hidden;border:0}
+.features .card .figure img{display:block;width:100%;max-width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:top left;border:1px solid var(--tw-divider);background:var(--tw-surface)}
+
+.extend{padding:72px 0}
+main#main .extend > h2{margin:0 0 8px;font-size:36px;line-height:1.15;font-weight:800}
+main#main .extend > p{margin:0 0 32px;font-size:17px;line-height:1.5;color:var(--tw-text-2)}
+main#main .flow{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr) 40px minmax(0,1fr);align-items:stretch}
+.flow-box{display:flex;flex-direction:column;gap:6px;min-width:0;padding:20px;background:var(--tw-surface);color:var(--tw-text);border:2px solid var(--tw-accent)}
+.flow-box b{font-size:19px;line-height:1.2}
+.flow-box span{font-size:15px;line-height:1.45;color:var(--tw-text-2)}
+.flow-engine{background:var(--tw-accent);color:var(--tw-on-accent)}
+.flow-engine span{color:var(--tw-on-accent)}
+.flow-arrow{display:flex;align-items:center;justify-content:center;min-width:0;font-size:24px;line-height:1;color:var(--tw-text)}
+.arrow-wide{display:flex;align-items:center;justify-content:center}
+.arrow-narrow{display:none}
+main#main .extend .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;margin-top:40px}
+main#main .extend .grid > div{display:flex;flex-direction:column;gap:10px;min-width:0}
+main#main .extend .grid h3{margin:0;font-size:24px;line-height:1.2;font-weight:600}
+main#main .extend .grid p{margin:0;font-size:16px;line-height:1.5;color:var(--tw-text-2)}
+main#main .extend .grid p:last-child{color:var(--tw-text)}
+
+.help{width:100%;max-width:100%;margin:0;padding:64px 0;background:var(--tw-text);color:var(--tw-bg);background:var(--tw-accent);color:var(--tw-on-accent);position:relative;z-index:0;box-shadow:0 0 0 100vmax var(--tw-accent);clip-path:inset(0 -100vmax)}
+main#main .help > h2{margin:0 0 8px;font-size:36px;line-height:1.15;font-weight:800;color:var(--tw-on-accent)}
+main#main .help > p{margin:0 0 32px;font-size:17px;line-height:1.5;color:var(--tw-on-accent)}
+main#main .help .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin:0;padding:0;list-style:none}
+main#main .help .steps li{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;max-width:100%}
+.step-number{display:block;font-size:40px;line-height:1;font-weight:800;color:var(--tw-on-accent)}
+.step-title{display:block;font-size:19px;line-height:1.3;font-weight:600;color:var(--tw-on-accent)}
+.step-text{display:block;font-size:16px;line-height:1.5;color:var(--tw-on-accent)}
+main#main .help .buttons{display:flex;flex-wrap:wrap;gap:12px;margin-top:36px}
+main#main .help a.btn{background:var(--tw-accent);color:var(--tw-on-accent);border-color:var(--tw-on-accent)}
+main#main .help a.btn:first-child{background:var(--tw-on-accent);color:var(--tw-accent);border-color:var(--tw-on-accent)}
+main#main .help a.btn:hover,main#main .help a.btn:focus-visible{background:var(--tw-accent-soft);color:var(--tw-accent-text);border-color:var(--tw-accent-soft)}
+main#main .help a.btn:focus-visible{outline-color:var(--tw-on-accent)}
+
+.roadmap{padding:64px 0 0}
+main#main .roadmap > h2{margin:0 0 24px;font-size:36px;line-height:1.15;font-weight:800}
+main#main .roadmap .milestones{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin:0;padding:0;list-style:none;border-top:2px solid var(--tw-accent)}
+main#main .roadmap .milestones li{min-width:0;padding:14px 12px 0 0}
+main#main .roadmap .milestones b{display:block;font-size:14px;color:var(--tw-text-muted)}
+main#main .roadmap .milestones li > div{margin-top:4px;font-size:16px;font-weight:600}
+main#main .roadmap > p{margin:20px 0 0;font-size:16px;line-height:1.5}
+
+/* The accent pair inverts in the dark palette; keep the call-to-action band ink and its text light. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.tw-light) .help{background:var(--tw-bg);color:var(--tw-text);box-shadow:0 0 0 100vmax var(--tw-bg)}
+  :root:not(.tw-light) main#main .help > h2,:root:not(.tw-light) main#main .help > p,:root:not(.tw-light) .step-number,:root:not(.tw-light) .step-title,:root:not(.tw-light) .step-text{color:var(--tw-text)}
+  :root:not(.tw-light) main#main .help a.btn{background:var(--tw-bg);color:var(--tw-text);border-color:var(--tw-text)}
+  :root:not(.tw-light) main#main .help a.btn:first-child{background:var(--tw-text);color:var(--tw-bg)}
+  :root:not(.tw-light) main#main .help a.btn:hover,:root:not(.tw-light) main#main .help a.btn:focus-visible{background:var(--tw-text-2);color:var(--tw-bg);border-color:var(--tw-text-2)}
+  :root:not(.tw-light) main#main .help a.btn:focus-visible{outline-color:var(--tw-text)}
+}
+html.tw-dark .help{background:var(--tw-bg);color:var(--tw-text);box-shadow:0 0 0 100vmax var(--tw-bg)}
+html.tw-dark main#main .help > h2,html.tw-dark main#main .help > p,html.tw-dark .step-number,html.tw-dark .step-title,html.tw-dark .step-text{color:var(--tw-text)}
+html.tw-dark main#main .help a.btn{background:var(--tw-bg);color:var(--tw-text);border-color:var(--tw-text)}
+html.tw-dark main#main .help a.btn:first-child{background:var(--tw-text);color:var(--tw-bg)}
+html.tw-dark main#main .help a.btn:hover,html.tw-dark main#main .help a.btn:focus-visible{background:var(--tw-text-2);color:var(--tw-bg);border-color:var(--tw-text-2)}
+html.tw-dark main#main .help a.btn:focus-visible{outline-color:var(--tw-text)}
+
+@media (max-width:900px) {
+  main#main{padding:0 16px 48px}
+  html,body{overflow-x:clip}
+  .hero{grid-template-columns:minmax(0,1fr);gap:28px;padding:32px 0 40px}
+  .hero h1{font-size:38px}
+  .hero p{font-size:17px}
+  .band{padding:32px 16px}
+  .grid,.milestones{grid-template-columns:minmax(0,1fr);gap:32px}
+  .footer{padding:32px 16px}
+  .footer-inner{grid-template-columns:minmax(0,1fr);gap:32px}
+
+  .highlights{padding:32px 0}
+  main#main .band-grid{grid-template-columns:minmax(0,1fr);gap:32px}
+  main#main .band-statement,.band-statement,main#main .band-grid > div > p{font-size:24px;line-height:1.3}
+  main#main .hero h1{font-size:38px;line-height:1.1}
+  main#main .hero .lede{font-size:17px}
+  main#main .hero .figure img{aspect-ratio:1760/1040;object-fit:contain}
+  .features .card .figure,.features .card .figure img{aspect-ratio:4/3}
+  .features .card .figure img{height:auto;object-fit:cover;object-position:top left;border:1px solid var(--tw-divider)}
+  .features{padding:48px 0 16px}
+  .extend,.help{padding:48px 0}
+  .roadmap{padding:48px 0 0}
+  main#main .features > h2,main#main .extend > h2,main#main .help > h2,main#main .roadmap > h2{font-size:28px}
+  main#main .features .grid,main#main .extend .grid{grid-template-columns:minmax(0,1fr);gap:40px}
+  main#main .flow{grid-template-columns:minmax(0,1fr)}
+  .arrow-wide{display:none}
+  .arrow-narrow{display:flex;align-items:center;justify-content:center;min-height:36px}
+  main#main .flow .flow-arrow{min-height:36px}
+  main#main .help .steps{grid-template-columns:minmax(0,1fr);gap:32px}
+  main#main .roadmap .milestones{grid-template-columns:minmax(0,1fr);gap:0}
+}

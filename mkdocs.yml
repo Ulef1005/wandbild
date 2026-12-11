@@ -1,7 +1,7 @@
 # The docs (App Docs Standard): Zensical reads this file unchanged.
-# Three tabs (Home, User guide, Developers) from the explicit nav: below, then Design and Wireframes, which link out to the
-# design click-through that scripts/build_site.py publishes beside the docs. Every built page is in nav: and every nav: entry
-# exists; a new docs page needs its nav: entry in the same change. The user docs follow app-docs-user, the developer docs app-docs-developer.
+# Three tabs (Home, User guide, Developers) from the explicit nav below. The site bar on every page carries Design and
+# Wireframes (published by scripts/build_site.py). Every built page is in nav: and every nav: entry exists;
+# a new docs page needs its nav: entry in the same change. The user docs follow app-docs-user, the developer docs app-docs-developer.
 site_name: Wandbild
 docs_dir: docs
 # Repo only: records and design documents. A link from a page on the site to one of them points at GitHub.
@@ -71,5 +71,3 @@ nav:
       - developer/add-a-plugin.md
       - developer/add-a-display.md
       - developer/build-a-plugin-with-ai.md
-  - Design: ../design/site/index.html
-  - Wireframes: ../design/site/wireframes.html
