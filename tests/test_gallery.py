@@ -112,3 +112,20 @@ def test_folder_and_package_go_together(tmp_path):
 
 def test_a_missing_folder_is_an_empty_gallery(tmp_path):
     assert gallery.cards(tmp_path / "gone", "x") == []
+
+
+def test_one_unreadable_folder_is_a_red_card_not_an_empty_page(folder):
+    import os
+    root, package = folder
+    add(root, "good", "return {}")
+    add(root, "locked", "return {}")
+    (root / "notes").mkdir()
+    (root / "notes" / "README.md").write_text("left over", encoding="utf-8")  # not a plug-in, but not hidden
+    os.chmod(root / "locked", 0)
+    try:
+        page, broken = gallery.build(root, package)
+    finally:
+        os.chmod(root / "locked", 0o755)
+    if os.geteuid() != 0:  # root can read anything
+        assert "locked" in broken and "<h2>good</h2>" in page
+    assert "notes" in broken and "<h2>good</h2>" in page

@@ -1,7 +1,7 @@
 """The plug-in gallery (#88): one page with a card for every plug-in folder, built from its invented sample.
 
-Each GET reads the folders again, so a changed manifest or sample shows at once; a plug-in's code is
-imported once per process, so a code change needs a restart. It is a token-only developer page. It never goes through `compose`, so no vault picture and no fetched data can reach it. A folder that does not load
+Each GET reads the folders again, so a changed manifest or sample shows at once. A plug-in that
+loaded keeps its imported code until a restart; one whose import failed is imported again on the next GET. It is a token-only developer page. It never goes through `compose`, so no vault picture and no fetched data can reach it. A folder that does not load
 shows as a red card with the reason, so a broken plug-in is seen instead of hidden; `build` returns those names too,
 and the test that runs `build` on the real folders fails on any of them.
 """
@@ -48,15 +48,17 @@ def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:
         raise TypeError("give folder and package together, or neither")
     if folder is None:
         folder, package = Path(plugins.__file__).parent, plugins.__name__
-    try:  # a folder that is a plug-in or meant to be one: it has a manifest or a package file
-        folders = sorted(path for path in folder.iterdir() if not path.name.startswith(("_", ".")) and path.is_dir()
-                         and ((path / "plugin.json").exists() or (path / "__init__.py").exists()))
-    except OSError:  # the folder went away or cannot be read: an empty gallery, not a failed page
+    try:
+        entries = sorted(path for path in folder.iterdir() if not path.name.startswith(("_", ".")))
+    except OSError:  # the plug-ins folder went away or cannot be read: an empty gallery, not a failed page
         return []
-    names = {path.name for path in folders if (path / "__init__.py").is_file()}  # what the runner sees
+    folders = [path for path in entries if _safe(path.is_dir)]
+    names = {path.name for path in folders if _safe((path / "__init__.py").is_file)}  # what the runner sees
     found = []
     for path in folders:
         try:
+            if all(child.name == "__pycache__" for child in path.iterdir()):
+                continue  # only a cache left of a removed plug-in (or empty): not a plug-in
             if path.name not in names:
                 raise ValueError("no __init__.py, so the runner never sees this folder")
             plugin = plugins.load(path, package)
@@ -71,6 +73,14 @@ def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:
         except (Exception, SystemExit) as error:  # noqa: BLE001 - as discover: one broken plug-in never ends the page
             found.append(Card(path.name, error=_reason(error, folder)))
     return found
+
+
+def _safe(check) -> bool:
+    """A path check that is False when the path cannot be read; the folder's own card then says why."""
+    try:
+        return check()
+    except OSError:
+        return False
 
 
 def _reason(error: BaseException, folder: Path) -> str:
