@@ -453,3 +453,19 @@ def test_a_malformed_answer_is_failed(server, monkeypatch):
     monkeypatch.setattr(http.OPENER, "open", lambda request, timeout: seen.append(request) or Broken(b""))
     with pytest.raises(http.HTTPFailed, match="malformed"):
         http.request("https://x.invalid/a", label="a")
+
+
+
+def test_a_callers_own_if_none_match_bypasses_the_kept_answer(server):
+    import urllib.request
+    script, seen = server
+    req = urllib.request.Request("https://x.invalid/a")
+    req.add_unredirected_header("If-None-Match", '"X"')
+    script.append((b"y", '"Y"'))
+    http.request(req, label="a")
+    assert http._kept == {}
+
+
+def test_importing_builds_no_tls_context():
+    handler = next(h for h in http.opener().handlers if isinstance(h, http._HTTPSHandler))
+    assert handler._context is None

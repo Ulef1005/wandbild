@@ -116,7 +116,11 @@ class _WatchedContext(ssl.SSLContext):
         tls = super().wrap_socket(sock, *args, do_handshake_on_connect=False, **kwargs)
         _register(tls)
         if do_handshake_on_connect:
-            tls.do_handshake()
+            try:
+                tls.do_handshake()
+            except BaseException:
+                tls.close()  # http.client keeps no reference to a socket whose handshake failed
+                raise
         return tls
 
 
@@ -130,9 +134,12 @@ def _context() -> ssl.SSLContext:
 
 class _HTTPSHandler(urllib.request.HTTPSHandler):
     def __init__(self):
-        super().__init__(context=_context())
+        super().__init__()
+        self._context = None  # urllib builds a default one here; ours replaces it on first use
 
     def https_open(self, req):
+        if self._context is None:  # built on first use, so importing the helper never touches the CA store
+            self._context = _context()
         return self.do_open(_WatchedHTTPS, req, context=self._context)
 
 
@@ -155,8 +162,9 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
          deadline: float | None = None) -> tuple[bytes, object]:
     """One attempt: the whole answer within `limit` bytes, and by `deadline` (monotonic; default now + timeout).
     Returns the body and the response's headers (None from a test fake). A watchdog shuts the attempt's sockets
-    when the deadline passes, so the TLS handshake, the headers and the body are held to it; the name lookup and
-    each address's connect are bounded by `timeout` only. Raises urllib's own
+    when the deadline passes, so the TLS handshake, the headers and the body are held to it. The name lookup is
+    bounded by the resolver alone and each address's connect by `timeout`, so a host with many dead addresses
+    can overrun the deadline. Raises urllib's own
     errors, TooLarge when the answer is too large and Offline when it is not complete in time or shorter than its
     Content-Length."""
     deadline = min(deadline, monotonic() + timeout) if deadline is not None else monotonic() + timeout
@@ -185,7 +193,9 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
                         raise Offline(f"{label}: no full answer within {timeout} s")
             except TooLarge:
                 raise
-            except ValueError:  # http.client could not parse the answer (a bad chunk size)
+            except ValueError:  # defensive: http.client turns most parse errors into IncompleteRead (Offline)
+                if state["expired"]:  # ssl raises ValueError on a socket the watchdog has just shut
+                    raise Offline(f"{label}: no full answer within {timeout} s") from None
                 raise HTTPFailed(f"{label}: malformed answer") from None
             finally:
                 with state["lock"]:  # before the with closes the socket, so the watchdog cannot cut a reused fd
@@ -263,7 +273,8 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
         raise HTTPFailed(f"{label}: only http and https are read")
     if req.get_method() not in IDEMPOTENT:
         retries = 0
-    plain = keep and req.get_method() == "GET" and req.data is None
+    own_tag = req.has_header("If-none-match") or "If-none-match" in req.unredirected_hdrs
+    plain = keep and req.get_method() == "GET" and req.data is None and not own_tag  # the caller's tag would win
     key = _key(req) if plain else None
     with _kept_lock:
         kept = _kept.get(key) if plain else None

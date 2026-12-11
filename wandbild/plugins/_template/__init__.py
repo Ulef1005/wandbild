@@ -18,7 +18,7 @@ def read_name(url: str) -> str:
     """The one call out, through the shared helper: bounded, retried, and failing with a kind (http.Offline,
     http.NotAllowed, http.RateLimited, http.ServerError, http.HTTPFailed). Three tries of 4 s plus the waits (3 s)
     make its deadline of 15 s, well under the manifest's timeout of 30; the helper cuts an attempt still
-    talking to the server at that deadline (a slow name lookup is bounded by the 4 s alone). Tests replace this function."""
+    talking to the server at that deadline (the name lookup and connecting are not: they are bounded by the resolver and the 4 s per address). Tests replace this function."""
     answer = json.loads(http.request(url, label="example", timeout=4))
     if not isinstance(answer, dict) or not isinstance(answer.get("name"), str):
         raise ValueError("example: the answer has no name")
