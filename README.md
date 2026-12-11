@@ -12,6 +12,8 @@
 *A proposed design for the school-morning screen, with an invented family (Mia, Jonas and Alex). The painting is public domain.*
 
 > **Early stage, not ready to install yet.** Wandbild already runs every day on the maintainer's Samsung Frame TV, but it is set up from the command line, and much of what this page shows is designed, not built. We are looking for people to build it with us: see [Help build it](#help-build-it).
+>
+> **Website:** [ulef1005.github.io/wandbild](https://ulef1005.github.io/wandbild/), with the clickable design, the docs and the roadmap.
 
 ## Why
 
