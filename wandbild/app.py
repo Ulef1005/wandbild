@@ -11,12 +11,12 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from typing import Literal
 
-from . import __version__, calendars, compose, daytype, displays, engine, layouts, notice, playlist, plugins, render, store
+from . import __version__, calendars, compose, daytype, displays, engine, gallery, layouts, notice, playlist, plugins, render, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -150,6 +150,13 @@ def plugin_data(name: str, source: Literal["sample", "live"] = "live") -> dict:
     if found is None:
         raise HTTPException(status_code=404, detail="No such plug-in")
     return found
+
+
+@app.get("/preview/gallery", dependencies=[Depends(require_token)])
+def preview_gallery() -> HTMLResponse:
+    """Every plug-in folder as a card with its sample (#88); never composed, so no vault picture reaches it."""
+    page, _ = gallery.build()
+    return HTMLResponse(page)
 
 
 @app.get("/preview/layouts/{layout_id}", dependencies=[Depends(require_token)])

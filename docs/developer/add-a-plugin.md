@@ -29,6 +29,7 @@ A plug-in brings one data source to Wandbild: a folder with a manifest (`plugin.
 5. Copy `tests/test_template_plugin.py` to `tests/test_<id>.py` and point it at your folder. No test reaches the network: put the call to the source in one module-level function and replace it with `monkeypatch.setattr`. Keep the parsing in a pure function you can test against a saved response.
 6. Run `.venv/bin/pytest tests/test_<id>.py tests/test_plugins.py`. `tests/test_plugins.py` loads every plug-in folder strictly and names the file and the field that is wrong.
 7. Check it in the app: `GET /preview/plugins/<id>?source=sample` gives the sample; with `APP_PLUGINS=1` and its settings set, `GET /preview/plugins/<id>` gives its last good data and whether it is old.
+   `GET /preview/gallery` shows every plug-in as a card: its sizes, `hosts`, `reads` and sample. A plug-in that does not load shows as a red card with the reason, and the gallery test then fails the check.
 
 ## Settings on the host
 
