@@ -1,0 +1,175 @@
+<section class="hero">
+  <div>
+    <div class="tags">
+      <span class="tag">Open source · MIT</span>
+      <span class="tag">Early stage</span>
+    </div>
+    <h1>One app for every screen on your wall.</h1>
+    <p class="lede">Wandbild composes what each screen shows across the day: a painting in the morning, the children's timetable before school, tomorrow's appointments in the evening, family photos at the weekend. You decide what goes where and when. It runs on your own server, with no cloud of its own.</p>
+    <div class="buttons">
+      <a class="btn btn-primary" href="{up}design/site/index.html">See the clickable design</a>
+      <a class="btn" href="{up}contribute/">Help build it</a>
+    </div>
+    <p class="note">Not ready to install yet. It runs every day on the maintainer's Samsung Frame TV, set up from the command line; much of this page is designed, not built. Built with Claude Code.</p>
+  </div>
+  <figure class="figure">
+    <img src="{up}design/screens/12-school-morning-wall/readme-hero.png" alt="A TV on the wall on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right" width="1760" height="1040">
+    <figcaption>A proposed design for the school-morning screen, with an invented family. The painting is public domain.</figcaption>
+  </figure>
+</section>
+
+<section class="band">
+  <div class="grid band-grid">
+    <div>
+      <h2>Art TVs</h2>
+      <p>show art.</p>
+    </div>
+    <div>
+      <h2>Dashboards</h2>
+      <p>show the calendar and the weather.</p>
+    </div>
+    <div>
+      <h2>Wandbild</h2>
+      <p>does both on the screens you already own, and picks what is relevant now: timetables on a school morning, art on a holiday.</p>
+    </div>
+  </div>
+</section>
+
+<section class="features">
+  <h2>What it does</h2>
+  <p>Every part is designed, with invented sample data. <b>Today</b> says what runs now.</p>
+  <div class="grid">
+    <article class="card">
+      <picture class="figure">
+        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/16-admin-displays/dark.png">
+        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/16-admin-displays/dark-1440.png">
+        <source media="(max-width: 600px)" srcset="{up}design/screens/16-admin-displays/light.png">
+        <img src="{up}design/screens/16-admin-displays/light-1440.png" alt="The Displays page: four displays, the selected one's picture now, its log and pairing steps">
+      </picture>
+      <div><span class="tag">Designed</span></div>
+      <h3>Your displays</h3>
+      <p>Every screen in one list: its state, what it shows now, a log of what it showed, and pairing. Each kind of display has an adapter behind one interface.</p>
+      <p><b>Today:</b> the Samsung Frame, paired from the command line.</p>
+    </article>
+    <article class="card">
+      <picture class="figure">
+        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/13-admin-slot-plan/dark.png">
+        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/13-admin-slot-plan/dark-1440.png">
+        <source media="(max-width: 600px)" srcset="{up}design/screens/13-admin-slot-plan/light.png">
+        <img src="{up}design/screens/13-admin-slot-plan/light-1440.png" alt="The slot plan: five coloured slots across the day, a template per slot and day type">
+      </picture>
+      <div><span class="tag">Designed</span></div>
+      <h3>Your schedule</h3>
+      <p>A slot plan per display, from Early to Night. Day types (school day, holidays, free day) come from your calendar. A preview shows any date on each display, and why.</p>
+      <p><b>Today:</b> the engine follows a plan set up from a file.</p>
+    </article>
+    <article class="card">
+      <picture class="figure">
+        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/17-admin-templates/dark.png">
+        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/17-admin-templates/dark-1440.png">
+        <source media="(max-width: 600px)" srcset="{up}design/screens/17-admin-templates/light.png">
+        <img src="{up}design/screens/17-admin-templates/light-1440.png" alt="The template editor: art and data proportions, data columns and a preview">
+      </picture>
+      <div><span class="tag">Designed</span></div>
+      <h3>Your layouts</h3>
+      <p>Templates set where art and information sit, from art only to art beside one or two columns of data. A plug-in can bring its own design for an area.</p>
+      <p><b>Today:</b> fixed layouts.</p>
+    </article>
+    <article class="card">
+      <picture class="figure">
+        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/14-admin-vault/dark.png">
+        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/14-admin-vault/dark-1440.png">
+        <source media="(max-width: 600px)" srcset="{up}design/screens/14-admin-vault/light.png">
+        <img src="{up}design/screens/14-admin-vault/light-1440.png" alt="The vault: filters by kind and tag, picture cards with their tags">
+      </picture>
+      <div><span class="tag">Designed</span></div>
+      <h3>Your art and photos</h3>
+      <p>Drop in any pictures; an AI model of your choice writes the title, the artist and the tags, and you review only what it was unsure about. Children's drawings and family photos from Immich are kinds of their own.</p>
+      <p><b>Today:</b> a picture vault with tagged cards.</p>
+    </article>
+    <article class="card">
+      <picture class="figure">
+        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/18-admin-plugins/dark.png">
+        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/18-admin-plugins/dark-1440.png">
+        <source media="(max-width: 600px)" srcset="{up}design/screens/18-admin-plugins/light.png">
+        <img src="{up}design/screens/18-admin-plugins/light-1440.png" alt="The plug-ins page: calendar, weather, timetables, pollen, bin days and more, with one plug-in's settings">
+      </picture>
+      <div><span class="tag">Designed</span></div>
+      <h3>Your data sources</h3>
+      <p>Plug-ins bring the calendar, weather, school timetables, the bin collection, Home Assistant, family photos and anything with an API, each with a rule for when it is relevant.</p>
+      <p><b>Today:</b> calendar, hallway and picture-vault plug-ins.</p>
+    </article>
+    <article class="card">
+      <picture class="figure">
+        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/15-admin-picture/dark.png">
+        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/15-admin-picture/dark-1440.png">
+        <source media="(max-width: 600px)" srcset="{up}design/screens/15-admin-picture/light.png">
+        <img src="{up}design/screens/15-admin-picture/light-1440.png" alt="The picture page: a snowy woodblock print with its tags (Winter, Snow, Evening), mood and warmth, and when it was last and will next be on the wall">
+      </picture>
+      <div><span class="tag">Designed</span></div>
+      <h3>Which art to show</h3>
+      <p>Every picture carries tags: season, weather, mood, warmth. Rules pick by tag for each slot, so a snowy print comes up on a winter morning and calm pictures in the evening. Pins and a check that nothing repeats too soon keep it fresh; each picture shows when it was last on the wall and when it comes next.</p>
+      <p><b>Today:</b> tagged picture cards; the selection rules are milestone 3.</p>
+    </article>
+  </div>
+</section>
+
+<section class="extend">
+  <h2>Built to be extended</h2>
+  <p>Two doors in: plug-ins bring information in, display adapters take the finished picture out. Between them one engine follows the day plan.</p>
+  <div class="flow">
+    <div class="flow-box">
+      <b>Plug-ins</b>
+      <span>Calendar · Weather · Timetables · Bins · Home Assistant · Photos · yours</span>
+    </div>
+    <div class="flow-arrow" aria-hidden="true"><span class="arrow-wide">→</span><span class="arrow-narrow">↓</span></div>
+    <div class="flow-box flow-engine">
+      <b>Engine</b>
+      <span>Day plan, relevance rules, art selection, layout. Renders one picture per screen.</span>
+    </div>
+    <div class="flow-arrow" aria-hidden="true"><span class="arrow-wide">→</span><span class="arrow-narrow">↓</span></div>
+    <div class="flow-box">
+      <b>Display adapters</b>
+      <span>Samsung Frame · web screen (next) · Hisense CanvasTV (open) · yours</span>
+    </div>
+  </div>
+  <div class="grid">
+    <div>
+      <h3>A plug-in is one folder</h3>
+      <p>A manifest, a config file or a little code, and a rule for when it is relevant, so the screen shows the bin only the evening before. Start from the template; building it with an AI coding assistant is welcome under the same checks.</p>
+      <p><a href="{up}docs/developer/add-a-plugin/">Add a plug-in</a> · <a href="{up}docs/developer/build-a-plugin-with-ai/">Build one with AI</a> · <a href="https://github.com/Ulef1005/wandbild/issues/93">Most wanted plug-ins</a></p>
+    </div>
+    <div>
+      <h3>A new kind of screen is one adapter</h3>
+      <p>Every display sits behind one interface. The Samsung Frame works today; a web screen for any device with a browser (a streaming box, a tablet, e-paper) is next; a Hisense CanvasTV adapter is a good first issue.</p>
+      <p><a href="{up}docs/developer/add-a-display/">Add a display</a> · <a href="https://github.com/Ulef1005/wandbild/issues/53">Hisense CanvasTV, #53</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="help" class="help">
+  <h2>Help build it</h2>
+  <p>We'd rather not build it alone. Most first contributions are a single plug-in, with a test and an example config.</p>
+  <ol class="steps">
+    <li><b class="step-number">1</b><b>Pick an issue</b><span>A good first issue, each with a "How to start".</span></li>
+    <li><b class="step-number">2</b><b>Build it</b><span>By hand or with an AI coding assistant, against the plug-in contract.</span></li>
+    <li><b class="step-number">3</b><b>Open a pull request</b><span>From your fork. The checks run, a maintainer reviews.</span></li>
+  </ol>
+  <div class="buttons">
+    <a class="btn" href="https://github.com/Ulef1005/wandbild/issues?q=is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a>
+    <a class="btn" href="{up}contribute/">How to contribute</a>
+  </div>
+</section>
+
+<section class="roadmap">
+  <h2>Roadmap</h2>
+  <ol class="milestones">
+    <li><b>1 · now</b><div>Admin app: setup</div></li>
+    <li><b>2</b><div>Plan and templates</div></li>
+    <li><b>3</b><div>Art</div></li>
+    <li><b>4</b><div>Plug-ins</div></li>
+    <li><b>5</b><div>More plug-ins</div></li>
+    <li><b>6</b><div>Every day on the TV</div></li>
+  </ol>
+  <p><a href="{up}roadmap/">The full roadmap</a> · <a href="{up}changelog/">Changelog</a></p>
+</section>
