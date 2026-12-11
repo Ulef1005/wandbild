@@ -1,5 +1,4 @@
 """The plug-in gallery (#88): every plug-in folder once, a broken one as a red card, never through compose."""
-import pkgutil
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -13,8 +12,8 @@ AUTH = {"Authorization": "Bearer test-token"}
 def test_every_real_plugin_folder_appears_once_and_loads():
     page, broken = gallery.build()
     assert broken == []  # a broken sample or manifest fails this check, and so CI
-    names = [info.name for info in pkgutil.iter_modules([str(Path(plugins.__file__).parent)])
-             if info.ispkg and not info.name.startswith("_")]
+    names = [path.name for path in Path(plugins.__file__).parent.iterdir()
+             if path.is_dir() and not path.name.startswith(("_", "."))]
     found = gallery.cards()
     assert [card.name for card in found] == sorted(names) and len(names) >= 3
     assert "_template" not in [card.name for card in found]
@@ -78,3 +77,29 @@ def test_the_route_needs_the_token_and_serves_the_page():
         response = client.get("/preview/gallery", headers=AUTH)
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
     assert "Plug-in gallery" in response.text
+
+
+def test_a_folder_the_runner_would_refuse_is_red(folder):
+    root, package = folder
+    add(root, "board", "return {}", args="settings, now, inputs", reads=["nowhere"])
+    add(root, "loose", "return {}")
+    (root / "loose" / "__init__.py").rename(root / "loose" / "loose.py")
+    page, broken = gallery.build(root, package)
+    assert broken == ["board", "loose"]
+    assert "which no plug-in folder holds" in page and "no __init__.py" in page
+    assert str(root) not in page
+
+
+def test_a_lone_surrogate_in_a_sample_does_not_break_the_page(folder):
+    root, package = folder
+    add(root, "odd", "return {}")
+    (root / "odd" / "sample.json").write_text('{"x": "\\ud800", "y": "Grüße"}')
+    page, broken = gallery.build(root, package)
+    assert broken == [] and "Grüße" in page
+    page.encode("utf-8")  # what the response does
+
+
+def test_folder_and_package_go_together(tmp_path):
+    import pytest
+    with pytest.raises(TypeError):
+        gallery.cards(tmp_path)

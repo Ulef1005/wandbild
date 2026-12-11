@@ -1,6 +1,7 @@
 """The plug-in gallery (#88): one page with a card for every plug-in folder, built from its invented sample.
 
-It never goes through `compose`, so no vault picture and no fetched data can reach it. A folder that does not load
+Each GET loads the folders again (an author sees a change without a restart); it is a token-only
+developer page. It never goes through `compose`, so no vault picture and no fetched data can reach it. A folder that does not load
 shows as a red card with the reason, so a broken plug-in is seen instead of hidden; `build` returns those names too,
 and the test that runs `build` on the real folders fails on any of them.
 """
@@ -8,7 +9,6 @@ from __future__ import annotations
 
 import html
 import json
-import pkgutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,23 +40,32 @@ def _lines(value, prefix: str = "") -> list[str]:
     return [f"{prefix}: {json.dumps(value, ensure_ascii=False)}"]
 
 
-def cards(folder: Path | None = None, package: str = plugins.__name__) -> list[Card]:
-    """One card per plug-in folder not starting with `_`, by name."""
-    folder = folder or Path(plugins.__file__).parent
+def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:
+    """One card per plug-in folder not starting with `_`, by name. Give `folder` and `package` together, or neither.
+    A folder the runner would refuse is a red card: one that does not load, has no `__init__.py`, or reads a
+    plug-in no folder holds."""
+    if (folder is None) != (package is None):
+        raise TypeError("give folder and package together, or neither")
+    folder, package = folder or Path(plugins.__file__).parent, package or plugins.__name__
+    folders = sorted(path for path in folder.iterdir() if path.is_dir() and not path.name.startswith(("_", ".")))
+    names = {path.name for path in folders}
     found = []
-    for info in sorted(pkgutil.iter_modules([str(folder)]), key=lambda info: info.name):
-        if not info.ispkg or info.name.startswith("_"):
-            continue
+    for path in folders:
         try:
-            plugin = plugins.load(folder / info.name, package)
+            if not (path / "__init__.py").is_file():
+                raise ValueError("no __init__.py, so the runner never sees this folder")
+            plugin = plugins.load(path, package)
+            checked = plugin.manifest
+            unknown = [name for name in checked.reads if name not in names]
+            if unknown:
+                raise ValueError(f"reads {', '.join(unknown)}, which no plug-in folder holds; the runner leaves it out")
             lines = _lines(plugin.sample())
+            if len(lines) > MAX_LINES:
+                lines = [*lines[:MAX_LINES], f"… {len(lines) - MAX_LINES} more lines"]
+            found.append(Card(path.name, list(checked.sizes), list(checked.hosts), list(checked.reads), lines))
         except (Exception, SystemExit) as error:  # noqa: BLE001 - as discover: one broken plug-in never ends the page
-            found.append(Card(info.name, error=f"{type(error).__name__}: {error}"))
-            continue
-        if len(lines) > MAX_LINES:
-            lines = [*lines[:MAX_LINES], f"… {len(lines) - MAX_LINES} more lines"]
-        checked = plugin.manifest
-        found.append(Card(info.name, list(checked.sizes), list(checked.hosts), list(checked.reads), lines))
+            reason = f"{type(error).__name__}: {error}".replace(str(folder), "plugins")  # no host path on the page
+            found.append(Card(path.name, error=reason))
     return found
 
 
@@ -85,10 +94,11 @@ def page(found: list[Card]) -> str:
             ".broken{border-color:#b00020;background:#fdecee}.size{border:1px solid #888;border-radius:3px;"
             "padding:0 .4rem;margin-right:.3rem;font-size:.85rem}pre{white-space:pre-wrap;font-size:.85rem}</style>"
             f"</head><body><h1>Plug-in gallery</h1><p>{summary}. Sample data only, invented.</p>"
-            + "".join(parts) + "</body></html>")
+            + "".join(parts) + "</body></html>").encode("utf-8", "backslashreplace").decode("utf-8")  # a lone
+    # surrogate in a sample (valid JSON) would otherwise fail the whole response when it is encoded
 
 
-def build(folder: Path | None = None, package: str = plugins.__name__) -> tuple[str, list[str]]:
+def build(folder: Path | None = None, package: str | None = None) -> tuple[str, list[str]]:
     """The page and the names of the plug-ins that did not load."""
     found = cards(folder, package)
     return page(found), [card.name for card in found if card.error]
