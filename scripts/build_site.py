@@ -6,7 +6,7 @@ the design click-through and the site's own pages.
 The click-through is the list in design/site/files.txt (written by design/sources/site/build.cjs), copied to the
 same paths under OUT_DIR. The admin frames (design/screens/<nn>-admin-*/) get design/site/nav.js, which links
 their menus. The site's own homepage is scripts/site/home.html, written through scripts/site/nav.py as
-OUT_DIR/index.html instead of design/site/start.html; the other scripts/site pages are built beside it, and the
+OUT_DIR/index.html; the other scripts/site pages are built beside it, and the
 design pages get the same site bar.
 
 One script for both hosts: the maintainer's host builds the internal site from main while the repo is private, and the
@@ -32,7 +32,6 @@ nav = importlib.util.module_from_spec(_NAV_SPEC)
 _NAV_SPEC.loader.exec_module(nav)
 
 LIST = 'design/site/files.txt'
-START = 'design/site/start.html'
 MARKER = '.wandbild-site'
 NAV = '<script src="../../site/nav.js"></script>'
 SITE_BAR = re.compile(r'<nav\b[^>]*class="sitebar"')
@@ -122,8 +121,6 @@ def build_design(root, out):
     admin frames' menus. The site's own index.html is built by build_site_pages."""
     root = Path(root).resolve()
     for line in design_files(root):
-        if line == START:
-            continue  # not copied: the site's homepage is scripts/site/home.html through nav.page
         target = out / line
         target.parent.mkdir(parents=True, exist_ok=True)
         if is_admin_frame(line):

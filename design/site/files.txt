@@ -68,7 +68,6 @@ design/screens/32-admin-api-access/light.html
 design/site/blocks.html
 design/site/index.html
 design/site/nav.js
-design/site/start.html
 design/site/thumbs/13-admin-slot-plan_light-1440.jpg
 design/site/thumbs/14-admin-vault_light-1440.jpg
 design/site/thumbs/15-admin-picture_light-1440.jpg
