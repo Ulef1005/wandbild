@@ -416,3 +416,21 @@ def test_a_missing_site_page_source_names_the_file(tmp_path, monkeypatch):
     monkeypatch.setattr(build_site, "ROOT", tmp_path / "empty")
     with pytest.raises(build_site.SiteError, match=re.escape("scripts/site/home.html")):
         build_site.build_site_pages(tmp_path / "out", "/wandbild/")
+
+
+def test_the_phone_menu_rule_is_not_outranked():
+    """The hidden-by-default menu rule and the phone rule that shows it use the same selector, so the media query wins (#132)."""
+    css = (ROOT / "scripts/site/bar.css").read_text()
+    assert "details.sitemenu{display:none" not in css
+    assert ".sitebar .sitemenu{display:none" in css and ".sitebar .sitemenu{display:block" in css
+
+
+def test_docs_pages_mark_docs_or_developers(tmp_path):
+    docs = tmp_path / "docs"
+    (docs / "developer").mkdir(parents=True)
+    page = "<html><head></head><body>x</body></html>"
+    (docs / "index.html").write_text(page)
+    (docs / "developer" / "index.html").write_text(page)
+    build_site.inject_docs(tmp_path)
+    assert '>Docs</a>' in (docs / "index.html").read_text().split('aria-current="page"', 1)[1][:200]
+    assert '>Developers</a>' in (docs / "developer" / "index.html").read_text().split('aria-current="page"', 1)[1][:200]

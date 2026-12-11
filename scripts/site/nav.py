@@ -98,7 +98,7 @@ def _drop_site_css(html, up):
     return re.sub(r'<link\b[^>]*>', drop, html, flags=re.I)
 
 
-def inject(html, up):
+def inject(html, up, current='Docs'):
     """The built docs page with token links, bar.css and one bar after its <body>; a marked page is unchanged."""
     if MARKER in html:
         return html
@@ -115,7 +115,7 @@ def inject(html, up):
         if f'href="{href}"' not in html:
             links += f'<link rel="stylesheet" href="{href}">'
     return (html[:head.start()] + links + html[head.start():body.end()] +
-            bar(up, None) + html[body.end():])
+            bar(up, current) + html[body.end():])
 
 
 def replace_bar(html, up, current):

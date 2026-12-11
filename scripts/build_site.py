@@ -148,7 +148,8 @@ def inject_docs(out):
         depth = len(path.relative_to(out).parts) - 1
         html = path.read_text(encoding='utf-8')
         try:
-            html = nav.inject(html, nav.prefix(depth))
+            current = 'Developers' if path.relative_to(out).parts[1:2] == ('developer',) else 'Docs'
+            html = nav.inject(html, nav.prefix(depth), current)
         except ValueError as error:
             raise SiteError(f'{path.relative_to(out)}: {error}') from error
         path.write_text(html, encoding='utf-8')

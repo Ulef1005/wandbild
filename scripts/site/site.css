@@ -59,6 +59,7 @@ main#main a.btn-primary:focus-visible{outline-color:var(--tw-accent)}
 
 .footer{padding:40px 24px;background:var(--tw-surface-2);color:var(--tw-text);border-top:1px solid var(--tw-divider)}
 .footer-inner{display:grid;grid-template-columns:2fr repeat(3,minmax(0,1fr));gap:32px;width:min(100%,1280px);margin:0 auto;font-size:15px;line-height:1.4}
+.footer-brand > a{display:inline-flex;align-items:center;min-height:44px}
 .footer-brand img{height:28px;width:auto}
 .footer-brand p{margin:8px 0 0;color:var(--tw-text-2);line-height:1.5}
 .footer-col ul{margin:4px 0 0;padding:0;list-style:none}

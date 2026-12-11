@@ -7,7 +7,7 @@
 .sitebar .home :is(img,picture){display:block;height:32px;width:auto;max-width:100%}
 .sitebar .sitebar-gh{margin-left:8px;padding:0 14px;border:1px solid var(--tw-divider-strong)}
 .sitebar .sitebar-links{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:2px;min-width:0;max-width:100%}
-.sitebar details.sitemenu{display:none;flex:0 0 auto;min-width:0;max-width:100%;margin-left:auto;position:static;background:inherit;color:inherit}
+.sitebar .sitemenu{display:none;flex:0 0 auto;min-width:0;max-width:100%;margin-left:auto;position:static;background:inherit;color:inherit}
 .sitebar .sitemenu > summary{display:none;list-style:none;cursor:pointer}
 .sitebar .sitemenu > summary::-webkit-details-marker{display:none}
 .sitebar .sitemenu > .sitemenu-list{display:none;margin:0;padding:0;list-style:none;background:inherit;color:inherit;border:0}
@@ -46,3 +46,4 @@
 }
 /* Only the sitebar: its desktop row, its phone <details> menu and their focus and light/dark ink. */
 /* Docs set body[data-md-color-scheme="slate"] .sitebar; the :is() rules above keep the bar's ink. */
+.sitebar ~ .md-header .md-header__button.md-logo,.sitebar ~ .md-header .md-header__title{visibility:hidden}
