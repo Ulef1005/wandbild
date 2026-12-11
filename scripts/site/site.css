@@ -2,7 +2,7 @@
 @font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:600;font-display:swap;src:url('../design/fonts/hanken-grotesk-latin-600-normal.woff2') format('woff2')}
 @font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:800;font-display:swap;src:url('../design/fonts/hanken-grotesk-latin-800-normal.woff2') format('woff2')}
 
-:root{--sitebar-h:60px;color-scheme:light dark;scroll-padding-top:calc(var(--sitebar-h) + 12px)}
+:root{color-scheme:light dark;scroll-padding-top:72px}
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;max-width:100%}
 html{font-family:var(--tw-font)}
@@ -11,48 +11,15 @@ img,picture{max-width:100%;height:auto}
 img{display:block}
 :where(a,button){min-height:var(--tw-hit)}
 a,button{font:inherit}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:var(--tw-focus-width) solid var(--tw-focus-color);outline-offset:var(--tw-focus-offset)}
-a,button,summary,p,li,h1,h2,h3,figcaption{max-width:100%;overflow-wrap:anywhere}
-main#main,.hero,.band,.grid,.card,.buttons,.tag,.figure,.milestones,.footer,.sitebar{max-width:100%}
+a:focus-visible,button:focus-visible{outline:var(--tw-focus-width) solid var(--tw-focus-color);outline-offset:var(--tw-focus-offset)}
+a,button,p,li,h1,h2,h3,figcaption{max-width:100%;overflow-wrap:anywhere}
+main#main,.hero,.band,.grid,.card,.buttons,.tag,.figure,.milestones,.footer{max-width:100%}
 main#main > *,.hero > *,.grid > *,.card > *,.footer-inner > *{min-width:0;max-width:100%}
 
 .skip{position:fixed;top:8px;left:16px;z-index:1001;display:inline-flex;align-items:center;min-height:var(--tw-hit);padding:0 16px;transform:translateY(-200%);background:var(--tw-surface);color:var(--tw-text);border:1px solid var(--tw-divider);font-weight:600;text-decoration:none}
 .skip:focus{transform:translateY(0)}
 
-/* The sitebar keeps a single set of links: a row on wide screens, a <details> list on phones. */
-.sitebar{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:4px;flex-wrap:wrap;width:100%;max-width:100%;height: var(--sitebar-h, 60px);padding:0 24px;background:var(--tw-bg);color:var(--tw-text);border-bottom:1px solid var(--tw-divider);font:600 15px/1.2 var(--tw-font)}
-.sitebar a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;max-width:100%;color:inherit;text-decoration:none;font-weight:600;white-space:normal}
-.sitebar a:hover{background:var(--tw-accent-soft);color:var(--tw-accent-text)}
-.sitebar a[aria-current]{box-shadow:inset 0 -4px 0 currentColor}
-.sitebar .home{margin-right:auto;padding-left:0;flex:0 0 auto}
-.sitebar img{height:32px;width:auto;display:block}
-.sitebar .sitebar-gh{margin-left:8px;padding:0 14px;border:1px solid var(--tw-divider-strong)}
-.sitemenu{flex:1 1 auto;min-width:0;max-width:100%;margin-left:auto;position:static;background:inherit;color:inherit}
-.sitemenu > summary{display:none;list-style:none;cursor:pointer}
-.sitemenu > summary::-webkit-details-marker{display:none}
-.sitemenu::details-content{content-visibility:visible;display:block;max-width:100%}
-.sitemenu > .sitemenu-list{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:2px;min-width:0;max-width:100%;margin:0;padding:0;list-style:none;background:inherit;color:inherit;border:0}
-.sitemenu > .sitemenu-list > a{color:inherit}
-
-/* Light and dark pages read the Wandbild tokens; docs use their own palette switch. */
-body[data-md-color-scheme="slate"] .sitebar{background:var(--tw-text);color:var(--tw-bg);border-bottom-color:var(--tw-divider-strong)}
-@media (prefers-color-scheme: dark) {
-  :root:not(.tw-light) .sitebar{background:var(--tw-bg);color:var(--tw-text);border-bottom-color:var(--tw-divider)}
-  :root:not(.tw-light) body[data-md-color-scheme="slate"] .sitebar{background:var(--tw-bg);color:var(--tw-text);border-bottom-color:var(--tw-divider)}
-  :root:not(.tw-light) body[data-md-color-scheme="default"] .sitebar{background:var(--tw-accent);color:var(--tw-on-accent);border-bottom-color:var(--tw-divider-strong)}
-  :root:not(.tw-light) body[data-md-color-scheme="default"] .sitemenu > summary{background:var(--tw-on-accent);color:var(--tw-accent);border-color:var(--tw-on-accent)}
-}
-html.tw-dark body[data-md-color-scheme="slate"] .sitebar{background:var(--tw-bg);color:var(--tw-text);border-bottom-color:var(--tw-divider)}
-html.tw-dark body[data-md-color-scheme="default"] .sitebar{background:var(--tw-accent);color:var(--tw-on-accent);border-bottom-color:var(--tw-divider-strong)}
-html.tw-dark body[data-md-color-scheme="default"] .sitemenu > summary{background:var(--tw-on-accent);color:var(--tw-accent);border-color:var(--tw-on-accent)}
-
-/* Zensical's own sticky pieces move below the injected bar. */
-.md-header{top: var(--sitebar-h)}
-.md-sidebar{top:calc(var(--sitebar-h) + 2.4rem)}
-.md-sidebar--primary,.md-sidebar--secondary{top:calc(var(--sitebar-h) + 2.4rem)}
-.md-main [id]{scroll-margin-top:calc(var(--sitebar-h) + 3.6rem)}
-
-/* Site pages: the small set of layout classes from the approved desktop and phone mockups. */
+/* Site pages: the small set of layout classes from the approved desktop and phone mockups. The bar's CSS lives in bar.css. */
 main#main{width:min(100%,1128px);margin:0 auto;padding:0 24px 64px;line-height:1.5}
 /* The approved homepage uses the mockup's 1280px inner measure; other pages keep the narrower measure. */
 main#main:has(> .hero){width:min(100%,1280px)}
@@ -185,24 +152,7 @@ html.tw-dark main#main .help a.btn:first-child{background:var(--tw-text);color:v
 html.tw-dark main#main .help a.btn:hover,html.tw-dark main#main .help a.btn:focus-visible{background:var(--tw-text-2);color:var(--tw-bg);border-color:var(--tw-text-2)}
 html.tw-dark main#main .help a.btn:focus-visible{outline-color:var(--tw-text)}
 
-@media (min-width:901px) and (max-width:1100px) {
-  .sitebar{gap:0;padding:0 12px}
-  .sitebar a{font-size:13px;padding:0 6px}
-  .sitebar .sitebar-gh{margin-left:4px;padding:0 8px}
-  .sitebar img{height:28px}
-}
 @media (max-width:900px) {
-  .sitebar{padding:0 16px;flex-wrap:nowrap;gap:8px}
-  .sitebar .home img{height:28px}
-  .sitemenu{flex:0 0 auto;margin-left:auto;max-width:calc(100% - 120px)}
-  .sitemenu > summary{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tw-hit);padding:0 16px;background:var(--tw-accent);color:var(--tw-on-accent);border:1px solid var(--tw-accent);font-weight:600}
-  .sitemenu::details-content{content-visibility:hidden}
-  .sitemenu[open]::details-content{content-visibility:visible}
-  .sitemenu > .sitemenu-list{display:none}
-  .sitemenu[open] > .sitemenu-list{position:absolute;left:0;right:0;top:100%;z-index:1001;display:flex;flex-direction:column;align-items:stretch;gap:0;max-width:100%;max-height:calc(100vh - var(--sitebar-h, 60px));overflow-y:auto;background:inherit;color:inherit;border:1px solid var(--tw-divider);box-shadow:0 14px 24px var(--tw-divider)}
-  .sitemenu[open] > .sitemenu-list > a{width:100%;min-height:var(--tw-hit);padding:0 16px;justify-content:flex-start;color:inherit;border:0;border-bottom:1px solid var(--tw-divider)}
-  .sitemenu[open] > .sitemenu-list > .sitebar-gh{margin-left:0;border:0;border-bottom:1px solid var(--tw-divider)}
-  .sitemenu[open] > .sitemenu-list > a:last-child{border-bottom:0}
   main#main{padding:0 16px 48px}
   html,body{overflow-x:clip}
   .hero{grid-template-columns:minmax(0,1fr);gap:28px;padding:32px 0 40px}

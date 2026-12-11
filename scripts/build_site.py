@@ -62,7 +62,18 @@ SITE_ASSETS = ('design/screens/12-school-morning-wall/readme-hero.png',) + tuple
     for folder in ('13-admin-slot-plan', '14-admin-vault', '15-admin-picture',
                    '16-admin-displays', '17-admin-templates', '18-admin-plugins')
     for size in ('light', 'light-1440', 'dark', 'dark-1440'))
+SITE_BAR_CSS = ('scripts/site/bar.css', 'site/bar.css')
 SITE_CSS = ('scripts/site/site.css', 'site/site.css')
+DEFAULT_BASE = '/wandbild/'
+SITE_REQUIRED = (
+    'design/fonts/hanken-grotesk-latin-400-normal.woff2',
+    'design/fonts/hanken-grotesk-latin-600-normal.woff2',
+    'design/fonts/hanken-grotesk-latin-800-normal.woff2',
+    'design/logo/lockup.svg',
+    'design/logo/lockup-on-dark.svg',
+    'design/tokens/tokens.css',
+    'design/tokens/wandbild-tokens.css',
+)
 
 
 class SiteError(Exception):
@@ -136,7 +147,11 @@ def inject_docs(out):
     for path in sorted((out / 'docs').rglob('*.html')):
         depth = len(path.relative_to(out).parts) - 1
         html = path.read_text(encoding='utf-8')
-        path.write_text(nav.inject(html, nav.prefix(depth)), encoding='utf-8')
+        try:
+            html = nav.inject(html, nav.prefix(depth))
+        except ValueError as error:
+            raise SiteError(f'{path.relative_to(out)}: {error}') from error
+        path.write_text(html, encoding='utf-8')
 
 
 def build_docs(out):
@@ -158,14 +173,24 @@ def build_docs(out):
 
 
 def site_base():
-    """SITE_BASE for the 404 page, with a trailing slash; defaults to the project's GitHub Pages path."""
-    base = os.environ.get('SITE_BASE', '/wandbild/')
-    return base if base.endswith('/') else base + '/'
+    """SITE_BASE for the 404 page; unset or empty defaults to the project's GitHub Pages path."""
+    base = os.environ.get('SITE_BASE')
+    if base is None or base == '':
+        return DEFAULT_BASE
+    if not (base.startswith('/') and base.endswith('/')):
+        raise SiteError(f'SITE_BASE must start and end with "/": got {base!r}')
+    return base
 
 
 def _changelog_body():
     """CHANGELOG.md without its first H1, rendered, with the site's H1 and a link to the file on GitHub."""
-    lines = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').splitlines()
+    source = ROOT / 'CHANGELOG.md'
+    if not source.is_file():
+        raise SiteError(f'{source.name} is missing')
+    try:
+        lines = source.read_text(encoding='utf-8').splitlines()
+    except OSError as error:
+        raise SiteError(f'{source.name} is missing') from error
     for number, line in enumerate(lines):
         if line.startswith('# '):
             del lines[number]
@@ -176,15 +201,18 @@ def _changelog_body():
 
 
 def build_site_pages(out, base):
-    """Write the site's own pages from scripts/site; base is only used by the 404 page."""
+    """Write the site's own pages from scripts/site; the 404 page is prefixed with base at every depth."""
     out = Path(out)
-    if not base.endswith('/'):
-        base += '/'
+    sources = {entry[0]: ROOT / 'scripts' / 'site' / entry[0] for entry in SITE_PAGES if entry[0]}
+    needed = [f'scripts/site/{source}' for source, path in sources.items() if not path.is_file()]
+    if not (ROOT / 'CHANGELOG.md').is_file():
+        needed.append('CHANGELOG.md')
+    if needed:
+        raise SiteError(f'{", ".join(needed)} is missing')
     for source, target, title, description, current in SITE_PAGES:
         depth = len(Path(target).parts) - 1
-        up = nav.prefix(depth)
-        body = (_changelog_body() if source is None else
-                (ROOT / 'scripts' / 'site' / source).read_text(encoding='utf-8'))
+        up = base if target == '404.html' else nav.prefix(depth)
+        body = _changelog_body() if source is None else sources[source].read_text(encoding='utf-8')
         body = body.replace('{up}', up)
         if source == '404.html':
             body = body.replace('{base}', base)
@@ -194,9 +222,9 @@ def build_site_pages(out, base):
 
 
 def copy_site_assets(out):
-    """Copy the screen images the site pages show and site.css; every one must exist in the repo."""
+    """Copy the screen images the site pages show and both stylesheets; every one must exist in the repo."""
     out = Path(out)
-    assets = tuple((name, name) for name in SITE_ASSETS) + (SITE_CSS,)
+    assets = tuple((name, name) for name in SITE_ASSETS) + (SITE_BAR_CSS, SITE_CSS)
     for source_name, target_name in assets:
         source = ROOT / source_name
         if not source.is_file():
@@ -204,6 +232,14 @@ def copy_site_assets(out):
         target = out / target_name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
+
+
+def check_site_files(out):
+    """The fonts, logos and tokens the built pages link to; a missing one names the file."""
+    out = Path(out)
+    for name in SITE_REQUIRED:
+        if not (out / name).is_file():
+            raise SiteError(f'{name} is missing')
 
 
 def is_site(out):
@@ -215,16 +251,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('out', type=Path)
     out = parser.parse_args().out.resolve()
+    base = site_base()
     if out.exists() and any(out.iterdir()) and not is_site(out):
         raise SystemExit(f'build_site: {out} is not empty and holds no earlier site build; give an empty or new folder')
     if out.exists():
         shutil.rmtree(out)
-    base = site_base()
     build_docs(out / 'docs')
     build_design(ROOT, out)
     build_site_pages(out, base)
     copy_site_assets(out)
     (out / MARKER).write_text('Built by scripts/build_site.py; the next build replaces this folder.\n', encoding='utf-8')
+    check_site_files(out)
 
 
 if __name__ == '__main__':

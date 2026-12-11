@@ -7,6 +7,9 @@ LINKS = (('Design', 'design/site/index.html'), ('Wireframes', 'design/site/wiref
          ('Docs', 'docs/'), ('Developers', 'docs/developer/'), ('Contribute', 'contribute/'),
          ('Roadmap', 'roadmap/'), ('Changelog', 'changelog/'), ('About', 'about/'))
 MARKER = 'data-sitebar'
+TOKENS = ('design/tokens/tokens.css', 'design/tokens/wandbild-tokens.css')
+BAR_CSS = 'site/bar.css'
+SITE_CSS = 'site/site.css'
 
 
 def prefix(depth):
@@ -28,11 +31,13 @@ def bar(up, current=None, dark=True):
     """The sticky bar; `current` is a LINKS label, or None on the homepage."""
     dark_source = (f'<source srcset="{up}design/logo/lockup-on-dark.svg" '
                    'media="(prefers-color-scheme: dark)">') if dark else ''
+    links = _links(up, current)
     return (f'<nav class="sitebar" aria-label="Site" {MARKER}>'
             f'<a class="home" href="{up}index.html"><picture>{dark_source}'
             f'<img src="{up}design/logo/lockup.svg" alt="Wandbild, home"></picture></a>'
+            f'<div class="sitebar-links">{links}</div>'
             '<details class="sitemenu"><summary>Menu</summary>'
-            f'<div class="sitemenu-list">{_links(up, current)}</div></details></nav>')
+            f'<div class="sitemenu-list">{links}</div></details></nav>')
 
 
 def footer(up):
@@ -60,6 +65,8 @@ def footer(up):
 
 def page(title, description, body, up, current=None):
     """A complete site page around `body`, whose {up} placeholder the caller has filled."""
+    # The 404 page has an absolute `up`, so even the skip link must start with SITE_BASE.
+    skip = f'{up}404.html#main' if up.startswith('/') else '#main'
     return ('<!DOCTYPE html>\n<html lang="en">\n<head>\n'
             '<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -67,25 +74,43 @@ def page(title, description, body, up, current=None):
             f'<meta name="description" content="{escape(description)}">\n'
             f'<link rel="stylesheet" href="{up}design/tokens/tokens.css">\n'
             f'<link rel="stylesheet" href="{up}design/tokens/wandbild-tokens.css">\n'
-            f'<link rel="stylesheet" href="{up}site/site.css">\n'
+            f'<link rel="stylesheet" href="{up}{BAR_CSS}">\n'
+            f'<link rel="stylesheet" href="{up}{SITE_CSS}">\n'
             '</head>\n<body>\n'
-            '<a class="skip" href="#main">Skip to content</a>\n'
+            f'<a class="skip" href="{skip}">Skip to content</a>\n'
             f'{bar(up, current)}\n'
             f'<main id="main">{body}</main>\n'
             f'{footer(up)}\n'
             '</body>\n</html>\n')
 
 
+def _drop_site_css(html, up):
+    """Remove a link to the site's own CSS: docs and design pages load the bar's CSS only."""
+    def drop(match):
+        tag = match.group(0)
+        href = re.search(r'\bhref=["\']([^"\']*)["\']', tag)
+        path = href.group(1) if href else ''
+        if path == up + SITE_CSS or (re.search(r'(?:^|/)site/site\.css$', path)
+                                    and 'design/' not in path):
+            return ''
+        return tag
+
+    return re.sub(r'<link\b[^>]*>', drop, html, flags=re.I)
+
+
 def inject(html, up):
-    """The built docs page with token links, site.css and one bar after its <body>; a marked page is unchanged."""
+    """The built docs page with token links, bar.css and one bar after its <body>; a marked page is unchanged."""
     if MARKER in html:
         return html
     head = re.search(r'</head\s*>', html, flags=re.I)
     body = re.search(r'<body\b[^>]*>', html, flags=re.I)
     if not head or not body or head.start() > body.start():
         raise ValueError('cannot add the site bar: no <head> before <body>')
+    html = _drop_site_css(html, up)
+    head = re.search(r'</head\s*>', html, flags=re.I)
+    body = re.search(r'<body\b[^>]*>', html, flags=re.I)
     links = ''
-    for path in ('design/tokens/tokens.css', 'design/tokens/wandbild-tokens.css', 'site/site.css'):
+    for path in TOKENS + (BAR_CSS,):
         href = up + path
         if f'href="{href}"' not in html:
             links += f'<link rel="stylesheet" href="{href}">'
@@ -98,8 +123,9 @@ def replace_bar(html, up, current):
     fresh = bar(up, current)
     html = re.sub(r'<nav\b(?=[^>]*\bclass="sitebar")[^>]*>.*?</nav>', lambda match: fresh,
                   html, count=1, flags=re.I | re.S)
+    html = _drop_site_css(html, up)
     head = re.search(r'</head\s*>', html, flags=re.I)
-    href = up + 'site/site.css'
+    href = up + BAR_CSS
     if head and f'href="{href}"' not in html:
         html = html[:head.start()] + f'<link rel="stylesheet" href="{href}">' + html[head.start():]
     return html
