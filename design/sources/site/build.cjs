@@ -1,7 +1,7 @@
 // The click-through of Wandbild's design for the public site: the clickable wireframes and the admin app in colour,
 // on one index page. Writes design/site/ and, in files.txt, every file the
-// click-through loads; scripts/build_site.py copies exactly those to _site/design/ and writes start.html as the
-// site's start page. Content is invented and every picture public domain, like all of design/.
+// click-through loads; scripts/build_site.py copies exactly those to _site/design/. The site's start page is
+// scripts/site/home.html. Content is invented and every picture public domain, like all of design/.
 // Usage: node design/sources/site/build.cjs <path to the playwright module>
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 if (!process.argv[2]) { console.error('Usage: node design/sources/site/build.cjs <path to the playwright module>'); process.exit(2); }
@@ -76,7 +76,7 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
 
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, 'thumbs'), { recursive: true });
-  const loaded = new Set(['design/site/index.html', 'design/site/blocks.html', 'design/site/wireframes.html', 'design/site/nav.js', 'design/site/start.html']);
+  const loaded = new Set(['design/site/index.html', 'design/site/blocks.html', 'design/site/wireframes.html', 'design/site/nav.js']);
 
   // the clickable wireframes, from the same script as the review dummy
   const r = spawnSync('node', [path.join(D, 'sources/mockups/dummy/proto.cjs'), D, path.join(OUT, 'wireframes.html')], { encoding: 'utf8', timeout: 120000 });
@@ -164,16 +164,6 @@ h1{font-size:34px;line-height:1.2;margin:16px 0 8px}h2{font-size:22px;margin:40p
 </main></body></html>
 `);
 
-  fs.writeFileSync(path.join(OUT, 'start.html'), `${HEAD('Wandbild', 'design/', BAR('', ''))}
-<h1>Wandbild</h1>
-<p>A frame TV becomes a wall that changes through the day: art, the day's plan for the family, what matters now. Self-hosted, open source.</p>
-<div class="grid">
-<div class="card"><a href="docs/"><b class="big">Documentation</b><span>Install, set up and use Wandbild.</span></a></div>
-<div class="card"><a href="design/site/index.html"><b class="big">How Wandbild looks</b><span>Click through the approved design of the admin app.</span></a></div>
-</div>
-</main></body></html>
-`);
-  // the start page loads the same three stylesheets as the index, and the logo
   const list = [...loaded].sort();
   for (const f of list) if (!f.startsWith('design/') || !fs.existsSync(path.join(D, '..', f))) throw new Error('bad path in the file list: ' + f);
   fs.writeFileSync(path.join(OUT, 'files.txt'), list.join('\n') + '\n');

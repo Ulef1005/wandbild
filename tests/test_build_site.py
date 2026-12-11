@@ -90,8 +90,8 @@ def test_the_repo_list_is_valid_and_the_admin_frames_get_the_menu_links(tmp_path
     out = tmp_path / "site"
     build_site.build_design(ROOT, out)
     listed = build_site.design_files(ROOT)
-    assert all((out / line).is_file() for line in listed if line != build_site.START)
-    assert not (out / build_site.START).exists()
+    assert all((out / line).is_file() for line in listed)
+    assert "design/site/start.html" not in listed  # the homepage is scripts/site/home.html
     frames = [line for line in listed if build_site.is_admin_frame(line)]
     assert len(frames) >= 16, frames  # AD01 to AD04 at four sizes each; later admin screens add more
     assert all(build_site.NAV in (out / line).read_text() for line in frames)
@@ -220,8 +220,7 @@ def test_the_design_pages_have_one_sitebar_and_mark_their_current_page(tmp_path)
     out = tmp_path / "site"
     build_site.build_design(ROOT, out)
     pages = [line for line in build_site.design_files(ROOT)
-             if Path(line).parent == Path("design/site") and line.endswith(".html")
-             and line != build_site.START]
+             if Path(line).parent == Path("design/site") and line.endswith(".html")]
     assert pages
     for line in pages:
         assert (out / line).read_text().count('<nav class="sitebar"') == 1, line
@@ -356,7 +355,7 @@ def test_docs_and_design_pages_load_only_the_bar_css(tmp_path):
     fake_docs(out)
     build_site.inject_docs(out)
     pages = list((out / "docs").rglob("*.html")) + [out / line for line in build_site.design_files(ROOT)
-        if Path(line).parent == Path("design/site") and line.endswith(".html") and line != build_site.START]
+        if Path(line).parent == Path("design/site") and line.endswith(".html")]
     assert pages
     for page in pages:
         html = page.read_text()
