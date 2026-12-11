@@ -217,7 +217,7 @@ const pairing = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h
 <div><h3 style="margin-top:var(--tw-s-4)">Pairing</h3>${pairSteps(2)}<p class="muted" style="margin-top:var(--tw-s-2)">The TV shows "Allow Wandbild?". If nothing happens in 60 s, check that the TV is on and press Pair again.</p>
 <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Cancel pairing</button></div></div></div></section></div></main>`;
 const webScreen = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1><button class="btn sm">Add a display</button></div>
-<div class="disp">${dlist('Kitchen tablet')}<section><h2 class="first">Kitchen tablet</h2>
+<div class="disp">${dlist('Kitchen tablet').replace('Web screen · showing ours · checked in 07:41', 'Web screen · not checked in yet')}<section><h2 class="first">Kitchen tablet</h2>
 ${once('Screen address', `http://192.0.2.5:8080/api/v1/displays/4/screen?token=${TOKEN}`, 'Open it in the device\'s browser, full screen. It holds this display\'s own token, so no other picture is reachable from it. Wandbild can\'t show it again: Make a new address revokes this one.')}
 <p style="margin-top:var(--tw-s-4)"><b>Unknown</b> <span class="muted">· not checked in yet. Once the page is open, it shows "showing ours".</span></p>
 <h2>Connection</h2><div class="two"><div><label class="f" for="n">Name</label><input type="text" id="n" value="Kitchen tablet">${kind('Web screen')}</div>
