@@ -42,7 +42,16 @@
   .sitebar .sitebar-links{display:none}
   .sitebar .sitemenu{display:block;max-width:calc(100% - 120px)}
   .sitebar .sitemenu > summary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;background:var(--tw-accent);color:var(--tw-on-accent);border:1px solid var(--tw-accent);font-weight:600}
-  .sitebar .sitemenu[open] > .sitemenu-list{position:static;max-height:calc(100vh - var(--sitebar-h))}
+  .sitebar .sitemenu[open] > .sitemenu-list{position:absolute;top:100%;left:0;right:0;max-height:calc(100vh - var(--sitebar-h));background:var(--tw-bg);color:var(--tw-text)}
+  .sitebar:is(body[data-md-color-scheme="slate"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-text);color:var(--tw-bg)}
+}
+@media (max-width:900px) and (prefers-color-scheme: dark) {
+  .sitebar:is(body[data-md-color-scheme="slate"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-bg);color:var(--tw-text)}
+  .sitebar:is(body[data-md-color-scheme="default"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-accent);color:var(--tw-on-accent)}
+}
+@media (max-width:900px) {
+  .sitebar:is(.tw-dark body[data-md-color-scheme="slate"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-bg);color:var(--tw-text)}
+  .sitebar:is(.tw-dark body[data-md-color-scheme="default"] *) .sitemenu[open] > .sitemenu-list{background:var(--tw-accent);color:var(--tw-on-accent)}
 }
 /* Only the sitebar: its desktop row, its phone <details> menu and their focus and light/dark ink. */
 /* Docs set body[data-md-color-scheme="slate"] .sitebar; the :is() rules above keep the bar's ink. */

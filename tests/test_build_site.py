@@ -434,3 +434,12 @@ def test_docs_pages_mark_docs_or_developers(tmp_path):
     build_site.inject_docs(tmp_path)
     assert '>Docs</a>' in (docs / "index.html").read_text().split('aria-current="page"', 1)[1][:200]
     assert '>Developers</a>' in (docs / "developer" / "index.html").read_text().split('aria-current="page"', 1)[1][:200]
+
+
+def test_the_open_phone_menu_drops_below_the_bar():
+    """On phones the open list sits under the sticky bar with its own background, never inside the 60px bar (#132)."""
+    css = (ROOT / "scripts/site/bar.css").read_text()
+    phone = css.split("@media (max-width:900px) {", 1)[1]
+    rule = phone.split(".sitebar .sitemenu[open] > .sitemenu-list{", 1)[1].split("}", 1)[0]
+    assert "position:absolute" in rule and "top:100%" in rule
+    assert "background:var(--tw-bg)" in rule
