@@ -9,7 +9,7 @@
 
 ![A TV on the wall on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right](design/screens/12-school-morning-wall/readme-hero.png)
 
-*An approved design for the school-morning screen, with an invented family (Mia, Jonas and Alex). The painting is public domain.*
+*A proposed design for the school-morning screen, with an invented family (Mia, Jonas and Alex). The painting is public domain.*
 
 > **Early stage, not ready to install yet.** Wandbild already runs every day on the maintainer's Samsung Frame TV, but it is set up from the command line, and much of what this page shows is designed, not built. We are looking for people to build it with us: see [Help build it](#help-build-it).
 
