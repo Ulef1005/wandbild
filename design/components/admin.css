@@ -155,3 +155,23 @@ table.sp th.slot input{margin-bottom:var(--tw-s-1)}
 .scr .tpa i{display:block;height:9%;background:#DDD3BF}
 .tpl{background:var(--tw-surface);border:1px solid var(--tw-divider);padding:var(--tw-s-3);margin-bottom:var(--tw-s-3)}.tpl.cur{border:2px solid var(--tw-accent)}.tpl .tv{margin-bottom:var(--tw-s-2)}
 .dl.pl .ok{display:flex;align-items:center;gap:var(--tw-s-1)}.dl.pl .ok .ic{width:16px;height:16px}.dl.pl>span{display:block}
+
+/* milestone 1: sign-in pages without the menu, a value shown once, read-only fields for Family, an empty screen */
+.ad-solo{max-width:440px;margin:0 auto;padding:var(--tw-s-8) var(--tw-gutter)}
+.ad-solo>img{height:32px;width:auto;margin-bottom:var(--tw-s-6)}
+.ad-solo .on-dark{display:none}
+.ad-solo h1{margin-bottom:var(--tw-s-2)}
+.ad-solo .note{margin:var(--tw-s-3) 0}
+.wb .ad-solo input[type=text]{font:inherit;color:var(--tw-text);background:var(--tw-surface);border:2px solid var(--tw-divider-strong);min-height:var(--tw-hit);width:100%;padding:0 var(--tw-s-2)}
+.note.once{border:2px solid var(--tw-accent);margin-bottom:var(--tw-s-4)}
+.note.once h3{margin-bottom:var(--tw-s-2)}
+.tok{display:flex;gap:var(--tw-s-2);align-items:center;background:var(--tw-surface);border:1px solid var(--tw-divider-strong);padding:var(--tw-s-1) var(--tw-s-1) var(--tw-s-1) var(--tw-s-2);margin-bottom:var(--tw-s-2)}
+.tok code{flex:1;min-width:0;font:inherit;font-weight:600;font-size:var(--tw-fs-small);overflow-wrap:anywhere}
+.meta.ro{font-size:var(--tw-fs-body);gap:var(--tw-s-2) var(--tw-s-4)}
+.meta.ro dt{color:var(--tw-text-muted)}
+.panel.empty{max-width:640px}
+.errt{color:var(--tw-danger)}
+.wb .btn[disabled]{border-style:dashed;color:var(--tw-text-muted);border-color:var(--tw-text-muted)}
+tr.gone td{color:var(--tw-text-muted)}
+@media (prefers-color-scheme: dark){html:not(.tw-light) .ad-solo .on-light{display:none}html:not(.tw-light) .ad-solo .on-dark{display:block}}
+.tw-dark .ad-solo .on-light{display:none}.tw-dark .ad-solo .on-dark{display:block}
