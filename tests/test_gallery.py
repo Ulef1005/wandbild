@@ -13,7 +13,7 @@ def test_every_real_plugin_folder_appears_once_and_loads():
     page, broken = gallery.build()
     assert broken == []  # a broken sample or manifest fails this check, and so CI
     names = [path.name for path in Path(plugins.__file__).parent.iterdir()
-             if path.is_dir() and not path.name.startswith(("_", "."))]
+             if path.is_dir() and not path.name.startswith(("_", ".")) and (path / "plugin.json").exists()]
     found = gallery.cards()
     assert [card.name for card in found] == sorted(names) and len(names) >= 3
     assert "_template" not in [card.name for card in found]
@@ -84,16 +84,19 @@ def test_a_folder_the_runner_would_refuse_is_red(folder):
     add(root, "board", "return {}", args="settings, now, inputs", reads=["nowhere"])
     add(root, "loose", "return {}")
     (root / "loose" / "__init__.py").rename(root / "loose" / "loose.py")
+    add(root, "fan", "return {}", args="settings, now, inputs", reads=["loose"])  # reads a folder the runner skips
+    add(root, "leaky", "return {}", extra="raise ValueError(__file__)")
+    (root / "leftover").mkdir()  # only a cache left of a removed plug-in: not a card
     page, broken = gallery.build(root, package)
-    assert broken == ["board", "loose"]
+    assert broken == ["board", "fan", "leaky", "loose"]
     assert "which no plug-in folder holds" in page and "no __init__.py" in page
-    assert str(root) not in page
+    assert str(root) not in page and "plugins/leaky/__init__.py" in page and "leftover" not in page
 
 
 def test_a_lone_surrogate_in_a_sample_does_not_break_the_page(folder):
     root, package = folder
     add(root, "odd", "return {}")
-    (root / "odd" / "sample.json").write_text('{"x": "\\ud800", "y": "Grüße"}')
+    (root / "odd" / "sample.json").write_text('{"x": "\\ud800", "y": "Grüße"}', encoding="utf-8")
     page, broken = gallery.build(root, package)
     assert broken == [] and "Grüße" in page
     page.encode("utf-8")  # what the response does
@@ -103,3 +106,9 @@ def test_folder_and_package_go_together(tmp_path):
     import pytest
     with pytest.raises(TypeError):
         gallery.cards(tmp_path)
+    with pytest.raises(TypeError):
+        gallery.cards(package="x")
+
+
+def test_a_missing_folder_is_an_empty_gallery(tmp_path):
+    assert gallery.cards(tmp_path / "gone", "x") == []

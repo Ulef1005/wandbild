@@ -1,7 +1,7 @@
 """The plug-in gallery (#88): one page with a card for every plug-in folder, built from its invented sample.
 
-Each GET loads the folders again (an author sees a change without a restart); it is a token-only
-developer page. It never goes through `compose`, so no vault picture and no fetched data can reach it. A folder that does not load
+Each GET reads the folders again, so a changed manifest or sample shows at once; a plug-in's code is
+imported once per process, so a code change needs a restart. It is a token-only developer page. It never goes through `compose`, so no vault picture and no fetched data can reach it. A folder that does not load
 shows as a red card with the reason, so a broken plug-in is seen instead of hidden; `build` returns those names too,
 and the test that runs `build` on the real folders fails on any of them.
 """
@@ -46,13 +46,18 @@ def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:
     plug-in no folder holds."""
     if (folder is None) != (package is None):
         raise TypeError("give folder and package together, or neither")
-    folder, package = folder or Path(plugins.__file__).parent, package or plugins.__name__
-    folders = sorted(path for path in folder.iterdir() if path.is_dir() and not path.name.startswith(("_", ".")))
-    names = {path.name for path in folders}
+    if folder is None:
+        folder, package = Path(plugins.__file__).parent, plugins.__name__
+    try:  # a folder that is a plug-in or meant to be one: it has a manifest or a package file
+        folders = sorted(path for path in folder.iterdir() if not path.name.startswith(("_", ".")) and path.is_dir()
+                         and ((path / "plugin.json").exists() or (path / "__init__.py").exists()))
+    except OSError:  # the folder went away or cannot be read: an empty gallery, not a failed page
+        return []
+    names = {path.name for path in folders if (path / "__init__.py").is_file()}  # what the runner sees
     found = []
     for path in folders:
         try:
-            if not (path / "__init__.py").is_file():
+            if path.name not in names:
                 raise ValueError("no __init__.py, so the runner never sees this folder")
             plugin = plugins.load(path, package)
             checked = plugin.manifest
@@ -64,9 +69,21 @@ def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:
                 lines = [*lines[:MAX_LINES], f"… {len(lines) - MAX_LINES} more lines"]
             found.append(Card(path.name, list(checked.sizes), list(checked.hosts), list(checked.reads), lines))
         except (Exception, SystemExit) as error:  # noqa: BLE001 - as discover: one broken plug-in never ends the page
-            reason = f"{type(error).__name__}: {error}".replace(str(folder), "plugins")  # no host path on the page
-            found.append(Card(path.name, error=reason))
+            found.append(Card(path.name, error=_reason(error, folder)))
     return found
+
+
+def _reason(error: BaseException, folder: Path) -> str:
+    """The error's type and text, with the plug-ins folder and the app's own folder cut, so no host path shows."""
+    try:
+        text = f"{type(error).__name__}: {error}"
+    except Exception:  # noqa: BLE001 - an exception whose text cannot be made
+        return type(error).__name__
+    for root, short in ((folder.resolve(), "plugins"), (folder, "plugins"),
+                        (Path(__file__).resolve().parent.parent, "wandbild-app")):
+        if root.is_absolute():
+            text = text.replace(str(root), short)
+    return text
 
 
 def _list(label: str, items: list[str]) -> str:
