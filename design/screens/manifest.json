@@ -246,7 +246,7 @@
         "light",
         "dark"
       ],
-      "approved": "2026-12-10",
+      "approved": "2026-12-11",
       "built": false
     },
     {
@@ -281,6 +281,278 @@
         "dark"
       ],
       "approved": "2026-12-10",
+      "built": false
+    },
+    {
+      "id": "AD07",
+      "folder": "19-admin-sign-in",
+      "screen": "Admin app: Sign in",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD08",
+      "folder": "20-admin-not-signed-in",
+      "screen": "Admin app: Sign in",
+      "state": "not signed in",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD09",
+      "folder": "21-admin-offline",
+      "screen": "Admin app: Sign in",
+      "state": "offline",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD10",
+      "folder": "22-admin-start",
+      "screen": "Admin app: Getting started",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD11",
+      "folder": "23-admin-displays-pairing",
+      "screen": "Admin app: Displays",
+      "state": "pairing",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD12",
+      "folder": "24-admin-displays-web",
+      "screen": "Admin app: Displays",
+      "state": "web screen",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD13",
+      "folder": "25-admin-displays-family",
+      "screen": "Admin app: Displays",
+      "state": "Family",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD14",
+      "folder": "26-admin-displays-empty",
+      "screen": "Admin app: Displays",
+      "state": "empty",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD15",
+      "folder": "27-admin-people",
+      "screen": "Admin app: People",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD16",
+      "folder": "28-admin-people-family",
+      "screen": "Admin app: People",
+      "state": "Family",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD17",
+      "folder": "29-admin-people-empty",
+      "screen": "Admin app: People",
+      "state": "empty",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD18",
+      "folder": "30-admin-settings",
+      "screen": "Admin app: Settings",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD19",
+      "folder": "33-admin-start-family",
+      "screen": "Admin app: Getting started",
+      "state": "Family",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD20",
+      "folder": "31-admin-settings-error",
+      "screen": "Admin app: Settings",
+      "state": "errors",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD21",
+      "folder": "34-admin-settings-family",
+      "screen": "Admin app: Settings",
+      "state": "Family",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD22",
+      "folder": "32-admin-api-access",
+      "screen": "Admin app: API access",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-11",
       "built": false
     }
   ]

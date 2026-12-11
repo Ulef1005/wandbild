@@ -25,7 +25,7 @@ Each part below is designed, with invented sample data; the screens shown are ap
 
 Every screen in one list: its state, a log of what it showed and why, pairing, how often it refreshes, and settings of its own or shared with the others. Each kind of display has an adapter behind one interface, so a new kind of screen is one new adapter.
 
-<img src="design/screens/16-admin-displays/light-1440.png" width="720" alt="The Displays page: three displays on the left, the selected one's state, log, connection, own-or-shared settings and sensors on the right">
+<img src="design/screens/16-admin-displays/light-1440.png" width="720" alt="The Displays page: four displays on the left, one not reachable; the selected one's picture now, Try now, its log, connection and pairing steps on the right">
 <br><sub><b>Designed</b>, not built yet</sub>
 
 **Today:** the Samsung Frame works, paired from the command line. A new kind of screen is one folder; see [Add a display](docs/developer/add-a-display.md). **Next:** a web screen that lets any device with a browser show Wandbild, such as a streaming box, a tablet or an e-paper display ([#52](https://github.com/Ulef1005/wandbild/issues/52)). **Open for you:** a Hisense CanvasTV adapter ([#53](https://github.com/Ulef1005/wandbild/issues/53), a good first issue), and any other screen you own.

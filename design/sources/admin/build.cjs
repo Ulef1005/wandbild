@@ -1,5 +1,5 @@
 // Writes the admin app's approved colour screens (#108): AD01 Slot plan, AD02 Vault, AD03 Picture, AD04 Displays,
-// AD05 Templates and AD06 Plug-ins into design/screens/13- to 18-, at 390 and 1440, light and dark; checks every frame at 320, 375, 390 and 1440: no sideways
+// AD05 Templates, AD06 Plug-ins and the milestone 1 screens AD07 to AD22 (sign-in, Start, Displays, People, Settings, API access) into design/screens/13- to 34-, at 390 and 1440, light and dark; checks every frame at 320, 375, 390 and 1440: no sideways
 // scroll, 44 px targets, one filled button, text contrast 4.5. Also exports the menu CO28, the tag pill CO29 and the icons
 // for components/build.cjs. Usage: node design/sources/admin/build.cjs <path to the playwright module>.
 // The content is invented and the pictures are the public-domain ones in screens/pics/ and blocks/pics/. Approved with
@@ -136,7 +136,7 @@ const picture = () => { const E = P('snow');
 <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox"> Screenshot or order template (never shown)</label>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Delete from the vault</button></div></section></div></main>`; };
 
-// ---------- AD04 Displays
+// ---------- AD04 Displays: in the milestone 1 block below
 // ---------- AD05 Templates (WF03): where art and data sit; which data goes where is set per slot
 // a template preview: the picture in its frame on the white wall, data areas as labelled boxes, a custom area dashed
 const tpv = (id, areas, art = 2, cols = false) => `<div class="tv"><div class="scr tpv"><div style="flex:${art};display:flex;justify-content:center">${fr(id)}</div><div class="tpa${cols ? ' cols2' : ''}">${areas.map(([k, t]) => `<div class="${k}"><span>${t}</span>${k === 'cust' ? '' : '<i></i><i></i><i></i>'}</div>`).join('')}</div></div></div>`;
