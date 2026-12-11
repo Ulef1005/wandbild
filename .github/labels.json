@@ -29,6 +29,5 @@
   {"name": "effort: L", "color": "1d1d7a", "description": "Roadmap score: a model change or several screens and sources"},
   {"name": "on-request", "color": "C5DEF5", "description": "Parked: built when an outside user asks for it"},
   {"name": "housekeeping", "color": "EDEDED", "description": "Repo upkeep, not a feature"},
-  {"name": "outside-request", "color": "57e7fe", "description": "Asked for by someone other than the maintainer; counted by the marketing measure of outside users"},
-  {"name": "decision", "color": "5319e7", "description": "A decision to record (ADR)"}
+  {"name": "outside-request", "color": "57e7fe", "description": "Asked for by someone other than the maintainer; counted by the marketing measure of outside users"}
 ]
