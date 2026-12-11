@@ -218,6 +218,6 @@ Derived, not approved on their own:
 - The preview-pane frames PP01 to PP07 showing the S6 school morning in their open room; the dark preview pane and its views (PP02 to PP05), the dark PP06 and PP07 and the dark CO25; the Thursday board in the 24 h view.
 - The dark CO21, the weights 400 and 600 on the documentation pages, the system monospace for their code, the long joke, and the timetable with numbers instead of times.
 - The pictures in the blocks are samples: the vault decides which picture stands for a word, so another picture for the same word needs no approval.
-- The admin screens AD01 to AD04 were approved with the owner's own pictures in a private review, which never come into the repo; the frames here carry the same layout with public-domain pictures, invented titles, tags and counts, and a documentation address (192.0.2.60).
+- The admin screens AD01 to AD03 were approved with the owner's own pictures in a private review (AD04 was redrawn for milestone 1 and approved again on 2026-12-11 with sample data), which never come into the repo; the frames here carry the same layout with public-domain pictures, invented titles, tags and counts, and a documentation address (192.0.2.60).
 
 Not confirmed: the Mini's colour and the side of its charging port are a guess.

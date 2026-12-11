@@ -26,6 +26,7 @@ const NAV = `// Links the menu of the admin frames AD01 to AD22 on the public si
     const b = e.target.closest('button,a'); if (!b) return;
     const t = (b.textContent || '').trim();
     if (t === 'Edit' && !location.pathname.includes('14-admin-vault')) return;
+    if (t === 'Start' && !b.closest('.ad-sub')) return; // a step's Start button on Getting started, not the Setup tab
     if (own(GO, t)) { e.preventDefault(); location.href = '../' + GO[t] + '/' + theme + (wide ? '-1440' : '') + '.html'; }
     else if (own(WF, t)) { e.preventDefault(); location.href = '../../site/wireframes.html#' + WF[t]; }
   });

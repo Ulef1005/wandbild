@@ -181,7 +181,7 @@ const plugins = () => `${menu('Plug-ins')}<main class="ad-main"><div class="ad-h
 const TOKEN = 'wb_SAMPLE-not-a-real-token-4f7Kq2Zr';
 const once = (what, value, help) => `<div class="note once" role="status"><h3>${what}, shown once</h3><div class="tok"><code>${value}</code><button class="btn sm">Copy</button></div><p class="muted">${help}</p></div>`;
 const solo = body => `<main class="ad-solo"><img class="on-light" src="${R}logo/lockup.svg" alt="Wandbild"><img class="on-dark" src="${R}logo/lockup-on-dark.svg" alt="Wandbild">${body}</main>`;
-const paste = `<label class="f" for="tk">Your token</label><input type="text" id="tk" placeholder="wb_…" autocomplete="off">
+const paste = `<label class="f" for="tk">Your token</label><input type="password" id="tk" placeholder="wb_…" autocomplete="off">
 <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">Sign in</button></div>
 <p class="muted" style="margin-top:var(--tw-s-4)">An Admin gives you a token in Setup › People. On a fresh install, the install step prints the first Admin token. This device keeps it, so you paste it once.</p>`;
 const signIn = () => solo(`<h1>Sign in</h1><p>Paste your token to plan what the wall shows.</p>${paste}`);
