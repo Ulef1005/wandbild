@@ -8,7 +8,7 @@ verified: 0.1
 For anyone who programs against Wandbild (API, command-line tool, MCP) or works on it. They follow the Google developer documentation style guide and have five page types: tutorial, how-to, concept, reference, and runbook.
 
 - [Code reference](code-reference.md) is generated from the docstrings.
-- [Add a plug-in](add-a-plugin.md): bring a new data source to Wandbild.
+- [Add a plug-in](add-a-plugin.md): bring a new data source to Wandbild; `GET /preview/gallery` shows every plug-in with its sample.
 - [Add a display](add-a-display.md): drive a new kind of screen.
 - [Build a plug-in with an AI coding assistant](build-a-plugin-with-ai.md): a prompt to paste, and the checks to run yourself.
 
