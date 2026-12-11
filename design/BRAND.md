@@ -166,11 +166,11 @@ The rule has been tried on seven pictures. A larger test comes with the Art Arch
 
 **Preview pane** (web app, `03-` to `07-`, `10-` and `11-`): the TV status (CO25) on top, then what the TV shows now and what comes next. The open room is the slot running now. 3 h, 12 h and 24 h set how far ahead it looks. The tag "Showing now" stays only while the TV shows what the playlist says; otherwise (not as planned, normal TV, something else, no answer) the room says until when its slot runs. When the TV does not answer, the bar says so; the pane has no notice of its own.
 
-**Admin app** (web app, `13-` to `18-`, AD01 to AD06): Slot plan, Vault, Picture, Displays, Templates and Plug-ins, the look for the admin app's other screens (the wireframes in [mockups/](mockups/README.md)). The menu CO28 on top. A slot's wall colour marks its row; a template is shown as a small TV with the white wall, the picture in its frame and grey bars for the data. A vault card is tinted by its kind and shows only the picture, its title and its tag pills; the rest is on the picture's own page. A TV that cannot be reached is red in the list.
+**Admin app** (web app, `13-` to `34-`, AD01 to AD22): Slot plan, Vault, Picture, Displays, Templates and Plug-ins, the look for the admin app's other screens (the wireframes in [mockups/](mockups/README.md)). The menu CO28 on top. A slot's wall colour marks its row; a template is shown as a small TV with the white wall, the picture in its frame and grey bars for the data. A vault card is tinted by its kind and shows only the picture, its title and its tag pills; the rest is on the picture's own page. A TV that cannot be reached is red in the list. Milestone 1 adds sign-in by token paste (with not signed in and offline), Getting started, Displays with pairing and a web screen, People with roles, Settings and API access (AD07 to AD22). A value shown once (a token, a screen address) sits in an accent-bordered box with Copy and is never shown again. A Family user sees the same Setup pages read-only, no API access, and Try now as its one button; the menu then says "[name] · Family".
 
-`screens/manifest.json` lists the admin app (AD01 to AD06, `web`), the preview pane (PP01 to PP07, `web`) and the TV screens (TV01 to TV04, `tv`: one size, no dark mode). The block examples are not in it, because they are not fixed screens.
+`screens/manifest.json` lists the admin app (AD01 to AD22, `web`), the preview pane (PP01 to PP07, `web`) and the TV screens (TV01 to TV04, `tv`: one size, no dark mode). The block examples are not in it, because they are not fixed screens.
 
-Approval: S1, S2, S3, S4, S5, S6, S7, AD01 to AD06. SUCCESS: Say, Express, Structure. Simplify is met for the school morning S7: the weather picture is gone and the artwork has the screen's left two thirds.
+Approval: S1, S2, S3, S4, S5, S6, S7, AD01 to AD22. SUCCESS: Say, Express, Structure. Simplify is met for the school morning S7: the weather picture is gone and the artwork has the screen's left two thirds.
 
 ## 8. Icons
 
@@ -218,6 +218,6 @@ Derived, not approved on their own:
 - The preview-pane frames PP01 to PP07 showing the S6 school morning in their open room; the dark preview pane and its views (PP02 to PP05), the dark PP06 and PP07 and the dark CO25; the Thursday board in the 24 h view.
 - The dark CO21, the weights 400 and 600 on the documentation pages, the system monospace for their code, the long joke, and the timetable with numbers instead of times.
 - The pictures in the blocks are samples: the vault decides which picture stands for a word, so another picture for the same word needs no approval.
-- The admin screens AD01 to AD04 were approved with the owner's own pictures in a private review, which never come into the repo; the frames here carry the same layout with public-domain pictures, invented titles, tags and counts, and a documentation address (192.0.2.60).
+- The admin screens AD01 to AD03 were approved with the owner's own pictures in a private review (AD04 was redrawn for milestone 1 and approved again on 2026-12-11 with sample data), which never come into the repo; the frames here carry the same layout with public-domain pictures, invented titles, tags and counts, and a documentation address (192.0.2.60).
 
 Not confirmed: the Mini's colour and the side of its charging port are a guess.

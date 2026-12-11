@@ -1,5 +1,5 @@
 // Writes the admin app's approved colour screens (#108): AD01 Slot plan, AD02 Vault, AD03 Picture, AD04 Displays,
-// AD05 Templates and AD06 Plug-ins into design/screens/13- to 18-, at 390 and 1440, light and dark; checks every frame at 320, 375, 390 and 1440: no sideways
+// AD05 Templates, AD06 Plug-ins and the milestone 1 screens AD07 to AD22 (sign-in, Start, Displays, People, Settings, API access) into design/screens/13- to 34-, at 390 and 1440, light and dark; checks every frame at 320, 375, 390 and 1440: no sideways
 // scroll, 44 px targets, one filled button, text contrast 4.5. Also exports the menu CO28, the tag pill CO29 and the icons
 // for components/build.cjs. Usage: node design/sources/admin/build.cjs <path to the playwright module>.
 // The content is invented and the pictures are the public-domain ones in screens/pics/ and blocks/pics/. Approved with
@@ -40,10 +40,11 @@ put('Style', ['Woodblock', 'Woodcut', 'Illustration', 'Photo', 'Abstract', 'Text
 const pill = (t, extra = '') => `<span class="tg tg-${OF[t] || 7}">${t}${extra}</span>`;
 
 const doc = (title, w, body) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Wandbild</title><meta name="frame-size" content="${w}"><link rel="stylesheet" href="${R}tokens/tokens.css"><link rel="stylesheet" href="${R}tokens/wandbild-tokens.css"><link rel="stylesheet" href="${R}components/components.css"><link rel="stylesheet" href="${R}components/admin.css"></head><body class="wb">${body}</body></html>\n`;
-const GROUPS = [['Plan', ['Slot plan', 'Day types', 'Preview']], ['Art', ['Import', 'Review', 'Vault', 'Selection', 'Tags']], ['Look', ['Templates', 'Art settings']], ['Data', ['Plug-ins', 'Relevance']], ['Setup', ['Start', 'Displays', 'People', 'Settings']]];
-const menu = cur => { const g = GROUPS.find(([, xs]) => xs.includes(cur));
-  return `<header class="ad-top"><nav class="ad-groups" aria-label="Sections">${GROUPS.map(([n]) => `<button${n === g[0] ? ' aria-current="true"' : ''}>${n}</button>`).join('')}</nav><span class="ad-logo"><img class="on-light" src="${R}logo/lockup.svg" alt="Wandbild"><img class="on-dark" src="${R}logo/lockup-on-dark.svg" alt="Wandbild"></span><button class="ad-acct">[Alex] · Sign out</button></header>
-<nav class="ad-sub" aria-label="${g[0]}">${g[1].map(x => `<button${x === cur ? ' aria-current="page"' : ''}>${x}</button>`).join('')}</nav>`; };
+const GROUPS = [['Plan', ['Slot plan', 'Day types', 'Preview']], ['Art', ['Import', 'Review', 'Vault', 'Selection', 'Tags']], ['Look', ['Templates', 'Art settings']], ['Data', ['Plug-ins', 'Relevance']], ['Setup', ['Start', 'Displays', 'People', 'Settings', 'API access']]];
+// A Family user (family = 1) sees every section, Setup without API access, and its name with the role.
+const menu = (cur, family) => { const g = GROUPS.find(([, xs]) => xs.includes(cur)), sub = family ? g[1].filter(x => x !== 'API access') : g[1];
+  return `<header class="ad-top"><nav class="ad-groups" aria-label="Sections">${GROUPS.map(([n]) => `<button${n === g[0] ? ' aria-current="true"' : ''}>${n}</button>`).join('')}</nav><span class="ad-logo"><img class="on-light" src="${R}logo/lockup.svg" alt="Wandbild"><img class="on-dark" src="${R}logo/lockup-on-dark.svg" alt="Wandbild"></span><button class="ad-acct">${family ? '[Sam] · Family' : '[Alex]'} · Sign out</button></header>
+<nav class="ad-sub" aria-label="${g[0]}">${sub.map(x => `<button${x === cur ? ' aria-current="page"' : ''}>${x}</button>`).join('')}</nav>`; };
 
 // a TV miniature: the white wall, the picture in a frame in its mat colour, grey bars for the data
 const fr = id => `<span class="fr" style="--m:${P(id).colour}"><img src="${R}${P(id).f}" alt=""></span>`;
@@ -135,27 +136,7 @@ const picture = () => { const E = P('snow');
 <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox"> Screenshot or order template (never shown)</label>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Delete from the vault</button></div></section></div></main>`; };
 
-// ---------- AD04 Displays
-const displays = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1><button class="btn sm">Add a display</button></div>
-<div class="disp"><aside><button class="dl" aria-current="true"><b>Hallway</b><span class="muted">The Frame · Art only, Evening Snow at Kambara · answered 07:42</span></button>
-<button class="dl"><b>Living room</b><span class="muted">The Frame · TV off until 18:00 (slot plan)</span></button>
-<button class="dl"><b>Kitchen</b><span class="err">Not reachable since 07:15</span><span class="muted"> Is the TV on and on the network?</span></button>
-<p class="muted">Apple TV and Hisense CanvasTV come later, as their own kinds.</p></aside>
-<section><h2 class="first">Hallway</h2>
-<div class="status"><section class="tvstate" aria-label="Now on this display"><div class="tv"><div class="scr mat" style="background:${P('snow').colour}">${fr('snow')}</div></div><p><b>Art only · Evening Snow at Kambara</b><small>Slot Early, School day · since 06:00 · answered 07:42</small></p></section></div>
-<h2>What happened</h2><table class="t"><tbody>${[['07:42', 'Picture changed: Evening Snow at Kambara (rule Winter)'], ['06:00', 'Slot Early started'], ['05:58', 'Presence sensor woke the display'], ['22:00', 'Slot Night: TV off']].map(r => `<tr><td style="width:72px">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
-<div class="two"><div><h2>Connection</h2><label class="f" for="k">Kind</label><select id="k"><option>Samsung The Frame</option><option disabled>Apple TV (later)</option></select>
-<label class="f" for="ip">Network address</label><input type="text" id="ip" value="192.0.2.60">
-<ol class="steps"><li><span>TV on, same network</span><span class="muted done">${ic('done')}Done</span></li><li><span>Pair</span><span class="muted done">${ic('done')}Done</span></li><li><span>Allow with the remote</span><span class="muted done">${ic('done')}Done</span></li></ol>
-<p class="muted" style="margin-top:var(--tw-s-2)">The TV reports 3840 × 2160 and Art Mode.</p>
-<label class="f" for="rf">Refresh the screen</label><select id="rf"><option>Every 5 min</option><option>Every 1 min</option><option>Every 15 min</option><option>Every hour</option><option>Only when the slot or its data change</option></select>
-<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn sm">Show a test picture</button></div></div>
-<div><h2>Own or shared</h2><table class="t"><tbody>${[['Slot plan', 1], ['Slot names and times', 0], ['Art selection rules', 0], ['Art settings', 1]].map(([n, own]) => `<tr><td>${n}</td><td style="width:170px"><div class="range" role="group" aria-label="${n}"><button aria-pressed="${!!own}">Own</button><button aria-pressed="${!own}">Shared</button></div></td></tr>`).join('')}</tbody></table>
-<p class="muted" style="margin-top:var(--tw-s-2)">Templates, tags, plug-ins and people are always shared. Own starts as a copy.</p>
-<h2>Sensors</h2><table class="t"><tbody>${[['Presence', 'Wakes the display; off after 10 min with nobody'], ['Motion', 'Refreshes the screen at once'], ['Light', 'Brightness follows the room; off below 5 lx']].map(([n, d], i) => `<tr><td><b>${n}</b><div class="muted">${d}</div></td><td style="width:72px"><label class="chk"><input type="checkbox"${i < 2 ? ' checked' : ''}> On</label></td><td style="width:72px"><button class="btn sm">Edit</button></td></tr>`).join('')}</tbody></table>
-<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn sm">Add a sensor</button></div></div></div>
-<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove this display</button></div></section></div></main>`;
-
+// ---------- AD04 Displays: in the milestone 1 block below
 // ---------- AD05 Templates (WF03): where art and data sit; which data goes where is set per slot
 // a template preview: the picture in its frame on the white wall, data areas as labelled boxes, a custom area dashed
 const tpv = (id, areas, art = 2, cols = false) => `<div class="tv"><div class="scr tpv"><div style="flex:${art};display:flex;justify-content:center">${fr(id)}</div><div class="tpa${cols ? ' cols2' : ''}">${areas.map(([k, t]) => `<div class="${k}"><span>${t}</span>${k === 'cust' ? '' : '<i></i><i></i><i></i>'}</div>`).join('')}</div></div></div>`;
@@ -196,7 +177,122 @@ const plugins = () => `${menu('Plug-ins')}<main class="ad-main"><div class="ad-h
 <p class="muted" style="margin-top:var(--tw-s-1)">Last test: pollen_birch = 2, pollen_grass = 0.</p>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove this plug-in</button></div></section></div></main>`;
 
-const SCREENS = [['13-admin-slot-plan', 'Slot plan', slotPlan], ['14-admin-vault', 'Vault', vault], ['15-admin-picture', 'Picture', picture], ['16-admin-displays', 'Displays', displays], ['17-admin-templates', 'Templates', templates], ['18-admin-plugins', 'Plug-ins', plugins]];
+// ---------- Milestone 1 (#4–#10, #52): sign-in, Start, Displays, People, Settings, API access, empty states. Family sees Setup without its buttons; Try now is its one button.
+const TOKEN = 'wb_SAMPLE-not-a-real-token-4f7Kq2Zr';
+const once = (what, value, help) => `<div class="note once" role="status"><h3>${what}, shown once</h3><div class="tok"><code>${value}</code><button class="btn sm">Copy</button></div><p class="muted">${help}</p></div>`;
+const solo = body => `<main class="ad-solo"><img class="on-light" src="${R}logo/lockup.svg" alt="Wandbild"><img class="on-dark" src="${R}logo/lockup-on-dark.svg" alt="Wandbild">${body}</main>`;
+const paste = `<label class="f" for="tk">Your token</label><input type="password" id="tk" placeholder="wb_…" autocomplete="off">
+<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">Sign in</button></div>
+<p class="muted" style="margin-top:var(--tw-s-4)">An Admin gives you a token in Setup › People. On a fresh install, the install step prints the first Admin token. This device keeps it, so you paste it once.</p>`;
+const signIn = () => solo(`<h1>Sign in</h1><p>Paste your token to plan what the wall shows.</p>${paste}`);
+const notSignedIn = () => solo(`<h1>Not signed in</h1><div class="note err"><p><b>This device's token was revoked or is wrong.</b></p><p class="muted">Ask an Admin for a new one, then paste it here.</p></div>${paste}`);
+const offline = () => solo(`<h1>Wandbild can't be reached</h1><p>The app works on the home network only. Connect to the home Wi-Fi, then try again.</p><div class="row" style="margin-top:var(--tw-s-4)"><button class="btn pri">Try again</button></div>`);
+
+const STEPS = [['Secrets', 'Type the tokens and keys once', 1], ['Home Assistant', 'Connect it for the calendar', 1], ['AI for tagging', 'Pick a provider and a model', 1], ['A display', 'Pair the TV with its remote, or open a web screen', 0], ['People', 'Add the family; give a token to whoever signs in', 0], ['Pictures', 'Import the first pictures', 0], ['Day types and slot plan', 'Check what the TV shows when; the defaults work', 0]];
+const start = fam => () => `${menu('Start', fam)}<main class="ad-main"><div class="ad-h"><h1>Getting started</h1><small>3 of 7 done</small></div>
+<div class="two"><ol class="steps">${STEPS.map(([n, d, ok], i) => `<li><span><b>${n}</b><span class="src">${d}</span></span>${ok ? `<span class="row tight"><span class="muted done">${ic('done')}Done</span>${fam ? '' : '<button class="btn sm">Change</button>'}</span>` : fam ? '<span class="muted">Open</span>' : `<button class="btn sm${i === 3 ? ' pri' : ''}">Start</button>`}</li>`).join('')}</ol>
+<div><h2 class="first">What you need</h2><p>A Samsung The Frame or any screen with a browser on the home network, Home Assistant for the calendar, a key for the AI, and a few pictures.</p>
+<p class="muted" style="margin-top:var(--tw-s-3)">${fam ? 'An Admin does these steps; you can follow along here.' : 'This page stays under Setup › Start. Until every step is done, the slot plan shows a reminder.'}</p></div></div></main>`;
+
+// Displays: the list says the state and the reason; the edit side is Admin only
+const DL = [['Hallway', 'The Frame · Evening Snow at Kambara · answered 07:42'], ['Living room', 'The Frame · TV off until 18:00 (slot plan)'], ['Kitchen', null], ['Kitchen tablet', 'Web screen · showing ours · checked in 07:41']];
+const dlist = (cur, extra = '') => `<aside>${DL.map(([n, d]) => `<button class="dl"${n === cur ? ' aria-current="true"' : ''}><b>${n}</b>${d ? `<span class="muted">${d}</span>` : '<span class="err">Not reachable since 07:15</span><span class="muted"> Is the TV on and on the network?</span>'}</button>`).join('')}${extra}<p class="muted">Apple TV and Hisense CanvasTV come later, as their own kinds.</p></aside>`;
+const LOG = [['07:42', 'Picture changed: Evening Snow at Kambara'], ['06:00', 'Slot Early started'], ['22:00', 'Slot Night: TV off'], ['18:00', 'Slot Evening started']];
+const now = (family) => `<div class="status"><section class="tvstate" aria-label="Now on this display"><div class="tv"><div class="scr mat" style="background:${P('snow').colour}">${fr('snow')}</div></div><p><b>Art Mode · Evening Snow at Kambara</b><small>Slot Early, School day · since 06:00 · answered 07:42</small></p></section></div>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Try now</button><span class="muted">Checks the TV and shows the right picture at once.</span></div>
+<h2>What happened</h2><table class="t"><tbody>${LOG.map(r => `<tr><td style="width:72px">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>${family ? '' : '<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Show the whole log</button></div>'}`;
+const pairSteps = st => `<ol class="steps">${['Turn the TV on, on the same network as Wandbild', 'Press Pair', 'On the TV, choose Allow with the remote'].map((t, i) => `<li><span>${t}</span>${i < st ? `<span class="muted done">${ic('done')}Done</span>` : i === st ? '<span class="muted">Waiting, 48 s left</span>' : '<span class="muted">Next</span>'}</li>`).join('')}</ol>`;
+const kind = k => `<label class="f" for="k">Kind</label><select id="k"><option>${k}</option><option>${k === 'Web screen' ? 'Samsung The Frame' : 'Web screen'}</option><option disabled>Apple TV (later)</option></select>`;
+const displays = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1><button class="btn sm">Add a display</button></div>
+<div class="disp">${dlist('Hallway')}<section><h2 class="first">Hallway</h2>${now()}
+<h2>Connection</h2><div class="two"><div><label class="f" for="n">Name</label><input type="text" id="n" value="Hallway">${kind('Samsung The Frame')}
+<label class="f" for="ip">Network address</label><input type="text" id="ip" value="192.0.2.60"></div>
+<div><h3 style="margin-top:var(--tw-s-4)">Pairing</h3>${pairSteps(3)}<p class="muted" style="margin-top:var(--tw-s-2)">Paired 3 Dec. The TV reports 3840 × 2160 and Art Mode. Its token is kept as a secret, set by pairing.</p>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Pair again</button></div></div></div>
+<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove this display</button></div></section></div></main>`;
+const pairing = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1></div>
+<div class="disp">${dlist('', '<button class="dl" aria-current="true"><b>Bedroom</b><span class="muted">The Frame · pairing, step 3 of 3</span></button>')}<section><h2 class="first">Add a display: Bedroom</h2>
+<div class="two"><div><label class="f" for="n">Name</label><input type="text" id="n" value="Bedroom">${kind('Samsung The Frame')}
+<label class="f" for="ip">Network address</label><input type="text" id="ip" value="192.0.2.62"></div>
+<div><h3 style="margin-top:var(--tw-s-4)">Pairing</h3>${pairSteps(2)}<p class="muted" style="margin-top:var(--tw-s-2)">The TV shows "Allow Wandbild?". If nothing happens in 60 s, check that the TV is on and press Pair again.</p>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Cancel pairing</button></div></div></div></section></div></main>`;
+const webScreen = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1><button class="btn sm">Add a display</button></div>
+<div class="disp">${dlist('Kitchen tablet').replace('Web screen · showing ours · checked in 07:41', 'Web screen · not checked in yet')}<section><h2 class="first">Kitchen tablet</h2>
+${once('Screen address', `http://192.0.2.5:8080/api/v1/displays/4/screen?token=${TOKEN}`, 'Open it in the device\'s browser, full screen. It holds this display\'s own token, so no other picture is reachable from it. Wandbild can\'t show it again: Make a new address revokes this one.')}
+<p style="margin-top:var(--tw-s-4)"><b>Unknown</b> <span class="muted">· not checked in yet. Once the page is open, it shows "showing ours".</span></p>
+<h2>Connection</h2><div class="two"><div><label class="f" for="n">Name</label><input type="text" id="n" value="Kitchen tablet">${kind('Web screen')}</div>
+<div><p class="muted" style="margin-top:var(--tw-s-4)">The page shows this display's picture full screen and changes by itself with the slot. In an off slot it goes black.</p><div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Make a new address</button></div></div></div>
+<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove this display</button></div></section></div></main>`;
+const ro = rows => `<dl class="meta ro">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const displaysFamily = () => `${menu('Displays', 1)}<main class="ad-main"><div class="ad-h"><h1>Displays</h1></div>
+<div class="disp">${dlist('Kitchen')}<section><h2 class="first">Kitchen</h2>
+<div class="note err"><p><b>Not reachable since 07:15</b></p><p class="muted">Is the TV on and on the network? Wandbild tries again every minute.</p><div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Try now</button></div></div>
+<h2>What happened</h2><table class="t"><tbody>${[['07:15', 'No answer from the TV'], ['06:00', 'Slot Early started'], ['22:00', 'Slot Night: TV off']].map(r => `<tr><td style="width:72px">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
+<h2>Connection</h2>${ro([['Kind', 'Samsung The Frame'], ['Network address', '192.0.2.61'], ['Paired', '3 Dec']])}
+<p class="muted" style="margin-top:var(--tw-s-3)">You can see the displays and press Try now. An Admin changes them.</p></section></div></main>`;
+const empty = (cur, title, h, p, b) => `${menu(cur)}<main class="ad-main"><div class="ad-h"><h1>${title}</h1></div><div class="panel empty"><h2 class="first">${h}</h2><p>${p}</p><div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">${b}</button></div></div></main>`;
+const displaysEmpty = () => empty('Displays', 'Displays', 'No display yet', 'Turn the TV on and keep it on the same network as Wandbild. Pairing takes three steps and the TV remote. A tablet or any screen with a browser can be a web screen instead.', 'Add a display');
+const peopleEmpty = () => empty('People', 'People', 'No people yet', 'Timetables, birthdays and drawings need people. Children usually need no sign-in. You are signed in as the first Admin.', 'Add a person');
+
+// People: the role lives on the person's caller; choosing Family or Admin makes a token, shown once
+const PEOPLE = [['Alex', 'Adult · Admin'], ['Sam', 'Adult · Family'], ['Mia', 'Child · no sign-in'], ['Jonas', 'Child · no sign-in'], ['Oma Lisi', 'Guest · birthday only']];
+const plist = cur => `<aside>${PEOPLE.map(([n, d]) => `<button class="dl"${n === cur ? ' aria-current="true"' : ''}><b>${n}</b><span class="muted">${d}</span></button>`).join('')}</aside>`;
+const rng = (label, xs, on) => `<div class="range" role="group" aria-label="${label}">${xs.map(x => `<button aria-pressed="${x === on}">${x}</button>`).join('')}</div>`;
+const ROLES = `<h2>Roles</h2><table class="t"><thead><tr><td></td><td style="width:80px"><b>Family</b></td><td style="width:80px"><b>Admin</b></td></tr></thead><tbody>${[['See every screen except API access', 1, 1], ['Try now on a display', 1, 1], ['Add, change or remove anything', 0, 1]].map(([k, f, a]) => `<tr><td>${k}</td>${[f, a].map(x => `<td>${x ? `<span class="done">${ic('done')}Yes</span>` : 'No'}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="muted" style="margin-top:var(--tw-s-2)">At least one Admin always stays.</p>`;
+const people = () => `${menu('People')}<main class="ad-main"><div class="ad-h"><h1>People</h1><button class="btn sm">Add a person</button></div>
+<div class="disp">${plist('Sam')}<section><h2 class="first">Sam</h2>
+${once('Sam\'s token', TOKEN, 'Paste it once on Sam\'s phone or laptop. Wandbild can\'t show it again. No sign-in revokes it.')}
+<div class="two"><div><label class="f" for="n">Name on the TV</label><input type="text" id="n" value="Sam">
+<label class="f">Kind</label>${rng('Kind', ['Child', 'Adult', 'Guest'], 'Adult')}
+<label class="f" for="c">Colour on the TV</label><select id="c"><option>None</option><option>Plum</option><option>Teal</option></select>
+<label class="f" for="bd">Birthday</label><input type="text" id="bd" value="3 May">
+<label class="f">Sign-in</label>${rng('Sign-in', ['No sign-in', 'Family', 'Admin'], 'Family')}</div><div>${ROLES}</div></div>
+<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove Sam</button></div></section></div></main>`;
+const peopleFamily = () => `${menu('People', 1)}<main class="ad-main"><div class="ad-h"><h1>People</h1></div>
+<div class="disp">${plist('Mia')}<section><h2 class="first">Mia</h2>${ro([['Kind', 'Child'], ['Colour on the TV', '<span class="sw" style="background:var(--wb-child-1)"></span>Plum'], ['Birthday', '14 March'], ['Sign-in', 'No sign-in']])}
+<p class="muted" style="margin-top:var(--tw-s-3)">You can see the household. An Admin changes it.</p>${ROLES}</section></div></main>`;
+
+// Settings: secrets are written once and never shown; each connection has its state and a test
+const SECRETS = [['HA_LONG_LIVED_TOKEN', 'Set 3 Dec', 'Home Assistant'], ['ANTHROPIC_API_KEY', 'Set 3 Dec', 'AI for tagging'], ['WANDBILD_CAL_SCHOOL', 'Set 4 Dec', 'School calendar'], ['FRAME_HALLWAY_TOKEN', 'Set by pairing', 'Display Hallway'], ['TELEGRAM_BOT_TOKEN', 'Missing', 'Notices: stopped']];
+const conn = (bad, ok, err, help) => bad ? `<div class="note err"><p><b>${err}</b></p><p class="muted">${help}</p></div>` : `<p class="done"><span class="done">${ic('done')}</span><b>${ok}</b></p>`;
+const settings = (bad, fam) => () => fam ? settingsFamily() : `${menu('Settings')}<main class="ad-main"><div class="ad-h"><h1>Settings</h1></div>
+<div class="two"><section><h2 class="first">Secrets</h2><table class="t"><tbody>${SECRETS.map(([n, st, u]) => `<tr><td style="overflow-wrap:anywhere"><b>${n}</b><span class="src">${u}</span></td><td style="width:110px">${st === 'Missing' ? '<b class="errt">Missing</b>' : st}</td><td style="width:120px">${st === 'Set by pairing' ? '<span class="muted">On Displays</span>' : `<button class="btn sm">${st === 'Missing' ? 'Set value' : 'Replace'}</button>`}</td></tr>`).join('')}</tbody></table>
+<p class="muted" style="margin-top:var(--tw-s-2)">You type a value once. Wandbild keeps it encrypted on the server and never shows it again; other screens name the secret, never its value.</p></section>
+<section><h2 class="first">Home Assistant</h2>${conn(bad, 'Connected · Home Assistant 2026.12.1 · tested 07:40', 'Offline: Home Assistant does not answer · since 07:15', 'The calendar waits, and day types fall back to Free day. Wandbild tries again every 5 minutes.')}
+<label class="f" for="ha">Address</label><input type="text" id="ha" value="http://192.0.2.10:8123">
+<p class="muted" style="margin-top:var(--tw-s-2)">Token: HA_LONG_LIVED_TOKEN from Secrets, made for a Home Assistant user just for Wandbild.</p>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Test the connection</button></div>
+<h3 style="margin-top:var(--tw-s-4)">Uses it</h3><p class="muted">Calendar (day types)</p></section></div>
+<div class="two" style="margin-top:var(--tw-s-5)"><section><h2 class="first">AI for tagging</h2>${conn(bad, 'Connected · tested 07:40', 'Not allowed: ANTHROPIC_API_KEY was refused at 06:40', 'Art import is paused. Replace the value in Secrets.')}
+<label class="f">Provider</label>${rng('Provider', ['Anthropic', 'OpenRouter', 'On the device'], 'Anthropic')}
+<label class="f" for="m">Model</label><select id="m"><option>Claude Sonnet 5.5</option><option>Claude Haiku 5.5</option><option>Claude Opus 5.5</option></select>
+<p class="muted" style="margin-top:var(--tw-s-2)">Key: ANTHROPIC_API_KEY from Secrets.</p>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Test the connection</button></div></section>
+<section><h2 class="first">Where the pictures go</h2><p>With Anthropic or OpenRouter, each new picture is sent to that provider to be tagged.</p><p class="muted" style="margin-top:var(--tw-s-2)">On the device: no picture leaves the house. It needs a Mac running the Wandbild helper.</p></section></div>
+<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button></div></main>`;
+
+const settingsFamily = () => `${menu('Settings', 1)}<main class="ad-main"><div class="ad-h"><h1>Settings</h1></div>
+<div class="two"><section><h2 class="first">Secrets</h2><table class="t"><tbody>${SECRETS.map(([n, st, u]) => `<tr><td style="overflow-wrap:anywhere"><b>${n}</b><span class="src">${u}</span></td><td style="width:130px">${st === 'Missing' ? '<b class="errt">Missing</b>' : st}</td></tr>`).join('')}</tbody></table></section>
+<section><h2 class="first">Connections</h2>${ro([['Home Assistant', 'Connected · 2026.12.1 · tested 07:40'], ['AI for tagging', 'Anthropic · Connected · tested 07:40']])}
+<p class="muted" style="margin-top:var(--tw-s-3)">You can see what is set up. An Admin changes it.</p></section></div></main>`;
+
+// API access: Admin only; display tokens are on each display
+const CALLERS = [['Alex', 'Admin', 'Person · 3 Dec', '07:42', 'last'], ['Sam', 'Family', 'Person · 10 Dec', '07:30'], ['Home Assistant', 'Family', '4 Dec', '07:40'], ['Shortcuts', 'Family', 'just now', 'never']];
+const api = () => `${menu('API access')}<main class="ad-main"><div class="ad-h"><h1>API access</h1></div>
+<div class="plan"><section>${once('Shortcuts\' token', TOKEN, 'Paste it into the caller. Wandbild can\'t show it again.')}
+<table class="t" style="margin-top:var(--tw-s-4)"><thead><tr><td><b>Caller</b></td><td><b>Role</b></td><td class="only-d"><b>Created</b></td><td><b>Last used</b></td><td></td></tr></thead><tbody>${CALLERS.map(([n, r, c, u, last]) => `<tr><td><b>${n}</b><span class="src only-m">${c}</span></td><td>${r}</td><td class="only-d">${c}</td><td>${u}</td><td style="width:120px">${last ? '<button class="btn sm" disabled>Revoke</button><span class="src">The last Admin stays</span>' : '<button class="btn sm">Revoke</button>'}</td></tr>`).join('')}
+<tr class="gone"><td><b>Old backup script</b></td><td>Admin</td><td class="only-d">1 Dec</td><td colspan="2">Revoked 5 Dec</td></tr></tbody></table>
+<p class="muted" style="margin-top:var(--tw-s-2)">Revoking takes effect at the caller's next call. Display tokens are on each display, under Displays.</p></section>
+<section class="panel"><h2 class="first">Create a caller</h2><p class="muted">For Home Assistant, a script or a shortcut. People get their token in People.</p>
+<label class="f" for="cn">Name</label><input type="text" id="cn" value="" placeholder="Backup script">
+<label class="f">Role</label>${rng('Role', ['Family', 'Admin'], 'Family')}
+<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">Create</button></div></section></div></main>`;
+
+const SCREENS = [['13-admin-slot-plan', 'Slot plan', slotPlan], ['14-admin-vault', 'Vault', vault], ['15-admin-picture', 'Picture', picture], ['16-admin-displays', 'Displays', displays], ['17-admin-templates', 'Templates', templates], ['18-admin-plugins', 'Plug-ins', plugins],
+  ['19-admin-sign-in', 'Sign in', signIn], ['20-admin-not-signed-in', 'Not signed in', notSignedIn], ['21-admin-offline', 'Wandbild can\'t be reached', offline], ['22-admin-start', 'Getting started', start(0)], ['33-admin-start-family', 'Getting started', start(1)],
+  ['23-admin-displays-pairing', 'Displays', pairing], ['24-admin-displays-web', 'Displays', webScreen], ['25-admin-displays-family', 'Displays', displaysFamily], ['26-admin-displays-empty', 'Displays', displaysEmpty],
+  ['27-admin-people', 'People', people], ['28-admin-people-family', 'People', peopleFamily], ['29-admin-people-empty', 'People', peopleEmpty],
+  ['30-admin-settings', 'Settings', settings(0)], ['31-admin-settings-error', 'Settings', settings(1)], ['34-admin-settings-family', 'Settings', settings(0, 1)], ['32-admin-api-access', 'API access', api]];
 // For components/build.cjs: the menu, a tag pill row and the icon sheet, with the same markup as the screens.
 module.exports = { ICON, ic, menu, pill, TOPIC };
 
