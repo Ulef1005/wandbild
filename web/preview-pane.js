@@ -1,5 +1,5 @@
 // The preview pane: the coming slots, the screen showing now and a large preview in a TV frame.
-// Read-only: it only GETs /preview, and the TV status on top (tv-status.js) only GETs /tv. Its own module, so the admin PWA can embed it.
+// Read-only: it only GETs /api/v1/preview, and the TV status on top (tv-status.js) only GETs /api/v1/displays. Its own module, so the admin PWA can embed it.
 // Art Mode and the switched-off TV have no picture of ours: their rooms draw the approved states of CO03 and CO04.
 // Only a slot with the TV switched off cannot be chosen.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
@@ -71,7 +71,7 @@ export function PreviewPane({ token, at = '' }) {
     const controller = new AbortController();
     setFailed(false);
     const query = new URLSearchParams({ hours: String(hours), ...(at ? { at } : {}) });
-    fetch(`/preview?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal })
+    fetch(`/api/v1/preview?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal })
       .then(response => { if (!response.ok) throw new Error('Preview failed'); return response.json(); })
       .then(body => { setData({ ...body, asked: at }); setFailed(false); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });

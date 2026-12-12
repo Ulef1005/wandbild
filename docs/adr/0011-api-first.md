@@ -33,6 +33,10 @@ Option 2. Every Wandbild function is one versioned API route. The admin app is o
   - the auth scheme for the admin app itself (a stored token, or a sign-in that issues one);
   - the exact version prefix.
 
+## Note, 2026-12-12
+
+The version prefix is `/api/v1`. Callers, roles and the stored token hashes are decided in [ADR 0014](0014-callers-and-roles.md). The admin app's own sign-in is #5.
+
 ## Links
 
 [docs/contract.md](../contract.md), [ADR 0007](0007-data-model-and-engine.md).

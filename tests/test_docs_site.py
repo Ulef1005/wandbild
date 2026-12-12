@@ -47,3 +47,9 @@ def test_the_focus_outline_has_fallbacks_for_tokens_the_docs_css_does_not_define
 def test_the_docs_logos_are_the_design_logos():
     for name in ("lockup.svg", "lockup-on-dark.svg"):
         assert (ROOT / "docs/assets/logo" / name).read_bytes() == (ROOT / "design/logo" / name).read_bytes(), name
+
+
+def test_the_openapi_file_is_published_with_the_docs(tmp_path):
+    """#3: the file the drift test checks reaches the built site, so the docs link to the same bytes."""
+    served = build(tmp_path) / "openapi.json"
+    assert served.read_bytes() == (ROOT / "docs/openapi.json").read_bytes()

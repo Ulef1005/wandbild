@@ -21,7 +21,7 @@ TITLES = {"school-morning": "School morning", "art-wave": "Art only: the wave"}
 
 def test_the_bar_only_reads():
     assert not re.search(r"method\s*:", BAR), "the bar may only GET"
-    assert "'/tv'" in BAR and "Authorization" in BAR
+    assert "'/api/v1/displays'" in BAR and "Authorization" in BAR
     assert "trmnl" not in BAR.lower()
     assert "from './tv-status.js'" in (ROOT / "web/preview-pane.js").read_text()
     assert "'/tv-status.js'" in (ROOT / "web/sw.js").read_text()
@@ -77,7 +77,7 @@ def describe(page, preview_failed=False, **fields):
 
 
 @pytest.mark.parametrize("fields, box, title, line, mismatch", [
-    ({"shown": "school-morning", "picture": "/tv/1/picture?content_id=X"}, None, "School morning",
+    ({"shown": "school-morning", "picture": "/api/v1/displays/1/picture?content_id=X"}, None, "School morning",
      "Since 06:01 · TV answered 06:03", ""),
     ({"shown": "art"}, "art", "Art Mode", "Since 06:01 · TV answered 06:03", ""),
     ({"shown": "off", "screen_expected": "off"}, "off", "TV off", "Since 06:01 · TV answered 06:03", ""),
@@ -85,7 +85,7 @@ def describe(page, preview_failed=False, **fields):
     ({"shown": "unknown"}, "unknown", "Something else", "Since 06:01 · TV answered 06:03", ""),
     ({"shown": "art", "mismatch": True}, "art", "Art Mode", "Since 06:01 · TV answered 06:03",
      "Not as planned: the playlist says School morning"),
-    ({"shown": "art-wave", "mismatch": True, "screen_expected": "art", "picture": "/tv/1/picture?content_id=Y"}, None,
+    ({"shown": "art-wave", "mismatch": True, "screen_expected": "art", "picture": "/api/v1/displays/1/picture?content_id=Y"}, None,
      "Art only: the wave", "Since 06:01 · TV answered 06:03", "Not as planned: the playlist says Art Mode"),
 ])
 def test_the_seven_states_of_co25(page, fields, box, title, line, mismatch):
@@ -96,7 +96,7 @@ def test_the_seven_states_of_co25(page, fields, box, title, line, mismatch):
 
 
 @pytest.mark.parametrize("fields", [{"shown": "no-answer"}, {"shown": "school-morning", "stale": True,
-                                                              "picture": "/tv/1/picture?content_id=X"}])
+                                                              "picture": "/api/v1/displays/1/picture?content_id=X"}])
 def test_no_answer_is_red_and_shows_no_picture(page, fields):
     bar = describe(page, **fields)
     assert bar["error"] and bar["box"] == "none" and bar["picture"] is None
@@ -132,8 +132,8 @@ def render(page, body, picture=b"\xff\xd8jpeg", status=200, picture_status=200):
         route.abort()
 
     page.route(re.compile(r"^https?://(?!127\.0\.0\.1).*"), elsewhere)  # any other origin
-    page.route(re.compile(r".*/tv$"), tv)
-    page.route(re.compile(r".*/tv/1/picture.*"), pic)
+    page.route(re.compile(r".*/api/v1/displays$"), tv)
+    page.route(re.compile(r".*/displays/1/picture.*"), pic)
     page.evaluate("""async () => {
         document.body.innerHTML = '<div id="bar"></div>';
         const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
@@ -145,7 +145,7 @@ def render(page, body, picture=b"\xff\xd8jpeg", status=200, picture_status=200):
 
 
 def test_our_screen_shows_our_picture_read_with_the_token(page):
-    seen = render(page, {"tvs": [{**BASE, "shown": "school-morning", "picture": "/tv/1/picture?content_id=X"}]})
+    seen = render(page, {"displays": [{**BASE, "shown": "school-morning", "picture": "/api/v1/displays/1/picture?content_id=X"}]})
     page.wait_for_selector(".status .tvstate img")
     assert page.inner_text(".tvstate b") == "School morning"
     assert page.get_attribute(".tvstate img", "src").startswith("blob:")
@@ -160,13 +160,13 @@ def test_a_failed_status_shows_the_loading_box(page):
 
 
 def test_a_tv_without_answer_renders_red(page):
-    render(page, {"tvs": [{**BASE, "shown": "no-answer"}]})
+    render(page, {"displays": [{**BASE, "shown": "no-answer"}]})
     page.wait_for_selector(".status.err[role=alert]")
     assert page.inner_text(".tvstate b") == "The TV does not answer"
 
 
 def test_a_picture_that_cannot_be_read_shows_no_loading(page):
-    render(page, {"tvs": [{**BASE, "shown": "school-morning", "picture": "/tv/1/picture?content_id=X"}]},
+    render(page, {"displays": [{**BASE, "shown": "school-morning", "picture": "/api/v1/displays/1/picture?content_id=X"}]},
            picture_status=404)
     page.wait_for_function("document.querySelector('.tvstate .ph')?.textContent === 'Not known'")
     assert page.query_selector(".tvstate img") is None
@@ -178,12 +178,12 @@ def test_a_missing_time_is_left_out(page):
 
 
 def test_the_token_never_goes_to_another_origin(page):
-    seen = render(page, {"tvs": [{**BASE, "shown": "school-morning", "picture": "//elsewhere.invalid/x"}]})
+    seen = render(page, {"displays": [{**BASE, "shown": "school-morning", "picture": "//elsewhere.invalid/x"}]})
     page.wait_for_function("document.querySelector('.tvstate .ph')?.textContent === 'Not known'")
     page.wait_for_timeout(200)
     assert len(seen) == 1  # /tv only: no request, with or without the token, went to the other origin
 
 
 def test_two_bars_in_the_same_state_both_render(page):
-    render(page, {"tvs": [{**BASE, "shown": "art"}, {**BASE, "id": 2, "name": "kitchen", "shown": "art"}]})
+    render(page, {"displays": [{**BASE, "shown": "art"}, {**BASE, "id": 2, "name": "kitchen", "shown": "art"}]})
     page.wait_for_function("document.querySelectorAll('.tvstate .art-mode').length === 2")

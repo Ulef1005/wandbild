@@ -6,6 +6,7 @@ deliberate stop or restart as a failure. uvicorn re-raises into the handlers ins
 no-op handler here turns that into a normal return. A crash still exits non-zero, and SIGKILL (an OOM kill) still
 ends the process by signal, so Restart=on-failure keeps working. Taken from house-api's run.py (2026-10-23).
 """
+import logging
 import os
 import signal
 import sys
@@ -16,8 +17,12 @@ STARTUP_FAILURE = 3  # uvicorn's own exit code when the server never started
 
 
 def main() -> int:
+    handler = logging.StreamHandler()  # the root logger has none: one line per write goes to stderr, so to the journal
+    handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    logging.getLogger("wandbild.access").addHandler(handler)
     server = uvicorn.Server(uvicorn.Config("wandbild.app:app", host=os.environ.get("APP_HOST", "127.0.0.1"),
-                                           port=int(os.environ.get("APP_PORT") or "9100")))
+                                           port=int(os.environ.get("APP_PORT") or "9100"),
+                                           access_log=False))  # the app logs each write itself, without the query (#3)
     # Until uvicorn installs its own handlers, a stop signal asks the server to exit instead of being lost; after the
     # shutdown, uvicorn's re-raise lands here too and is absorbed. One process, no workers: the units set none.
     for sig in (signal.SIGTERM, signal.SIGINT):

@@ -33,6 +33,7 @@ Writer: the seed command; `art_before` the engine.
 - `resolution`: TEXT NOT NULL; the picture size the renderer makes, such as `3840x2160`.
 - `playlist_id`: INTEGER; the TV's playlist.
 - `art_before`: TEXT; the TV's own art content ID last seen in Art Mode, the way back after our screen.
+- `retired_at`: TEXT; set when a display is removed (migration 4, #9); its rows stay for the log.
 
 ### pictures (migration 2)
 
@@ -86,6 +87,48 @@ Writer: the vault import (`python -m wandbild.vault import [folder]`). Every car
 - `sha256`: TEXT NOT NULL; the picture's hash.
 - `imported_at`: TEXT NOT NULL; when it was imported.
 - `retired_at`: TEXT; when the card was marked retired or left the vault. Set once, never cleared.
+
+### callers (migration 4)
+
+Who calls the API (ADR 0011). Writer: `python -m wandbild.store caller add|revoke|list` and the first use of an `APP_TOKEN_<NAME>` value (#3); later the admin app's People, API access and Displays screens (#5 to #9). The token itself is never stored, only its hash.
+
+- `id`: INTEGER PRIMARY KEY.
+- `name`: TEXT NOT NULL, not empty, compared without regard to case (`Ha` and `ha` are one name). Unique among live callers only (`callers_live_name`, a partial index on `revoked_at IS NULL`), so a revoked name can be used again and an environment caller that was revoked stays revoked.
+- `role`: TEXT NOT NULL; `admin`, `family` or `display`.
+- `token_sha256`: TEXT NOT NULL UNIQUE; the SHA-256 of the bearer token.
+- `person_id`: INTEGER, references `people`; the person a sign-in belongs to. Never set on a `display` caller.
+- `tv_id`: INTEGER, references `tvs`. Set if and only if the role is `display`: a display caller belongs to one display and nothing else.
+- `created_at`: TEXT NOT NULL; ISO-8601 with its UTC offset.
+- `last_used_at`: TEXT; written at most once a minute.
+- `revoked_at`: TEXT; set once, never cleared. A revoked caller gets 401 on its next call.
+
+### people (migration 4)
+
+Writer: the admin app through the API (#8). The role is not here: it lives on the person's caller.
+
+- `id`: INTEGER PRIMARY KEY.
+- `name`: TEXT NOT NULL.
+- `kind`: TEXT NOT NULL; `child`, `adult` or `guest`.
+- `colour`: TEXT; the person's colour in the app and on screens.
+- `birthday`: TEXT; a date.
+- `created_at`: TEXT NOT NULL.
+
+### secrets (migration 4)
+
+Writer: the admin app's Settings (#7), and pairing. Values are encrypted; no route returns a value.
+
+- `name`: TEXT PRIMARY KEY.
+- `value`: BLOB NOT NULL; the encrypted value.
+- `source`: TEXT NOT NULL; `set` (typed in) or `pairing` (written by a display pairing).
+- `updated_at`: TEXT NOT NULL.
+
+### settings (migration 4)
+
+Writer: the admin app's Settings (#7).
+
+- `key`: TEXT PRIMARY KEY.
+- `value`: TEXT NOT NULL.
+- `updated_at`: TEXT NOT NULL.
 
 ## The measure
 

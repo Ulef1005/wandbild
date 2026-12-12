@@ -1,0 +1,171 @@
+"""Who calls the API (ADR 0011): one token per caller, kept only as a hash, revocable at any time.
+
+A caller is a row in `callers` (docs/data-model.md). The bearer token is hashed with SHA-256 and looked up; the
+token itself is never stored, logged or returned after it was shown once. An `APP_TOKEN_<NAME>` value from the
+environment becomes an admin caller the first time it is used, unless a caller of that name already exists, so a
+revoked one stays revoked.
+"""
+import argparse
+import logging
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+import sys
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import store
+
+log = logging.getLogger(__name__)
+ROLES = ("admin", "family", "display")
+ENV_PREFIX = "APP_TOKEN_"
+TOUCH_EVERY = timedelta(minutes=1)  # last_used_at is written at most this often
+
+
+@dataclass(frozen=True)
+class Caller:
+    id: int
+    name: str
+    role: str
+    person_id: int | None
+    tv_id: int | None
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def _caller(row) -> Caller:
+    return Caller(row["id"], row["name"], row["role"], row["person_id"], row["tv_id"])
+
+
+def _touch(connection: sqlite3.Connection, row, at: datetime) -> None:
+    last = row["last_used_at"]
+    try:
+        recent = last is not None and at - store.aware(last) < TOUCH_EVERY
+    except ValueError:
+        recent = False
+    if not recent:
+        connection.execute("UPDATE callers SET last_used_at=? WHERE id=?", (at.isoformat(), row["id"]))
+
+
+def _env_name(token: str) -> str | None:
+    """The name of the APP_TOKEN_<NAME> variable holding this token, lowercased, else None."""
+    found = None
+    for variable, value in os.environ.items():
+        suffix = variable.removeprefix(ENV_PREFIX)
+        if variable.startswith(ENV_PREFIX) and suffix and value and hmac.compare_digest(token.encode(), value.encode()):
+            found = suffix.lower()
+    return found
+
+
+def authenticate(token: str, path: Path | None = None) -> Caller | None:
+    """The live caller this bearer token belongs to, or None. Records the use (at most once a minute)."""
+    if not token:
+        return None
+    digest, at = hash_token(token), now()
+    with closing(store.connect(path)) as connection, connection:
+        connection.row_factory = sqlite3.Row
+        row = connection.execute("SELECT * FROM callers WHERE token_sha256=?", (digest,)).fetchone()
+        if row is None:
+            name = _env_name(token)
+            if name is None or connection.execute("SELECT 1 FROM callers WHERE name=?", (name,)).fetchone():
+                return None  # not a token we know, or an environment name that already has a caller: stays as it is
+            try:
+                connection.execute(
+                    "INSERT INTO callers(name, role, token_sha256, created_at, last_used_at) VALUES (?, 'admin', ?, ?, ?)",
+                    (name, digest, at.isoformat(), at.isoformat()))
+            except sqlite3.IntegrityError:  # two first requests at once: the other one won
+                pass
+            row = connection.execute("SELECT * FROM callers WHERE token_sha256=?", (digest,)).fetchone()
+            return _caller(row) if row and row["revoked_at"] is None else None
+        if row["revoked_at"] is not None:
+            return None
+    try:  # best effort, in its own transaction: a store that cannot be written still authenticates
+        with closing(store.connect(path)) as connection, connection:
+            _touch(connection, row, at)
+    except sqlite3.Error as error:
+        log.warning("last_used_at not written: %s", type(error).__name__)
+    return _caller(row)
+
+
+def add(name: str, role: str, tv_id: int | None = None, person_id: int | None = None, path: Path | None = None) -> str:
+    """Create a caller and return its token, the only time it exists in clear."""
+    if role not in ROLES:
+        raise ValueError(f"role must be one of {', '.join(ROLES)}")
+    if (role == "display") != (tv_id is not None):
+        raise ValueError("a display caller needs --tv, and no other role takes one")
+    if role == "display" and person_id is not None:
+        raise ValueError("a display caller belongs to no person")
+    token = new_token()
+    try:
+        with closing(store.connect(path)) as connection, connection:
+            connection.execute(
+                "INSERT INTO callers(name, role, token_sha256, person_id, tv_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (name, role, hash_token(token), person_id, tv_id, now().isoformat()))
+    except sqlite3.IntegrityError as error:
+        raise ValueError(f"cannot add caller {name!r}: {error}") from error
+    return token
+
+
+def revoke(name: str, path: Path | None = None) -> int:
+    """Revoke the live caller of this name; returns how many were revoked (0 or 1)."""
+    with closing(store.connect(path)) as connection, connection:
+        return connection.execute("UPDATE callers SET revoked_at=? WHERE name=? AND revoked_at IS NULL",
+                                  (now().isoformat(), name)).rowcount
+
+
+def listing(path: Path | None = None) -> list[dict]:
+    with closing(store.connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        return [{key: row[key] for key in ("id", "name", "role", "person_id", "tv_id", "created_at", "last_used_at", "revoked_at")}
+                for row in connection.execute("SELECT * FROM callers ORDER BY id")]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m wandbild.store caller", description="Manage API callers.")
+    commands = parser.add_subparsers(dest="action", required=True)
+    add_command = commands.add_parser("add", help="create a caller and print its token once")
+    add_command.add_argument("name")
+    add_command.add_argument("--role", choices=ROLES, default="admin")
+    add_command.add_argument("--tv", type=int, help="the display's id (display role only)")
+    add_command.add_argument("--person", type=int, help="the person's id")
+    revoke_command = commands.add_parser("revoke", help="revoke the live caller of this name")
+    revoke_command.add_argument("name")
+    commands.add_parser("list", help="list every caller, never a token")
+    args = parser.parse_args(argv)
+    try:
+        store.migrate()
+        if args.action == "add":
+            token = add(args.name, args.role, args.tv, args.person)
+            try:
+                print(token, flush=True)
+            except OSError:  # the token was not seen: the caller must not stay behind
+                revoke(args.name)
+                print(f"the token could not be written; caller {args.name!r} revoked, add it again", file=sys.stderr)
+                return 1
+        elif args.action == "revoke":
+            if not revoke(args.name):
+                print(f"no live caller named {args.name!r}", file=sys.stderr)
+                return 1
+            print(f"revoked {args.name}")
+        else:
+            for row in listing():
+                state = "revoked" if row["revoked_at"] else "live"
+                print(f"{row['id']}\t{row['name']}\t{row['role']}\t{state}\tlast used {row['last_used_at'] or 'never'}")
+    except (ValueError, RuntimeError, sqlite3.Error) as error:
+        print(f"caller {args.action} failed: {error}", file=sys.stderr)
+        return 1
+    return 0

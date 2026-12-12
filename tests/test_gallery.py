@@ -73,8 +73,8 @@ def test_the_gallery_never_composes(monkeypatch):
 def test_the_route_needs_the_token_and_serves_the_page():
     from wandbild.app import app
     with TestClient(app) as client:
-        assert client.get("/preview/gallery").status_code in (401, 403)
-        response = client.get("/preview/gallery", headers=AUTH)
+        assert client.get("/api/v1/preview/gallery").status_code in (401, 403)
+        response = client.get("/api/v1/preview/gallery", headers=AUTH)
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
     assert "Plug-in gallery" in response.text
 

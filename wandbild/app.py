@@ -1,6 +1,7 @@
 """Authenticated API plus the self-hosted PWA shell."""
 import asyncio
-import hmac
+import functools
+import ipaddress
 import logging
 import os
 import sqlite3
@@ -9,14 +10,14 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from typing import Literal
 
-from . import __version__, calendars, compose, daytype, displays, engine, gallery, layouts, notice, playlist, plugins, render, store
+from . import __version__, calendars, callers, compose, daytype, displays, engine, gallery, layouts, notice, playlist, plugins, render, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -69,6 +70,9 @@ def start_notice(app: FastAPI, runner: plugins.Runner) -> notice.Notifier | None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     store.migrate()
+    if os.environ.get("APP_HOME_ONLY") != "0" and not _trusted_proxies():
+        log.warning("APP_TRUSTED_PROXIES is empty: the home-network rule sees the address of the peer. Behind a reverse "
+                    "on this host that is 127.0.0.1, so every request counts as home: set it to the proxy's address")
     runner = start_plugins(app)
     machine = notifier = None
     try:
@@ -83,27 +87,149 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(runner.stop)
 
 
-app = FastAPI(title="Wandbild", lifespan=lifespan)
+app = FastAPI(title="Wandbild", version=__version__, lifespan=lifespan,
+              openapi_url="/api/v1/openapi.json", docs_url=None, redoc_url=None)  # the docs are docs/openapi.json on the site
 
 
-def require_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
-    supplied = credentials.credentials if credentials else ""
-    # Compare bytes (also safe for non-ASCII tokens); never log caller names or secrets.
-    valid = False
-    for name, token in os.environ.items():
-        if name.startswith("APP_TOKEN_") and name.removeprefix("APP_TOKEN_") and token:
-            valid |= hmac.compare_digest(supplied.encode(), token.encode())
-    if not valid:
+HOME_NETWORKS = tuple(ipaddress.ip_network(net) for net in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",  # private, loopback, link-local
+    "::1/128", "fc00::/7", "fe80::/10"))
+
+
+def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        found = ipaddress.ip_address(text.strip())
+    except ValueError:
+        return None
+    return found.ipv4_mapped or found if isinstance(found, ipaddress.IPv6Address) else found
+
+
+def _trusted_proxies() -> list:
+    return list(_parse_proxies(os.environ.get("APP_TRUSTED_PROXIES", "")))
+
+
+@functools.lru_cache(maxsize=8)
+def _parse_proxies(value: str) -> tuple:
+    """Parsed once per value, so a typo is logged once and not at request rate."""
+    networks = []
+    for number, item in enumerate(value.split(","), start=1):
+        if item.strip():
+            try:
+                networks.append(ipaddress.ip_network(item.strip(), strict=False))
+            except ValueError:  # the entry itself stays out of the log: it comes from the environment
+                log.warning("APP_TRUSTED_PROXIES: entry %d is not an address", number)
+    return tuple(networks)
+
+
+def client_address(peer: str | None, forwarded: str | None):
+    """The address a request comes from. X-Forwarded-For counts only when the peer is a trusted proxy
+    (APP_TRUSTED_PROXIES); then the rightmost entry that is not itself a trusted proxy is the client."""
+    address = _address(peer or "")
+    if address is None:
+        return None
+    proxies = _trusted_proxies()
+    if not forwarded or not any(address in net for net in proxies):
+        return address
+    for hop in reversed(forwarded.split(",")):
+        if not hop.strip():
+            continue  # an empty element, as in "192.168.1.5,"
+        hop_address = _address(hop.split("%")[0])  # an IPv6 zone id is no part of the address
+        if hop_address is None:
+            return None
+        if not any(hop_address in net for net in proxies):
+            return hop_address
+    return address
+
+
+@app.middleware("http")
+async def home_network_only(request: Request, call_next):
+    """The API answers on the home network only (APP_HOME_ONLY=0 turns this off, for the tests)."""
+    if request.url.path.startswith("/api/") and os.environ.get("APP_HOME_ONLY") != "0":
+        address = client_address(request.client.host if request.client else None, request.headers.get("x-forwarded-for"))
+        if address is None or not any(address in net for net in HOME_NETWORKS):
+            return JSONResponse({"detail": "The API answers on the home network only"}, status_code=403)
+    return await call_next(request)
+
+
+def _authenticate(token: str) -> callers.Caller | None:
+    try:
+        return callers.authenticate(token)
+    except sqlite3.Error as error:  # a locked, read-only or unmigrated store: no answer is better than a wrong one
+        log.warning("callers cannot be read: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="The caller store cannot be read") from None
+
+
+access = logging.getLogger("wandbild.access")
+access.setLevel(logging.INFO)  # the root logger is not configured: a write line needs its own level (run.py gives it a handler)  # one line per write: who, what, the answer; never a token or a query
+
+
+@app.middleware("http")
+async def log_writes(request: Request, call_next):
+    """One line per write to /api/ naming the caller; a refused call of any method is logged too. The path is
+    logged without its query (a display token may travel there) and uvicorn's own access log is off (run.py)."""
+    status = 500  # a handler that raises is a failed write too
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        path = request.url.path
+        if path.startswith("/api/"):
+            write = request.method not in ("GET", "HEAD", "OPTIONS")
+            if write or status in (401, 403):
+                who = getattr(request.state, "caller_name", None)
+                access.log(logging.INFO if write and status < 400 else logging.WARNING,
+                           "%s %s -> %s by %s", request.method, path.replace("\n", " ").replace("\r", " "), status,
+                           repr(who) if who else "nobody")
+
+
+def caller(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
+    """The live caller behind the bearer token. A display caller belongs to one display and gets 403 here."""
+    found = _authenticate(credentials.credentials if credentials else "")
+    request.state.caller_name = found.name if found else None
+    if found is None:
         raise HTTPException(status_code=401, detail="Invalid bearer token", headers={"WWW-Authenticate": "Bearer"})
+    if found.role == "display":
+        raise HTTPException(status_code=403, detail="A display token reaches only its own screen")
+    return found
 
 
-@app.get("/health", dependencies=[Depends(require_token)])
+def require_role(*roles: str):
+    """A dependency that lets only these roles through (403 for the rest); every write route uses it."""
+    def check(found: callers.Caller = Depends(caller)) -> callers.Caller:
+        if found.role not in roles:
+            raise HTTPException(status_code=403, detail="This role may not do that")
+        return found
+    return check
+
+
+def display_token(tv_id: int, request: Request, token: str | None = None,
+                  credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
+    """A display's own token, as a bearer or `?token=`: only a live display caller of exactly this display."""
+    found = _authenticate(credentials.credentials if credentials else token or "")
+    request.state.caller_name = found.name if found else None
+    if found is None or found.role != "display" or found.tv_id != tv_id:
+        raise HTTPException(status_code=401, detail="Invalid display token", headers={"WWW-Authenticate": "Bearer"})
+    return found
+
+
+@app.get("/api/v1/me")
+def me(found: callers.Caller = Depends(caller)) -> dict:
+    return {"name": found.name, "role": found.role, "person_id": found.person_id}
+
+
+@app.get("/api/v1/health", dependencies=[Depends(caller)])
 def health():
     return {"status": "ok", "version": __version__, "store": store.health()}
 
 
-@app.get("/tv", dependencies=[Depends(require_token)])
-def tv_status(at: datetime | None = None):
+def picture_url(tv_id: int, content_id: str | None) -> str | None:
+    """The one place that builds a picture's URL."""
+    return f"/api/v1/displays/{tv_id}/picture?content_id={quote(content_id)}" if content_id else None
+
+
+@app.get("/api/v1/displays", dependencies=[Depends(caller)])
+def displays_status(at: datetime | None = None):
     """Every TV's status for the bar, from the store only: this never talks to a TV. `at` is the clock for
     `stale` only (the tests); the status is always the newest check."""
     try:
@@ -117,15 +243,13 @@ def tv_status(at: datetime | None = None):
     for tv in store.tv_names():
         status = store.tv_status(tv["id"], now, stale_after)
         picture = status.pop("picture")
-        status.pop("result", None)  # the notice's, not part of the bar's contract
-        status.pop("reason", None)
-        result.append({"id": tv["id"], "name": tv["name"], **status,
-                       "picture": f"/tv/{tv['id']}/picture?content_id={quote(picture)}" if picture else None})
-    return {"tvs": result}
+        status.pop("result", None)  # the notice's, not part of the contract
+        result.append({"id": tv["id"], "name": tv["name"], **status, "picture": picture_url(tv["id"], picture)})
+    return {"displays": result}
 
 
-@app.get("/tv/{tv_id}/picture", dependencies=[Depends(require_token)])
-def tv_picture(tv_id: int, content_id: str):
+@app.get("/api/v1/displays/{tv_id}/picture", dependencies=[Depends(caller)])
+def display_picture(tv_id: int, content_id: str):
     """Our rendered picture with this content id, as the bar's thumbnail; never asks the TV for one."""
     file = store.picture_file(tv_id, content_id)
     if file is None:
@@ -136,7 +260,7 @@ def tv_picture(tv_id: int, content_id: str):
 SAMPLE = playlist.load_sample()
 
 
-@app.get("/preview/plugins/{name}", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/plugins/{name}", dependencies=[Depends(caller)])
 def plugin_data(name: str, source: Literal["sample", "live"] = "live") -> dict:
     """A plug-in's invented sample data or its last good data with its time; read-only."""
     try:
@@ -152,14 +276,14 @@ def plugin_data(name: str, source: Literal["sample", "live"] = "live") -> dict:
     return found
 
 
-@app.get("/preview/gallery", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/gallery", dependencies=[Depends(caller)])
 def preview_gallery() -> HTMLResponse:
     """Every plug-in folder as a card with its sample (#88); never composed, so no vault picture reaches it."""
     page, _ = gallery.build()
     return HTMLResponse(page)
 
 
-@app.get("/preview/layouts/{layout_id}", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/layouts/{layout_id}", dependencies=[Depends(caller)])
 def layout_picture(layout_id: str, source: Literal["sample", "live"] = "live", day: date | None = None):
     """A layout composed from the plug-ins' sample or last good data and rendered at 1920 x 1080. It is a
     preview: it never changes which vault picture a block keeps (remember=False), and its files are not kept."""
@@ -172,7 +296,7 @@ def layout_picture(layout_id: str, source: Literal["sample", "live"] = "live", d
     return _layout_preview(layout_id, source, day)
 
 
-@app.get("/preview/sheet", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/sheet", dependencies=[Depends(caller)])
 def preview_sheet(source: Literal["sample", "live"] = "live", day: date | None = None):
     """Every block once on three walls, 1920 x 3240, for the maintainer's one approval of the blocks."""
     return _layout_preview(list(compose.SHEET), source, day)
@@ -189,7 +313,7 @@ def _layout_preview(layout_id, source: str, day: date | None) -> Response:
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-@app.get("/daytypes", dependencies=[Depends(require_token)])
+@app.get("/api/v1/daytypes", dependencies=[Depends(caller)])
 def daytypes(days: int = 14, at: datetime | None = None):
     """Each child's day type and the TV's for the coming days (#11, WF07), with each calendar's state. Read
     through calendars.load, so the request never waits for a calendar: it gets the data there is."""
@@ -231,7 +355,7 @@ def daytypes(days: int = 14, at: datetime | None = None):
     return {"at": now.isoformat(), "days": result, "calendars": listed}
 
 
-@app.get("/preview", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview", dependencies=[Depends(caller)])
 def preview(hours: int = 12, at: datetime | None = None):
     """The coming slots with their screens, from the stored playlist (the first TV's), or the sample while none
     is stored; the day types come from the calendars, which this may read again from Home Assistant when

@@ -354,3 +354,67 @@ def test_a_plan_the_calendars_refuse_is_refused_by_seed(plan):
     body = dict(json.loads((pathlib.Path(__file__).parent.parent / "wandbild" / "sample_playlist.json").read_text()), **plan)
     with pytest.raises(ValueError):
         store.check_playlist(body)
+
+
+def _v3_database(path):
+    """A database as the deployed instance has it: migrations 1 to 3 applied, with a TV in it."""
+    with sqlite3.connect(path) as connection:
+        for number in range(3):
+            store.MIGRATIONS[number](store.MigrationConnection(connection))
+        connection.execute("PRAGMA user_version=3")
+        connection.execute(
+            "INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('Living', '192.168.1.9', 'M', 'a', '3840x2160')"
+        )
+
+
+def _caller(connection, name, role="admin", token="t", revoked=None, tv_id=None, person_id=None):
+    connection.execute(
+        "INSERT INTO callers(name, role, token_sha256, person_id, tv_id, created_at, revoked_at) VALUES (?,?,?,?,?,?,?)",
+        (name, role, token, person_id, tv_id, "2026-12-12T10:00:00+01:00", revoked),
+    )
+
+
+def test_v3_database_migrates_to_v4(isolated_db):
+    _v3_database(isolated_db)
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("SELECT name, retired_at FROM tvs").fetchall() == [("Living", None)]
+        for table in ("callers", "people", "secrets", "settings"):
+            assert connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_a_name_is_unique_among_live_callers_only(isolated_db):
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        _caller(connection, "ha", token="a", revoked="2026-12-12T11:00:00+01:00")
+        _caller(connection, "ha", token="b")
+        with pytest.raises(sqlite3.IntegrityError):
+            _caller(connection, "ha", token="c")
+        _caller(connection, "ha", token="d", revoked="2026-12-12T12:00:00+01:00")  # two revoked ones may share it
+
+
+def test_a_token_hash_is_unique(isolated_db):
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        _caller(connection, "one", token="same")
+        with pytest.raises(sqlite3.IntegrityError):
+            _caller(connection, "two", token="same")
+
+
+def test_a_display_caller_needs_a_tv_and_no_person(isolated_db):
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('Living', 'a', 'm', 'x', 'r')")
+        connection.execute("INSERT INTO people(name, kind, created_at) VALUES ('Anna', 'adult', 'now')")
+        _caller(connection, "living", role="display", token="d", tv_id=1)
+        with pytest.raises(sqlite3.IntegrityError):  # display without a tv
+            _caller(connection, "d2", role="display", token="e")
+        with pytest.raises(sqlite3.IntegrityError):  # display with a person
+            _caller(connection, "d3", role="display", token="f", tv_id=1, person_id=1)
+        with pytest.raises(sqlite3.IntegrityError):  # a tv on a non-display role
+            _caller(connection, "a1", role="family", token="g", tv_id=1)
+        with pytest.raises(sqlite3.IntegrityError):  # an unknown role
+            _caller(connection, "a2", role="root", token="h")
+        _caller(connection, "anna", role="family", token="i", person_id=1)

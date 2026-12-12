@@ -15,3 +15,4 @@ The public record starts with this snapshot and keeps the numbers of the private
 | [0011](0011-api-first.md) | API-first: every function is one versioned API route | accepted | 2026-12-10 |
 | [0012](0012-plugin-contract.md) | Plug-ins: one folder per data source | superseded by 0013 | 2026-12-10 |
 | [0013](0013-plugin-and-display-contract.md) | Plug-ins and display adapters: one folder, a manifest, a fixed interface | accepted | 2026-12-10 |
+| [0014](0014-callers-and-roles.md) | Callers and roles: a token per caller, kept as a hash | accepted | 2026-12-12 |

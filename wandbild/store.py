@@ -122,7 +122,44 @@ def migration_3(connection: MigrationConnection) -> None:
     connection.execute("DROP TABLE IF EXISTS items")  # the template's example table; nothing wrote it (the maintainer, 2026-12-09)
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3]
+def migration_4(connection: MigrationConnection) -> None:
+    """Callers, people, secrets and settings for the API (#3, ADR 0011): who calls Wandbild, and what the admin app keeps."""
+    for statement in (
+        "ALTER TABLE tvs ADD COLUMN retired_at TEXT",
+        """CREATE TABLE people(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('child', 'adult', 'guest')),
+            colour TEXT,
+            birthday TEXT,
+            created_at TEXT NOT NULL)""",
+        """CREATE TABLE callers(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL COLLATE NOCASE CHECK(name <> ''),
+            role TEXT NOT NULL CHECK(role IN ('admin', 'family', 'display')),
+            token_sha256 TEXT NOT NULL UNIQUE,
+            person_id INTEGER REFERENCES people(id),
+            tv_id INTEGER REFERENCES tvs(id),
+            created_at TEXT NOT NULL,
+            last_used_at TEXT,
+            revoked_at TEXT,
+            CHECK((role = 'display') = (tv_id IS NOT NULL)),
+            CHECK(role <> 'display' OR person_id IS NULL))""",
+        "CREATE UNIQUE INDEX callers_live_name ON callers(name) WHERE revoked_at IS NULL",
+        """CREATE TABLE secrets(
+            name TEXT PRIMARY KEY,
+            value BLOB NOT NULL,
+            source TEXT NOT NULL CHECK(source IN ('set', 'pairing')),
+            updated_at TEXT NOT NULL)""",
+        """CREATE TABLE settings(
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""",
+    ):
+        connection.execute(statement)
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4]
 
 
 def migrate(path: Path | None = None) -> None:
@@ -614,11 +651,16 @@ def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == ["caller"]:
+        from . import callers  # imports this module, so only here
+        return callers.main(arguments[1:])
     parser = argparse.ArgumentParser(prog="python -m wandbild.store", description="Wandbild store commands.")
     commands = parser.add_subparsers(dest="command", required=True)
     seed_command = commands.add_parser("seed", help="insert or update TVs and playlists from a JSON file")
     seed_command.add_argument("file", type=Path)
-    args = parser.parse_args(argv)
+    commands.add_parser("caller", help="manage API callers: add, revoke, list (python -m wandbild.store caller -h)")
+    args = parser.parse_args(arguments)
     try:
         data = json.loads(args.file.read_text(encoding="utf-8"))
         migrate()

@@ -148,16 +148,16 @@ def test_the_layout_preview_route(tmp_path, monkeypatch):
     monkeypatch.setattr(render.subprocess, "Popen", lambda command, **kwargs: Child(command, **kwargs))
     auth = {"Authorization": "Bearer test-token"}
     with TestClient(app) as client:
-        assert client.get("/preview/layouts/evening-test").status_code == 401
-        answer = client.get("/preview/layouts/evening-test", params={"source": "sample", "day": "2026-12-09"},
+        assert client.get("/api/v1/preview/layouts/evening-test").status_code == 401
+        answer = client.get("/api/v1/preview/layouts/evening-test", params={"source": "sample", "day": "2026-12-09"},
                             headers=auth)
         assert answer.status_code == 200 and answer.headers["content-type"] == "image/jpeg"
         assert answer.content == b"\xff\xd8jpeg"
-        assert client.get("/preview/layouts/nope", headers=auth).status_code == 404
-        assert client.get("/preview/layouts/Bad_Id", headers=auth).status_code == 422
-        assert client.get("/preview/sheet").status_code == 401
+        assert client.get("/api/v1/preview/layouts/nope", headers=auth).status_code == 404
+        assert client.get("/api/v1/preview/layouts/Bad_Id", headers=auth).status_code == 422
+        assert client.get("/api/v1/preview/sheet").status_code == 401
         monkeypatch.setattr(layouts, "FOLDER", ROOT / "wandbild" / "layouts")
-        sheet = client.get("/preview/sheet", params={"source": "sample"}, headers=auth)
+        sheet = client.get("/api/v1/preview/sheet", params={"source": "sample"}, headers=auth)
         assert sheet.status_code == 200 and sheet.content == b"\xff\xd8jpeg"
     assert "Donnerstag, 10. Dezember" in pages[0] and "Oma Beispiel" in pages[0]
     assert not list((store.state_dir() / "preview").rglob("*.*"))  # neither the page nor the picture is kept

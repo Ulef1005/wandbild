@@ -35,9 +35,9 @@ def check(tv_id, minute, screen, result="ok", content_id=None, expected="school-
 
 def status(minute=10):
     with TestClient(app) as client:
-        response = client.get("/tv", params={"at": (T0 + timedelta(minutes=minute)).isoformat()}, headers=AUTH)
+        response = client.get("/api/v1/displays", params={"at": (T0 + timedelta(minutes=minute)).isoformat()}, headers=AUTH)
     assert response.status_code == 200
-    return response.json()["tvs"][0]
+    return response.json()["displays"][0]
 
 
 def picture(tmp_path, tv_id, content_id="MY_F0001", name="s2.jpg"):
@@ -50,8 +50,8 @@ def picture(tmp_path, tv_id, content_id="MY_F0001", name="s2.jpg"):
 
 def test_it_needs_the_token(tv):
     with TestClient(app) as client:
-        assert client.get("/tv").status_code == 401
-        assert client.get(f"/tv/{tv}/picture", params={"content_id": "MY_F0001"}).status_code == 401
+        assert client.get("/api/v1/displays").status_code == 401
+        assert client.get(f"/api/v1/displays/{tv}/picture", params={"content_id": "MY_F0001"}).status_code == 401
 
 
 def test_a_tv_never_checked_says_so(tv):
@@ -103,7 +103,7 @@ def test_the_picture_route_serves_only_our_files_under_app_state(tv, tmp_path):
                          T0.isoformat())
     with TestClient(app) as client:
         for content_id in ("MY_F0009", "SAM-1"):
-            assert client.get(f"/tv/{tv}/picture", params={"content_id": content_id}, headers=AUTH).status_code == 404
+            assert client.get(f"/api/v1/displays/{tv}/picture", params={"content_id": content_id}, headers=AUTH).status_code == 404
 
 
 def test_since_reaches_back_past_one_page(tv, monkeypatch):
@@ -131,7 +131,7 @@ def test_a_broken_playlist_body_does_not_hide_the_bar(tv):
 
 def test_an_at_out_of_range_is_422(tv):
     with TestClient(app) as client:
-        response = client.get("/tv", params={"at": "9999-12-31T23:30:00+00:00"}, headers=AUTH)
+        response = client.get("/api/v1/displays", params={"at": "9999-12-31T23:30:00+00:00"}, headers=AUTH)
     assert response.status_code == 422
 
 
@@ -154,7 +154,7 @@ def test_the_read_back_is_bounded(tv, monkeypatch):
 @pytest.mark.parametrize("at", ["9999-12-31T23:30", "0001-01-01T00:00"])
 def test_an_absurd_naive_at_is_422(tv, at):
     with TestClient(app) as client:
-        assert client.get("/tv", params={"at": at}, headers=AUTH).status_code == 422
+        assert client.get("/api/v1/displays", params={"at": at}, headers=AUTH).status_code == 422
 
 
 def test_an_answer_older_than_the_read_back_is_no_answer(tv, monkeypatch):

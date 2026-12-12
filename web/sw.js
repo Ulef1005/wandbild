@@ -1,6 +1,6 @@
 // Bump the shell version whenever a shell asset changes.
 const CACHE_PREFIX = 'wandbild-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v0.1.2-tv-status';
+const CACHE_NAME = CACHE_PREFIX + 'v0.1.3-api-v1';
 const PRECACHE = [
   '/', '/index.html', '/app.css', '/app.js', '/preview-pane.js', '/tv-status.js', '/manifest.webmanifest', '/sw.js',
   '/vendor/htm-preact-3.1.1.module.js', '/design/tokens/tokens.css', '/design/tokens/wandbild-tokens.css',
