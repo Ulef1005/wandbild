@@ -112,12 +112,12 @@ def _trusted_proxies() -> list:
 def _parse_proxies(value: str) -> tuple:
     """Parsed once per value, so a typo is logged once and not at request rate."""
     networks = []
-    for item in value.split(","):
+    for number, item in enumerate(value.split(","), start=1):
         if item.strip():
             try:
                 networks.append(ipaddress.ip_network(item.strip(), strict=False))
-            except ValueError:
-                log.warning("APP_TRUSTED_PROXIES: %r is not an address", item.strip())
+            except ValueError:  # the entry itself stays out of the log: it comes from the environment
+                log.warning("APP_TRUSTED_PROXIES: entry %d is not an address", number)
     return tuple(networks)
 
 
