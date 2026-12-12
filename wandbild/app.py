@@ -85,9 +85,17 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Wandbild", lifespan=lifespan)
 
 
+def _authenticate(token: str) -> callers.Caller | None:
+    try:
+        return callers.authenticate(token)
+    except sqlite3.Error as error:  # a locked, read-only or unmigrated store: no answer is better than a wrong one
+        log.warning("callers cannot be read: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="The caller store cannot be read") from None
+
+
 def caller(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
     """The live caller behind the bearer token. A display caller belongs to one display and gets 403 here."""
-    found = callers.authenticate(credentials.credentials if credentials else "")
+    found = _authenticate(credentials.credentials if credentials else "")
     if found is None:
         raise HTTPException(status_code=401, detail="Invalid bearer token", headers={"WWW-Authenticate": "Bearer"})
     if found.role == "display":
@@ -107,7 +115,7 @@ def require_role(*roles: str):
 def display_token(tv_id: int, token: str | None = None,
                   credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
     """A display's own token, as a bearer or `?token=`: only a live display caller of exactly this display."""
-    found = callers.authenticate(credentials.credentials if credentials else token or "")
+    found = _authenticate(credentials.credentials if credentials else token or "")
     if found is None or found.role != "display" or found.tv_id != tv_id:
         raise HTTPException(status_code=401, detail="Invalid display token", headers={"WWW-Authenticate": "Bearer"})
     return found

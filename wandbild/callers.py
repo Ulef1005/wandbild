@@ -6,6 +6,7 @@ environment becomes an admin caller the first time it is used, unless a caller o
 revoked one stays revoked.
 """
 import argparse
+import logging
 import hashlib
 import hmac
 import os
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from . import store
 
+log = logging.getLogger(__name__)
 ROLES = ("admin", "family", "display")
 ENV_PREFIX = "APP_TOKEN_"
 TOUCH_EVERY = timedelta(minutes=1)  # last_used_at is written at most this often
@@ -91,14 +93,22 @@ def authenticate(token: str, path: Path | None = None) -> Caller | None:
             return _caller(row) if row and row["revoked_at"] is None else None
         if row["revoked_at"] is not None:
             return None
-        _touch(connection, row, at)
-        return _caller(row)
+    try:  # best effort, in its own transaction: a store that cannot be written still authenticates
+        with closing(store.connect(path)) as connection, connection:
+            _touch(connection, row, at)
+    except sqlite3.Error as error:
+        log.warning("last_used_at not written: %s", type(error).__name__)
+    return _caller(row)
 
 
 def add(name: str, role: str, tv_id: int | None = None, person_id: int | None = None, path: Path | None = None) -> str:
     """Create a caller and return its token, the only time it exists in clear."""
     if role not in ROLES:
         raise ValueError(f"role must be one of {', '.join(ROLES)}")
+    if (role == "display") != (tv_id is not None):
+        raise ValueError("a display caller needs --tv, and no other role takes one")
+    if role == "display" and person_id is not None:
+        raise ValueError("a display caller belongs to no person")
     token = new_token()
     try:
         with closing(store.connect(path)) as connection, connection:
@@ -139,7 +149,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         store.migrate()
         if args.action == "add":
-            print(add(args.name, args.role, args.tv, args.person))
+            token = add(args.name, args.role, args.tv, args.person)
+            try:
+                print(token, flush=True)
+            except OSError:  # the token was not seen: the caller must not stay behind
+                revoke(args.name)
+                print(f"the token could not be written; caller {args.name!r} revoked, add it again", file=sys.stderr)
+                return 1
         elif args.action == "revoke":
             if not revoke(args.name):
                 print(f"no live caller named {args.name!r}", file=sys.stderr)

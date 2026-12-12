@@ -93,7 +93,7 @@ Writer: the vault import (`python -m wandbild.vault import [folder]`). Every car
 Who calls the API (ADR 0011). Writer: `python -m wandbild.store caller add|revoke|list` and the first use of an `APP_TOKEN_<NAME>` value (#3); later the admin app's People, API access and Displays screens (#5 to #9). The token itself is never stored, only its hash.
 
 - `id`: INTEGER PRIMARY KEY.
-- `name`: TEXT NOT NULL, not empty. Unique among live callers only (`callers_live_name`, a partial index on `revoked_at IS NULL`), so a revoked name can be used again and an environment caller that was revoked stays revoked.
+- `name`: TEXT NOT NULL, not empty, compared without regard to case (`Ha` and `ha` are one name). Unique among live callers only (`callers_live_name`, a partial index on `revoked_at IS NULL`), so a revoked name can be used again and an environment caller that was revoked stays revoked.
 - `role`: TEXT NOT NULL; `admin`, `family` or `display`.
 - `token_sha256`: TEXT NOT NULL UNIQUE; the SHA-256 of the bearer token.
 - `person_id`: INTEGER, references `people`; the person a sign-in belongs to. Never set on a `display` caller.

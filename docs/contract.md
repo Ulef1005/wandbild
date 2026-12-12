@@ -4,7 +4,7 @@ Serves App Standard stage 1: versioned API contract.
 
 ## Authentication
 
-`Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. Caller names and tokens are never logged together. Static shell assets are public.
+`Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. A display token may also be sent as `?token=` on that display's own screen routes only. Caller names and tokens are never logged together. Static shell assets are public.
 
 ## GET /health
 
@@ -12,7 +12,7 @@ Serves App Standard stage 1: versioned API contract.
 
 ## GET /preview
 
-Changes no data of its own; it may start a new read of the school calendars from Home Assistant, which stores them after the answer, and never waits for it. Query: `hours` (3, 12 or 24, default 12) and `at` (ISO date and time; without an offset it is local time, Europe/Vienna; default now). Any other `hours` or an unreadable `at` returns 422. 200 JSON:
+Changes no data of its own, apart from the caller's last-used time; it may start a new read of the school calendars from Home Assistant, which stores them after the answer, and never waits for it. Query: `hours` (3, 12 or 24, default 12) and `at` (ISO date and time; without an offset it is local time, Europe/Vienna; default now). Any other `hours` or an unreadable `at` returns 422. 200 JSON:
 
 ```json
 {"at": "2026-12-09T06:30:00+01:00", "hours": 12, "sample": true,
@@ -60,7 +60,7 @@ Query: `content_id`. Our rendered JPEG for that content id, from APP_STATE/pictu
 
 ## GET /daytypes
 
-Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first day shown). Changes no data of its own; like `/preview` it may start a new read of the calendars, decided by the real clock, which stores them after the answer, and it never waits for it (#11). Answer:
+Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first day shown). Changes no data of its own, apart from the caller's last-used time; like `/preview` it may start a new read of the calendars, decided by the real clock, which stores them after the answer, and it never waits for it (#11). Answer:
 
 ```json
 {"at": "2026-12-08T07:00:00+01:00",

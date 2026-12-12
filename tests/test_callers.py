@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from wandbild import app as app_module, callers, store
+from wandbild import callers, store
 from wandbild.app import app, display_token, require_role
 
 ME = "/api/v1/me"
@@ -159,3 +159,52 @@ def test_the_cli_adds_lists_and_revokes_callers(isolated_db, capsys):
     assert store.main(["caller", "revoke", "ha"]) == 0
     assert store.main(["caller", "revoke", "ha"]) == 1
     assert callers.authenticate(token) is None
+
+
+def test_caller_names_are_compared_without_regard_to_case(isolated_db):
+    store.migrate()
+    callers.add("Ha", "family")
+    try:
+        callers.add("ha", "family")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a second live caller named ha")
+    assert callers.revoke("HA") == 1
+
+
+def test_an_env_name_matches_a_caller_of_another_case(isolated_db, monkeypatch):
+    store.migrate()
+    monkeypatch.setenv("APP_TOKEN_Phone", "phone-token")
+    callers.add("phone", "family")
+    with TestClient(app) as client:
+        assert client.get(ME, headers=header("phone-token")).status_code == 401
+    assert len(rows(isolated_db)) == 1
+
+
+def test_a_store_that_cannot_be_written_still_authenticates(isolated_db, monkeypatch):
+    store.migrate()
+    token = callers.add("ha", "admin")
+
+    def refuse(*args, **kwargs):
+        raise sqlite3.OperationalError("attempt to write a readonly database")
+
+    monkeypatch.setattr(callers, "_touch", refuse)
+    with TestClient(app) as client:
+        assert client.get(ME, headers=header(token)).status_code == 200
+
+
+def test_a_store_that_cannot_be_read_answers_503_not_500(isolated_db, monkeypatch):
+    def broken(token, path=None):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(callers, "authenticate", broken)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.get(ME, headers=header("x")).status_code == 503
+
+
+def test_the_cli_refuses_a_display_without_a_tv_and_a_tv_on_another_role(isolated_db, capsys):
+    assert store.main(["caller", "add", "d", "--role", "display"]) == 1
+    assert "needs --tv" in capsys.readouterr().err
+    assert store.main(["caller", "add", "a", "--role", "family", "--tv", "1"]) == 1
+    assert rows(isolated_db) == []

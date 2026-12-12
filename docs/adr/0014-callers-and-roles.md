@@ -21,7 +21,9 @@ Option 2. A caller has a name (unique among live callers), a role (`admin`, `fam
 
 - A revoked token gets 401 on its next call, without a restart.
 - Write routes name the allowed roles (`require_role`); a family caller reads Setup but cannot change it.
-- A leaked database copy shows hashes, not tokens. The tokens are random (256 bits), so a plain SHA-256 is enough; a password-style hash would only slow every call.
+- A leaked database copy shows hashes, not tokens. The generated tokens are random (256 bits), so a plain SHA-256 is enough; a password-style hash would only slow every call. An `APP_TOKEN_<name>` value is as strong as the operator made it: use a long random one.
+- A display screen accepts its own token as a bearer or as `?token=`, because a TV browser cannot set a header. The query form never appears in the log (#3 slice 5), and only that display's token works there.
+- Names are compared without regard to case.
 - A rotated `APP_TOKEN_<name>` value no longer works once a caller of that name exists: revoke the caller and add a new one.
 
 ## Links

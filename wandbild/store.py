@@ -135,7 +135,7 @@ def migration_4(connection: MigrationConnection) -> None:
             created_at TEXT NOT NULL)""",
         """CREATE TABLE callers(
             id INTEGER PRIMARY KEY,
-            name TEXT NOT NULL CHECK(name <> ''),
+            name TEXT NOT NULL COLLATE NOCASE CHECK(name <> ''),
             role TEXT NOT NULL CHECK(role IN ('admin', 'family', 'display')),
             token_sha256 TEXT NOT NULL UNIQUE,
             person_id INTEGER REFERENCES people(id),
