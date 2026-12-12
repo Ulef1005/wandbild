@@ -73,3 +73,29 @@ def test_a_display_token_in_the_query_never_reaches_the_log(write_routes, caplog
 
 def test_uvicorns_own_access_log_is_off():
     assert "access_log=False" in open("run.py", encoding="utf-8").read()
+
+
+def test_the_write_logger_is_on_without_any_root_configuration():
+    root = logging.getLogger()
+    before = root.level
+    root.setLevel(logging.WARNING)  # as in production, where nothing configures it
+    try:
+        assert logging.getLogger("wandbild.access").isEnabledFor(logging.INFO)
+    finally:
+        root.setLevel(before)
+    assert "addHandler" in open("run.py", encoding="utf-8").read()
+
+
+def test_a_write_that_raises_is_logged_as_a_500(write_routes, caplog):
+    store.migrate()
+    token = callers.add("ha", "admin")
+
+    @app.post("/api/v1/test-boom", dependencies=[Depends(require_role("admin"))])
+    def boom():
+        raise RuntimeError("store exploded")
+
+    app.router.routes.insert(0, app.router.routes.pop())
+    caplog.set_level(logging.INFO)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.post("/api/v1/test-boom", headers={"Authorization": f"Bearer {token}"}).status_code == 500
+    assert lines(caplog) == ["POST /api/v1/test-boom -> 500 by 'ha'"]

@@ -15,7 +15,9 @@ def render() -> str:
 
 
 def main() -> int:
-    FILE.write_text(render(), encoding="utf-8")
+    temporary = FILE.with_suffix(".json.tmp")
+    temporary.write_text(render(), encoding="utf-8")
+    temporary.replace(FILE)  # a killed run never leaves a truncated file
     print(f"wrote {FILE}")
     return 0
 

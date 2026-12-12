@@ -1,5 +1,6 @@
 """Authenticated API plus the self-hosted PWA shell."""
 import asyncio
+import functools
 import ipaddress
 import logging
 import os
@@ -69,6 +70,9 @@ def start_notice(app: FastAPI, runner: plugins.Runner) -> notice.Notifier | None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     store.migrate()
+    if os.environ.get("APP_HOME_ONLY") != "0" and not _trusted_proxies():
+        log.warning("APP_TRUSTED_PROXIES is empty: the home-network rule sees the address of the peer. Behind a reverse "
+                    "on this host that is 127.0.0.1, so every request counts as home: set it to the proxy's address")
     runner = start_plugins(app)
     machine = notifier = None
     try:
@@ -101,14 +105,20 @@ def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
 
 
 def _trusted_proxies() -> list:
+    return list(_parse_proxies(os.environ.get("APP_TRUSTED_PROXIES", "")))
+
+
+@functools.lru_cache(maxsize=8)
+def _parse_proxies(value: str) -> tuple:
+    """Parsed once per value, so a typo is logged once and not at request rate."""
     networks = []
-    for item in os.environ.get("APP_TRUSTED_PROXIES", "").split(","):
+    for item in value.split(","):
         if item.strip():
             try:
                 networks.append(ipaddress.ip_network(item.strip(), strict=False))
             except ValueError:
                 log.warning("APP_TRUSTED_PROXIES: %r is not an address", item.strip())
-    return networks
+    return tuple(networks)
 
 
 def client_address(peer: str | None, forwarded: str | None):
@@ -121,7 +131,9 @@ def client_address(peer: str | None, forwarded: str | None):
     if not forwarded or not any(address in net for net in proxies):
         return address
     for hop in reversed(forwarded.split(",")):
-        hop_address = _address(hop)
+        if not hop.strip():
+            continue  # an empty element, as in "192.168.1.5,"
+        hop_address = _address(hop.split("%")[0])  # an IPv6 zone id is no part of the address
         if hop_address is None:
             return None
         if not any(hop_address in net for net in proxies):
@@ -147,23 +159,28 @@ def _authenticate(token: str) -> callers.Caller | None:
         raise HTTPException(status_code=503, detail="The caller store cannot be read") from None
 
 
-access = logging.getLogger("wandbild.access")  # one line per write: who, what, the answer; never a token or a query
+access = logging.getLogger("wandbild.access")
+access.setLevel(logging.INFO)  # the root logger is not configured: a write line needs its own level (run.py gives it a handler)  # one line per write: who, what, the answer; never a token or a query
 
 
 @app.middleware("http")
 async def log_writes(request: Request, call_next):
     """One line per write to /api/ naming the caller; a refused call of any method is logged too. The path is
     logged without its query (a display token may travel there) and uvicorn's own access log is off (run.py)."""
-    response = await call_next(request)
-    path = request.url.path
-    if path.startswith("/api/"):
-        write = request.method not in ("GET", "HEAD", "OPTIONS")
-        if write or response.status_code in (401, 403):
-            who = getattr(request.state, "caller_name", None)
-            access.log(logging.INFO if write and response.status_code < 400 else logging.WARNING,
-                       "%s %s -> %s by %s", request.method, path.replace("\n", " ").replace("\r", " "), response.status_code,
-                       repr(who) if who else "nobody")
-    return response
+    status = 500  # a handler that raises is a failed write too
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        path = request.url.path
+        if path.startswith("/api/"):
+            write = request.method not in ("GET", "HEAD", "OPTIONS")
+            if write or status in (401, 403):
+                who = getattr(request.state, "caller_name", None)
+                access.log(logging.INFO if write and status < 400 else logging.WARNING,
+                           "%s %s -> %s by %s", request.method, path.replace("\n", " ").replace("\r", " "), status,
+                           repr(who) if who else "nobody")
 
 
 def caller(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:

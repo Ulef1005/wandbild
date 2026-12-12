@@ -95,3 +95,25 @@ def test_the_static_shell_is_not_behind_the_rule(home_only):
 def test_client_address_helper():
     assert str(client_address("10.0.0.1", None)) == "10.0.0.1"
     assert client_address(None, None) is None
+
+
+def test_an_empty_hop_and_a_zone_id_do_not_refuse_the_request(home_only):
+    assert call("127.0.0.1", "192.168.1.5,") == 200
+    assert call("127.0.0.1", "fe80::1%eth0") == 200
+
+
+def test_a_typo_in_the_proxy_list_is_logged_once(monkeypatch, caplog):
+    from wandbild import app as app_module
+    app_module._parse_proxies.cache_clear()
+    monkeypatch.setenv("APP_TRUSTED_PROXIES", "caddy")
+    for _ in range(3):
+        client_address("127.0.0.1", "192.168.1.5")
+    assert caplog.text.count("not an address") == 1
+
+
+def test_the_server_warns_at_start_when_no_proxy_is_trusted(monkeypatch, caplog):
+    monkeypatch.delenv("APP_HOME_ONLY")
+    monkeypatch.delenv("APP_TRUSTED_PROXIES", raising=False)
+    with TestClient(app):
+        pass
+    assert "APP_TRUSTED_PROXIES is empty" in caplog.text
