@@ -4,7 +4,7 @@ Serves App Standard stage 1: versioned API contract.
 
 ## Authentication
 
-Every route is under `/api/v1`. The routes of the first versions (`/health`, `/tv`, `/preview…`, `/daytypes`) moved there on 2026-12-12 and no longer answer under their old paths. The OpenAPI file arrives with #3 slice 4.
+Every route is under `/api/v1`. The routes of the first versions (`/health`, `/tv`, `/preview…`, `/daytypes`) moved there on 2026-12-12 and no longer answer under their old paths. The OpenAPI file is `docs/openapi.json`, published with these docs and served at `GET /api/v1/openapi.json` (no token); a test fails when it differs from the served routes (`python -m wandbild.openapi` writes it). FastAPI's `/docs` and `/redoc` are off. The API answers on the home network only: a client address that is private, loopback or link-local, else 403. `X-Forwarded-For` counts only when the peer is in `APP_TRUSTED_PROXIES` (a comma-separated list of addresses or networks); then the rightmost address that is not itself a trusted proxy is the client. Each write is logged with the caller's name, its path without the query and the status, never a token.
 
 `Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. A display token may also be sent as `?token=` on that display's own screen routes only. Caller names and tokens are never logged together. Static shell assets are public.
 
@@ -90,7 +90,7 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ### 2026-12-12 (#3)
 
-Callers, roles and `GET /api/v1/me`. Every route moved under `/api/v1`: `/tv` is `/api/v1/displays` and answers `{"displays": […]}` with each display's `reason`; `/tv/{id}/picture` is `/api/v1/displays/{id}/picture`. `/api/v1/preview/gallery` is documented.
+Callers, roles and `GET /api/v1/me`. Every route moved under `/api/v1`: `/tv` is `/api/v1/displays` and answers `{"displays": […]}` with each display's `reason`; `/tv/{id}/picture` is `/api/v1/displays/{id}/picture`. `/api/v1/preview/gallery` is documented. The OpenAPI file, the home-network rule and the write log came with it.
 
 ### 2026-12-10 (#11)
 

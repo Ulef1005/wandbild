@@ -84,6 +84,8 @@ def isolated_db(tmp_path, monkeypatch):
         if name.startswith("APP_TOKEN_"):
             monkeypatch.delenv(name)
     monkeypatch.setenv("APP_TOKEN_TEST", "test-token")
+    monkeypatch.setenv("APP_HOME_ONLY", "0")  # the tests come from a client that is no address
+    monkeypatch.delenv("APP_TRUSTED_PROXIES", raising=False)
     for name in ("APP_PLUGINS", *_plugin_env_names()):  # no test starts the runner or reads real data
         monkeypatch.delenv(name, raising=False)
     for name in ("HA_URL", "HA_LONG_LIVED_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):  # no test reads HA or sends

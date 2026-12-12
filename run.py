@@ -17,7 +17,8 @@ STARTUP_FAILURE = 3  # uvicorn's own exit code when the server never started
 
 def main() -> int:
     server = uvicorn.Server(uvicorn.Config("wandbild.app:app", host=os.environ.get("APP_HOST", "127.0.0.1"),
-                                           port=int(os.environ.get("APP_PORT") or "9100")))
+                                           port=int(os.environ.get("APP_PORT") or "9100"),
+                                           access_log=False))  # the app logs each write itself, without the query (#3)
     # Until uvicorn installs its own handlers, a stop signal asks the server to exit instead of being lost; after the
     # shutdown, uvicorn's re-raise lands here too and is absorbed. One process, no workers: the units set none.
     for sig in (signal.SIGTERM, signal.SIGINT):

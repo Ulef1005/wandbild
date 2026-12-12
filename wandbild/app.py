@@ -1,5 +1,6 @@
 """Authenticated API plus the self-hosted PWA shell."""
 import asyncio
+import ipaddress
 import logging
 import os
 import sqlite3
@@ -8,9 +9,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from typing import Literal
@@ -82,7 +83,60 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(runner.stop)
 
 
-app = FastAPI(title="Wandbild", lifespan=lifespan)
+app = FastAPI(title="Wandbild", version=__version__, lifespan=lifespan,
+              openapi_url="/api/v1/openapi.json", docs_url=None, redoc_url=None)  # the docs are docs/openapi.json on the site
+
+
+HOME_NETWORKS = tuple(ipaddress.ip_network(net) for net in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",  # private, loopback, link-local
+    "::1/128", "fc00::/7", "fe80::/10"))
+
+
+def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        found = ipaddress.ip_address(text.strip())
+    except ValueError:
+        return None
+    return found.ipv4_mapped or found if isinstance(found, ipaddress.IPv6Address) else found
+
+
+def _trusted_proxies() -> list:
+    networks = []
+    for item in os.environ.get("APP_TRUSTED_PROXIES", "").split(","):
+        if item.strip():
+            try:
+                networks.append(ipaddress.ip_network(item.strip(), strict=False))
+            except ValueError:
+                log.warning("APP_TRUSTED_PROXIES: %r is not an address", item.strip())
+    return networks
+
+
+def client_address(peer: str | None, forwarded: str | None):
+    """The address a request comes from. X-Forwarded-For counts only when the peer is a trusted proxy
+    (APP_TRUSTED_PROXIES); then the rightmost entry that is not itself a trusted proxy is the client."""
+    address = _address(peer or "")
+    if address is None:
+        return None
+    proxies = _trusted_proxies()
+    if not forwarded or not any(address in net for net in proxies):
+        return address
+    for hop in reversed(forwarded.split(",")):
+        hop_address = _address(hop)
+        if hop_address is None:
+            return None
+        if not any(hop_address in net for net in proxies):
+            return hop_address
+    return address
+
+
+@app.middleware("http")
+async def home_network_only(request: Request, call_next):
+    """The API answers on the home network only (APP_HOME_ONLY=0 turns this off, for the tests)."""
+    if request.url.path.startswith("/api/") and os.environ.get("APP_HOME_ONLY") != "0":
+        address = client_address(request.client.host if request.client else None, request.headers.get("x-forwarded-for"))
+        if address is None or not any(address in net for net in HOME_NETWORKS):
+            return JSONResponse({"detail": "The API answers on the home network only"}, status_code=403)
+    return await call_next(request)
 
 
 def _authenticate(token: str) -> callers.Caller | None:
@@ -93,9 +147,29 @@ def _authenticate(token: str) -> callers.Caller | None:
         raise HTTPException(status_code=503, detail="The caller store cannot be read") from None
 
 
-def caller(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
+access = logging.getLogger("wandbild.access")  # one line per write: who, what, the answer; never a token or a query
+
+
+@app.middleware("http")
+async def log_writes(request: Request, call_next):
+    """One line per write to /api/ naming the caller; a refused call of any method is logged too. The path is
+    logged without its query (a display token may travel there) and uvicorn's own access log is off (run.py)."""
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/"):
+        write = request.method not in ("GET", "HEAD", "OPTIONS")
+        if write or response.status_code in (401, 403):
+            who = getattr(request.state, "caller_name", None)
+            access.log(logging.INFO if write and response.status_code < 400 else logging.WARNING,
+                       "%s %s -> %s by %s", request.method, path.replace("\n", " ").replace("\r", " "), response.status_code,
+                       repr(who) if who else "nobody")
+    return response
+
+
+def caller(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
     """The live caller behind the bearer token. A display caller belongs to one display and gets 403 here."""
     found = _authenticate(credentials.credentials if credentials else "")
+    request.state.caller_name = found.name if found else None
     if found is None:
         raise HTTPException(status_code=401, detail="Invalid bearer token", headers={"WWW-Authenticate": "Bearer"})
     if found.role == "display":
@@ -112,10 +186,11 @@ def require_role(*roles: str):
     return check
 
 
-def display_token(tv_id: int, token: str | None = None,
+def display_token(tv_id: int, request: Request, token: str | None = None,
                   credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
     """A display's own token, as a bearer or `?token=`: only a live display caller of exactly this display."""
     found = _authenticate(credentials.credentials if credentials else token or "")
+    request.state.caller_name = found.name if found else None
     if found is None or found.role != "display" or found.tv_id != tv_id:
         raise HTTPException(status_code=401, detail="Invalid display token", headers={"WWW-Authenticate": "Bearer"})
     return found
