@@ -63,6 +63,11 @@ def _known() -> dict[str, Display]:
     return discover()
 
 
+def known() -> dict[str, Display]:
+    """The displays found at start, by id (found once; a new folder needs a restart)."""
+    return _known()
+
+
 def factory(tv: dict) -> Tv:
     """The adapter for the display the TV's row names (`adapter`); an unknown name is a TvError the engine logs."""
     display = _known().get(tv.get("adapter") or "")

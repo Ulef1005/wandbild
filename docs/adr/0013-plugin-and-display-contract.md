@@ -53,6 +53,12 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 - A manifest may list `reads`; that plug-in gets `fetch(settings, now, inputs)` with each source's last good data, parsed afresh from the store. Like `hosts`, it is declared and checked in review, not enforced. A plug-in that both `reads` another plug-in and lists outside `hosts` needs a maintainer review of what it sends.
 - Showing a kind as a line on the wall is #105.
 
+## Note, 2026-12-12: capabilities and the list of display types (#51)
+
+- Push means `_upload`, `_select` and `_delete`; a test fails when one is missing or when a pull display implements any of them.
+- Without `read` the state is unknown, never guessed.
+- `GET /api/v1/display-types` lists the display folders from their manifests: `id`, `name`, `capabilities` and `pairing` (whether the folder has a `pair` step).
+
 ## Links
 
 #79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)

@@ -54,6 +54,10 @@ Read-only. Query: `source`, `live` (default) or `sample`. 200 JSON: `{"name", "s
 
 Read-only. Query: `source`, `live` (default) or `sample`; `day`, `YYYY-MM-DD` (default today), the day the layout shows. 200 `image/jpeg`, 1920 × 1080: the layout composed from the plug-ins' data and rendered. It never changes which vault picture a block keeps, and neither its page nor its picture is kept. One preview renders at a time. A block whose data says "today" and "tomorrow" shows "Keine aktuellen Daten" when the data was written on another day than `day`. An unknown layout is 404, a malformed id or layout file 422, a failed render 503.
 
+## GET /api/v1/display-types
+
+Read-only. 200 JSON: `{"display_types": [{"id", "name", "capabilities": {"sizes", "power", "read", "delivery"}, "pairing"}]}`, one per display folder under `wandbild/displays/` that loads, sorted by `id`; `pairing` is true when the display has a pairing step. 401 without a token, 403 for a display token.
+
 ## GET /api/v1/preview/gallery
 
 Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.

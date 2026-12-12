@@ -218,6 +218,17 @@ def me(found: callers.Caller = Depends(caller)) -> dict:
     return {"name": found.name, "role": found.role, "person_id": found.person_id}
 
 
+@app.get("/api/v1/display-types", dependencies=[Depends(caller)])
+def display_types() -> dict:
+    """Every kind of display Wandbild can drive, from the manifests of wandbild/displays/ (ADR 0013): what it
+    can do, and whether it has a pairing step (`pair` in its folder)."""
+    return {"display_types": [
+        {"id": found.manifest.id, "name": found.manifest.name,
+         "capabilities": found.manifest.capabilities.model_dump(),
+         "pairing": callable(getattr(found.module, "pair", None))}
+        for found in sorted(displays.known().values(), key=lambda item: item.manifest.id)]}
+
+
 @app.get("/api/v1/health", dependencies=[Depends(caller)])
 def health():
     return {"status": "ok", "version": __version__, "store": store.health()}

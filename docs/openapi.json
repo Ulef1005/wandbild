@@ -129,6 +129,32 @@
         "summary": "Daytypes"
       }
     },
+    "/api/v1/display-types": {
+      "get": {
+        "description": "Every kind of display Wandbild can drive, from the manifests of wandbild/displays/ (ADR 0013): what it\ncan do, and whether it has a pairing step (`pair` in its folder).",
+        "operationId": "display_types_api_v1_display_types_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Display Types Api V1 Display Types Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Display Types"
+      }
+    },
     "/api/v1/displays": {
       "get": {
         "description": "Every TV's status for the bar, from the store only: this never talks to a TV. `at` is the clock for\n`stale` only (the tests); the status is always the newest check.",
