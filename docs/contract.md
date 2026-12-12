@@ -4,7 +4,7 @@ Serves App Standard stage 1: versioned API contract.
 
 ## Authentication
 
-`Authorization: Bearer <token>`; nonempty tokens configured as APP_TOKEN_<CALLER>. Missing, malformed or invalid tokens return 401 with WWW-Authenticate: Bearer. Caller names and tokens are never logged together. Static shell assets are public.
+`Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. Caller names and tokens are never logged together. Static shell assets are public.
 
 ## GET /health
 
@@ -72,11 +72,19 @@ Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first d
 
 A child's type is one of `school`, `weekend`, `public-holiday`, `school-holidays`, `day-off`. `house` is the TV's: `School day` when one child has school, else the first of `Bank holiday`, `Holiday`, `Free day`. `source` is `weekdays` for a day the stored calendars do not cover (the playlist's weekday rule). Per calendar: `ready` (its env is set), its own `fetched_at`, the kind of its last `error` and whether it is `failing` (it keeps its last good events).
 
+## GET /api/v1/me
+
+Returns the caller behind the token: `{"name", "role", "person_id"}`. 401 for a missing, unknown or revoked token; 403 for a display token.
+
 ## Compatibility policy
 
 Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
+
+### 2026-12-12 (#3)
+
+Callers, roles and `GET /api/v1/me`. Every other route moves under `/api/v1` with the rest of #3.
 
 ### 2026-12-10 (#11)
 

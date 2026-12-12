@@ -1,6 +1,5 @@
 """Authenticated API plus the self-hosted PWA shell."""
 import asyncio
-import hmac
 import logging
 import os
 import sqlite3
@@ -16,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from typing import Literal
 
-from . import __version__, calendars, compose, daytype, displays, engine, gallery, layouts, notice, playlist, plugins, render, store
+from . import __version__, calendars, callers, compose, daytype, displays, engine, gallery, layouts, notice, playlist, plugins, render, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -86,15 +85,41 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Wandbild", lifespan=lifespan)
 
 
-def require_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
-    supplied = credentials.credentials if credentials else ""
-    # Compare bytes (also safe for non-ASCII tokens); never log caller names or secrets.
-    valid = False
-    for name, token in os.environ.items():
-        if name.startswith("APP_TOKEN_") and name.removeprefix("APP_TOKEN_") and token:
-            valid |= hmac.compare_digest(supplied.encode(), token.encode())
-    if not valid:
+def caller(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
+    """The live caller behind the bearer token. A display caller belongs to one display and gets 403 here."""
+    found = callers.authenticate(credentials.credentials if credentials else "")
+    if found is None:
         raise HTTPException(status_code=401, detail="Invalid bearer token", headers={"WWW-Authenticate": "Bearer"})
+    if found.role == "display":
+        raise HTTPException(status_code=403, detail="A display token reaches only its own screen")
+    return found
+
+
+def require_role(*roles: str):
+    """A dependency that lets only these roles through (403 for the rest); every write route uses it."""
+    def check(found: callers.Caller = Depends(caller)) -> callers.Caller:
+        if found.role not in roles:
+            raise HTTPException(status_code=403, detail="This role may not do that")
+        return found
+    return check
+
+
+def display_token(tv_id: int, token: str | None = None,
+                  credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
+    """A display's own token, as a bearer or `?token=`: only a live display caller of exactly this display."""
+    found = callers.authenticate(credentials.credentials if credentials else token or "")
+    if found is None or found.role != "display" or found.tv_id != tv_id:
+        raise HTTPException(status_code=401, detail="Invalid display token", headers={"WWW-Authenticate": "Bearer"})
+    return found
+
+
+def require_token(found: callers.Caller = Depends(caller)) -> None:
+    """The routes not yet under /api/v1 (#3 slice 3 moves them) keep one check: any live non-display caller."""
+
+
+@app.get("/api/v1/me")
+def me(found: callers.Caller = Depends(caller)) -> dict:
+    return {"name": found.name, "role": found.role, "person_id": found.person_id}
 
 
 @app.get("/health", dependencies=[Depends(require_token)])

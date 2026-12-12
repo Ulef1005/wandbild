@@ -651,11 +651,16 @@ def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == ["caller"]:
+        from . import callers  # imports this module, so only here
+        return callers.main(arguments[1:])
     parser = argparse.ArgumentParser(prog="python -m wandbild.store", description="Wandbild store commands.")
     commands = parser.add_subparsers(dest="command", required=True)
     seed_command = commands.add_parser("seed", help="insert or update TVs and playlists from a JSON file")
     seed_command.add_argument("file", type=Path)
-    args = parser.parse_args(argv)
+    commands.add_parser("caller", help="manage API callers: add, revoke, list (python -m wandbild.store caller -h)")
+    args = parser.parse_args(arguments)
     try:
         data = json.loads(args.file.read_text(encoding="utf-8"))
         migrate()
