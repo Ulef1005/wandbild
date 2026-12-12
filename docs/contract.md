@@ -4,13 +4,15 @@ Serves App Standard stage 1: versioned API contract.
 
 ## Authentication
 
+Every route is under `/api/v1`. The routes of the first versions (`/health`, `/tv`, `/preview…`, `/daytypes`) moved there on 2026-12-12 and no longer answer under their old paths. The OpenAPI file arrives with #3 slice 4.
+
 `Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. A display token may also be sent as `?token=` on that display's own screen routes only. Caller names and tokens are never logged together. Static shell assets are public.
 
-## GET /health
+## GET /api/v1/health
 
 200 JSON: `{"status":"ok","version":"0.1.0","store":<schema version>}`. The version comes from wandbild.__version__; store is the database schema version (`PRAGMA user_version`), which equals the number of migrations. The app migrates the database at start, creating it if it is missing, so a fresh empty database also reports the newest version. A database that cannot be read, or one replaced by an older version while the app runs, surfaces as a server error. Clients must not cache this endpoint.
 
-## GET /preview
+## GET /api/v1/preview
 
 Changes no data of its own, apart from the caller's last-used time; it may start a new read of the school calendars from Home Assistant, which stores them after the answer, and never waits for it. Query: `hours` (3, 12 or 24, default 12) and `at` (ISO date and time; without an offset it is local time, Europe/Vienna; default now). Any other `hours` or an unreadable `at` returns 422. 200 JSON:
 
@@ -29,36 +31,40 @@ Changes no data of its own, apart from the caller's last-used time; it may start
 
 `timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (School day when at least one child has school, else Free day; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by weekday when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of the draft playlist with its approved pictures (`"sample": true`).
 
-## GET /tv
+## GET /api/v1/displays
 
 Read-only, from the store alone: it never talks to a TV. Query: `at` (as for `/preview`, default now; a time outside the years 2000 to 2100 is 422). `at` is only the clock for `stale`: the status is always the newest check. 200 JSON, one entry per TV:
 
 ```json
-{"tvs": [{"id": 1, "name": "living room", "shown": "school-morning", "since": "2026-12-14T06:01:00+01:00",
+{"displays": [{"id": 1, "name": "living room", "shown": "school-morning", "since": "2026-12-14T06:01:00+01:00",
           "checked_at": "2026-12-14T06:03:00+01:00", "last_answer": "2026-12-14T06:03:00+01:00",
           "stale": false, "mismatch": false, "screen_expected": "school-morning",
-          "picture": "/tv/1/picture?content_id=MY_F0001"}]}
+          "picture": "/api/v1/displays/1/picture?content_id=MY_F0001", "reason": null}]}
 ```
 
 `shown` is what the engine's newest check found: `off`, `tv` (normal TV), `art` (Art Mode with other art), a screen id of ours, `unknown` (the TV's state could not be read: unpaired, a timeout or a state the adapter does not know), `no-answer` (the check failed: the read, or an earlier step of that pass) or `never` (no check yet). These words are never a screen id of ours: a playlist naming a screen so is refused. `since` is the first of the unbroken checks that showed the same, reading at most 10,000 checks back (about a week at 60 s), `last_answer` the newest check the TV answered with off, Art Mode or normal TV. Check rows whose time cannot be read are skipped. `stale` is true when the newest check is older than three check intervals (at least 3 minutes): the engine is not checking, so nothing is current. `mismatch` says the newest check did not show what the playlist wants (`screen_expected`); normal TV is never a mismatch. `picture` is set only for a screen of ours while not stale; other art never gets one.
 
-## GET /preview/plugins/{name}
+## GET /api/v1/preview/plugins/{name}
 
 Read-only. Query: `source`, `live` (default) or `sample`. 200 JSON: `{"name", "source", "data", "fetched_at", "old"}`; `data` is the plug-in's invented sample, or its last good data (null when it was never fetched) with the time of that data and whether it is old (more than twice the plug-in's interval). An unknown name is 404.
 
-## GET /preview/layouts/{id}
+## GET /api/v1/preview/layouts/{id}
 
 Read-only. Query: `source`, `live` (default) or `sample`; `day`, `YYYY-MM-DD` (default today), the day the layout shows. 200 `image/jpeg`, 1920 × 1080: the layout composed from the plug-ins' data and rendered. It never changes which vault picture a block keeps, and neither its page nor its picture is kept. One preview renders at a time. A block whose data says "today" and "tomorrow" shows "Keine aktuellen Daten" when the data was written on another day than `day`. An unknown layout is 404, a malformed id or layout file 422, a failed render 503.
 
-## GET /preview/sheet
+## GET /api/v1/preview/gallery
+
+Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.
+
+## GET /api/v1/preview/sheet
 
 Read-only. Query: `source` and `day` as above. 200 `image/jpeg`, 1920 × 3240: every block once on three walls (`wandbild/layouts/sheet-1.json`, `sheet-2.json` and `school-morning.json`), for the one approval of the blocks. `python -m wandbild.compose sheet <out.jpg>` writes the same sheet at 3840 × 6480.
 
-## GET /tv/{id}/picture
+## GET /api/v1/displays/{id}/picture
 
-Query: `content_id`. Our rendered JPEG for that content id, from APP_STATE/pictures; any other id, or a file outside that folder, is 404. The TV is never asked for a thumbnail.
+Query: `content_id` (required for now; #52 makes it optional, and without it the route returns the selected picture). Our rendered JPEG for that content id, from APP_STATE/pictures; any other id, or a file outside that folder, is 404. The TV is never asked for a thumbnail.
 
-## GET /daytypes
+## GET /api/v1/daytypes
 
 Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first day shown). Changes no data of its own, apart from the caller's last-used time; like `/preview` it may start a new read of the calendars, decided by the real clock, which stores them after the answer, and it never waits for it (#11). Answer:
 
@@ -84,7 +90,7 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ### 2026-12-12 (#3)
 
-Callers, roles and `GET /api/v1/me`. Every other route moves under `/api/v1` with the rest of #3.
+Callers, roles and `GET /api/v1/me`. Every route moved under `/api/v1`: `/tv` is `/api/v1/displays` and answers `{"displays": […]}` with each display's `reason`; `/tv/{id}/picture` is `/api/v1/displays/{id}/picture`. `/api/v1/preview/gallery` is documented.
 
 ### 2026-12-10 (#11)
 

@@ -28,7 +28,7 @@ function App() {
     async function sync() {
       setState('syncing');
       try {
-        const response = await fetch('/health', {
+        const response = await fetch('/api/v1/health', {
           headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal,
         });
         if (response.status === 401) {

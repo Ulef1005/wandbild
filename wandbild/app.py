@@ -121,22 +121,23 @@ def display_token(tv_id: int, token: str | None = None,
     return found
 
 
-def require_token(found: callers.Caller = Depends(caller)) -> None:
-    """The routes not yet under /api/v1 (#3 slice 3 moves them) keep one check: any live non-display caller."""
-
-
 @app.get("/api/v1/me")
 def me(found: callers.Caller = Depends(caller)) -> dict:
     return {"name": found.name, "role": found.role, "person_id": found.person_id}
 
 
-@app.get("/health", dependencies=[Depends(require_token)])
+@app.get("/api/v1/health", dependencies=[Depends(caller)])
 def health():
     return {"status": "ok", "version": __version__, "store": store.health()}
 
 
-@app.get("/tv", dependencies=[Depends(require_token)])
-def tv_status(at: datetime | None = None):
+def picture_url(tv_id: int, content_id: str | None) -> str | None:
+    """The one place that builds a picture's URL."""
+    return f"/api/v1/displays/{tv_id}/picture?content_id={quote(content_id)}" if content_id else None
+
+
+@app.get("/api/v1/displays", dependencies=[Depends(caller)])
+def displays_status(at: datetime | None = None):
     """Every TV's status for the bar, from the store only: this never talks to a TV. `at` is the clock for
     `stale` only (the tests); the status is always the newest check."""
     try:
@@ -150,15 +151,13 @@ def tv_status(at: datetime | None = None):
     for tv in store.tv_names():
         status = store.tv_status(tv["id"], now, stale_after)
         picture = status.pop("picture")
-        status.pop("result", None)  # the notice's, not part of the bar's contract
-        status.pop("reason", None)
-        result.append({"id": tv["id"], "name": tv["name"], **status,
-                       "picture": f"/tv/{tv['id']}/picture?content_id={quote(picture)}" if picture else None})
-    return {"tvs": result}
+        status.pop("result", None)  # the notice's, not part of the contract
+        result.append({"id": tv["id"], "name": tv["name"], **status, "picture": picture_url(tv["id"], picture)})
+    return {"displays": result}
 
 
-@app.get("/tv/{tv_id}/picture", dependencies=[Depends(require_token)])
-def tv_picture(tv_id: int, content_id: str):
+@app.get("/api/v1/displays/{tv_id}/picture", dependencies=[Depends(caller)])
+def display_picture(tv_id: int, content_id: str):
     """Our rendered picture with this content id, as the bar's thumbnail; never asks the TV for one."""
     file = store.picture_file(tv_id, content_id)
     if file is None:
@@ -169,7 +168,7 @@ def tv_picture(tv_id: int, content_id: str):
 SAMPLE = playlist.load_sample()
 
 
-@app.get("/preview/plugins/{name}", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/plugins/{name}", dependencies=[Depends(caller)])
 def plugin_data(name: str, source: Literal["sample", "live"] = "live") -> dict:
     """A plug-in's invented sample data or its last good data with its time; read-only."""
     try:
@@ -185,14 +184,14 @@ def plugin_data(name: str, source: Literal["sample", "live"] = "live") -> dict:
     return found
 
 
-@app.get("/preview/gallery", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/gallery", dependencies=[Depends(caller)])
 def preview_gallery() -> HTMLResponse:
     """Every plug-in folder as a card with its sample (#88); never composed, so no vault picture reaches it."""
     page, _ = gallery.build()
     return HTMLResponse(page)
 
 
-@app.get("/preview/layouts/{layout_id}", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/layouts/{layout_id}", dependencies=[Depends(caller)])
 def layout_picture(layout_id: str, source: Literal["sample", "live"] = "live", day: date | None = None):
     """A layout composed from the plug-ins' sample or last good data and rendered at 1920 x 1080. It is a
     preview: it never changes which vault picture a block keeps (remember=False), and its files are not kept."""
@@ -205,7 +204,7 @@ def layout_picture(layout_id: str, source: Literal["sample", "live"] = "live", d
     return _layout_preview(layout_id, source, day)
 
 
-@app.get("/preview/sheet", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview/sheet", dependencies=[Depends(caller)])
 def preview_sheet(source: Literal["sample", "live"] = "live", day: date | None = None):
     """Every block once on three walls, 1920 x 3240, for the maintainer's one approval of the blocks."""
     return _layout_preview(list(compose.SHEET), source, day)
@@ -222,7 +221,7 @@ def _layout_preview(layout_id, source: str, day: date | None) -> Response:
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-@app.get("/daytypes", dependencies=[Depends(require_token)])
+@app.get("/api/v1/daytypes", dependencies=[Depends(caller)])
 def daytypes(days: int = 14, at: datetime | None = None):
     """Each child's day type and the TV's for the coming days (#11, WF07), with each calendar's state. Read
     through calendars.load, so the request never waits for a calendar: it gets the data there is."""
@@ -264,7 +263,7 @@ def daytypes(days: int = 14, at: datetime | None = None):
     return {"at": now.isoformat(), "days": result, "calendars": listed}
 
 
-@app.get("/preview", dependencies=[Depends(require_token)])
+@app.get("/api/v1/preview", dependencies=[Depends(caller)])
 def preview(hours: int = 12, at: datetime | None = None):
     """The coming slots with their screens, from the stored playlist (the first TV's), or the sample while none
     is stored; the day types come from the calendars, which this may read again from Home Assistant when

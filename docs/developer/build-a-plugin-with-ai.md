@@ -50,7 +50,7 @@ The assistant's summary is not the check. Before you open a pull request:
 2. Run `scripts/check.sh`.
 3. Read `fetch` yourself. Every host it calls is in `hosts`, every call has a timeout, and no secret is printed or logged.
 4. Read `sample.json`. Every value is invented.
-5. Start the app and open `/preview/plugins/<id>?source=sample`. It shows the sample.
+5. Start the app and open `/api/v1/preview/plugins/<id>?source=sample`. It shows the sample.
 
 ## Open the pull request
 

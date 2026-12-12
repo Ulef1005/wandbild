@@ -11,13 +11,13 @@ from wandbild.app import app
 
 def test_health_requires_token():
     with TestClient(app) as client:
-        assert client.get("/health").status_code == 401
-        assert client.get("/health", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        assert client.get("/api/v1/health").status_code == 401
+        assert client.get("/api/v1/health", headers={"Authorization": "Bearer wrong"}).status_code == 401
 
 
 def test_health_with_token():
     with TestClient(app) as client:
-        response = client.get("/health", headers={"Authorization": "Bearer test-token"})
+        response = client.get("/api/v1/health", headers={"Authorization": "Bearer test-token"})
         assert response.status_code == 200
         assert response.json() == {"status": "ok", "version": __version__, "store": len(store.MIGRATIONS)}
 
@@ -34,13 +34,13 @@ AUTH = {"Authorization": "Bearer test-token"}
 
 def test_preview_requires_token():
     with TestClient(app) as client:
-        assert client.get("/preview").status_code == 401
+        assert client.get("/api/v1/preview").status_code == 401
 
 
 @pytest.mark.parametrize("hours", [3, 12, 24])
 def test_preview_shape(hours):
     with TestClient(app) as client:
-        response = client.get("/preview", params={"hours": hours, "at": "2026-12-09T06:30"}, headers=AUTH)
+        response = client.get("/api/v1/preview", params={"hours": hours, "at": "2026-12-09T06:30"}, headers=AUTH)
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"at", "hours", "sample", "timeline"}
@@ -52,7 +52,7 @@ def test_preview_shape(hours):
 
 def test_preview_defaults_to_now():
     with TestClient(app) as client:
-        body = client.get("/preview", headers=AUTH).json()
+        body = client.get("/api/v1/preview", headers=AUTH).json()
     assert body["hours"] == 12 and body["timeline"][0]["now"] is True
 
 
@@ -61,13 +61,13 @@ def test_preview_defaults_to_now():
                                     {"at": "9999-12-31T23:30:00+00:00"}, {"at": "0001-01-01T00:30:00+05:00"}])
 def test_preview_refuses_bad_input(params):
     with TestClient(app) as client:
-        assert client.get("/preview", params=params, headers=AUTH).status_code == 422
+        assert client.get("/api/v1/preview", params=params, headers=AUTH).status_code == 422
 
 
 def test_preview_mark_moves_with_at():
     with TestClient(app) as client:
-        early = client.get("/preview", params={"at": "2026-12-09T06:30"}, headers=AUTH).json()
-        evening = client.get("/preview", params={"at": "2026-12-09T19:00"}, headers=AUTH).json()
+        early = client.get("/api/v1/preview", params={"at": "2026-12-09T06:30"}, headers=AUTH).json()
+        evening = client.get("/api/v1/preview", params={"at": "2026-12-09T19:00"}, headers=AUTH).json()
     assert early["timeline"][0]["slot"] == "Early" and evening["timeline"][0]["slot"] == "Evening"
 
 
@@ -81,7 +81,7 @@ def test_api_is_read_only():
             assert route.methods <= {"GET", "HEAD"}, route.path
     with TestClient(app) as client:
         for method in ("post", "put", "delete"):
-            assert getattr(client, method)("/preview", headers=AUTH).status_code == 405
+            assert getattr(client, method)("/api/v1/preview", headers=AUTH).status_code == 405
 
 
 def test_preview_pane_is_served_and_read_only():
@@ -128,7 +128,7 @@ def test_preview_takes_the_day_types_from_stored_calendars():
             "familie": [{"summary": "Schulfrei (Ben, Ada)", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}}]}
     store.save_plugin(calendars.PLUGIN, data, datetime.now(timezone.utc))
     with TestClient(app) as client:
-        response = client.get("/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
+        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
     entry = response.json()["timeline"][0]
     assert (entry["screen"], entry["day_type"]) == ("art-mode", "Free day")
     assert entry["children"] == {"Ada": "day-off", "Ben": "day-off"}
@@ -146,13 +146,13 @@ def test_preview_shows_the_stored_playlist_of_the_first_tv():
                 "tvs": [{"name": "living room", "address": "192.0.2.10", "model": "QE55LS03B",
                          "adapter": "frame-2022", "resolution": "3840x2160", "playlist": "main"}]})
     with TestClient(app) as client:
-        response = client.get("/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH).json()
+        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH).json()
     assert response["sample"] is False and response["timeline"][0]["title"] == "Our morning"
 
 
 def test_preview_falls_back_to_the_sample_without_a_stored_playlist():
     with TestClient(app) as client:
-        response = client.get("/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH).json()
+        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH).json()
     assert response["sample"] is True and response["timeline"][0]["title"] == "School morning"
 
 
@@ -164,7 +164,7 @@ def test_preview_answers_from_the_sample_when_the_store_fails(monkeypatch):
         raise sqlite3.OperationalError("database is locked")
     with TestClient(app) as client:
         monkeypatch.setattr(store, "preview_playlist", broken)
-        response = client.get("/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
+        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
     assert response.status_code == 200 and response.json()["sample"] is True
 
 
@@ -175,12 +175,12 @@ def test_preview_answers_from_the_sample_when_the_stored_body_is_broken():
     with closing(store.connect()) as connection, connection:
         connection.execute("INSERT INTO playlists(name, body) VALUES ('main', '{\"weekdays\": []')")
     with TestClient(app) as client:
-        response = client.get("/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
+        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
     assert response.status_code == 200 and response.json()["sample"] is True
     with closing(store.connect()) as connection, connection:
         connection.execute("UPDATE playlists SET body='{\"weekdays\": [], \"slots\": []}'")
     with TestClient(app) as client:
-        response = client.get("/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
+        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
     assert response.status_code == 200 and response.json()["sample"] is True
 
 
@@ -200,7 +200,7 @@ def test_daytypes_gives_each_child_and_the_house_with_the_calendars_state(monkey
             "failing": ["familie"]}
     store.save_plugin(calendars.PLUGIN, data, fetched)
     with TestClient(app) as client:
-        response = client.get("/daytypes", params={"at": "2026-12-08T07:00"}, headers=AUTH)
+        response = client.get("/api/v1/daytypes", params={"at": "2026-12-08T07:00"}, headers=AUTH)
     assert response.status_code == 200
     body = response.json()
     assert len(body["days"]) == 14
@@ -232,7 +232,7 @@ def test_daytypes_never_waits_for_a_calendar(monkeypatch):
     monkeypatch.setattr(calendars, "read_calendar", slow)
     try:
         with TestClient(app) as client:
-            response = client.get("/daytypes", params={"days": 3, "at": "2026-12-12T07:00"}, headers=AUTH)
+            response = client.get("/api/v1/daytypes", params={"days": 3, "at": "2026-12-12T07:00"}, headers=AUTH)
         assert response.status_code == 200 and not release.is_set()  # answered while the read still waits
         assert started.wait(2) and len(calls) == 1  # the read was started, beside the request
         assert [day["source"] for day in response.json()["days"]] == ["weekdays"] * 3
@@ -244,8 +244,8 @@ def test_daytypes_never_waits_for_a_calendar(monkeypatch):
 @pytest.mark.parametrize("params", [{"days": 0}, {"days": 63}, {"days": "x"}])
 def test_daytypes_refuses_bad_input(params):
     with TestClient(app) as client:
-        assert client.get("/daytypes", params=params, headers=AUTH).status_code == 422
-        assert client.get("/daytypes").status_code in (401, 403)
+        assert client.get("/api/v1/daytypes", params=params, headers=AUTH).status_code == 422
+        assert client.get("/api/v1/daytypes").status_code in (401, 403)
 
 
 def test_daytypes_at_never_decides_a_read(monkeypatch):
@@ -262,7 +262,7 @@ def test_daytypes_at_never_decides_a_read(monkeypatch):
             "plan": calendars.fingerprint(calendars.DEFAULT_SOURCES, daytype.DEFAULT_RULES)}
     store.save_plugin(calendars.PLUGIN, data, now)
     with TestClient(app) as client:
-        response = client.get("/daytypes", params={"days": 2, "at": "2098-06-01T07:00"}, headers=AUTH)
+        response = client.get("/api/v1/daytypes", params={"days": 2, "at": "2098-06-01T07:00"}, headers=AUTH)
     assert response.status_code == 200 and calls == []  # the row is fresh by the real clock
     assert response.json()["days"][0]["source"] == "calendar"
 
@@ -276,7 +276,7 @@ def test_daytypes_with_a_bad_plan_answers_from_the_weekdays(monkeypatch):
     monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
     monkeypatch.setattr(calendars, "read_calendar", lambda *args: pytest.fail("a bad plan read a calendar"))
     with TestClient(app) as client:
-        response = client.get("/daytypes", params={"days": 2, "at": "2026-12-12T07:00"}, headers=AUTH)
+        response = client.get("/api/v1/daytypes", params={"days": 2, "at": "2026-12-12T07:00"}, headers=AUTH)
     assert response.status_code == 200 and response.json()["calendars"] == []
     assert [day["source"] for day in response.json()["days"]] == ["weekdays"] * 2
 
@@ -288,7 +288,7 @@ def test_daytypes_dates_a_row_from_before_109_by_its_own_time(monkeypatch):
     store.save_plugin(calendars.PLUGIN, {"from": "2026-12-08", "until": "2027-02-07", "feiertage": [], "familie": []},
                       fetched)
     with TestClient(app) as client:
-        body = client.get("/daytypes", params={"days": 1, "at": "2026-12-10T07:00"}, headers=AUTH).json()
+        body = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-10T07:00"}, headers=AUTH).json()
     assert [c["fetched_at"] for c in body["calendars"]] == [fetched.isoformat()] * 2
 
 
@@ -300,11 +300,11 @@ def test_daytypes_gives_no_time_for_a_calendar_missing_from_the_row(monkeypatch)
                                          "sources": {"feiertage": {"fetched_at": fetched.isoformat(), "error": None}},
                                          "failing": []}, fetched)
     with TestClient(app) as client:
-        body = client.get("/daytypes", params={"days": 1, "at": "2026-12-10T07:00"}, headers=AUTH).json()
+        body = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-10T07:00"}, headers=AUTH).json()
     assert [(c["name"], c["fetched_at"]) for c in body["calendars"]] == [("feiertage", fetched.isoformat()),
                                                                          ("familie", None)]
 
 
 def test_daytypes_refuses_a_time_out_of_range():
     with TestClient(app) as client:
-        assert client.get("/daytypes", params={"days": 62, "at": "9999-12-30T07:00"}, headers=AUTH).status_code == 422
+        assert client.get("/api/v1/daytypes", params={"days": 62, "at": "9999-12-30T07:00"}, headers=AUTH).status_code == 422

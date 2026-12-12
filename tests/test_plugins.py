@@ -220,11 +220,11 @@ def served(folder, monkeypatch):
 def test_the_preview_route_gives_sample_and_live_data(served):
     store.save_plugin("shown", {"live": True}, T0)
     with TestClient(app) as client:
-        sample = client.get("/preview/plugins/shown", params={"source": "sample"}, headers=AUTH)
-        live = client.get("/preview/plugins/shown", headers=AUTH)
-        assert client.get("/preview/plugins/nope", headers=AUTH).status_code == 404
-        assert client.get("/preview/plugins/shown").status_code == 401
-        assert client.get("/preview/plugins/shown", params={"source": "x"}, headers=AUTH).status_code == 422
+        sample = client.get("/api/v1/preview/plugins/shown", params={"source": "sample"}, headers=AUTH)
+        live = client.get("/api/v1/preview/plugins/shown", headers=AUTH)
+        assert client.get("/api/v1/preview/plugins/nope", headers=AUTH).status_code == 404
+        assert client.get("/api/v1/preview/plugins/shown").status_code == 401
+        assert client.get("/api/v1/preview/plugins/shown", params={"source": "x"}, headers=AUTH).status_code == 422
     assert sample.json()["data"] == {"invented": "sample"}
     assert live.json()["data"] == {"live": True} and live.json()["fetched_at"] == T0.isoformat()
 
@@ -355,7 +355,7 @@ def test_a_store_error_on_the_route_is_503(served, monkeypatch):
 
     with TestClient(app) as client:
         monkeypatch.setattr(store, "plugin", locked)
-        assert client.get("/preview/plugins/shown", headers=AUTH).status_code == 503
+        assert client.get("/api/v1/preview/plugins/shown", headers=AUTH).status_code == 503
 
 
 def test_the_hallway_plugin_refuses_what_is_not_a_file(tmp_path, monkeypatch):
@@ -419,7 +419,7 @@ def test_the_runner_stops_when_the_engine_cannot_start(served, monkeypatch):
 
 def test_the_route_without_the_lifespan_is_503(served, monkeypatch):
     monkeypatch.delattr(app.state, "plugins", raising=False)
-    assert TestClient(app).get("/preview/plugins/shown", headers=AUTH).status_code == 503
+    assert TestClient(app).get("/api/v1/preview/plugins/shown", headers=AUTH).status_code == 503
 
 
 def test_data_reads_the_store_once(folder, monkeypatch):
@@ -476,7 +476,7 @@ def test_the_app_starts_when_the_runner_cannot(served, monkeypatch):
     monkeypatch.setenv("APP_PLUGINS", "1")
     monkeypatch.setattr(plugins.Runner, "start", lambda self, every=60: (_ for _ in ()).throw(RuntimeError("no thread")))
     with TestClient(app) as client:
-        assert client.get("/preview/plugins/shown", params={"source": "sample"}, headers=AUTH).status_code == 200
+        assert client.get("/api/v1/preview/plugins/shown", params={"source": "sample"}, headers=AUTH).status_code == 200
 
 
 def test_the_calendars_fetch_waits_for_a_read_on_use(monkeypatch):

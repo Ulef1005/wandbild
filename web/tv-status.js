@@ -1,4 +1,4 @@
-// The TV status (CO25): what each TV does now, at the top of the preview pane. Read-only: it only GETs /tv and
+// The TV status (CO25): what each TV does now, at the top of the preview pane. Read-only: it only GETs /api/v1/displays and
 // our own pictures, and never asks a TV for anything. It is always the TV now, also when the pane previews another
 // time with ?at=. The look is CO25's, approved as S5 with PP06 and PP07.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
@@ -55,7 +55,7 @@ export function describe(tv, titles = {}, previewFailed = false) {
   return { box: null, title: name(tv.shown), line: since, mismatch, picture: tv.picture };
 }
 
-// The approved loading box (CO05) with no lines: before the first answer, and while /tv cannot be read.
+// The approved loading box (CO05) with no lines: before the first answer, and while /api/v1/displays cannot be read.
 function Waiting({ label }) {
   return html`<div class="status"><section class="tvstate" aria-label=${label}>
     <div class="tv"><span class="ph">Loading</span></div></section></div>`;
@@ -79,15 +79,15 @@ export function TvStatus({ token, titles, previewFailed = false }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    const load = () => fetch('/tv', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal })
+    const load = () => fetch('/api/v1/displays', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal })
       .then(response => { if (!response.ok) throw new Error('TV status failed'); return response.json(); })
-      .then(body => { if (!controller.signal.aborted) { setTvs(body.tvs); setFailed(false); } })
+      .then(body => { if (!controller.signal.aborted) { setTvs(body.displays); setFailed(false); } })
       .catch(() => { if (!controller.signal.aborted) { setTvs(null); setFailed(true); } });  // never an old picture as current
     load();
     const timer = setInterval(load, REFRESH);
     return () => { controller.abort(); clearInterval(timer); };
   }, [token]);
-  // Not read yet, or /tv cannot be read: the loading box, so the bar keeps its place and claims nothing (design).
+  // Not read yet, or /api/v1/displays cannot be read: the loading box, so the bar keeps its place and claims nothing (design).
   if (failed || !tvs) return html`<${Waiting} label="TV status" />`;
   return tvs.map(tv => html`<${Bar} key=${tv.id} tv=${tv} token=${token} titles=${titles} previewFailed=${previewFailed} />`);
 }
