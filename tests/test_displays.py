@@ -20,13 +20,33 @@ def overrides(adapter: type, name: str) -> bool:
     return getattr(adapter, name) is not getattr(tv.Tv, name)
 
 
+def mismatches(adapter: type, says) -> list[str]:
+    """Where a manifest's capabilities and the adapter's code disagree. Push means all three of `_upload`, `_select`
+    and `_delete`: a push display that cannot delete would fill the TV's art store."""
+    problems = []
+    if says.power != (overrides(adapter, "_screen_on") and overrides(adapter, "_screen_off")):
+        problems.append("power")
+    if says.read != overrides(adapter, "_read"):
+        problems.append("read")
+    pushes = [overrides(adapter, name) for name in ("_upload", "_select", "_delete")]
+    if (says.delivery == "push") != all(pushes) or (says.delivery == "pull" and any(pushes)):
+        problems.append("delivery")
+    return problems
+
+
 @pytest.mark.parametrize("folder", real_folders(), ids=lambda path: path.name)
 def test_every_real_display_loads_and_its_capabilities_match_its_code(folder):
     display = displays.load(folder)
-    adapter, says = display.module.Adapter, display.manifest.capabilities
-    assert says.power == (overrides(adapter, "_screen_on") and overrides(adapter, "_screen_off"))
-    assert says.read == overrides(adapter, "_read")
-    assert (says.delivery == "push") == overrides(adapter, "_upload")
+    assert mismatches(display.module.Adapter, display.manifest.capabilities) == []
+
+
+def test_a_push_adapter_without_delete_fails_the_capability_check():
+    class NoDelete(frame_2022.Adapter):
+        _delete = tv.Tv._delete
+
+    says = displays.load(ROOT / "frame_2022").manifest.capabilities
+    assert mismatches(frame_2022.Adapter, says) == []
+    assert mismatches(NoDelete, says) == ["delivery"]
 
 
 def test_the_frame_is_found_under_its_id():
