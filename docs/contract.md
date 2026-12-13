@@ -12,9 +12,9 @@ Every route is under `/api/v1`. The routes of the first versions (`/health`, `/t
 
 - `GET /api/v1/people` and `GET /api/v1/people/{id}` (any signed-in caller): a person is `{id, name, kind, colour, birthday, created_at, role}`. `kind` is `child`, `adult` or `guest`; `colour` is `#rrggbb` or null; `birthday` is `YYYY-MM-DD` (1900 until today) or null; `role` is `none`, `family` or `admin`, read from the person's live caller. Never a token.
 - `POST /api/v1/people` (admin) with `{name, kind, colour?, birthday?, role?}`: 201. With `role` `family` or `admin` it also makes the person's caller, named like the person, and the answer holds its `token`, shown once. 409 when a live caller already has that name (nothing is written).
-- `PUT /api/v1/people/{id}` (admin): changes what is sent. A different `role` revokes the person's live caller and, for `family` or `admin`, makes a new one; its `token` is in this answer only. The same role changes nothing. Renaming the person does not rename an existing caller.
+- `PUT /api/v1/people/{id}` (admin): changes what is sent. A different `role` revokes all the person's live admin and family callers and, for `family` or `admin`, makes a new one; its `token` is in this answer only. The same role changes nothing. Renaming the person does not rename an existing caller.
 - `DELETE /api/v1/people/{id}` (admin): revokes the person's callers, clears their `person_id` and removes the person.
-- The last live Admin can be neither demoted, nor given `none`, nor removed: 409. A family caller gets 403 on every write. 422 for a bad field or an unknown key; 404 for an unknown or huge id.
+- A person is `admin` when any of their live callers is. A name may not start with `display-`. The last live Admin can be neither demoted, nor given `none`, nor removed: 409. A family caller gets 403 on every write. 422 for a bad field or an unknown key; 404 for an unknown or huge id.
 
 ## Callers: API access
 

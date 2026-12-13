@@ -10,10 +10,10 @@ from __future__ import annotations
 import re
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
-from . import callers, store
+from . import callers, playlist, store
 
 KINDS = ("child", "adult", "guest")
 ROLES = ("none", "family", "admin")
@@ -30,6 +30,12 @@ def _name(value: object) -> str:
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > 60 \
             or any(ord(char) < 32 for char in value):
         raise PersonError("name: 1 to 60 characters, no control characters")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise PersonError("name is not valid text") from None
+    if value.strip().lower().startswith("display-"):
+        raise PersonError("name may not start with display- (kept for display callers)")
     return value.strip()
 
 
@@ -54,7 +60,7 @@ def _birthday(value: object) -> str | None:
         parsed = date.fromisoformat(value) if isinstance(value, str) and len(value) == 10 else None
     except ValueError:
         parsed = None
-    if parsed is None or not date(1900, 1, 1) <= parsed <= date.today():
+    if parsed is None or not date(1900, 1, 1) <= parsed <= datetime.now(playlist.TZ).date():
         raise PersonError("birthday is a date as YYYY-MM-DD, from 1900 until today, or null")
     return parsed.isoformat()
 
@@ -70,15 +76,22 @@ def _row(connection: sqlite3.Connection, person_id: int) -> dict | None:
     row = connection.execute("SELECT * FROM people WHERE id=?", (person_id,)).fetchone()
     if row is None:
         return None
-    caller = connection.execute("SELECT role FROM callers WHERE person_id=? AND revoked_at IS NULL "
-                                "AND role IN ('admin', 'family') ORDER BY id DESC LIMIT 1", (person_id,)).fetchone()
-    return {**dict(row), "role": caller["role"] if caller else "none"}
+    roles = {item[0] for item in connection.execute("SELECT role FROM callers WHERE person_id=? AND revoked_at IS NULL "
+                                                    "AND role IN ('admin', 'family')", (person_id,))}
+    return {**dict(row), "role": "admin" if "admin" in roles else "family" if roles else "none"}
+
+
+def _would_orphan(connection: sqlite3.Connection, person_id: int) -> bool:
+    """True when the person holds a live Admin caller and no other live Admin exists (the write lock is held)."""
+    other = connection.execute("SELECT COUNT(*) FROM callers WHERE role='admin' AND revoked_at IS NULL "
+                               "AND person_id IS NOT ?", (person_id,)).fetchone()[0]
+    return other == 0
 
 
 def listing(path: Path | None = None) -> list[dict]:
     with closing(store.connect(path)) as connection:
         ids = [row[0] for row in connection.execute("SELECT id FROM people ORDER BY id")]
-        return [_row(connection, person_id) for person_id in ids]
+        return [row for row in (_row(connection, person_id) for person_id in ids) if row is not None]
 
 
 def get(person_id: int, path: Path | None = None) -> dict | None:
@@ -90,7 +103,7 @@ def _set_role(connection: sqlite3.Connection, person: dict, role: str) -> str | 
     """Make `role` the person's live role; the new token (family or admin), else None. Caller holds the write lock."""
     if person["role"] == role:
         return None
-    if person["role"] == "admin" and callers.live_admins(connection) <= 1:
+    if person["role"] == "admin" and role != "admin" and _would_orphan(connection, person["id"]):
         raise PersonError("this is the last Admin: make another Admin first", 409)
     connection.execute("UPDATE callers SET revoked_at=? WHERE person_id=? AND revoked_at IS NULL "
                        "AND role IN ('admin', 'family')", (callers.now().isoformat(), person["id"]))
@@ -112,7 +125,8 @@ def create(body: dict, path: Path | None = None) -> tuple[dict, str | None]:
                                         (name, kind, colour, birthday, callers.now().isoformat()))
             person = _row(connection, cursor.lastrowid)
             token = _set_role(connection, person, role)
-        return _row(connection, cursor.lastrowid), token
+            made = _row(connection, cursor.lastrowid)
+        return made, token
 
 
 def update(person_id: int, changes: dict, path: Path | None = None) -> tuple[dict, str | None]:
@@ -137,7 +151,8 @@ def update(person_id: int, changes: dict, path: Path | None = None) -> tuple[dic
                 connection.execute(f"UPDATE people SET {', '.join(f'{key}=?' for key in sets)} WHERE id=?",
                                    (*sets.values(), person_id))
             token = _set_role(connection, {**person, **sets}, role) if role is not None else None
-        return _row(connection, person_id), token
+            changed = _row(connection, person_id)
+        return changed, token
 
 
 def remove(person_id: int, path: Path | None = None) -> None:
@@ -148,7 +163,7 @@ def remove(person_id: int, path: Path | None = None) -> None:
             person = _row(connection, person_id)
             if person is None:
                 raise PersonError("no such person", 404)
-            if person["role"] == "admin" and callers.live_admins(connection) <= 1:
+            if person["role"] == "admin" and _would_orphan(connection, person_id):
                 raise PersonError("this is the last Admin: make another Admin first", 409)
             connection.execute("UPDATE callers SET revoked_at=COALESCE(revoked_at, ?), person_id=NULL WHERE person_id=?",
                                (callers.now().isoformat(), person_id))

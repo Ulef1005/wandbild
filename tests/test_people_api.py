@@ -116,3 +116,30 @@ def test_unknown_and_huge_ids_are_404(client):
 def test_the_people_list_never_shows_a_token(client):
     add(client, "Mama", role="family")
     assert "token" not in client.get("/api/v1/people", headers=ADMIN).text
+
+
+def test_a_person_with_two_admin_callers_cannot_orphan_the_household(client):
+    papa = add(client, "Papa", role="admin").json()
+    assert callers.revoke("test") == 1
+    papa_header = bearer(papa["token"])
+    second = client.post("/api/v1/callers", json={"name": "Papa2", "role": "admin", "person_id": papa["id"]}, headers=papa_header)
+    assert second.status_code == 201
+    assert client.put(f"/api/v1/people/{papa['id']}", json={"role": "family"}, headers=papa_header).status_code == 409
+    assert client.delete(f"/api/v1/people/{papa['id']}", headers=papa_header).status_code == 409
+    assert client.get("/api/v1/me", headers=papa_header).status_code == 200
+
+
+def test_a_newer_family_caller_does_not_hide_the_admin(client):
+    papa = add(client, "Papa", role="admin").json()
+    assert callers.revoke("test") == 1
+    papa_header = bearer(papa["token"])
+    client.post("/api/v1/callers", json={"name": "Papa-fam", "role": "family", "person_id": papa["id"]}, headers=papa_header)
+    assert client.get(f"/api/v1/people/{papa['id']}", headers=papa_header).json()["role"] == "admin"
+    assert client.delete(f"/api/v1/people/{papa['id']}", headers=papa_header).status_code == 409
+
+
+def test_reserved_and_unencodable_names_are_422(client):
+    for name in ("display-1", "Display-9"):
+        assert add(client, name, role="family").status_code == 422
+    raw = b'{"name": "\\ud800", "kind": "adult"}'
+    assert client.post("/api/v1/people", content=raw, headers={**ADMIN, "Content-Type": "application/json"}).status_code == 422
