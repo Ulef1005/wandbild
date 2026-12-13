@@ -100,7 +100,8 @@ def test_api_is_read_only():
               "/api/v1/secrets/{name}": {"PUT", "DELETE"}, "/api/v1/daytypes/rules": {"PUT"},
               "/api/v1/plans/{name}": {"PUT"}, "/api/v1/displays/{tv_id}/plan/own": {"POST"},
               "/api/v1/connections/ha": {"PUT"}, "/api/v1/connections/ha/test": {"POST"},
-              "/api/v1/connections/ai": {"PUT"}, "/api/v1/connections/ai/test": {"POST"}}
+              "/api/v1/connections/ai": {"PUT"}, "/api/v1/connections/ai/test": {"POST"},
+              "/api/v1/templates": {"POST"}, "/api/v1/templates/{template_id}": {"PUT"}}
     for route in app.routes:
         if isinstance(route, APIRoute) and route.path not in generated:
             assert route.methods <= {"GET", "HEAD"} | writes.get(route.path, set()), route.path

@@ -166,7 +166,8 @@ def test_templates_are_listed_with_their_shape_and_a_display_row_names_its_plan(
     found = client.get("/api/v1/templates", headers=ADMIN)
     assert found.status_code == 200 and found.headers["cache-control"] == "no-store"
     shapes = {item["id"]: item for item in found.json()["templates"]}
-    assert shapes["art-1-3-right-2col"] == {"id": "art-1-3-right-2col", "art": "1/3", "side": "right", "columns": 2}
+    assert shapes["art-1-3-right-2col"] == {"id": "art-1-3-right-2col", "name": "art-1-3-right-2col", "shipped": True,
+                                            "art": "1/3", "side": "right", "columns": 2}
     assert shapes["art"]["art"] == "1" and shapes["art"]["columns"] == 0
     assert client.get("/api/v1/templates").status_code == 401
     first = display(client)
