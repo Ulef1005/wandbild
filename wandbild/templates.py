@@ -116,7 +116,7 @@ def path_of(template_id) -> Path:
     return Path(path)
 
 
-SAVED = re.compile(r"my-[1-9][0-9]*")  # the id the server mints for a saved template (#13): never a shipped stem
+SAVED = re.compile(r"my-[1-9][0-9]{0,17}")  # at most 18 digits: the id must fit an SQLite integer  # the id the server mints for a saved template (#13): never a shipped stem
 
 
 def load(template_id, connection=None) -> dict:
@@ -149,7 +149,7 @@ def _saved(template_id: str, connection) -> dict:
         raise TemplateError(f"{template_id}: no such saved template")
     try:
         template = json.loads(row[0])
-    except ValueError as error:
+    except (TypeError, ValueError) as error:
         raise TemplateError(f"{template_id}: cannot be read: {error}") from None
     return check(template, template_id)
 

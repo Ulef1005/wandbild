@@ -330,6 +330,7 @@ def seed(data: dict, path: Path | None = None) -> None:
     with closing(connect(path)) as connection, connection:
         if not isinstance(data, dict):
             raise ValueError("seed file is not an object")
+        connection.execute("BEGIN IMMEDIATE")  # each check sees the templates its write will see (#13)
         playlists = data.get("playlists") or {}
         if not isinstance(playlists, dict):
             raise ValueError("playlists is not an object")
@@ -401,14 +402,14 @@ def saved_templates(connection: sqlite3.Connection | None = None) -> list[dict]:
         try:
             found.append({"id": f"my-{number}", "name": name, "body": json.loads(body), "created_at": created,
                           "updated_at": updated})
-        except ValueError:
+        except (TypeError, ValueError):
             continue
     return found
 
 
 def template_use(template_id: str, connection: sqlite3.Connection) -> list[dict]:
     """Where the template is used: plan, then screen, then the slots that show the screen, then the live displays
-    that show the plan. One entry per screen: `{plan, screen, slots: [{day_type, slot}], displays: [name]}`. Templates sit
+    that show the plan. The slots are the plan's columns as written (a day type without a column of its own shows Free day's, and is not repeated). One entry per screen: `{plan, screen, slots: [{day_type, slot}], displays: [name]}`. Templates sit
     on screens, so this is the one walk both the list of uses and a delete's rewrite follow. A plan that cannot be read
     is skipped."""
     shown = {}
@@ -423,13 +424,11 @@ def template_use(template_id: str, connection: sqlite3.Connection) -> list[dict]
                 if not (isinstance(screen, dict) and screen.get("template") == template_id):
                     continue
                 slots = []
-                for kind in daytype.HOUSE_TYPES:
-                    column = playlist.column_of(body, kind)
-                    for slot in playlist.slots_of(body, kind):
-                        cell = column[slot["slot"]]
+                for kind, column in body["playlist"].items():  # the columns as written: a type without one shows Free day's
+                    for slot, cell in column.items():
                         if screen_id in (cell.values() if isinstance(cell, dict) else [cell]):
-                            slots.append({"day_type": kind, "slot": slot["slot"]})
-                uses.append({"plan": name, "screen": screen_id, "slots": slots, "displays": shown.get(plan_id, [])})
+                            slots.append({"day_type": kind, "slot": slot})
+                uses.append({"plan": name, "screen": screen_id, "slots": slots, "displays": list(shown.get(plan_id, []))})
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
     return uses

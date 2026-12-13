@@ -119,7 +119,7 @@ def test_template_use_finds_a_screen_used_in_two_day_types():
         assert store.template_use("my-77", connection) == []
     assert len(uses) == 1 and (uses[0]["plan"], uses[0]["screen"], uses[0]["displays"]) == ("Hallway", "mine-screen", ["hall"])
     kinds = {use["day_type"] for use in uses[0]["slots"]}
-    assert {"School day", "Free day"} <= kinds
+    assert kinds == {"School day", "Free day"}
     assert {"day_type": "School day", "slot": "Day"} in uses[0]["slots"]
     assert {"day_type": "Free day", "slot": "Afternoon"} in uses[0]["slots"]
 
@@ -165,3 +165,55 @@ def test_the_seed_accepts_a_plan_naming_a_saved_template_in_the_same_database():
     store.seed({"playlists": {"Hallway": plan_with(f"my-{number}")}})
     with closing(store.connect()) as connection:
         assert store.template_use(f"my-{number}", connection) != []
+
+
+def test_an_id_too_long_for_sqlite_is_a_template_error_not_a_crash():
+    store.migrate()
+    for template_id in ("my-" + "9" * 20, "my-" + "1" * 5000):
+        with pytest.raises(templates.TemplateError):
+            templates.load(template_id)
+        with pytest.raises(ValueError):
+            store.check_playlist(plan_with(template_id))
+
+
+def test_a_plan_with_only_a_free_day_column_reports_that_column_once():
+    store.migrate()
+    number = insert()
+    body = plan_with(f"my-{number}")
+    body["playlist"] = {"Free day": {**body["playlist"]["Free day"], "Day": "mine-screen"}}
+    store.put_plan("Hallway", body)
+    with closing(store.connect()) as connection:
+        assert store.template_use(f"my-{number}", connection)[0]["slots"] == [{"day_type": "Free day", "slot": "Day"}]
+
+
+def test_the_displays_of_one_plan_are_not_shared_between_uses():
+    store.migrate()
+    number = insert()
+    body = plan_with(f"my-{number}")
+    body["screens"]["second"] = {**body["screens"]["mine-screen"]}
+    body["playlist"]["Free day"]["Day"] = "second"
+    store.put_plan("Hallway", body)
+    with closing(store.connect()) as connection:
+        first, second = store.template_use(f"my-{number}", connection)
+    assert first["displays"] is not second["displays"]
+
+
+def test_a_row_with_a_body_that_is_not_text_is_left_out_of_the_list():
+    store.migrate()
+    with closing(store.connect()) as connection, connection:
+        connection.execute("INSERT INTO templates(name, body, created_at, updated_at) VALUES ('Blob', x'ff', 'n', 'n')")
+    insert("Fine")
+    assert [item["name"] for item in store.saved_templates()] == ["Fine"]
+
+
+def test_the_composer_reads_a_saved_template_from_its_own_database(tmp_path):
+    from datetime import date
+    from wandbild import blocks, compose
+    other = tmp_path / "other.db"
+    store.migrate(other)
+    with closing(store.connect(other)) as connection, connection:
+        connection.execute("INSERT INTO templates(id, name, body, created_at, updated_at) VALUES (7, 'Far', ?, 'n', 'n')",
+                           (json.dumps({"art": "1/3", "side": "right", "columns": 1}),))
+    composer = compose.Composer(lambda name: blocks.Part(None), state=tmp_path / "state", folder=tmp_path / "none", path=other)
+    page = composer.template_page("my-7", BLOCKS, "sun", "far", date(2026, 12, 9))
+    assert "art-1-3" in page.read_text()

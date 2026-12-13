@@ -17,6 +17,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
@@ -169,9 +170,15 @@ class Composer:
         return f'<div class="sign"><p><b>{blocks.e(artist)}</b></p>{f"<p>{second}</p>" if second else ""}</div>'
 
     def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date) -> Path:
-        """The page of a template screen (#14), written to APP_STATE/pages/. The template is the
-        file `wandbild/templates/<template_id>.json`; `columns` and `word` are the cell's."""
-        return self._write(self.template_html(templates.load(template_id), columns, word, day, screen), screen)
+        """The page of a template screen (#14), written to APP_STATE/pages/. The template is the file
+        `wandbild/templates/<template_id>.json` or, for `my-<n>`, a saved row of the composer's own database; `columns`
+        and `word` are the cell's."""
+        if self.path is None:
+            template = templates.load(template_id)
+        else:
+            with closing(store.connect(self.path)) as connection:
+                template = templates.load(template_id, connection)
+        return self._write(self.template_html(template, columns, word, day, screen), screen)
 
     def _write(self, html: str, screen: str) -> Path:
         text = html.encode("utf-8")
