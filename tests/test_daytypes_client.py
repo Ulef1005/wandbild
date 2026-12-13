@@ -45,7 +45,7 @@ def test_a_rule_for_one_child_must_name_the_child_in_its_words():
     rules = subprocess.run(["node", "--input-type=module", "-e", f"""import * as m from '{(ROOT / 'web/daytypes.js').as_uri()}';
       const base = {{type: 'day-off', who: 'Mia', calendar: 'familie', words: 'schulfrei', allDay: true, weekdays: [], keep: {{}}}};
       console.log(JSON.stringify([m.ruleOf(base, ['Mia']), m.ruleOf({{...base, words: 'Mia schulfrei'}}, ['Mia']), m.ruleOf({{...base, who: 'everyone', allDay: false}}, ['Mia']),
-        m.ruleOf({{...base, calendar: '', weekdays: [7, 6]}}, ['Mia']), m.ruleOf({{...base, calendar: '', weekdays: []}}, ['Mia'])]));"""],
+        m.ruleOf({{...base, who: 'everyone', calendar: '', weekdays: [7, 6]}}, ['Mia']), m.ruleOf({{...base, calendar: '', weekdays: []}}, ['Mia'])]));"""],
                            capture_output=True, text=True, timeout=30)
     assert rules.returncode == 0, rules.stderr
     out = json.loads(rules.stdout)
@@ -239,3 +239,25 @@ def test_no_calendar_and_no_child_shows_the_empty_state(show):
     page.wait_for_selector(".panel.empty")
     assert "No calendar and no child yet" in page.inner_text(".panel.empty")
     assert page.locator(".panel.empty a", has_text="Add a child").get_attribute("href") == "#/setup/people"
+
+
+@needs_node
+def test_names_with_accents_match_and_the_reason_follows_the_child_who_is_off():
+    rules = json.dumps(RULES)
+    out = subprocess.run(["node", "--input-type=module", "-e", f"""import * as m from '{(ROOT / 'web/daytypes.js').as_uri()}';
+      const r = {rules}; const kids = ['Mia', 'Jonas'];
+      const base = {{type: 'day-off', who: 'Zoë', calendar: 'familie', words: 'Zoë schulfrei', allDay: true, weekdays: [], keep: {{}}}};
+      console.log(JSON.stringify([m.ruleOf(base, ['Zoë']).rule.child, m.reasonFor('Day off', r, kids, {{Mia: 'school', Jonas: 'day-off'}}),
+        m.ruleOf({{...base, calendar: '', weekdays: [6]}}, ['Zoë']).problem]));"""], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    reason = json.loads(out.stdout)
+    assert reason[0] is True and reason[1].startswith("Rule 4:") and "for everyone" in reason[2]
+
+
+def test_moving_a_rule_closes_the_open_editor_so_a_save_never_lands_on_another_rule(show):
+    page, api = show()
+    page.locator(".rule").nth(2).locator("text=Edit").click()
+    page.wait_for_selector("section.ed")
+    page.locator(".rule .icbtn").nth(4).focus()
+    page.keyboard.press("ArrowUp")
+    page.wait_for_function("document.querySelector('section.ed') === null")

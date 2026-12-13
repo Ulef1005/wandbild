@@ -13,7 +13,7 @@ export const TYPES = [['Day off', 'day-off'], ['School day', 'school'], ['Free d
 const HOUSE_OF = { school: 'School day', weekend: 'Free day', 'public-holiday': 'Public holiday', 'school-holidays': 'School holidays', 'day-off': 'Day off' };
 const typeName = type => HOUSE_OF[type] || type;
 const nameOf = name => name.charAt(0).toUpperCase() + name.slice(1).replace(/-/g, ' ');
-const hasName = (words, person) => (words || []).some(word => new RegExp(`\\b${person.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(word));
+const hasName = (words, person) => (words || []).some(word => new RegExp(`(?<![\\p{L}\\p{N}])${person.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(word));
 const dayLabel = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric' }).replace(/^(\w+) (\d+)$/, '$1 $2.');
 const dayLong = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -41,9 +41,10 @@ export const titleOf = (rule, people) => {
 };
 
 // Today's reason: the first rule that stands for the house word, else the fallback every other day gets.
-export function reasonFor(house, rules, people) {
+export function reasonFor(house, rules, people, children = null) {
   const type = Object.keys(HOUSE_OF).find(key => HOUSE_OF[key] === house);
-  const at = rules.findIndex(rule => rule.type === type);
+  // A rule for one child counts only while that child has the type today.
+  const at = rules.findIndex(rule => rule.type === type && (!children || !rule.child || !forWhom(rule, people) || children[forWhom(rule, people)] === type));
   if (at < 0) return type === 'school' ? 'Every other day.' : '';
   return `Rule ${at + 1}: ${describeRule(rules[at], people)}.`;
 }
@@ -52,7 +53,7 @@ export function reasonFor(house, rules, people) {
 export function lastRead(source, state) {
   if (!state) return { text: 'Not read yet' };
   if (state.failing) return { error: 'No answer' };
-  if (!state.ready) return { error: 'Link not set' };
+  if (!state.ready) return { error: source.kind === 'ha' ? 'Not set up' : 'Link not set' };
   return { text: state.fetched_at ? `Read ${when(state.fetched_at)}` : 'Not read yet' };
 }
 
@@ -70,14 +71,20 @@ export function DayTypes({ token, canEdit }) {
   const [drag, setDrag] = useState(null);
   const asked = useRef(0);
 
+  const askedDays = useRef(0);
   async function loadDays() {
-    try { setDays(await api(token, '/daytypes?days=14')); } catch (failure) { setError(say(failure)); }
+    const mine = ++askedDays.current;  // only the newest answer counts
+    try {
+      const found = await api(token, '/daytypes?days=14');
+      if (mine === askedDays.current && found && Array.isArray(found.days)) setDays(found);
+    } catch (failure) { if (mine === askedDays.current) setError(say(failure)); }
   }
   async function load() {
     const mine = ++asked.current;
     try {
       const [rules, kids, keys] = await Promise.all([api(token, '/daytypes/rules'), api(token, '/people'), api(token, '/secrets').catch(() => ({ secrets: [] }))]);
       if (mine !== asked.current) return;
+      if (!rules || !Array.isArray(rules.rules) || !Array.isArray(rules.calendars)) throw new Error('The server answered with something unexpected.');
       setData(rules);
       setPeople((kids.people || []).filter(person => person.kind === 'child').map(person => person.name));
       setSecrets(Object.fromEntries((keys.secrets || []).map(item => [item.name, item.state])));
@@ -90,14 +97,16 @@ export function DayTypes({ token, canEdit }) {
   async function put(body, done) {
     setBusy(true); setError(''); setNote('');
     try {
-      setData(await api(token, '/daytypes/rules', { method: 'PUT', body }));
+      const stored = await api(token, '/daytypes/rules', { method: 'PUT', body });
+      if (!stored || !Array.isArray(stored.rules) || !Array.isArray(stored.calendars)) throw new Error('The server answered with something unexpected.');
+      setData(stored);
       if (done) done();
       loadDays();
       return true;
     } catch (failure) { setError(say(failure)); return false; } finally { setBusy(false); }
   }
 
-  if (!data) return html`<section aria-label="Day types"><div class="ad-h"><h1>Day types</h1></div>${error ? html`<p class="note err" role="alert">${error}</p>` : html`<p class="muted">Loading</p>`}</section>`;
+  if (!data) return html`<section aria-label="Day types"><div class="ad-h"><h1>Day types</h1></div>${error ? html`<p class="note err" role="alert">${error} <button class="btn sm" onClick=${load}>Try again</button></p>` : html`<p class="muted">Loading</p>`}</section>`;
 
   const calendars = data.calendars || [];
   const rules = data.rules || [];
@@ -111,6 +120,7 @@ export function DayTypes({ token, canEdit }) {
     return html`<section aria-label="Day types"><div class="ad-h"><h1>Day types</h1></div>
       <div class="panel empty"><h2 class="first">No calendar and no child yet</h2>
         <p>Every day is a Free day until Wandbild knows the week. Add a child in People, then a calendar here. A calendar can be Home Assistant, an iCal link or CalDAV.</p>
+        ${error && html`<p class="note err" role="alert">${error}</p>`}
         <div class="row"><a class="btn pri" href="#/setup/people">Add a child</a>${canEdit && html`<button class="btn" onClick=${() => setAdding({ name: '', kind: 'ical', where: '' })}>Add a calendar</button>`}</div></div>
       ${adding && html`<${CalendarForm} draft=${adding} secrets=${secrets} busy=${busy} onCancel=${() => setAdding(null)} onSave=${draft => save(draft)} />`}
     </section>`;
@@ -126,7 +136,8 @@ export function DayTypes({ token, canEdit }) {
   const removeCalendar = name => put({ calendars: calendars.filter(source => source.name !== name) });
   const saveRules = next => put({ rules: next });
   function move(from, to) {
-    if (to < 0 || to >= rules.length || from === to) return;
+    if (busy || to < 0 || to >= rules.length || from === to) return;
+    setRule(null);  // the open editor is positional: close it so a save never lands on another rule
     const next = rules.slice();
     next.splice(to, 0, next.splice(from, 1)[0]);
     saveRules(next);
@@ -135,7 +146,7 @@ export function DayTypes({ token, canEdit }) {
     setHaTest({ state: 'running' });
     try { setHaTest({ state: 'done', result: await api(token, '/connections/ha/test', { method: 'POST' }) }); } catch (failure) { setHaTest({ state: 'done', failure: say(failure) }); }
   }
-  const reason = today ? reasonFor(today.house, rules, kids) : '';
+  const reason = today ? reasonFor(today.house, rules, kids, today.children) : '';
 
   return html`<section aria-label="Day types">
     <div class="ad-h"><h1>Day types</h1></div>
@@ -144,7 +155,7 @@ export function DayTypes({ token, canEdit }) {
     ${noHa && html`<div class="note err"><p><b>Home Assistant does not answer</b></p>
       <p class="muted">Calendars, the dashboard and sensors wait. Until it answers, day types follow the Free day rules.</p>
       ${canEdit && html`<div class="row"><button class="btn sm" disabled=${haTest && haTest.state === 'running'} onClick=${testHa}>Test the connection</button>
-        ${haTest && haTest.state === 'done' && html`<span class="muted" role="status">${haTest.failure || (haTest.result.ok ? `It answers (version ${haTest.result.version}).` : `Still no answer: ${haTest.result.error}.`)}</span>`}</div>`}</div>`}
+        ${haTest && haTest.state === 'done' && html`<span class="muted" role="status">${haTest.failure || (!haTest.result ? 'No answer.' : haTest.result.ok ? `It answers (version ${haTest.result.version}).` : `Still no answer: ${haTest.result.error}.`)}</span>`}</div>`}</div>`}
     ${today && html`<div class="note"><p><b>Today, ${dayLong(today.date)}: ${today.house}</b>${reason}</p></div>`}
     <h2 class="first">Calendars</h2>
     <table class="t cals"><thead><tr><td><b>Name</b></td><td><b>Source</b></td><td><b>Where</b></td><td><b>Last read</b></td><td></td></tr></thead>
@@ -162,14 +173,14 @@ export function DayTypes({ token, canEdit }) {
     ${adding && html`<${CalendarForm} draft=${adding} secrets=${secrets} busy=${busy} onCancel=${() => setAdding(null)} onSave=${save} />`}
     <div class=${rule ? 'two' : ''} style="margin-top:var(--tw-s-5)"><section><h2 class="first">Rules</h2>
       <ol class="rules">${rules.map((item, index) => html`<li class=${'rule' + (rule && rule.index === index ? ' sel' : '')} key=${index}
-          draggable=${canEdit} onDragStart=${() => setDrag(index)} onDragOver=${event => event.preventDefault()} onDrop=${() => { if (drag !== null) move(drag, index); setDrag(null); }}>
+          draggable=${canEdit} onDragStart=${() => setDrag(index)} onDragEnd=${() => setDrag(null)} onDragOver=${event => event.preventDefault()} onDrop=${() => { if (drag !== null) move(drag, index); setDrag(null); }}>
         <button class="icbtn" disabled=${!canEdit} aria-label=${'Drag ' + titleOf(item, kids)} title="Drag to reorder"
           onKeyDown=${event => { if (event.key === 'ArrowUp') { event.preventDefault(); move(index, index - 1); } if (event.key === 'ArrowDown') { event.preventDefault(); move(index, index + 1); } }}>⋮⋮</button>
         <span class="rn">${index + 1}</span>
         <div><b>${titleOf(item, kids)}</b><span class="muted">${describeRule(item, kids, names)}</span></div>
         <div class="row tight"><button class="btn sm" onClick=${() => setRule({ index, draft: draftOf(item, kids) })}>${canEdit ? 'Edit' : 'Show'}</button>
           ${canEdit && html`<button class="btn sm del" disabled=${busy} onClick=${() => { setRule(null); saveRules(rules.filter((_, at) => at !== index)); }}>Delete</button>`}</div></li>`)}
-        <li class="rule"><span></span><span class="rn">${rules.length + 1}</span><div><b>School day</b><span class="muted">Every other day</span></div><span></span></li></ol>
+        ${!rules.some(item => item.type === 'school') && html`<li class="rule"><span></span><span class="rn">${rules.length + 1}</span><div><b>School day</b><span class="muted">Every other day</span></div><span></span></li>`}</ol>
       ${canEdit && html`<div class="row"><button class="btn sm" onClick=${() => setRule({ index: -1, draft: draftOf(null, kids, calendars) })}>Add a rule</button>
         <span class="muted">The first rule that matches wins. Drag to change the order.</span></div>`}</section>
       ${rule && html`<${RuleForm} key=${rule.index} rule=${rule} rules=${rules} kids=${kids} calendars=${calendars} canEdit=${canEdit} busy=${busy}
@@ -197,13 +208,14 @@ export function ruleOf(draft, kids) {
     rule.calendar = draft.calendar;
     if (words.length) rule.words = words;
     if (!draft.allDay) rule.all_day = false;
-    if (draft.keep && draft.keep.word_end !== undefined) rule.word_end = draft.keep.word_end;
+    if (words.length && draft.keep && draft.keep.word_end !== undefined) rule.word_end = draft.keep.word_end;
     if (draft.who !== 'everyone') {
       if (!words.length) return { problem: 'A rule for one child needs the words, like Mia schulfrei' };
       rule.child = true;
       if (draft.who !== 'named' && !hasName(words, draft.who)) return { problem: `The words must contain ${draft.who}, like ${draft.who} schulfrei` };
     }
   } else if (!draft.weekdays.length) return { problem: 'Pick a calendar or at least one weekday' };
+  else if (draft.who !== 'everyone') return { problem: 'A weekday rule is for everyone. Pick Everyone, or pick a calendar' };
   if (draft.weekdays.length) rule.weekdays = [...draft.weekdays].sort();
   return { rule };
 }
