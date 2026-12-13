@@ -2,6 +2,7 @@ import { html, render, useState, useEffect } from './vendor/htm-preact-3.1.1.mod
 import { PreviewPane } from './preview-pane.js';
 import { ApiAccess } from './api-access.js';
 import { People } from './people.js';
+import { Settings } from './settings.js';
 import { loadMenu, visibleGroups, resolve, route } from './menu.js';
 
 const tokenKey = 'wandbild-token';
@@ -34,10 +35,10 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
       <p>Version ${version}</p><button onClick=${retry}>Sync now</button></section>`;
   }
   if (group.id === 'setup' && page.id === 'settings') {
-    return html`<section aria-label=${page.label}><h2>${page.label}</h2>
+    return html`<${Settings} token=${token} canEdit=${role === 'admin'}><section aria-label="Appearance"><h2>Appearance</h2>
       <label for="theme">Theme </label><select id="theme" value=${theme} onChange=${chooseTheme}>
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
-      </select></section>`;
+      </select></section><//>`;
   }
   if (group.id === 'setup' && page.id === 'people') return html`<${People} token=${token} canEdit=${role === 'admin'} selfId=${personId} />`;
   if (group.id === 'setup' && page.id === 'api-access') return html`<${ApiAccess} token=${token} me=${name} />`;
