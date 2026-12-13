@@ -245,8 +245,11 @@ def page_in_repo(page: str) -> Path | None:
     """The file a screen's `html` names, when it is a file in the repo's design/ folder (the renderer opens only
     those); else None."""
     try:
-        path = (REPO / page).resolve()
-        return path if path.is_relative_to(REPO / PAGES) and path.is_file() else None
+        pages = os.path.realpath(REPO / PAGES)
+        full = os.path.realpath(os.path.join(REPO, page))  # an absolute page replaces the repo: outside design/ below
+        if not full.startswith(pages + os.sep) or not os.path.isfile(full):
+            return None
+        return Path(full)
     except (OSError, RuntimeError, ValueError, TypeError):  # a name too long, a symlink loop, a NUL byte
         return None
 
