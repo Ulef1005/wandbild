@@ -8,6 +8,7 @@ token. A page is named by its content, so the renderer's cache keeps working and
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -33,7 +34,7 @@ ART_SHARE = {"1": "100%", "3/4": "75%", "2/3": "66.667%", "1/2": "50%", "1/3": "
 TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the blocks is design's, in blocks.css
     "<style>.tpl{display:flex;gap:36px;box-sizing:border-box}.tpl.side-right{flex-direction:row-reverse}"
     ".tpl .art{flex:0 0 calc(var(--art) - 36px);display:flex;align-items:center;justify-content:center;min-width:0}"
-    ".tpl.art-all .art{flex-basis:100%}.tpl .art img{max-width:100%;max-height:100%;object-fit:contain}"
+    ".tpl.art-all .art{flex-basis:100%}.tpl .art img{width:100%;height:100%;object-fit:contain}"
     ".tpl .data{flex:1 1 0;display:flex;gap:36px;min-width:0}.tpl .col{flex:1 1 0;display:flex;flex-direction:column;"
     "gap:36px;min-width:0}</style>")
 
@@ -76,13 +77,17 @@ class Composer:
     def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template") -> str:
         """One screen from a template (#14): the art on its side at its share, the cell's blocks in the data columns.
         `columns` is one list of blocks per data column (`templates.check_blocks`); `word` is the art's vault word and
-        `key` names the screen, so each block keeps its card for the day. The art is the whole poster (vault place
+        `key` names the screen, so each block keeps its card for the day (the vault's own record is the one file this
+        writes, unless `remember` is off). The art is the whole poster (vault place
         `f`, contain), whatever the share. With no picture the art area shows an empty state and the log names the
         template and the word. Raises TemplateError for a template or blocks that do not fit."""
         templates.check(template, "template")
         if "area" in template:
             raise templates.TemplateError("template: a plug-in's own area is not composed here")
         columns = templates.check_blocks(template, columns, f"screen {key}")
+        share = template["art"]
+        if share not in ART_SHARE:  # the two lists must agree: a new fraction is added to both
+            raise templates.TemplateError(f"template: art {share} has no width in compose.ART_SHARE")
         self._used = set()
         design = self.root / store.PAGES
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
@@ -101,7 +106,6 @@ class Composer:
                                                   f"{key}/{number}.{index}", self._art(day)))
                 parts.append(f'<div class="col">{"".join(sections)}</div>')
             data = f'<div class="data">{"".join(parts)}</div>'
-        share = template["art"]
         classes = ["wall", f"wall-{template.get('wall', 'day')}", "tpl", f"art-{share.replace('/', '-')}"]
         classes.append("art-all" if share == "1" else f"side-{template['side']}")
         classes.append(f"cols-{len(columns)}")
@@ -112,11 +116,11 @@ class Composer:
     def _template_art(self, template: dict, word: str, day: date, key: str) -> str:
         found = self._pick(word, f"{key}/art", "f", day)
         if not found:
-            log.warning("template %s: no vault picture for %r, the art area stays empty", key, word)
+            log.warning("screen %s, template %s: no vault picture for %r, the art area stays empty", key,
+                        json.dumps(template, sort_keys=True), word)
             return '<div class="art"><div class="nopic">Kein Bild</div></div>'
-        x, y = found["focus"]
         return (f'<div class="art"><img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="'
-                f'{blocks.e(found["sha256"])}" style="object-position:{x * 100:g}% {y * 100:g}%"></div>')
+                f'{blocks.e(found["sha256"])}"></div>')
 
     def _wall(self, layout_id: str, day: date, cache: dict) -> str:
         layout = layouts.load(layout_id)

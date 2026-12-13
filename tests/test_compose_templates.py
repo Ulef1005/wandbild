@@ -87,7 +87,7 @@ def test_the_picture_hangs_whole_in_the_art_area(tmp_path):
     html = composer(tmp_path, folder=folder, remember=False).template_html(
         shape("2/3", "left", 1), ONE, "sun", DAY, "t")
     assert re.search(r'<div class="art"><img src="file://[^"]*sun\.jpg"[^>]*data-sha256="[0-9a-f]{64}"', html)
-    assert "object-fit:contain" in html and "object-fit:cover" not in html
+    assert "object-fit:contain" in html and "object-fit:cover" not in html and "object-position" not in html
     assert "Kein Bild" not in html
 
 
@@ -95,13 +95,19 @@ def test_without_a_picture_the_art_area_is_empty_and_the_log_names_template_and_
     with caplog.at_level(logging.WARNING, logger="wandbild.compose"):
         html = composer(tmp_path).template_html(shape("1/2", "right", 1), ONE, "sunny", DAY, "evening-cell")
     assert '<div class="art"><div class="nopic">Kein Bild</div></div>' in html
-    assert any("evening-cell" in line and "'sunny'" in line for line in caplog.messages)
+    assert any("evening-cell" in line and "'sunny'" in line and '"art": "1/2"' in line for line in caplog.messages)
 
 
 def test_a_block_without_data_still_shows_its_calm_state(tmp_path):
     empty = compose.Composer(lambda name: blocks.Part(None), state=tmp_path / "state", folder=tmp_path / "none")
     html = empty.template_html(shape("3/4", "left", 1), ONE, "sunny", DAY, "t")
     assert html.count("Keine Daten") == 2
+
+
+def test_a_fraction_the_composer_has_no_width_for_is_refused_by_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(templates, "FRACTIONS", (*templates.FRACTIONS, "2/5"))
+    with pytest.raises(templates.TemplateError, match="2/5 has no width"):
+        composer(tmp_path).template_html({"art": "2/5", "side": "left", "columns": 1}, ONE, "sun", DAY, "t")
 
 
 @pytest.mark.parametrize("template, cell, message", [
