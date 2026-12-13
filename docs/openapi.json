@@ -434,7 +434,7 @@
     },
     "/api/v1/displays/{tv_id}/picture": {
       "get": {
-        "description": "Our rendered picture with this content id, as the bar's thumbnail; never asks the TV for one.",
+        "description": "A picture of ours. With `content_id` (a user caller): that one, as the bar's thumbnail. Without it, or from\na display's own token: the picture the display shows now, the newest successful select, with an ETag (its\nsha256) and 304 for a screen that already holds it. A display token's fetch is the screen's check-in. The TV is\nnever asked for a picture.",
         "operationId": "display_picture_api_v1_displays__tv_id__picture_get",
         "parameters": [
           {
@@ -449,10 +449,33 @@
           {
             "in": "query",
             "name": "content_id",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Content Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Content Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
             }
           }
         ],

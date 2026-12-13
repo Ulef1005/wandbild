@@ -72,6 +72,10 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 - `POST /api/v1/displays` takes the adapter from the registry and the resolution from its manifest sizes. A push display needs the screen's network address. A pull display gets the label `<adapter id>:<name>` (unique, never used for networking, unchanged by a rename) and its display caller, whose token is shown once; `POST …/token` mints a new one and revokes the old.
 
+## Note, 2026-12-13: the picture route (#52 slice 2)
+
+- `GET /api/v1/displays/{id}/picture` without `content_id` returns the newest selected picture with an ETag and 304; a display token (bearer or `?token=`, this route only) is the screen's check-in through the display module's `check_in`.
+
 ## Links
 
 #79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)

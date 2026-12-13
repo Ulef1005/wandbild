@@ -71,14 +71,18 @@ def _env_name(token: str) -> str | None:
     return found
 
 
-def authenticate(token: str, path: Path | None = None) -> Caller | None:
-    """The live caller this bearer token belongs to, or None. Records the use (at most once a minute)."""
+def authenticate(token: str, path: Path | None = None, display_only: bool = False) -> Caller | None:
+    """The live caller this bearer token belongs to, or None. Records the use (at most once a minute).
+    `display_only` (a token in an address): only a display caller counts, and nothing is provisioned or recorded for
+    any other token."""
     if not token:
         return None
     digest, at = hash_token(token), now()
     with closing(store.connect(path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         row = connection.execute("SELECT * FROM callers WHERE token_sha256=?", (digest,)).fetchone()
+        if row is None and display_only:
+            return None
         if row is None:
             name = _env_name(token)
             if name is None or connection.execute("SELECT 1 FROM callers WHERE name=?", (name,)).fetchone():
@@ -91,7 +95,7 @@ def authenticate(token: str, path: Path | None = None) -> Caller | None:
                 pass
             row = connection.execute("SELECT * FROM callers WHERE token_sha256=?", (digest,)).fetchone()
             return _caller(row) if row and row["revoked_at"] is None else None
-        if row["revoked_at"] is not None:
+        if row["revoked_at"] is not None or (display_only and row["role"] != "display"):
             return None
     try:  # best effort, in its own transaction: a store that cannot be written still authenticates
         with closing(store.connect(path)) as connection, connection:
