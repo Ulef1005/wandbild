@@ -88,6 +88,10 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 - `Engine.wake(tv_id)` sets an event the loop waits on (`stop()` sets it too) and queues the id; the loop then makes one pass for that display only, after dropping its failing run and marking its give-up as forgotten (not read back from the log). A pass already running when a display is retired may still finish for it. Waking never blocks and never talks to a display. The loop's wait is `_wakeup`, not `_stopping`.
 
+## Note, 2026-12-13: pairing from the app (#9 slice 4)
+
+- A display module with a module-level `pair(tv, on_step=...)` can be paired through `POST /api/v1/displays/{id}/pair` (`wandbild/pairing.py`). The thread holds `tv.lock_for(address)`, the lock every adapter session takes, so an engine pass waits. The steps live in memory; the token files stay the record.
+
 ## Links
 
 #79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)
