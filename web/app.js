@@ -102,7 +102,10 @@ function App() {
     if (!linking) return;
     linking.then(result => {
       const kept = read(tokenKey);  // a device that is already signed in stays signed in when its link fails
-      if (result.token) { setToken(result.token); history.replaceState(null, '', '#/setup/start'); setHash('#/setup/start'); }  // a new device starts at Getting started
+      if (result.token) {
+        setToken(result.token);
+        try { history.replaceState(null, '', '#/setup/start'); setHash('#/setup/start'); } catch (_) { /* stays on the first screen */ }  // a new device starts at Getting started
+      }
       else if (kept) { setToken(kept); setNotice(result.error); }
       else setProblem(result.error);
       setWorking(false);
