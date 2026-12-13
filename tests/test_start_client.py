@@ -96,6 +96,9 @@ def test_an_admin_sees_the_count_done_steps_with_change_and_the_next_step_first(
     first = page.locator(".steps a.pri")
     assert first.count() == 1 and first.get_attribute("href") == "#/setup/displays"
     assert page.locator(".steps a", has_text="Start").count() == 4
+    links = page.eval_on_selector_all(".steps li", "items => items.map(li => [li.querySelector('b').textContent, (li.querySelector('a') || {}).getAttribute && li.querySelector('a').getAttribute('href')])")
+    assert dict(links) == {"Secrets": "#/setup/settings", "Home Assistant": "#/setup/settings", "AI for tagging": "#/setup/settings",
+                           "A display": "#/setup/displays", "People": "#/setup/people", "Pictures": "#/art/import", "Day types and slot plan": "#/plan/day-types"}
 
 
 def test_a_step_that_waits_says_why(show):
@@ -115,3 +118,18 @@ def test_an_unreadable_answer_shows_a_sentence_and_try_again(show):
     page = show({"detail": "The store could not be read"}, status=503)
     page.wait_for_selector(".error")
     assert "could not be read" in page.inner_text(".error") and page.locator("text=Try again").count() == 1
+
+
+def test_a_step_the_page_does_not_know_is_shown_with_the_servers_title(show):
+    body = overview(["plugins"])
+    body["steps"].append({"id": "extra", "title": "Something new", "done": False, "detail": None})
+    body["total"] = 8
+    page = show(body)
+    page.wait_for_selector(".steps li")
+    assert page.locator(".steps li").count() == 8 and "Something new" in page.inner_text(".steps")
+
+
+def test_an_answer_with_no_steps_is_an_error_not_a_blank_page(show):
+    page = show({"steps": None})
+    page.wait_for_selector(".error")
+    assert "unexpected" in page.inner_text(".error")
