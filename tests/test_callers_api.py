@@ -1,4 +1,6 @@
 """API access: callers over the API (#6 slice 1)."""
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -31,7 +33,9 @@ def test_post_returns_the_token_once_and_get_never_shows_it(client):
     assert body["token"] and (body["name"], body["role"]) == ("mama", "family")
     assert client.get("/api/v1/me", headers=bearer(body["token"])).json()["role"] == "family"
     listing = client.get("/api/v1/callers", headers=ADMIN)
-    assert listing.status_code == 200 and body["token"] not in listing.text and "token" not in listing.text.replace("token_sha", "")
+    assert listing.status_code == 200 and body["token"] not in listing.text
+    assert all(set(row) == {"id", "name", "role", "person_id", "created_at", "last_used_at", "revoked_at"}
+               for row in listing.json()["callers"])
     assert "mama" in [row["name"] for row in listing.json()["callers"]]
 
 
@@ -60,6 +64,10 @@ def test_a_live_name_is_409_without_regard_to_case_and_bad_input_is_422(client):
                  {"name": "x", "role": "root"}, {"name": "x"}, {"name": "x", "role": "family", "extra": 1}):
         assert client.post("/api/v1/callers", json=body, headers=ADMIN).status_code == 422
     assert make(client, "kid", person_id=999).status_code == 409  # no such person
+    for name in ("display-1", "Display-7", "bad\nname"):
+        assert make(client, name).status_code == 422
+    assert client.post("/api/v1/callers", content=b'{"name": "\\ud800", "role": "family"}',
+                       headers={**ADMIN, "Content-Type": "application/json"}).status_code == 422
 
 
 def test_the_last_live_admin_cannot_be_revoked_until_there_is_another(client):
@@ -78,6 +86,15 @@ def test_a_display_caller_is_neither_listed_nor_deletable_here_and_does_not_coun
     display_id = next(row["id"] for row in callers.listing() if row["tv_id"] == shown["id"])
     assert client.delete(f"/api/v1/callers/{display_id}", headers=ADMIN).status_code == 404
     assert callers.authenticate(shown["token"]) is not None  # still live
+
+
+def test_a_store_error_on_revoke_is_503_not_404(client, monkeypatch):
+    made = make(client, "mama").json()
+
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(callers, "revoke_person_caller", locked)
+    assert client.delete(f"/api/v1/callers/{made['id']}", headers=ADMIN).status_code == 503
 
 
 def test_a_huge_id_is_404(client):

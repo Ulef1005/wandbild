@@ -147,6 +147,17 @@ def people_callers(path: Path | None = None) -> list[dict]:
                 for row in connection.execute("SELECT * FROM callers WHERE role IN ('admin', 'family') ORDER BY id")]
 
 
+def create_person_caller(name: str, role: str, person_id: int | None = None, path: Path | None = None) -> dict:
+    """An admin or family caller and its token in one transaction; the row read back is the one written."""
+    with closing(store.connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        with connection:
+            token = add(name, role, person_id=person_id, connection=connection)
+            row = connection.execute("SELECT * FROM callers WHERE token_sha256=?", (hash_token(token),)).fetchone()
+        return {key: row[key] for key in ("id", "name", "role", "person_id", "created_at", "last_used_at",
+                                          "revoked_at")} | {"token": token}
+
+
 def live_admins(connection: sqlite3.Connection) -> int:
     return connection.execute("SELECT COUNT(*) FROM callers WHERE role='admin' AND revoked_at IS NULL").fetchone()[0]
 
@@ -164,9 +175,10 @@ def revoke_person_caller(caller_id: int, path: Path | None = None) -> dict | Non
                 return None
             if row["role"] == "admin" and live_admins(connection) <= 1:
                 raise LastAdmin
-            connection.execute("UPDATE callers SET revoked_at=? WHERE id=?", (now().isoformat(), caller_id))
+            stamp = now().isoformat()
+            connection.execute("UPDATE callers SET revoked_at=? WHERE id=?", (stamp, caller_id))
         return {key: row[key] for key in ("id", "name", "role", "person_id", "created_at", "last_used_at")} | {
-            "revoked_at": now().isoformat()}
+            "revoked_at": stamp}
 
 
 def listing(path: Path | None = None) -> list[dict]:

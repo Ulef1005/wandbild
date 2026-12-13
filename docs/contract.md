@@ -13,7 +13,7 @@ Every route is under `/api/v1`. The routes of the first versions (`/health`, `/t
 Admin only. These routes manage the admin and family callers; a display's token is managed under its display (`POST /api/v1/displays/{id}/token`), so a display caller is not listed here and `DELETE` on its id is 404.
 
 - `GET /api/v1/callers`: `{"callers": [...]}` with `id`, `name`, `role`, `person_id`, `created_at`, `last_used_at`, `revoked_at` (null while live). Never a token.
-- `POST /api/v1/callers` with `{"name", "role": "admin" | "family", "person_id"?}`: 201 with the caller and its `token`, shown once, `Cache-Control: no-store`. 409 for a name a live caller holds (compared without regard to case) or a person that does not exist; a revoked name can be made again. 422 for an empty or long name (1 to 100 characters), another role or an unknown key.
+- `POST /api/v1/callers` with `{"name", "role": "admin" | "family", "person_id"?}`: 201 with the caller and its `token`, shown once, `Cache-Control: no-store`. 409 for a name a live caller holds (compared without regard to case) or a person that does not exist; a revoked name can be made again. 422 for an empty or long name (1 to 100 characters), a name that starts with `display-` (kept for display callers) or holds control characters, another role or an unknown key. 503 when the store cannot be written; for `DELETE` that means nothing was revoked.
 - `DELETE /api/v1/callers/{id}`: revokes it; its token gives 401 at once. 404 for an unknown, already revoked or display caller. 409 when it is the last live Admin.
 
 ## POST /api/v1/setup-link

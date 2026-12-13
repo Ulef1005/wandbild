@@ -229,10 +229,6 @@ class NewCaller(BaseModel):
     person_id: int | None = None
 
 
-def _caller_row(name: str) -> dict:
-    return next(row for row in callers.people_callers() if row["name"] == name and not row["revoked_at"])
-
-
 @app.get("/api/v1/callers", dependencies=[Depends(require_role("admin"))])
 def list_callers() -> JSONResponse:
     """The admin and family callers (a display's token is managed under its display), revoked ones included with
@@ -252,9 +248,15 @@ def create_caller(body: NewCaller) -> JSONResponse:
         raise HTTPException(status_code=422, detail="The name must be 1 to 100 characters")
     if body.role not in ("admin", "family"):
         raise HTTPException(status_code=422, detail="The role is admin or family")
+    if name.lower().startswith("display-") or any(ord(char) < 32 for char in name):
+        raise HTTPException(status_code=422, detail="The name may not start with display- or hold control characters")
     try:
-        token = callers.add(name, body.role, person_id=body.person_id)
-        return JSONResponse({**_caller_row(name), "token": token}, status_code=201, headers=NO_STORE)
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        raise HTTPException(status_code=422, detail="The name is not valid text") from None
+    try:
+        return JSONResponse(callers.create_person_caller(name, body.role, body.person_id), status_code=201,
+                            headers=NO_STORE)
     except ValueError as error:
         raise HTTPException(status_code=409, detail="A live caller has this name, or the person does not exist") from error
     except OverflowError:
@@ -271,8 +273,10 @@ def revoke_caller(caller_id: int) -> JSONResponse:
         found = callers.revoke_person_caller(caller_id)
     except callers.LastAdmin:
         raise HTTPException(status_code=409, detail="This is the last Admin: make another Admin first") from None
-    except (OverflowError, sqlite3.Error):
+    except OverflowError:
         raise HTTPException(status_code=404, detail="No such live caller") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
     if found is None:
         raise HTTPException(status_code=404, detail="No such live caller")
     return JSONResponse(found, headers=NO_STORE)
