@@ -261,6 +261,22 @@ def displays_status(at: datetime | None = None):
     return {"displays": result}
 
 
+SCREEN_PAGE = Path(__file__).with_name("screen.html")
+
+
+@app.get("/api/v1/displays/{tv_id}/screen", response_class=HTMLResponse)
+def display_screen(tv_id: int) -> HTMLResponse:
+    """The web screen's page (#52): a static shell that holds no token and no id. It reads the token from its own
+    address (the fragment, or `?token=`) and fetches `/picture` with it, so the shell itself needs no login; the
+    picture route is what the token guards."""
+    try:
+        page = SCREEN_PAGE.read_text(encoding="utf-8")
+    except OSError as error:
+        log.error("the screen page cannot be read: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="The screen page is not available") from None
+    return HTMLResponse(page, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
 def picture_access(tv_id: int, request: Request, token: str | None = None,
                    credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
     """Who may fetch a display's picture: any bearer token of a user caller, or a display token of exactly this

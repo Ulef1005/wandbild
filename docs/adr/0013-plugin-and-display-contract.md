@@ -76,6 +76,10 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 - `GET /api/v1/displays/{id}/picture` without `content_id` returns the newest selected picture with an ETag and 304; a display token (bearer or `?token=`, this route only) is the screen's check-in through the display module's `check_in`.
 
+## Note, 2026-12-13: the screen page (#52 slice 3)
+
+- `GET /api/v1/displays/{id}/screen` is a static shell (no token, no id, no login); the token guards only the picture route. The browser check was done by hand on Chromium: the picture loads from `#token=`, and a wrong token shows the "not valid" line.
+
 ## Links
 
 #79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)

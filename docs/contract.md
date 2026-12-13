@@ -85,6 +85,10 @@ Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the 
 - A fetch with a display token is the screen's check-in: the display's state reads from it (`unknown` after 60 s without one). A user caller's fetch is not.
 - Log lines never hold a query string (a filter on `uvicorn.access` and `wandbild.access`).
 
+## GET /api/v1/displays/{id}/screen
+
+200 `text/html`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. The web screen's page: a static shell that holds no token and no display id and needs no login. Its script reads the display token from its own address, the fragment (`#token=…` or `#…`) or, for a device that cannot set one, `?token=`, takes the id from the path, and fetches `/api/v1/displays/{id}/picture` every 30 s with `Authorization: Bearer` and `If-None-Match`, so an unchanged picture costs a 304. It shows the picture full screen on black, and one line of text when the token is not valid, there is no picture yet, or the connection fails. The fragment is never sent to a server; a `?token=` is, but is kept out of the log.
+
 ## GET /api/v1/daytypes
 
 Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first day shown). Changes no data of its own, apart from the caller's last-used time; like `/preview` it may start a new read of the calendars, decided by the real clock, which stores them after the answer, and it never waits for it (#11). Answer:
