@@ -843,6 +843,58 @@ def _layout_preview(layout_id, source: str, day: date | None) -> Response:
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+def _render_screen(tv_id: int, plan: dict | None, at: datetime | None) -> Response:
+    """The JPEG of the screen `plan` shows on display `tv_id` at `at`; nothing is stored."""
+    try:
+        display = _setup(displaysetup.get, tv_id)
+        if display is None or display["retired_at"]:
+            raise HTTPException(status_code=404, detail="no such display")
+        if plan is None:
+            plan = store.display_playlist(tv_id)
+        if plan is None:
+            raise HTTPException(status_code=409, detail="the display has no plan")
+        when = playlist.local(at) if at else datetime.now(playlist.TZ)
+        slot = playlist.timeline(plan, when, 3, calendars.load())[0]
+    except store.NoSuchDisplay:
+        raise HTTPException(status_code=404, detail="no such display") from None
+    except OverflowError:
+        raise HTTPException(status_code=422, detail="at is out of range") from None
+    except (sqlite3.Error, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        log.warning("render of display %s: the plan could not be resolved: %s", tv_id, type(error).__name__)
+        raise HTTPException(status_code=503, detail="The plan could not be read") from None
+    if slot["kind"] != "screen":
+        raise HTTPException(status_code=409, detail=f"the display shows {slot['kind']} then, not a screen of ours")
+    try:
+        data = compose.render_slot(slot, getattr(app.state, "plugins", None), "live",
+                                   display["resolution"])
+    except (render.RenderError, sqlite3.Error, OSError, TypeError, KeyError, ValueError, IndexError,
+            AttributeError) as error:
+        log.warning("render of display %s not made: %s", tv_id, type(error).__name__)
+        raise HTTPException(status_code=503, detail="The screen could not be rendered") from None
+    return Response(data, media_type="image/jpeg", headers=NO_STORE)
+
+
+@app.get("/api/v1/displays/{tv_id}/render", dependencies=[Depends(require_role("admin", "family"))],
+         responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "no such display"},
+                    409: {"description": "no plan, or no screen of ours at that time"}})
+def render_display(tv_id: int, at: datetime | None = None) -> Response:
+    """The picture the display's plan shows at `at` (default now), rendered from live data, 1 JPEG; stores nothing."""
+    return _render_screen(tv_id, None, at)
+
+
+@app.post("/api/v1/displays/{tv_id}/render", dependencies=[Depends(require_role("admin"))],
+          responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "no such display"},
+                     409: {"description": "no screen of ours at that time"}})
+def render_draft(tv_id: int, body: dict, at: datetime | None = None) -> Response:
+    """The picture a draft plan (the body) would show on the display at `at`; the draft goes through the plan
+    check first (422) and is never stored."""
+    try:
+        store.check_playlist(body)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    return _render_screen(tv_id, body, at)
+
+
 @app.get("/api/v1/daytypes", dependencies=[Depends(caller)])
 def daytypes(days: int = 14, at: datetime | None = None):
     """Each child's day type and the TV's for the coming days (#11, WF07), with each calendar's state. Read

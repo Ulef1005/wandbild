@@ -232,10 +232,17 @@ class Composer:
 def preview(layout_id: str | list[str], runner, source: str, day: date, resolution: str = "1920x1080") -> bytes:
     """A layout (or the sheet's walls) rendered from live or sample data for a person to look at: it never changes
     which vault picture a block keeps, and its files are not kept. Raises render.RenderError."""
+    name = "sheet" if isinstance(layout_id, (list, tuple)) else "preview"  # never from the request: its own folder
+    return render_slot({"screen": name, "layout": layout_id, "start": day.isoformat()}, runner, source, resolution)
+
+
+def render_slot(slot: dict, runner, source: str = "live", resolution: str = "1920x1080") -> bytes:
+    """One slot's screen (an html page of design/, a layout or a template) rendered for a person to look at, from
+    live or sample data. Nothing is stored: no vault picture is remembered and no file is kept. One at a time in
+    this process: one Chromium beside the engine's. Raises render.RenderError."""
     from . import render  # render imports store only; imported here so compose stays importable without it
     parent = store.state_dir() / "preview"
     parent.mkdir(parents=True, exist_ok=True)
-    name = "sheet" if isinstance(layout_id, (list, tuple)) else "preview"  # never from the request: its own folder
     with _preview_lock:  # one preview at a time in this process: one Chromium beside the engine's
         for stale in parent.iterdir():  # a preview killed mid-render left its folder: gone after an hour
             try:
@@ -246,8 +253,7 @@ def preview(layout_id: str | list[str], runner, source: str, day: date, resoluti
         state = Path(tempfile.mkdtemp(dir=parent))  # its own folder: another process's preview never touches it
         try:
             composer = Composer(runner_data(runner, source), remember=False, state=state)
-            file = render.Renderer(state, composer=composer)(
-                {"screen": name, "layout": layout_id, "start": day.isoformat()}, {"resolution": resolution})
+            file = render.Renderer(state, composer=composer)(slot, {"resolution": resolution})
             return file.read_bytes()
         finally:  # a preview keeps nothing: its page holds family data
             shutil.rmtree(state, ignore_errors=True)
