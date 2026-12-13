@@ -72,13 +72,14 @@ def test_preview_mark_moves_with_at():
 
 
 def test_api_is_read_only():
-    """Done 4: no endpoint writes."""
+    """Done 4: no endpoint writes, except the admin's display writes (#9), which tests/test_display_setup.py covers."""
     from fastapi.routing import APIRoute
 
     generated = {app.openapi_url, app.docs_url, app.redoc_url, "/docs/oauth2-redirect"}
+    writes = {"/api/v1/displays": {"POST"}, "/api/v1/displays/{tv_id}": {"PUT"}, "/api/v1/displays/{tv_id}/token": {"POST"}}
     for route in app.routes:
         if isinstance(route, APIRoute) and route.path not in generated:
-            assert route.methods <= {"GET", "HEAD"}, route.path
+            assert route.methods <= {"GET", "HEAD"} | writes.get(route.path, set()), route.path
     with TestClient(app) as client:
         for method in ("post", "put", "delete"):
             assert getattr(client, method)("/api/v1/preview", headers=AUTH).status_code == 405

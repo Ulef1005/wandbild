@@ -14,10 +14,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, compose, daytype, displays, engine, gallery, layouts, notice, playlist, plugins, render, store
+from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, notice, playlist, plugins, render, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -266,6 +267,57 @@ def display_picture(tv_id: int, content_id: str):
     if file is None:
         raise HTTPException(status_code=404, detail="no such picture of ours")
     return FileResponse(file, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+class NewDisplay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    adapter: str
+    resolution: str
+    address: str | None = None
+    plan: str | None = None
+
+
+class DisplayChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = None
+    resolution: str | None = None
+    plan: str | None = None
+
+
+def _setup(call, *args):
+    try:
+        return call(*args)
+    except displaysetup.DisplayError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+@app.post("/api/v1/displays", status_code=201, dependencies=[Depends(require_role("admin"))])
+def create_display(body: NewDisplay) -> dict:
+    """Create a display. A pull display (the web screen) also gets its display token, shown once in `token`."""
+    created, token = _setup(displaysetup.create, body.name, body.adapter, body.resolution, body.address, body.plan)
+    return {**created, **({"token": token} if token else {})}
+
+
+@app.get("/api/v1/displays/{tv_id}", dependencies=[Depends(require_role("admin"))])
+def read_display(tv_id: int) -> dict:
+    found = _setup(displaysetup.get, tv_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="no such display")
+    return found
+
+
+@app.put("/api/v1/displays/{tv_id}", dependencies=[Depends(require_role("admin"))])
+def change_display(tv_id: int, body: DisplayChange) -> dict:
+    return _setup(displaysetup.update, tv_id, body.model_dump(exclude_unset=True))
+
+
+@app.post("/api/v1/displays/{tv_id}/token", dependencies=[Depends(require_role("admin"))])
+def new_display_token(tv_id: int) -> dict:
+    """A new token for a pull display, shown once; the old one stops working."""
+    return {"token": _setup(displaysetup.mint_token, tv_id)}
 
 
 SAMPLE = playlist.load_sample()
