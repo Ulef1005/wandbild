@@ -348,7 +348,7 @@ def selected(tv_id: int, count: int = 1, path: Path | None = None) -> list[str]:
     with closing(connect(path)) as connection:
         for (content_id,) in connection.execute(
                 "SELECT tv_content_id FROM log WHERE tv_id=? AND action='select' AND result='ok' "
-                "AND tv_content_id IS NOT NULL ORDER BY id DESC", (tv_id,)):
+                "AND tv_content_id IS NOT NULL ORDER BY id DESC LIMIT 200", (tv_id,)):
             if content_id not in found:
                 found.append(content_id)
                 if len(found) == count:

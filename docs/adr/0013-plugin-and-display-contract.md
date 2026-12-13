@@ -62,9 +62,10 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 ## Note, 2026-12-13: pull displays and the web display (#52 slice 1)
 
 - A display that does not implement push is a pull display: the engine never sends it a command. In a screen slot it renders and records the picture and writes a `select` row only when the picture changes; the newest successful `select` row is the picture the screen fetches. The current and the previous picture are kept, older rows are marked deleted.
-- In an off slot a pull display gets one black picture. In an Art Mode slot the last picture stays and the check is `skipped` ("not supported by this display"), with no retry and no give-up. A display without power is never sent a power command; its check is `skipped` too.
+- In an off slot a pull display gets one black picture. In an Art Mode slot the last picture stays and the check is `skipped` ("not supported by this display"), with no retry and no give-up. A push display without power is never sent a power command; its check is `skipped` too.
 - `wandbild.tv.implements()` decides what an adapter can do. `read()` is `UNKNOWN` when `_read` is not implemented. A manifest with `delivery: push` and `read: false` is refused.
 - `wandbild/displays/web/` is the first pull display. A screen checks in each time it fetches the picture (in memory only); no check-in for 60 s reads as `UNKNOWN`, the black picture as `OFF`, any other picture of ours as `ART`. After a slot change the state can read `mismatch` for up to 30 s, until the screen's next check-in.
+- A web display that nobody watches reads `unknown` like an unreachable TV: quick tries, a give-up row and the notice follow, per slot. A closed tab is indistinguishable from a dead one.
 - The picture route and the screen page are slices 2 and 3 of #52.
 
 ## Links

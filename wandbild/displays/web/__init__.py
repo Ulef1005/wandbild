@@ -25,7 +25,7 @@ _guard = threading.Lock()
 def check_in(tv_id: int, content_id: str | None) -> None:
     """The screen fetched the picture and holds `content_id` (None: it holds nothing yet)."""
     with _guard:
-        _seen[tv_id] = (clock(), content_id)
+        _seen[int(tv_id)] = (clock(), str(content_id)[:200] if content_id else None)
 
 
 def forget(tv_id: int | None = None) -> None:

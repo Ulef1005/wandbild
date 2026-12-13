@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import calendars, playlist, store
-from .tv import BLACK_ID, BLACK_SCREEN, Factory, Reading, TvError, TvState, implements
+from .tv import BLACK_ID, BLACK_SCREEN, Factory, Reading, TvError, TvState, implements, is_local
 
 log = logging.getLogger(__name__)
 
@@ -324,6 +324,8 @@ class Engine:
             content_id = self._black(tv, slot)
         else:
             file = self.render(slot, tv)
+            if self._stopping.is_set():  # the render can take long: no write after stop()
+                return
             digest = sha256(file)
             content_id = store.picture_by_hash(tv["id"], digest, self.path)
             if content_id is None:
@@ -342,7 +344,9 @@ class Engine:
         folder.mkdir(parents=True, exist_ok=True)
         file = folder / "black.jpg"
         if not file.is_file():
-            shutil.copyfile(BLACK, file)
+            part = file.with_suffix(".part")
+            shutil.copyfile(BLACK, part)
+            part.replace(file)  # whole or not there at all
         if store.screen_of(tv["id"], BLACK_ID, self.path) is None or BLACK_ID not in store.own_ids(tv["id"], self.path):
             store.record_picture(tv["id"], BLACK_ID, BLACK_SCREEN, slot["slot"], slot["start"], sha256(file), str(file),
                                  self.clock().isoformat(), self.path)
@@ -386,7 +390,7 @@ class Engine:
             if self._send(adapter, row, adapter.select, content_id) is BLOCKED:
                 return
             self._log(row, "select", "ok", tv_content_id=content_id)
-        older = [old for old in store.own_ids(tv["id"], self.path) if old != content_id]
+        older = [old for old in store.own_ids(tv["id"], self.path) if old != content_id and not is_local(old)]  # local ids never existed on a TV
         for old in older:
             try:
                 if self._send(adapter, row, adapter.delete, old) is BLOCKED:

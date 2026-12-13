@@ -133,6 +133,11 @@ class Tv:
 BLACK_ID = "black"  # the content id of the one black picture a pull display shows in an off slot
 BLACK_SCREEN = "off"  # its pictures row's screen id: the check expects "off" in an off slot
 
+def is_local(content_id: str) -> bool:
+    """An id only our store knows (the black picture, a pull display's pictures): never sent to a TV to delete."""
+    return content_id == BLACK_ID or content_id.startswith("web-")
+
+
 CAPABILITIES = {"power": ("_screen_on", "_screen_off"), "read": ("_read",), "push": ("_upload", "_select", "_delete")}
 
 
