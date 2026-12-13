@@ -373,6 +373,19 @@ def put_plan(name: str, body: dict, path: Path | None = None) -> None:
             (name, text))
 
 
+class NoSuchDisplay(Exception):
+    """A display id that is not a live display."""
+
+
+def display_playlist(tv_id: int, path: Path | None = None) -> dict | None:
+    """The plan the live display `tv_id` shows; None when it has no plan. NoSuchDisplay for a display that does not
+    exist or is retired (NoSuchDisplay)."""
+    for tv in tvs(path):
+        if tv["id"] == tv_id:
+            return tv["playlist"]
+    raise NoSuchDisplay(f"no live display {tv_id}")
+
+
 def preview_playlist(path: Path | None = None) -> dict | None:
     """The playlist the preview shows: the first live TV's, else the first stored one; None when none is stored."""
     with closing(connect(path)) as connection:
