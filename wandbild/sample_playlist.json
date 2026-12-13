@@ -10,9 +10,11 @@
   ],
   "screens": {
     "school-morning": {"kind": "screen", "title": "School morning", "sources": ["School morning", "Art Archive"], "picture": "/design/screens/02-school-morning/light-1920.png", "html": "design/screens/02-school-morning/light-1920.html"},
-    "tomorrow": {"kind": "screen", "title": "Tomorrow at a glance", "sources": [], "picture": "/design/screens/09-evening/light-1920-evening.png", "layout": "tomorrow"},
-    "art-mode": {"kind": "art-mode", "title": "Art Mode", "sources": [], "picture": null, "html": null},
-    "off": {"kind": "off", "title": "TV off", "sources": [], "picture": null, "html": null}
+    "tomorrow": {"kind": "screen", "title": "Tomorrow at a glance", "sources": [], "picture": "/design/screens/09-evening/light-1920-evening.png", "template": "art-1-3-right-2col", "word": "sun", "blocks": [
+      [{"block": "tomorrow"}, {"block": "timetable", "child": 0, "day": "tomorrow"}, {"block": "timetable", "child": 1, "day": "tomorrow"}],
+      [{"block": "bin"}, {"block": "birthday"}]]},
+    "art-mode": {"kind": "art-mode", "title": "Art Mode", "sources": [], "picture": null},
+    "off": {"kind": "off", "title": "TV off", "sources": [], "picture": null}
   },
   "playlist": {
     "School day": {"Early": "school-morning", "Day": "art-mode", "Afternoon": "art-mode", "Evening": {"School day": "tomorrow", "Free day": "art-mode"}, "Night": "off"},

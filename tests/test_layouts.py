@@ -53,7 +53,12 @@ def test_a_layout_file_is_loaded_and_checked(tmp_path, monkeypatch):
 
 
 def _body():
-    return json.loads(json.dumps(playlist.load_sample()))
+    """The sample plan with its tomorrow screen a layout screen: the sample itself uses a template since #174."""
+    body = json.loads(json.dumps(playlist.load_sample()))
+    for key in ("template", "blocks", "word"):
+        body["screens"]["tomorrow"].pop(key)
+    body["screens"]["tomorrow"]["layout"] = "tomorrow"
+    return body
 
 
 def test_a_playlist_screen_names_exactly_one_of_html_and_layout(tmp_path, monkeypatch):
