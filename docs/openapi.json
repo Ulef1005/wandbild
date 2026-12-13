@@ -107,6 +107,17 @@
             ],
             "title": "Plan"
           },
+          "quiet_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet Hours"
+          },
           "resolution": {
             "anyOf": [
               {
@@ -331,6 +342,27 @@
           }
         },
         "title": "PersonChange",
+        "type": "object"
+      },
+      "QuietHoursIn": {
+        "additionalProperties": false,
+        "properties": {
+          "quiet_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet Hours"
+          }
+        },
+        "required": [
+          "quiet_hours"
+        ],
+        "title": "QuietHoursIn",
         "type": "object"
       },
       "SecretValue": {
@@ -2264,6 +2296,68 @@
           }
         ],
         "summary": "Plugin Data"
+      }
+    },
+    "/api/v1/quiet-hours": {
+      "get": {
+        "description": "The house's quiet-hours window (#83): `{quiet_hours}`, `HH:MM-HH:MM` in Europe/Vienna, or null for none.",
+        "operationId": "get_quiet_hours_api_v1_quiet_hours_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Quiet Hours"
+      },
+      "put": {
+        "description": "Set the house's window, or `null` to remove it. The screens and Art Mode are not sent inside it; an off slot and\nTry now are not held back. A display's own window replaces it for that display.",
+        "operationId": "put_quiet_hours_api_v1_quiet_hours_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietHoursIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Quiet Hours"
       }
     },
     "/api/v1/secrets": {

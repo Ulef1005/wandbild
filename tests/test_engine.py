@@ -516,13 +516,14 @@ def test_a_gated_pass_sends_nothing_and_writes_one_skipped_check_and_no_retry(wo
     assert "upload" in world["tv"].names()
 
 
-def test_a_displays_own_window_replaces_the_house_window(world):
+def test_a_displays_own_window_replaces_the_house_window(world, monkeypatch):
     from wandbild import config_store
     config_store.put_setting("APP_QUIET_HOURS", "06:00-07:00")
     machine = world["engine"]
     assert machine._quiet_windows({"quiet_hours": "20:00-21:00"}) == ["20:00-21:00"]
     assert machine._quiet_windows({}) == ["06:00-07:00"]
-    config_store.put_setting("APP_QUIET_HOURS", "bad")
+    config_store.delete_setting("APP_QUIET_HOURS")
+    monkeypatch.setenv("APP_QUIET_HOURS", "bad")  # only the environment can still hold a bad value
     assert machine._quiet_windows({}) == []  # a setting that is no window never stops a TV
 
 
