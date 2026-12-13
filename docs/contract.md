@@ -88,7 +88,7 @@ Changes no data of its own, apart from the caller's last-used time; it may start
 
 ## GET /api/v1/templates
 
-Admin and family. 200 `{"templates": [{"id", "art", "side", "columns"}]}`, one per template file that passes its check, sorted by `id`: `art` is the art's share of the screen (`1`, `3/4`, `2/3`, `1/2` or `1/3`), `side` is `left` or `right` (`null` for a whole-screen art), `columns` is the number of data columns beside it (0 to 2). `Cache-Control: no-store`. The slot plan editor lists these (#12 slice 4).
+Admin and family. 200 `{"templates": [{"id", "art", "side", "columns"}]}`, one per template file that passes its check and is not an area template (`area`), sorted by `id`: `art` is the art's share of the screen (`1`, `3/4`, `2/3`, `1/2` or `1/3`), `side` is `left` or `right` (`null` for a whole-screen art), `columns` is the number of data columns beside it (0 to 2). `Cache-Control: no-store`. The slot plan editor lists these (#12 slice 4).
 
 ## GET /api/v1/displays
 

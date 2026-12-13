@@ -321,7 +321,7 @@ def _person_answer(person: dict, token: str | None, status: int = 200) -> JSONRe
 def list_templates() -> JSONResponse:
     """The template files a screen may use (#14), each as `{id, art, side, columns}`: the art's share of the screen
     (`1`, `3/4`, `2/3`, `1/2`, `1/3`), the side it hangs on and the number of data columns beside it. A file that
-    fails its check is left out."""
+    fails its check is left out, and so is an area template (one with an `area`), which a plan's screen cannot use."""
     found = []
     try:
         names = templates.listing()

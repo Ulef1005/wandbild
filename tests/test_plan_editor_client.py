@@ -90,10 +90,10 @@ def test_a_template_screen_is_built_from_the_items_and_their_columns():
 
 @needs_node
 def test_an_evening_cell_is_changed_for_one_tomorrow_only():
-    out = node("""const draft = {mode: 'art', template: '', area: {}};
+    out = node("""const draft = {mode: 'off', template: '', area: {}};
       const p = m.withCell(plan, 'School day', 'Evening', 'Free day', draft, null, 1);
       console.log(JSON.stringify(p.playlist['School day'].Evening));""")
-    assert out == {"School day": "tomorrow", "Free day": "art-mode"}
+    assert out == {"School day": "tomorrow", "Free day": "off"}
 
 
 @needs_node
@@ -150,7 +150,7 @@ class Api:
         self.plans = {"Hallway plan": plan(), "Family plan": plan()}
         self.displays = [{"id": 1, "name": "Hallway", "plan": "Family plan" if shared else "Hallway plan"},
                          {"id": 2, "name": "Living room", "plan": "Family plan"}]
-        self.seen, self.render, self.fail_put = [], render, None
+        self.seen, self.render, self.fail_put, self.role, self.family_gets = [], render, None, "admin", 0
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -167,7 +167,8 @@ class Api:
         if tail == "/people":
             return self.reply(route, {"people": [{"id": 1, "name": "Mia", "kind": "child"}, {"id": 2, "name": "Jonas", "kind": "child"}]})
         if tail.startswith("/daytypes"):
-            return self.reply(route, {"days": [{"date": "2026-12-14", "house": "School day"}, {"date": "2026-12-19", "house": "Free day"}]})
+            return self.reply(route, {"days": [{"date": "2026-12-14", "house": "School day"}, {"date": "2026-12-15", "house": "School day"}, {"date": "2026-12-18", "house": "School day"},
+                                               {"date": "2026-12-19", "house": "Free day"}, {"date": "2026-12-20", "house": "Free day"}]})
         match = re.match(r"/plans/([^?]+)", tail)
         if match:
             name = match.group(1).replace("%20", " ")
@@ -180,6 +181,10 @@ class Api:
             self.displays[0]["plan"] = "Hallway plan"
             return self.reply(route, {"plan": "Hallway plan"}, 201)
         if "/render" in tail:
+            if request.method == "GET":
+                self.family_gets += 1
+            if request.method == "POST" and self.role == "family":
+                return self.reply(route, {"detail": "This role may not do that"}, 403)
             if self.render != 200:
                 return self.reply(route, {"detail": "The rule Weihnachten needs Family friendly pictures; 0 are left."}, self.render)
             return route.fulfill(status=200, content_type="image/jpeg", body=PNG)
@@ -214,7 +219,7 @@ def test_the_table_has_a_row_per_slot_and_a_column_per_day_type(show):
     assert page.locator("table.sp tbody tr").count() == 5
     assert [t.strip().split("\n")[0] for t in page.locator("table.sp thead th").all_inner_texts()] == ["Slot and start", "School day", "Free day Own times"]
     assert "own plan, Hallway plan" in page.inner_text("section[aria-label='Slot plan']")
-    assert page.locator(".week div").count() == 2 and page.locator(".timeline span").count() == 5
+    assert page.locator(".week div").count() == 5 and page.locator(".timeline span").count() == 5
 
 
 def test_a_shared_plan_says_so_and_an_own_copy_is_one_click(show):
@@ -297,3 +302,60 @@ def test_a_server_refusal_on_save_is_shown_and_the_draft_stays(show):
     page.click("text=Save plan")
     page.wait_for_selector("text=the screen is not in the plan")
     assert page.input_value("input[aria-label='Start of Early']") == "06:30"
+
+
+def test_family_can_look_at_a_slot_through_the_read_route(show):
+    page, api = show(can_edit=False)
+    api.role = "family"
+    page.locator("table.sp tbody tr").first.locator("text=Show").first.click()
+    page.wait_for_selector("img[alt*='Early on a School day']")
+    assert api.family_gets >= 1 and page.locator("[role=alert]").count() == 0
+
+
+def test_switching_the_display_never_leaves_the_old_plan_under_the_new_name(show):
+    page, api = show()
+    page.fill("input[aria-label='Start of Early']", "06:30")
+    page.keyboard.press("Tab")
+    page.select_option("#disp", "2")
+    page.wait_for_function("document.querySelector('input[aria-label=\"Start of Early\"]').value === '06:00'")
+    assert page.locator("text=Save plan").is_disabled()
+
+
+def test_a_page_slot_is_left_alone_until_a_template_is_picked(show):
+    page, api = show()
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("text=This slot shows a page of ours")
+    page.wait_for_timeout(300)
+    assert not any("school-day-early" in json.dumps(sent) for _, _, sent in api.seen)
+    assert page.locator("section.ed >> text=Apply").is_disabled()
+
+
+def test_a_whole_screen_template_can_be_picked_after_items_were_chosen(show):
+    page, _ = show()
+    page.locator("table.sp tbody tr").nth(3).locator("text=Edit").first.click()
+    page.select_option("#template", "art-1-3-right-2col")
+    page.check("label:has-text('Weather') input")
+    page.select_option("#template", "art")
+    assert page.locator("section.ed [role=alert]").count() == 0
+    assert page.locator("section.ed >> text=Apply").is_enabled()
+
+
+def test_changing_the_template_keeps_an_unchecked_item_unchecked(show):
+    page, _ = show()
+    page.locator("table.sp tbody tr").nth(3).locator("text=Edit").first.click()
+    page.select_option("#template", "art-1-3-right-2col")
+    page.uncheck("label:has-text('Bin') input")
+    page.select_option("#template", "art-2-3-left")
+    assert not page.locator("label:has-text('Bin') input").first.is_checked()
+
+
+def test_an_evening_cell_previews_the_day_that_its_key_names(show):
+    page, api = show()
+    page.locator("table.sp tbody tr").nth(3).locator("text=Edit").nth(1).click()  # Evening before Free day
+    posts = []
+    for _ in range(50):
+        posts = [tail for method, tail, _ in api.seen if method == "POST" and "/render" in tail]
+        if posts:
+            break
+        page.wait_for_timeout(100)
+    assert posts and posts[-1].endswith("at=2026-12-18T18:00:00")  # the Friday before a Saturday
