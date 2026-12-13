@@ -252,7 +252,7 @@ function Pairing({ token, id, reload }) {
     ${state.state === 'failed' && html`<p class="error" role="alert">${state.error || 'Pairing did not finish.'} Check that the TV is on, then press Pair again.</p>`}
     ${problem && html`<p class="error" role="alert">${problem}</p>`}
     ${running ? html`<p class="muted" style="margin-top:var(--tw-s-2)">The TV shows "Allow Wandbild?". If nothing happens in 60 s, check that the TV is on and press Pair again.</p>`
-      : done ? html`<p class="muted" style="margin-top:var(--tw-s-2)">Paired. Its token is kept as a secret, set by pairing.</p>
+      : done ? html`<p class="muted" style="margin-top:var(--tw-s-2)">Paired. Its token is kept on the host.</p>
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" type="button" onClick=${start}>Pair again</button></div>`
       : state.state === 'failed' ? html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" type="button" onClick=${start}>Pair again</button></div>` : null}`;
 }

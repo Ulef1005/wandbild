@@ -237,7 +237,7 @@ def test_pairing_moves_through_the_steps_and_ends_done(show):
     page.click(".steps button")
     page.wait_for_selector("text=Waiting")
     assert ("POST", "/displays/1/pair", None) in api.seen
-    page.wait_for_selector("text=Its token is kept as a secret, set by pairing", timeout=15000)
+    page.wait_for_selector("text=Its token is kept on the host", timeout=15000)
     assert page.locator(".steps .done").count() == 3
 
 
