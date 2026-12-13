@@ -68,6 +68,7 @@ def test_family_and_no_token_are_refused():
 @pytest.mark.parametrize("failure, kind", [
     (http.Offline("x"), "Offline"), (http.NotAllowed("x"), "NotAllowed"), (http.RateLimited("x"), "RateLimited"),
     (http.ServerError("x"), "ServerError"), (http.HTTPFailed("x"), "HTTPFailed"), (ValueError("not an iCal calendar"), "BadAnswer"),
+    (KeyError("DTSTART"), "BadAnswer"), (TimeoutError("x"), "Offline"), (ValueError("school: the calendar link is not set"), "NotSet"),
 ])
 def test_a_failed_read_is_200_with_its_kind(monkeypatch, failure, kind):
     def broken(request, label, limit=None):
@@ -77,7 +78,7 @@ def test_a_failed_read_is_200_with_its_kind(monkeypatch, failure, kind):
         put_school(client)
         response = client.post(URL, headers=ADMIN, json={"name": "school"})
     assert response.status_code == 200
-    assert response.json() == {**response.json(), "ok": False, "entries": 0, "from": None, "to": None, "error": kind}
+    assert response.json() == {"at": response.json()["at"], "ok": False, "entries": 0, "from": None, "to": None, "error": kind}
 
 
 def test_a_link_that_is_not_set_or_not_https_gives_its_kind(monkeypatch):
@@ -106,3 +107,18 @@ def test_the_test_keeps_nothing_after_a_good_or_a_failed_read(monkeypatch):
 def test_the_window_is_yesterday_to_sixty_five_days_long():
     start, end = calendars.window(NOW)
     assert (start.date().isoformat(), end.date().isoformat()) == ("2026-12-12", "2027-02-15")
+
+
+def test_a_second_test_while_one_runs_is_429_and_a_store_that_cannot_be_read_is_503(monkeypatch):
+    with TestClient(app) as client:
+        put_school(client)
+        assert calendars._testing.acquire(blocking=False)
+        try:
+            assert client.post(URL, headers=ADMIN, json={"name": "school"}).status_code == 429
+        finally:
+            calendars._testing.release()
+
+        def broken():
+            raise store.sqlite3.OperationalError("locked")
+        monkeypatch.setattr(store, "house_rules", broken)
+        assert client.post(URL, headers=ADMIN, json={"name": "school"}).status_code == 503

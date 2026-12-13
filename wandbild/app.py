@@ -1007,6 +1007,8 @@ def test_calendar(body: CalendarTest) -> JSONResponse:
         return JSONResponse(calendars.test(body.name), headers=NO_STORE)
     except KeyError:
         raise HTTPException(status_code=404, detail="No such calendar") from None
+    except calendars.TestBusy:
+        raise HTTPException(status_code=429, detail="A test read is already running. Try again in a moment.") from None
     except (sqlite3.Error, ValueError):
         raise HTTPException(status_code=503, detail="The calendars cannot be read") from None
 

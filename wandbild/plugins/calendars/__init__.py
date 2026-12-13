@@ -56,6 +56,12 @@ READ_ALL = MAX_CALENDARS * 2 * READ_TIMEOUT + 15  # one after the other; a body'
 
 _last_failure: datetime | None = None
 _reading = threading.Lock()  # one read at a time; others use the data there is
+_testing = threading.Lock()  # one test read at a time (POST /calendars/test); it never blocks the plug-in's read
+
+
+class TestBusy(Exception):
+    """A test read is already running."""
+    __test__ = False  # pytest: not a test class
 
 
 def check_sources(sources) -> None:
@@ -330,10 +336,14 @@ def window(now: datetime) -> tuple[datetime, datetime]:
 
 def _test_error(error: Exception) -> str:
     """The kind of a failed test read, never its text (a link may be a secret)."""
-    if isinstance(error, LookupError):
+    if isinstance(error, LookupError) and not isinstance(error, KeyError):  # a KeyError is a parser's, not "not set up"
         return "NotSet"
     if isinstance(error, http.FetchError):
         return type(error).__name__
+    if isinstance(error, OSError):  # a socket or TLS failure that http.request did not wrap: the network, not the answer
+        return "Offline"
+    if isinstance(error, ValueError) and "link is not set" in str(error):
+        return "NotSet"
     if isinstance(error, ValueError) and "must start https" in str(error):
         return "NotHttps"
     return "BadAnswer"
@@ -344,16 +354,21 @@ def test(name: str, now: datetime | None = None) -> dict:
     `{at, ok, entries, from, to, error}`, from and to the first and last entry's start date (null at none), never a
     title. Writes nothing: no plug-in row, no retry timer, no setting. KeyError for a name the house has not."""
     now = local(now)
-    source = next((item for item in config()[0] if item["name"] == name), None)
+    sources = check_config(store.house_rules())[0]  # not config(): a store that cannot be read must not look like "no such calendar"
+    source = next((item for item in sources if item["name"] == name), None)
     if source is None:
         raise KeyError(name)
     answer = {"at": now.isoformat(), "ok": False, "entries": 0, "from": None, "to": None, "error": None}
+    if not _testing.acquire(blocking=False):  # one test read at a time: each holds a worker for up to a minute
+        raise TestBusy("a test read is already running")
     try:
         events = read(source, *window(now))
         days = sorted(daytype.day_of(event, "start") for event in events)
     except Exception as error:  # noqa: BLE001 - every failure is an answer of its own kind
         log.warning("calendar %s test read failed: %s", name, _test_error(error))
         return {**answer, "error": _test_error(error)}
+    finally:
+        _testing.release()
     return {**answer, "ok": True, "entries": len(events), "from": days[0].isoformat() if days else None,
             "to": days[-1].isoformat() if days else None}
 
