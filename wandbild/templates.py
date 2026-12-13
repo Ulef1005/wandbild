@@ -116,16 +116,42 @@ def path_of(template_id) -> Path:
     return Path(path)
 
 
-def load(template_id) -> dict:
-    """The checked template `wandbild/templates/<template_id>.json`."""
+SAVED = re.compile(r"my-[1-9][0-9]*")  # the id the server mints for a saved template (#13): never a shipped stem
+
+
+def load(template_id, connection=None) -> dict:
+    """The checked template: the shipped file `wandbild/templates/<template_id>.json` first, then, for an id `my-<n>`,
+    the saved row. `connection` is the caller's open store connection; None opens and closes its own."""
     path = path_of(template_id)
     try:
         template = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
+        if SAVED.fullmatch(template_id):
+            return _saved(template_id, connection)
         raise TemplateError(f"{path.name}: no such template file in wandbild/templates") from None
     except (OSError, ValueError) as error:
         raise TemplateError(f"{path.name}: cannot be read: {error}") from None
     return check(template, path.name)
+
+
+def _saved(template_id: str, connection) -> dict:
+    from contextlib import closing
+    from . import store
+    try:
+        if connection is None:
+            with closing(store.connect()) as own:
+                row = own.execute("SELECT body FROM templates WHERE id = ?", (int(template_id[3:]),)).fetchone()
+        else:
+            row = connection.execute("SELECT body FROM templates WHERE id = ?", (int(template_id[3:]),)).fetchone()
+    except store.sqlite3.Error as error:
+        raise TemplateError(f"{template_id}: the saved templates cannot be read: {error}") from None
+    if row is None:
+        raise TemplateError(f"{template_id}: no such saved template")
+    try:
+        template = json.loads(row[0])
+    except ValueError as error:
+        raise TemplateError(f"{template_id}: cannot be read: {error}") from None
+    return check(template, template_id)
 
 
 def listing() -> list[str]:

@@ -92,6 +92,17 @@ Writer: the vault import (`python -m wandbild.vault import [folder]`). Every car
 
 One row, `id` 1 (a check keeps it single): `body` TEXT NOT NULL, the house's day-type configuration as JSON with `calendars` and `rules` (the shape the calendars plug-in reads, ADR 0016); `updated_at` TEXT NOT NULL. No row means the defaults. Writer: the day-type rules route (#11 slice 3). Migration 5 copies `calendars` and `rules` from the first live display's plan when it has them; the children are not copied, they come from People. Calendar links are never stored, only the `WANDBILD_CAL_*` names. Migration 5 copies only keys the calendars plug-in accepts, from the plan of the first live display, else nothing.
 
+### templates (migration 6)
+
+The saved templates of the house (#13): layouts the family makes in the admin app. A shipped template is a file in `wandbild/templates/`; a saved one is a row here, and a plan's screen names it as `my-<id>`.
+
+- `id`: INTEGER PRIMARY KEY AUTOINCREMENT, so the id of a deleted template is never given again; a plan that still names `my-3` must not point at another template. The server mints the plan's name for it as `my-<id>`, so it never collides with a shipped file (none starts with `my-`).
+- `name`: TEXT NOT NULL, unique whatever its case, 1 to 60 characters.
+- `body`: TEXT NOT NULL; JSON with the keys `templates.check` accepts (`art`, `side`, `columns`, `area`, `wall`).
+- `created_at`, `updated_at`: TEXT NOT NULL, ISO 8601.
+
+`templates.load(id, connection=None)` reads the shipped file first, then the row; `store.saved_templates()` lists the rows and `store.template_use(id, connection)` finds where one is used (plan, screen, slots, live displays).
+
 ### callers (migration 4)
 
 Who calls the API (ADR 0011). Writer: `python -m wandbild.store caller add|revoke|list|link`, the API access routes (`/api/v1/callers`, #6) and the people routes (`/api/v1/people`, #8: a change of role revokes and mints callers) (`link` writes no row itself: it leaves a file in `APP_STATE`, and `POST /api/v1/setup-link` makes the Admin row, #5) and the first use of an `APP_TOKEN_<NAME>` value (#3); later the admin app's People, API access and Displays screens (#5 to #9). The token itself is never stored, only its hash.

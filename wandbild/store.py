@@ -199,7 +199,19 @@ def migration_5(connection: MigrationConnection) -> None:
                                (json.dumps(kept, sort_keys=True), datetime.now(UTC).isoformat()))
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5]
+def migration_6(connection: MigrationConnection) -> None:
+    """Saved templates (#13): the layouts the family makes in the admin app. AUTOINCREMENT, so the id of a deleted
+    template is never given again: a stale plan that names `my-3` must not point at another template."""
+    connection.execute(
+        """CREATE TABLE templates(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK(length(name) BETWEEN 1 AND 60),
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""")
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6]
 
 
 def migrate(path: Path | None = None) -> None:
@@ -254,8 +266,9 @@ def page_in_repo(page: str) -> Path | None:
         return None
 
 
-def check_playlist(body: dict) -> None:
-    """The shape playlist.py reads (sample_playlist.json): every slot of every weekday resolves to a screen."""
+def check_playlist(body: dict, connection: sqlite3.Connection | None = None) -> None:
+    """The shape playlist.py reads (sample_playlist.json): every slot of every weekday resolves to a screen.
+    `connection` is the caller's open one, for the saved templates a screen may name; None opens its own."""
     if not isinstance(body, dict):
         raise ValueError("playlist is not an object")
     missing = [key for key in PLAYLIST_KEYS if key not in body]
@@ -286,7 +299,7 @@ def check_playlist(body: dict) -> None:
                     raise ValueError(f"screen {screen_id} needs exactly one of html and template")
                 if template is not None:
                     from . import blocks, templates
-                    shape = templates.load(template)  # a wrong template refuses the playlist, never a broken screen
+                    shape = templates.load(template, connection)  # a wrong template refuses the playlist, never a broken screen
                     if "area" in shape:
                         raise ValueError(f"screen {screen_id}: template {template} is a plug-in's own area, not composed yet")
                     templates.check_blocks(shape, screen.get("blocks"), f"screen {screen_id}")
@@ -321,7 +334,7 @@ def seed(data: dict, path: Path | None = None) -> None:
         if not isinstance(playlists, dict):
             raise ValueError("playlists is not an object")
         for name, body in playlists.items():
-            check_playlist(body)
+            check_playlist(body, connection)
             connection.execute(
                 "INSERT INTO playlists(name, body) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
                 (name, json.dumps(body, ensure_ascii=False)))
@@ -364,12 +377,62 @@ def put_plan(name: str, body: dict, path: Path | None = None) -> None:
     """Create or replace the plan `name` after the plan check, which refuses a body playlist.py cannot read
     (ValueError). A display that uses the plan shows the new body at its next check."""
     check_plan_name(name)
-    check_playlist(body)
     text = json.dumps(body, ensure_ascii=False, allow_nan=False)  # NaN or Infinity would be stored and never read back
     with closing(connect(path)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")  # the check and the write see the same saved templates (#13)
+        check_playlist(body, connection)
         connection.execute(
             "INSERT INTO playlists(name, body) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
             (name, text))
+
+
+def saved_templates(connection: sqlite3.Connection | None = None) -> list[dict]:
+    """The saved templates, oldest first: `{id: "my-<n>", name, body, created_at, updated_at}`, the body as the
+    template dict. A row whose body cannot be read as JSON is left out. `connection` None opens its own."""
+    def read(open_connection):
+        return open_connection.execute("SELECT id, name, body, created_at, updated_at FROM templates ORDER BY id").fetchall()
+    if connection is None:
+        with closing(connect()) as own:
+            rows = read(own)
+    else:
+        rows = read(connection)
+    found = []
+    for number, name, body, created, updated in rows:
+        try:
+            found.append({"id": f"my-{number}", "name": name, "body": json.loads(body), "created_at": created,
+                          "updated_at": updated})
+        except ValueError:
+            continue
+    return found
+
+
+def template_use(template_id: str, connection: sqlite3.Connection) -> list[dict]:
+    """Where the template is used: plan, then screen, then the slots that show the screen, then the live displays
+    that show the plan. One entry per screen: `{plan, screen, slots: [{day_type, slot}], displays: [name]}`. Templates sit
+    on screens, so this is the one walk both the list of uses and a delete's rewrite follow. A plan that cannot be read
+    is skipped."""
+    shown = {}
+    for plan_id, tv in connection.execute(
+            "SELECT playlist_id, name FROM tvs WHERE playlist_id IS NOT NULL AND retired_at IS NULL ORDER BY id").fetchall():
+        shown.setdefault(plan_id, []).append(tv)
+    uses = []
+    for plan_id, name, text in connection.execute("SELECT id, name, body FROM playlists ORDER BY id").fetchall():
+        try:
+            body = json.loads(text)
+            for screen_id, screen in body["screens"].items():
+                if not (isinstance(screen, dict) and screen.get("template") == template_id):
+                    continue
+                slots = []
+                for kind in daytype.HOUSE_TYPES:
+                    column = playlist.column_of(body, kind)
+                    for slot in playlist.slots_of(body, kind):
+                        cell = column[slot["slot"]]
+                        if screen_id in (cell.values() if isinstance(cell, dict) else [cell]):
+                            slots.append({"day_type": kind, "slot": slot["slot"]})
+                uses.append({"plan": name, "screen": screen_id, "slots": slots, "displays": shown.get(plan_id, [])})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return uses
 
 
 class NoSuchDisplay(Exception):
