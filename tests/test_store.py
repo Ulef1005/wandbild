@@ -312,11 +312,11 @@ def test_a_screen_of_ours_needs_its_page():
     import json
     from wandbild import playlist as playlist_module
     body = json.loads(json.dumps(playlist_module.load_sample()))
-    del body["screens"]["tomorrow"]["layout"]
+    for key in ("template", "blocks", "word"):
+        body["screens"]["tomorrow"].pop(key)
     with pytest.raises(ValueError, match="tomorrow needs exactly one of html, layout and template"):
         store.check_playlist(body)
     body["screens"]["tomorrow"]["html"] = "design/screens/09-evening/light-1920-evening.html"
-    body["screens"]["art-mode"].pop("html")  # art mode and off have no page
     store.check_playlist(body)
 
 
@@ -326,7 +326,8 @@ def test_a_page_the_renderer_cannot_open_is_refused(page):
     import json
     from wandbild import playlist as playlist_module
     body = json.loads(json.dumps(playlist_module.load_sample()))
-    body["screens"]["tomorrow"].pop("layout")  # else "exactly one of html, layout and template" refuses it first
+    for key in ("template", "blocks", "word"):  # else "exactly one of html, layout and template" refuses it first
+        body["screens"]["tomorrow"].pop(key)
     body["screens"]["tomorrow"]["html"] = page
     with pytest.raises(ValueError, match="tomorrow") as refused:
         store.check_playlist(body)

@@ -122,12 +122,15 @@ def test_a_layout_slot_renders_at_3840_from_the_composed_page(tmp_path, monkeypa
     assert "Donnerstag, 10. Dezember" in Path(runs[0][3]).read_text()
 
 
-def test_the_tomorrow_layout_is_valid_and_the_sample_playlist_uses_it(monkeypatch):
+def test_the_tomorrow_layout_is_valid_and_the_sample_playlist_composes_it_as_a_template(monkeypatch):
     monkeypatch.setattr(layouts, "FOLDER", ROOT / "wandbild" / "layouts")
     from wandbild import playlist
     assert layouts.load("tomorrow")["wall"] == "evening"
     sample = playlist.load_sample()
-    assert sample["screens"]["tomorrow"]["layout"] == "tomorrow" and "html" not in sample["screens"]["tomorrow"]
+    tomorrow = sample["screens"]["tomorrow"]
+    assert tomorrow["template"] == "art-1-3-right-2col" and not {"layout", "html"} & set(tomorrow)
+    assert [entry["block"] for column in tomorrow["blocks"] for entry in column] == [
+        "tomorrow", "timetable", "timetable", "bin", "birthday"]  # the five blocks of the layout, now in two columns
     store.check_playlist(sample)
 
 
