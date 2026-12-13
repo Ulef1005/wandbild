@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
+import { html, render, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { PreviewPane } from './preview-pane.js';
 import { ApiAccess } from './api-access.js';
 import { People } from './people.js';
@@ -80,7 +80,7 @@ function App() {
           headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal,
         });
         if (response.status === 401) { signOut('revoked'); return; }
-        if (!response.ok) throw new Error('Health check failed');
+        if (!response.ok) { setState('offline'); return; }  // a server answer is not "out of reach"
         const data = await response.json();
         setVersion(data.version); setState('synced'); setError(''); setUnreachable(false);
       } catch (_) {
@@ -104,9 +104,12 @@ function App() {
       setWorking(false);
     });
   }, []);
-  useEffect(() => watchUnauthorized(() => signOut('revoked')), []);
+  const latest = useRef(token);
+  latest.current = token;
+  // a late 401 for a token that was already replaced must not end the new session
+  useEffect(() => watchUnauthorized(sent => { if (sent === `Bearer ${latest.current}`) signOut('revoked'); }), []);
   useEffect(() => {
-    const change = () => setHash(location.hash);
+    const change = () => { if (location.hash.startsWith('#setup=')) { location.reload(); return; } setHash(location.hash); };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
@@ -119,7 +122,11 @@ function App() {
     if (!token) return;
     let current = true;  // an answer for an earlier token must not set the role of this one
     fetch('/api/v1/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
-      .then(response => { if (response.status === 403) signOut('revoked'); return response.ok ? response.json() : null; })  // 403: a display token
+      .then(async response => {
+        // 403 is also the home-network rule: only the display-token answer ends the session
+        if (response.status === 403 && current && /display token/i.test(await response.clone().text())) signOut('revoked');
+        return response.ok ? response.json() : null;
+      })
       .then(me => { if (me && current) { setRole(me.role); setName(me.name); setPersonId(me.person_id ?? null); } }).catch(() => {});
     return () => { current = false; };
   }, [token]);

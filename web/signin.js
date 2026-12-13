@@ -6,7 +6,8 @@ export const TOKEN_KEY = 'wandbild-token';
 export const COMMAND = 'python -m wandbild.store caller link';
 const NO_STORAGE = 'This browser blocks storage, so it cannot keep a token. Allow site data for Wandbild, then open the link again.';
 const GONE = `This setup link was used or has expired. Run ${COMMAND} on the server for a new one.`;
-const FAILED = `The setup link did not work. Run ${COMMAND} on the server to make a new one.`;
+const FAILED = 'The server could not redeem the setup link. Open the same link again in a moment.';
+const AWAY = 'The setup link works on the home network only. Connect to the home Wi-Fi, then open the link again.';
 
 function storageWorks() {
   try { localStorage.setItem('wandbild-probe', '1'); const read = localStorage.getItem('wandbild-probe') === '1'; localStorage.removeItem('wandbild-probe'); return read; }
@@ -28,6 +29,7 @@ async function redeem(secret) {
   try {
     const response = await fetch('/api/v1/setup-link', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret }) });
     if (response.status === 410) return { error: GONE };
+    if (response.status === 403) return { error: AWAY };
     if (!response.ok) return { error: FAILED };
     const { token } = await response.json();
     if (!token) return { error: FAILED };
@@ -42,7 +44,8 @@ export function watchUnauthorized(onUnauthorized, target = window) {
   target.fetch = async (input, init) => {
     const response = await original(input, init);
     const address = typeof input === 'string' ? input : input && input.url;
-    if (response.status === 401 && address && address.startsWith('/api/v1/') && init && init.headers && init.headers.Authorization) onUnauthorized();
+    const sent = init && init.headers && init.headers.Authorization;
+    if (response.status === 401 && address && address.startsWith('/api/v1/') && sent) onUnauthorized(sent);
     return response;
   };
   return () => { target.fetch = original; };

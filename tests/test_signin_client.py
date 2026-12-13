@@ -74,6 +74,8 @@ class Api:
         tail = request.url.split("/api/v1")[1]
         self.seen.append((request.method, tail, request.headers.get("authorization"), self.page.url))
         json_body = lambda status, body: route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+        if request.headers.get("authorization") == "Bearer wb_OLD":
+            return json_body(401, {"detail": "revoked"})
         if tail == "/setup-link":
             return json_body(self.link, {"token": TOKEN, "name": "admin", "role": "admin"} if self.link == 200 else {"detail": "gone"})
         if tail == "/health":
@@ -81,6 +83,10 @@ class Api:
                 return route.abort()
             return json_body(self.health, {"version": "0.1.8"})
         if tail == "/me":
+            if self.me == "home":
+                return json_body(403, {"detail": "The API answers on the home network only"})
+            if self.me == 403:
+                return json_body(403, {"detail": "A display token reaches only its own screen"})
             return json_body(self.me, {"name": "admin", "role": "admin", "person_id": None})
         if tail.startswith("/preview"):
             return json_body(401 if self.health == "preview-401" else 200, {"detail": "no"} if self.health == "preview-401" else {"slots": []})
@@ -133,7 +139,7 @@ def test_a_used_link_says_so_and_names_the_command(open_app):
 def test_a_failed_link_says_to_make_a_new_one(open_app):
     page, _ = open_app("/#setup=" + SECRET, link=503)
     page.wait_for_selector(".note.err")
-    assert "did not work" in page.inner_text(".ad-solo") and stored(page) is None
+    assert "could not redeem" in page.inner_text(".ad-solo") and stored(page) is None
 
 
 def test_a_browser_without_storage_does_not_redeem_the_link(open_app):
@@ -164,6 +170,27 @@ def test_a_display_token_is_not_signed_in(open_app):
     page, _ = open_app("/", stored=TOKEN, me=403)
     page.wait_for_selector(".note.err")
     assert page.inner_text("h1") == "Not signed in" and stored(page) is None
+
+
+def test_a_home_network_403_does_not_sign_out(open_app):
+    page, _ = open_app("/", stored=TOKEN, me="home")
+    page.wait_for_selector(".sync[data-state=synced]")
+    assert stored(page) == TOKEN and page.locator(".note.err").count() == 0
+
+
+def test_a_link_from_outside_the_home_network_says_so_and_keeps_nothing(open_app):
+    page, _ = open_app("/#setup=" + SECRET, link=403)
+    page.wait_for_selector(".note.err")
+    assert "home network only" in page.inner_text(".ad-solo") and stored(page) is None
+
+
+def test_a_late_401_for_a_replaced_token_keeps_the_new_session(open_app):
+    page, _ = open_app("/", stored=TOKEN)
+    page.wait_for_selector(".sync[data-state=synced]")
+    status = page.evaluate("fetch('/api/v1/preview', {headers: {Authorization: 'Bearer wb_OLD'}}).then(r => r.status)")
+    assert status == 401
+    page.wait_for_timeout(300)
+    assert stored(page) == TOKEN and page.locator(".ad-top").count() == 1
 
 
 def test_any_screens_401_ends_the_session(open_app):
