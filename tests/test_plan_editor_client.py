@@ -146,11 +146,15 @@ def browser():
 
 
 class Api:
-    def __init__(self, shared=False, render=200, setup=None):
+    def __init__(self, shared=False, render=200, setup=None, bare=False):
         self.plans = {"Hallway plan": plan(), "Family plan": plan()}
         self.displays = [{"id": 1, "name": "Hallway", "plan": "Family plan" if shared else "Hallway plan"},
                          {"id": 2, "name": "Living room", "plan": "Family plan"}]
-        self.setup = setup
+        self.setup, self.fail_assign = setup, False
+        if bare:
+            self.displays[1]['plan'] = None
+        if bare == "all":
+            self.displays[0]['plan'] = None
         self.seen, self.render, self.fail_put, self.role, self.family_gets = [], render, None, "admin", 0
 
     def reply(self, route, body, status=200):
@@ -163,6 +167,13 @@ class Api:
         self.seen.append((request.method, tail, sent))
         if tail == "/displays":
             return self.reply(route, {"displays": self.displays})
+        match = re.fullmatch(r"/displays/(\d+)", tail)
+        if match and request.method == "PUT":
+            if self.fail_assign:
+                return self.reply(route, {"detail": "No plan is called that."}, 422)
+            shown = next(item for item in self.displays if item["id"] == int(match.group(1)))
+            shown["plan"] = sent["plan"]
+            return self.reply(route, shown)
         if tail == "/setup":
             return self.reply(route, self.setup, 200) if self.setup else self.reply(route, {"detail": "down"}, 503)
         if tail == "/templates":
@@ -210,7 +221,7 @@ def show(browser, server):
             const {SlotPlan} = await import('/plan-editor.js');
             render(html`<${SlotPlan} token="tok" canEdit=${canEdit} />`, document.getElementById('root'));
         }""", can_edit)
-        page.wait_for_selector("table.sp")
+        page.wait_for_selector("#disp" if options.get("bare") == "all" else "table.sp")
         return page, api
     yield make
     for page in pages:
@@ -320,7 +331,7 @@ def test_switching_the_display_never_leaves_the_old_plan_under_the_new_name(show
     page.fill("input[aria-label='Start of Early']", "06:30")
     page.keyboard.press("Tab")
     page.select_option("#disp", "2")
-    page.wait_for_function("document.querySelector('input[aria-label=\"Start of Early\"]').value === '06:00'")
+    page.wait_for_function("(document.querySelector('input[aria-label=\"Start of Early\"]') || {}).value === '06:00'")
     assert page.locator("text=Save plan").is_disabled()
 
 
@@ -386,3 +397,39 @@ def test_the_reminder_is_gone_when_all_seven_steps_are_done_or_the_call_fails(sh
 def test_family_sees_the_reminder_too(show):
     page, _ = show(can_edit=False, setup=steps(5))
     assert "Set-up: 5 of 7 steps done" in page.inner_text("section[aria-label='Slot plan']")
+
+
+def test_a_display_without_a_plan_offers_the_plans_of_the_others_and_shares_the_one_picked(show):
+    page, api = show(bare=True)
+    page.select_option("#disp", "2")
+    page.wait_for_selector("text=Living room has no plan yet.")
+    assert "Until it has one, it shows nothing from a plan." in page.inner_text(".note")
+    assert page.locator("#usep option").all_inner_texts() == ["Hallway · Hallway plan"]
+    assert page.locator("text=Use the plan of").count() == 1 and page.locator("table.sp").count() == 0
+    page.click("text=Use this plan")
+    page.wait_for_selector("table.sp")
+    assert ("PUT", "/displays/2", {"plan": "Hallway plan"}) in api.seen
+    assert "share the plan Hallway plan" in page.inner_text("section[aria-label='Slot plan']")
+
+
+def test_family_sees_only_the_note_for_a_display_without_a_plan(show):
+    page, _ = show(can_edit=False, bare=True)
+    page.select_option("#disp", "2")
+    page.wait_for_selector("text=Living room has no plan yet.")
+    assert page.locator("#usep").count() == 0 and "Until it has one" not in page.inner_text("section[aria-label='Slot plan']")
+
+
+def test_a_refused_plan_shows_the_servers_sentence_and_the_display_stays_without_one(show):
+    page, api = show(bare=True)
+    api.fail_assign = True
+    page.select_option("#disp", "2")
+    page.click("text=Use this plan")
+    page.wait_for_selector("[role=alert]:has-text('No plan is called that.')")
+    assert page.locator("text=Living room has no plan yet.").count() == 1
+
+
+def test_no_other_display_has_a_plan_so_there_is_only_the_note(show):
+    page, api = show(bare="all")
+    page.select_option("#disp", "2")
+    page.wait_for_selector("text=Living room has no plan yet.")
+    assert page.locator("#usep").count() == 0

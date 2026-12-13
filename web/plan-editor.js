@@ -91,6 +91,7 @@ export function SlotPlan({ token, canEdit }) {
   const [busy, setBusy] = useState(false);
   const [owned, setOwned] = useState([]);     // day types whose own times are switched on, even while equal to the first column's
   const [image, setImage] = useState(null);     // {url, state} of the render
+  const [lend, setLend] = useState('');          // the plan picked for a display that has none
   const [setup, setSetup] = useState(null);     // GET /setup: the reminder shows while steps are open; null hides it
   const asked = useRef(0);
   const shownAt = useRef(0);
@@ -176,10 +177,21 @@ export function SlotPlan({ token, canEdit }) {
     } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
 
+  async function givePlan(name) {
+    setBusy(true); setError('');
+    try {
+      const done = await api(token, `/displays/${display.id}`, { method: 'PUT', body: { plan: name } });
+      setDisplays(list => list.map(item => item.id === display.id ? { ...item, plan: (done && done.plan) || name } : item));
+    } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
+  }
+
   function ownTimesFor(type, on) {
     setOwned(old => on ? [...old, type] : old.filter(item => item !== type));
     if (!on) change(normaliseSlots({ ...plan, slots: Object.fromEntries(typesOf(plan).map(t => [t, slotsOf(plan, t === type ? typesOf(plan)[0] : t)])) }));
   }
+  // The plans a display without one may use: the plan of each other display, once per plan name (AD49).
+  const lendable = !planName ? [...new Map((displays || []).filter(item => item.id !== (display && display.id) && item.plan).map(item => [item.plan, item])).values()] : [];
+  const pickedPlan = lendable.some(item => item.plan === lend) ? lend : (lendable[0] ? lendable[0].plan : '');
   const shared = display && planName ? (displays || []).filter(item => item.id !== display.id && item.plan === planName) : [];
   const head = html`<div class="ad-h"><h1>Slot plan</h1></div>`;
   if (error && !plan && !displays) return html`<section aria-label="Slot plan">${head}<p class="note err" role="alert">${error}</p></section>`;
@@ -201,7 +213,10 @@ export function SlotPlan({ token, canEdit }) {
     <label for="disp" class="muted">Display</label>
     <select id="disp" style="width:auto" value=${picked} onChange=${event => { setPicked(Number(event.target.value)); setImage(null); }}>
       ${displays.map(item => html`<option value=${item.id}>${item.name}</option>`)}</select>
-    ${!planName && html`<p class="note">${display.name} has no plan yet.</p>`}
+    ${!planName && html`<div class="note" style="margin-bottom:var(--tw-s-4)"><p><b>${display.name} has no plan yet.</b></p>${canEdit && html`<p class="muted">Until it has one, it shows nothing from a plan.</p>`}</div>`}
+    ${!planName && canEdit && lendable.length > 0 && html`<div class="panel"><h2 class="first">Give it a plan</h2><label class="f" for="usep">Use the plan of</label>
+      <select id="usep" style="max-width:24em" value=${pickedPlan} onChange=${event => setLend(event.target.value)}>${lendable.map(item => html`<option value=${item.plan}>${item.name} · ${item.plan}</option>`)}</select>
+      <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => givePlan(pickedPlan)}>Use this plan</button><span class="muted">Both displays then share the plan. You can make an own copy later.</span></div></div>`}
     ${planName && shared.length > 0 && html`<div class="note row" style="justify-content:space-between"><p><b>${[display.name, ...shared.map(item => item.name)].join(' and ')} share the plan ${planName}</b>
       A change here changes ${shared.length === 1 ? 'both displays' : 'all of them'}.</p>
       ${canEdit && html`<button class="btn" disabled=${busy} onClick=${ownCopy}>Make an own copy for ${display.name}</button>`}</div>`}
