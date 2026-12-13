@@ -5,7 +5,7 @@ verified: 0.1
 
 # Terminology
 
-The words Wandbild uses in the app, the code, the issues and the docs. Decided on 2026-12-08; vault, card, Art Archive, block, layout file and plug-in added on 2026-12-09.
+The words Wandbild uses in the app, the code, the issues and the docs. Decided on 2026-12-08; vault, card, Art Archive, block, layout file and plug-in added on 2026-12-09, template on 2026-12-13.
 
 ## Words
 

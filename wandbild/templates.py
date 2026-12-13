@@ -10,7 +10,9 @@ two only when the art takes `1/2` or less. Instead of art and columns, `{"area":
 a plug-in's own design area. `wall` is an optional wall colour (the ones of layouts.py). A template names no block:
 the plan's cell does, one list of blocks per column, and `check_blocks` refuses a list that does not fit.
 `check` refuses a wrong file with a message that names the file and the field, so a wrong template never becomes a
-broken screen.
+broken screen. A plug-in's area is checked for its shape only: that the plug-in exists is the engine's to find out.
+Keep this module and the `templates/` folder apart from a package of the same name: the module must keep winning
+the import.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ FOLDER = Path(__file__).resolve().parent / "templates"
 FRACTIONS = ("1", "3/4", "2/3", "1/2", "1/3")
 SIDES = ("left", "right")
 TWO_COLUMNS_AT = ("1/2", "1/3")  # a second data column needs the art at half the screen or less
-AREA = re.compile(r"[a-z][a-z-]{0,29}")  # a plug-in's name
+AREA = re.compile(r"[a-z][a-z0-9_]*")  # a plug-in's id, as in its plugin.json (wandbild/manifest.py)
 
 
 class TemplateError(ValueError):
@@ -45,7 +47,7 @@ def check(template, name: str = "template") -> dict:
         if set(template) - {"area", "wall"}:
             raise TemplateError(f"{name}: a plug-in's area has no art, side or columns")
         if not (isinstance(template["area"], str) and AREA.fullmatch(template["area"])):
-            raise TemplateError(f"{name}: area must be a plug-in's name (lower-case letters and hyphens)")
+            raise TemplateError(f"{name}: area must be a plug-in's id (lower-case letters, digits and underscores)")
         return template
     art = template.get("art")
     if art not in FRACTIONS:
@@ -68,10 +70,10 @@ def check_blocks(template: dict, blocks, name: str = "cell") -> list:
     """The blocks of a cell for this template: one list of blocks per data column, each block as in a layout file
     but with no cell number (`{"block": "weather"}`, `{"block": "timetable", "child": 0}`). The art is the
     template's, so there is no picture block."""
-    check(template)
+    check(template, f"{name}: template")
     columns = template.get("columns", 0)
     if "area" in template or not columns:
-        if blocks not in ([], None):
+        if blocks:
             raise TemplateError(f"{name}: this template has no data columns, so no blocks")
         return []
     if not (isinstance(blocks, list) and len(blocks) == columns and all(isinstance(column, list) for column in blocks)):
@@ -125,4 +127,7 @@ def load(template_id) -> dict:
 
 def listing() -> list[str]:
     """The ids of the shipped templates, sorted."""
-    return sorted(path.stem for path in FOLDER.glob("*.json"))
+    from .store import SCREEN_ID
+    if not FOLDER.is_dir():
+        raise TemplateError("wandbild/templates is missing from the install")
+    return sorted(path.stem for path in FOLDER.glob("*.json") if SCREEN_ID.fullmatch(path.stem))

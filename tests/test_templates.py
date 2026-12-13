@@ -12,7 +12,7 @@ BAD = [
     ({"art": "1/2", "side": "top", "columns": 1}, "side must be left or right"),
     ({"art": "1/2", "columns": 1}, "side must be left or right"),
     ({"art": "1", "side": "left"}, "art 1 takes the whole screen"),
-    ({"area": "Weather"}, "area must be a plug-in's name"),
+    ({"area": "Weather"}, "area must be a plug-in's id"),
     ({"area": "weather", "art": "1/2"}, "has no art, side or columns"),
     ({"art": "1/2", "side": "left", "columns": 1, "x": 1}, "unknown key 'x'"),
     ({"art": "1/2", "side": "left", "columns": 1, "wall": "pink"}, "wall must be one of"),
@@ -43,11 +43,29 @@ def test_two_columns_at_half_or_less(fraction):
 
 def test_a_plug_in_area_stands_alone():
     assert templates.check({"area": "calendar", "wall": "day"}) == {"area": "calendar", "wall": "day"}
+    assert templates.check({"area": "school_lunch2"}) == {"area": "school_lunch2"}  # an id of plugin.json
+
+
+def test_a_broken_or_missing_file_is_refused_with_its_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(templates, "FOLDER", tmp_path)
+    (tmp_path / "bad.json").write_text('{"art": "2/3", "side": "left", "columns": 2}')
+    (tmp_path / "torn.json").write_text("{")
+    (tmp_path / "Odd Name.json").write_text("{}")
+    with pytest.raises(templates.TemplateError, match=r"bad\.json: two columns"):
+        templates.load("bad")
+    with pytest.raises(templates.TemplateError, match=r"torn\.json: cannot be read"):
+        templates.load("torn")
+    with pytest.raises(templates.TemplateError, match=r"gone\.json: no such template"):
+        templates.load("gone")
+    assert templates.listing() == ["bad", "torn"]  # only ids load() can open
+    monkeypatch.setattr(templates, "FOLDER", tmp_path / "nowhere")
+    with pytest.raises(templates.TemplateError, match="missing from the install"):
+        templates.listing()
 
 
 def test_every_shipped_template_is_valid_and_the_five_fractions_are_all_used():
     ids = templates.listing()
-    assert ids and {templates.load(name)["art"] for name in ids} == set(templates.FRACTIONS)
+    assert ids and {templates.load(name).get("art") for name in ids} - {None} == set(templates.FRACTIONS)
     assert "art" in ids
 
 
@@ -81,5 +99,8 @@ def test_blocks_that_do_not_fit_the_template_are_refused(blocks, message):
 def test_art_only_and_area_templates_take_no_blocks():
     assert templates.check_blocks({"art": "1"}, []) == []
     assert templates.check_blocks({"area": "calendar"}, None) == []
+    assert templates.check_blocks({"art": "1"}, ()) == []
     with pytest.raises(templates.TemplateError, match="no data columns"):
         templates.check_blocks({"art": "1"}, [[{"block": "weather"}]])
+    with pytest.raises(templates.TemplateError, match="cell 2: template: two columns"):
+        templates.check_blocks({"art": "2/3", "side": "left", "columns": 2}, [[], []], "cell 2")
