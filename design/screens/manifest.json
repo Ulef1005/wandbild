@@ -1032,6 +1032,125 @@
       "built": false
     },
     {
+      "id": "AD52",
+      "folder": "65-admin-import",
+      "screen": "Admin app: Art import",
+      "state": "your files: running now, the AI cost",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD53",
+      "folder": "66-admin-import-ready",
+      "screen": "Admin app: Art import",
+      "state": "pictures chosen: expected cost before it starts",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD54",
+      "folder": "67-admin-import-errors",
+      "screen": "Admin app: Art import",
+      "state": "pictures that could not be read, a key was refused",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD55",
+      "folder": "68-admin-import-commons",
+      "screen": "Admin app: Art import",
+      "state": "Wikimedia Commons: search with licence and author",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD56",
+      "folder": "69-admin-import-museums",
+      "screen": "Admin app: Art import",
+      "state": "museum search: add a picture to the vault",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD57",
+      "folder": "70-admin-import-museum-down",
+      "screen": "Admin app: Art import",
+      "state": "a museum does not answer",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD58",
+      "folder": "71-admin-settings-ai-cost",
+      "screen": "Admin app: Settings",
+      "state": "AI for tagging: cost per picture, spent this month",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",
