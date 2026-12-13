@@ -243,7 +243,7 @@ def test_the_retry_limit_setting(monkeypatch, raw, expected):
 def test_a_pass_that_raises_leaves_no_due_try(rec, monkeypatch):
     rec["tv"].fail.add("read")
     tick(rec, EARLY)
-    monkeypatch.setattr(rec["engine"], "_attempt", lambda tv, now: (_ for _ in ()).throw(OSError("database is locked")))
+    monkeypatch.setattr(rec["engine"], "_attempt", lambda tv, now, manual=False: (_ for _ in ()).throw(OSError("database is locked")))
     tick(rec, EARLY + timedelta(seconds=10))  # the planned try raises
     assert rec["engine"].next_wait(EARLY + timedelta(seconds=10)) == 60  # the normal interval, no 1 s loop
 

@@ -242,7 +242,7 @@ class Engine:
                 try:
                     playlist.parse_window(text)
                 except ValueError:
-                    log.warning("quiet hours %r is not a window HH:MM-HH:MM: ignored", text)
+                    log.warning("quiet hours for %s is not a window HH:MM-HH:MM: ignored", tv.get("name", "a TV"))
                     continue
                 return [text]
         return []
