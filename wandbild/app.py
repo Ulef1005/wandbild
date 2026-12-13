@@ -222,6 +222,66 @@ def me(found: callers.Caller = Depends(caller)) -> dict:
     return {"name": found.name, "role": found.role, "person_id": found.person_id}
 
 
+class NewCaller(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    role: str
+    person_id: int | None = None
+
+
+@app.get("/api/v1/callers", dependencies=[Depends(require_role("admin"))])
+def list_callers() -> JSONResponse:
+    """The admin and family callers (a display's token is managed under its display), revoked ones included with
+    `revoked_at`. Never a token."""
+    try:
+        return JSONResponse({"callers": callers.people_callers()}, headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+@app.post("/api/v1/callers", status_code=201, dependencies=[Depends(require_role("admin"))])
+def create_caller(body: NewCaller) -> JSONResponse:
+    """A new admin or family caller; its `token` is in this answer only. 409 for a name a live caller holds, 422 for
+    a role other than admin or family."""
+    name = body.name.strip()
+    if not 1 <= len(name) <= 100:
+        raise HTTPException(status_code=422, detail="The name must be 1 to 100 characters")
+    if body.role not in ("admin", "family"):
+        raise HTTPException(status_code=422, detail="The role is admin or family")
+    if name.lower().startswith("display-") or any(ord(char) < 32 for char in name):
+        raise HTTPException(status_code=422, detail="The name may not start with display- or hold control characters")
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        raise HTTPException(status_code=422, detail="The name is not valid text") from None
+    try:
+        return JSONResponse(callers.create_person_caller(name, body.role, body.person_id), status_code=201,
+                            headers=NO_STORE)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail="A live caller has this name, or the person does not exist") from error
+    except OverflowError:
+        raise HTTPException(status_code=422, detail="The person is not a valid id") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+
+
+@app.delete("/api/v1/callers/{caller_id}", dependencies=[Depends(require_role("admin"))])
+def revoke_caller(caller_id: int) -> JSONResponse:
+    """Revoke a live admin or family caller: its token stops working at once. 404 for an unknown, already revoked or
+    display caller; 409 for the last live Admin."""
+    try:
+        found = callers.revoke_person_caller(caller_id)
+    except callers.LastAdmin:
+        raise HTTPException(status_code=409, detail="This is the last Admin: make another Admin first") from None
+    except OverflowError:
+        raise HTTPException(status_code=404, detail="No such live caller") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such live caller")
+    return JSONResponse(found, headers=NO_STORE)
+
+
 @app.get("/api/v1/display-types", dependencies=[Depends(caller)])
 def display_types() -> dict:
     """Every kind of display Wandbild can drive, from the manifests of wandbild/displays/ (ADR 0013): what it
