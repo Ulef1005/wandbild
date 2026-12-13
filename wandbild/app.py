@@ -993,6 +993,26 @@ def get_daytype_rules() -> JSONResponse:
         raise HTTPException(status_code=503, detail="The saved day-type rules cannot be read") from None
 
 
+class CalendarTest(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a link in the body is a 422: the client never sends an address
+    name: str
+
+
+@app.post("/api/v1/calendars/test", dependencies=[Depends(require_role("admin"))])
+def test_calendar(body: CalendarTest) -> JSONResponse:
+    """Read one calendar of the house now (#11) and say how many entries it holds and their date range:
+    `{at, ok, entries, from, to, error}`. Writes nothing. A failed read is 200 with `ok: false` and an error kind;
+    404 for a name the house has not."""
+    try:
+        return JSONResponse(calendars.test(body.name), headers=NO_STORE)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such calendar") from None
+    except calendars.TestBusy:
+        raise HTTPException(status_code=429, detail="A test read is already running. Try again in a moment.") from None
+    except (sqlite3.Error, ValueError):
+        raise HTTPException(status_code=503, detail="The calendars cannot be read") from None
+
+
 @app.put("/api/v1/daytypes/rules", dependencies=[Depends(require_role("admin"))])
 def put_daytype_rules(body: DaytypeRules) -> JSONResponse:
     """Replace the house's calendars and rules. A calendar names where it is read, never a URL: a Home Assistant
