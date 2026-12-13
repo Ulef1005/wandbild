@@ -8,6 +8,25 @@ Every route is under `/api/v1`. The routes of the first versions (`/health`, `/t
 
 `Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. A display token may also be sent as `?token=` on that display's own screen routes only. Caller names and tokens are never logged together. Static shell assets are public.
 
+## Secrets
+
+A secret is kept encrypted (ADR 0015) and read through one resolver: a value saved in the app, else the environment. No route returns a value.
+
+- `GET /api/v1/secrets` (admin, family): `{secrets: [{name, state, used_by: [{plugin, stopped}]}]}`. `state` is `set` (saved or in the environment), `missing`, or `pairing` (written by a pairing). `used_by` names the plug-ins that read it, and `notice` for the Telegram settings; `stopped` is true while the secret is missing and that plug-in cannot run. The names are the plug-ins' secret settings, the calendars of the plan (link, user and password names) and `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+- `PUT /api/v1/secrets/{name}` (admin) with `{value}`: saves it, 1 to 4096 characters, no control characters and no space or line break at the start or end (nothing is trimmed); answers the entry. 404 for a name the app does not know, 422 for a bad value or a name already saved as a plain setting, 503 when the store or the key file cannot be used. A saved value that cannot be decrypted (the key file was lost or changed) reads as not set: the list answers 503 until it is saved again.
+- `DELETE /api/v1/secrets/{name}` (admin): removes the saved value; a value in the environment still counts, so the state may stay `set`.
+- Family gets 403 on both writes.
+
+## Connections
+
+- `GET /api/v1/connections/ha` (admin, family): `{url, token, last_test}`. `url` is the saved Home Assistant address or null; `token` is the state of `HA_LONG_LIVED_TOKEN` (`set`, `missing`, `pairing`, or `unreadable` when a saved value cannot be decrypted); `last_test` is the last test or null. Never the token.
+- `PUT /api/v1/connections/ha` (admin) with `{url}`: saves the address, `http://` or `https://` with a host and no user, query, fragment or space (422 otherwise); a changed address clears `last_test`, which belongs to the address it asked. The calendars read it at once. The token is saved with `PUT /api/v1/secrets/HA_LONG_LIVED_TOKEN`.
+- `POST /api/v1/connections/ha/test` (admin): asks Home Assistant for its version, without following a redirect, and keeps and returns `{at, ok, version, error}`. `error` is null, or one of `NotSet` (no address or token), `Offline`, `NotAllowed` (the token was refused), `RateLimited`, `ServerError`, `HTTPFailed`, `BadAnswer` (no printable version of up to 100 characters in the answer). 503, with nothing stored, when a saved secret cannot be decrypted. Family gets 403 on both writes.
+
+- `GET /api/v1/connections/ai` (admin, family): `{provider, model, base_url, key, last_test}`; `key` is the state of `AI_API_KEY`. Never the key.
+- `PUT /api/v1/connections/ai` (admin) with `{provider, model, base_url?}`: `provider` is `anthropic`, `openrouter` or `on-device`; `model` is 1 to 100 letters, digits and `. _ : / @ -`; `base_url` is an optional address (a test server, or the on-device server, which needs one). 422 for anything else. The key is saved with `PUT /api/v1/secrets/AI_API_KEY`; its `used_by` is `tagging`.
+- `POST /api/v1/connections/ai/test` (admin): lists the provider's models with the saved key (no redirect) and keeps and returns `{at, ok, model_listed, error}`. `model_listed` says whether the chosen model is in the list, or null when the answer has no list. On-device never sends a key, saved or not. `error` is null, `NotSet` (hosted providers need a key), `Offline`, `NotAllowed`, `RateLimited`, `ServerError`, `HTTPFailed` or `BadAnswer`. Family gets 403 on both writes.
+
 ## People
 
 - `GET /api/v1/people` and `GET /api/v1/people/{id}` (any signed-in caller): a person is `{id, name, kind, colour, birthday, created_at, role}`. `kind` is `child`, `adult` or `guest`; `colour` is `#rrggbb` or null; `birthday` is `YYYY-MM-DD` (1900 until today) or null; `role` is `none`, `family` or `admin`, read from the person's live caller. Never a token.

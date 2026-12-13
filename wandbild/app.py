@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
+from . import __version__, calendars, callers, config_store, connections, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -348,6 +348,121 @@ def remove_person(person_id: int) -> JSONResponse:
     """Remove a person: their callers are revoked and lose their `person_id`. 409 for the last Admin."""
     _people(people.remove, person_id)
     return JSONResponse({"removed": person_id}, headers=NO_STORE)
+
+
+class SecretValue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: str
+
+
+def _known_plugins() -> dict:
+    runner = getattr(app.state, "plugins", None)
+    return runner.plugins if runner is not None else {}
+
+
+def _secret_name(name: str) -> str:
+    if name not in config_store.known(_known_plugins()):
+        raise HTTPException(status_code=404, detail="No such secret")
+    return name
+
+
+@app.get("/api/v1/secrets", dependencies=[Depends(require_role("admin", "family"))])
+def list_secrets() -> JSONResponse:
+    """Each secret's name, state (`set`, `missing` or `pairing`) and the plug-ins that use it, never a value."""
+    try:
+        return JSONResponse({"secrets": config_store.listing(_known_plugins())}, headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+@app.put("/api/v1/secrets/{name}", dependencies=[Depends(require_role("admin"))])
+def put_secret(name: str, body: SecretValue) -> JSONResponse:
+    """Save a secret's value (encrypted). The answer has the state, never the value."""
+    _secret_name(name)
+    try:
+        config_store.put_secret(name, body.value)
+        return JSONResponse(config_store.entry(name, _known_plugins()), headers=NO_STORE)
+    except config_store.Unavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except config_store.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+
+
+@app.delete("/api/v1/secrets/{name}", dependencies=[Depends(require_role("admin"))])
+def delete_secret(name: str) -> JSONResponse:
+    """Remove the saved value; a value in the environment still counts, so the state may stay `set`."""
+    _secret_name(name)
+    try:
+        config_store.delete_secret(name)
+        return JSONResponse(config_store.entry(name, _known_plugins()), headers=NO_STORE)
+    except config_store.Unavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+
+
+class HaConnection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str
+
+
+@app.get("/api/v1/connections/ha", dependencies=[Depends(require_role("admin", "family"))])
+def get_ha_connection() -> JSONResponse:
+    """The Home Assistant address, whether its token is set, and the last test; never the token."""
+    return JSONResponse(_connection(connections.status), headers=NO_STORE)
+
+
+@app.put("/api/v1/connections/ha", dependencies=[Depends(require_role("admin"))])
+def put_ha_connection(body: HaConnection) -> JSONResponse:
+    """Save the Home Assistant address (the token goes to `/api/v1/secrets/HA_LONG_LIVED_TOKEN`)."""
+    _connection(connections.save_ha_url, body.url)
+    return JSONResponse(_connection(connections.status), headers=NO_STORE)
+
+
+@app.post("/api/v1/connections/ha/test", dependencies=[Depends(require_role("admin"))])
+def test_ha_connection() -> JSONResponse:
+    """Ask Home Assistant for its version; the result is kept. A wrong token is `NotAllowed`, no answer `Offline`."""
+    return JSONResponse(_connection(connections.test_ha), headers=NO_STORE)
+
+
+class AiConnection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: str
+    model: str
+    base_url: str | None = None
+
+
+@app.get("/api/v1/connections/ai", dependencies=[Depends(require_role("admin", "family"))])
+def get_ai_connection() -> JSONResponse:
+    """The AI provider, model and address, whether its key is set, and the last test; never the key."""
+    return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
+
+
+@app.put("/api/v1/connections/ai", dependencies=[Depends(require_role("admin"))])
+def put_ai_connection(body: AiConnection) -> JSONResponse:
+    """Save provider (`anthropic`, `openrouter`, `on-device`), model and an optional address; the key goes to
+    `/api/v1/secrets/AI_API_KEY`."""
+    _connection(connections.save_ai, body.provider, body.model, body.base_url)
+    return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
+
+
+@app.post("/api/v1/connections/ai/test", dependencies=[Depends(require_role("admin"))])
+def test_ai_connection() -> JSONResponse:
+    """List the provider's models with the saved key and say whether the chosen model is among them."""
+    return JSONResponse(_connection(connections.test_ai), headers=NO_STORE)
+
+
+def _connection(call, *args):
+    try:
+        return call(*args)
+    except config_store.Unavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except config_store.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read or written") from None
 
 
 @app.get("/api/v1/display-types", dependencies=[Depends(caller)])

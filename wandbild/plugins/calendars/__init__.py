@@ -20,14 +20,13 @@ import base64
 import hashlib
 import json
 import logging
-import os
 import re
 import threading
 import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, time, timedelta
 
-from ... import daytype, store
+from ... import config_store, daytype, store
 from .. import http
 
 log = logging.getLogger("wandbild.calendars")
@@ -122,8 +121,8 @@ def config(plan: dict | None = None) -> tuple[tuple, tuple, tuple]:
 def ready(source: dict) -> bool:
     """Whether the env holds what this calendar needs."""
     if source["kind"] == "ha":
-        return bool(os.environ.get("HA_URL") and os.environ.get("HA_LONG_LIVED_TOKEN"))
-    return all(os.environ.get(source[key]) for key in ENV_KEYS if key in source)
+        return bool(config_store.get("HA_URL") and config_store.get("HA_LONG_LIVED_TOKEN"))
+    return all(config_store.get(source[key]) for key in ENV_KEYS if key in source)
 
 
 def configured() -> bool:
@@ -151,8 +150,8 @@ def read_calendar(entity: str, start: datetime, end: datetime) -> list[dict]:
     """The events of one calendar from Home Assistant's REST API; raises on any failure."""
     query = urllib.parse.urlencode({"start": start.astimezone(UTC).isoformat(), "end": end.astimezone(UTC).isoformat()})
     request = urllib.request.Request(
-        f"{os.environ['HA_URL'].rstrip('/')}/api/calendars/{entity}?{query}",
-        headers={"Authorization": f"Bearer {os.environ['HA_LONG_LIVED_TOKEN']}"})
+        f"{(config_store.get('HA_URL') or '').rstrip('/')}/api/calendars/{entity}?{query}",
+        headers={"Authorization": f"Bearer {config_store.get('HA_LONG_LIVED_TOKEN') or ''}"})
     events = json.loads(_body(request, entity))
     if not isinstance(events, list):
         raise ValueError(f"{entity}: expected a list of events")
@@ -160,7 +159,9 @@ def read_calendar(entity: str, start: datetime, end: datetime) -> list[dict]:
 
 
 def _https(source: dict) -> str:
-    url = os.environ[source["url_env"]].strip()
+    url = (config_store.get(source["url_env"]) or "").strip()
+    if not url:
+        raise ValueError(f"{source['name']}: the calendar link is not set")
     if urllib.parse.urlsplit(url).scheme != "https":  # the link or the password must not cross the network in clear
         raise ValueError(f"{source['name']}: the calendar link must start https://")
     return url
@@ -185,7 +186,7 @@ def _moment(value) -> datetime:
 def _basic(source: dict) -> dict:
     if "user_env" not in source:
         return {}
-    pair = f"{os.environ[source['user_env']]}:{os.environ[source['password_env']]}".encode()
+    pair = f"{config_store.get(source['user_env']) or ''}:{config_store.get(source['password_env']) or ''}".encode()
     return {"Authorization": "Basic " + base64.b64encode(pair).decode()}
 
 

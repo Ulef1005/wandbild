@@ -17,7 +17,7 @@ Everything else in the repository (code, design, logo, painted and drawn picture
 
 Installed from PyPI by `requirements.txt` and `requirements-dev.txt`, not bundled. All of them allow use in an MIT project:
 
-- **Permissive (MIT, BSD, ISC, Apache-2.0, PSF-2.0):** FastAPI, Starlette, Pydantic, Uvicorn, AnyIO, Click, h11, idna, Playwright, greenlet, pyee, aiohttp and its helpers, requests, urllib3, websockets, websocket-client, icalendar, python-dateutil, tzdata, OpenTelemetry API, typing_extensions, and the test and documentation tools (pytest, httpx, Zensical, mkdocstrings, Jinja2, Markdown, PyYAML and the rest).
+- **Permissive (MIT, BSD, ISC, Apache-2.0, PSF-2.0):** FastAPI, Starlette, Pydantic, Uvicorn, AnyIO, Click, h11, idna, Playwright, greenlet, pyee, aiohttp and its helpers, requests, urllib3, websockets, websocket-client, icalendar, python-dateutil, cryptography (Apache-2.0 or BSD-3-Clause; it encrypts the saved secrets) with cffi and pycparser, tzdata, OpenTelemetry API, typing_extensions, and the test and documentation tools (pytest, httpx, Zensical, mkdocstrings, Jinja2, Markdown, PyYAML and the rest).
 - **MPL-2.0:** certifi, pathspec. Used unchanged.
 - **LGPL-3.0:** samsungframetv (the Samsung Frame connection), recurring-ical-events and x-wr-timezone (calendar repeats). Wandbild imports them as installed libraries and does not change or bundle them, so its own code stays MIT; a user can replace each with another version.
 

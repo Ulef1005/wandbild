@@ -115,7 +115,7 @@ Writer: the admin app through the API (#8). The role is not here: it lives on th
 
 ### secrets (migration 4)
 
-Writer: the admin app's Settings (#7), and pairing. Values are encrypted; no route returns a value.
+Writer: the admin app's Settings (#7), and pairing. Values are encrypted with the key file `secrets.key` in the state folder (ADR 0015); no route returns a value. `wandbild/config_store.py` reads a name from `settings`, then `secrets`, then the environment.
 
 - `name`: TEXT PRIMARY KEY.
 - `value`: BLOB NOT NULL; the encrypted value.
