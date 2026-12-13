@@ -5,6 +5,10 @@ import {
   addSlot, removeSlot, renameSlot, problemWith, hhmm, templateLabel, normaliseSlots,
 } from './plan-model.js';
 
+// What each set-up step asks for, in the words of the reminder (AD01); a step the page does not know shows the server's title.
+const NEXT = { plugins: 'type the secrets', 'home-assistant': 'connect Home Assistant', ai: 'pick an AI provider', display: 'pair a display',
+  people: 'add the family', pictures: 'import the first pictures', 'day-types': 'check the day types and the slot plan' };
+
 // The slot plan (AD01, AD23 to AD25): one display's plan as a table, a slot per row and a day type per column.
 // An Admin edits; Family reads. The preview calls the render route with the draft, so what shows is what a save shows.
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
@@ -87,6 +91,7 @@ export function SlotPlan({ token, canEdit }) {
   const [busy, setBusy] = useState(false);
   const [owned, setOwned] = useState([]);     // day types whose own times are switched on, even while equal to the first column's
   const [image, setImage] = useState(null);     // {url, state} of the render
+  const [setup, setSetup] = useState(null);     // GET /setup: the reminder shows while steps are open; null hides it
   const asked = useRef(0);
   const shownAt = useRef(0);
   const draftPreview = useRef(null);
@@ -103,6 +108,10 @@ export function SlotPlan({ token, canEdit }) {
         setPicked(old => old ?? (list.displays[0] && list.displays[0].id) ?? null);
       } catch (failure) { if (live) setError(say(failure)); }
       try { const days = await api(token, '/daytypes?days=14'); if (live) setWeek(days.days || []); } catch (_) { /* the week is a hint only */ }
+      try {
+        const found = await api(token, '/setup');
+        if (live && found && Array.isArray(found.steps) && typeof found.done === 'number' && typeof found.total === 'number') setSetup(found);
+      } catch (_) { /* the plan works without the reminder */ }
     })();
     return () => { live = false; };
   }, [token]);
@@ -185,6 +194,10 @@ export function SlotPlan({ token, canEdit }) {
 
   return html`<section aria-label="Slot plan">
     ${head}
+    ${setup && setup.done < setup.total && html`<div class="note row" style="justify-content:space-between;margin-bottom:var(--tw-s-4)"><p><b>Set-up: ${setup.done} of ${setup.total} steps done</b>${(() => {
+      const next = setup.steps.find(step => !step.done);
+      return next ? `Next: ${NEXT[next.id] || next.title}.` : '';
+    })()}</p><a class="btn" href="#/setup/start">Continue set-up</a></div>`}
     <label for="disp" class="muted">Display</label>
     <select id="disp" style="width:auto" value=${picked} onChange=${event => { setPicked(Number(event.target.value)); setImage(null); }}>
       ${displays.map(item => html`<option value=${item.id}>${item.name}</option>`)}</select>
