@@ -60,7 +60,7 @@ def test_preview_shape(hours):
     assert body["hours"] == hours and body["sample"] is True
     assert set(body["timeline"][0]) == {"slot", "date", "start", "end", "screen", "kind", "title", "sources", "picture",
                                      "day_type", "children", "now"}
-    assert body["timeline"][0]["children"] == {"Ada": "school", "Ben": "school"}  # no calendars: the rules alone
+    assert body["timeline"][0]["children"] == {"Mia": "school", "Jonas": "school"}  # no calendars: the rules alone
 
 
 def test_preview_defaults_to_now():
@@ -148,13 +148,13 @@ def test_preview_takes_the_day_types_from_stored_calendars():
     from wandbild import calendars, store
     store.migrate()
     data = {"from": "2026-12-08", "until": "2027-02-07", "feiertage": [],
-            "familie": [{"summary": "Schulfrei (Ben, Ada)", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}}]}
+            "familie": [{"summary": "Schulfrei (Jonas, Mia)", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}}]}
     store.save_plugin(calendars.PLUGIN, data, datetime.now(timezone.utc))
     with TestClient(app) as client:
         response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
     entry = response.json()["timeline"][0]
     assert (entry["screen"], entry["day_type"]) == ("art-mode", "Day off")  # no Day off column: the Free day's cell
-    assert entry["children"] == {"Ada": "day-off", "Ben": "day-off"}
+    assert entry["children"] == {"Mia": "day-off", "Jonas": "day-off"}
 
 
 def test_preview_shows_the_stored_playlist_of_the_first_tv():
@@ -217,7 +217,7 @@ def test_daytypes_gives_each_child_and_the_house_with_the_calendars_state(monkey
     fetched = datetime.now(timezone.utc)
     data = {"from": "2026-12-08", "until": "2027-02-07", "feiertage": [
                 {"summary": "Mariä Empfängnis", "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-09"}}],
-            "familie": [{"summary": "Schulfrei (Ben)", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}}],
+            "familie": [{"summary": "Schulfrei (Jonas)", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}}],
             "sources": {"feiertage": {"fetched_at": fetched.isoformat(), "error": None},
                         "familie": {"fetched_at": "2026-12-07T05:00:00+01:00", "error": "OSError"}},
             "failing": ["familie"]}
@@ -227,9 +227,9 @@ def test_daytypes_gives_each_child_and_the_house_with_the_calendars_state(monkey
     assert response.status_code == 200
     body = response.json()
     assert len(body["days"]) == 14
-    assert body["days"][0] == {"date": "2026-12-08", "children": {"Ada": "public-holiday", "Ben": "public-holiday"},
+    assert body["days"][0] == {"date": "2026-12-08", "children": {"Mia": "public-holiday", "Jonas": "public-holiday"},
                                "house": "Public holiday", "source": "calendar"}
-    assert body["days"][1]["children"] == {"Ada": "school", "Ben": "day-off"} and body["days"][1]["house"] == "School day"
+    assert body["days"][1]["children"] == {"Mia": "school", "Jonas": "day-off"} and body["days"][1]["house"] == "School day"
     assert body["days"][4]["house"] == "Free day"  # Saturday 12.12.
     assert body["calendars"] == [
         {"name": "feiertage", "kind": "ha", "ready": False, "fetched_at": fetched.isoformat(), "error": None,

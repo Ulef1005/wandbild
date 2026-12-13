@@ -15,8 +15,8 @@ The words Wandbild uses in the app, the code, the issues and the docs. Decided o
 | **Screen** | What the TV shows in a slot. Usually one full picture made by Wandbild, built from blocks; two kinds have no Wandbild picture: Art Mode (the TV's own art) and TV off | the school-morning board |
 | **Slot** | A named part of the day | Early |
 | **Day type** | What kind of day it is for the playlist: a school day when at least one child has school, else a free day | a Saturday is a free day |
-| **Child's day** | What kind of day it is for one child: school day, weekend, public holiday, school holidays or school day off, from the Home Assistant calendars | Ben has a school day off, Ada has school, so the day type is school day |
-| **School day off** | A day without school for one child: an all-day entry in the family calendar with Schulfrei or Schulautonom and the child's name | Schulfrei (Ben) |
+| **Child's day** | What kind of day it is for one child: school day, weekend, public holiday, school holidays or school day off, from the Home Assistant calendars | Jonas has a school day off, Mia has school, so the day type is school day |
+| **School day off** | A day without school for one child: an all-day entry in the family calendar with Schulfrei or Schulautonom and the child's name | Schulfrei (Jonas) |
 | **Playlist** | Which screen shows in which slot, per day type | school day, Early: school-morning board |
 | **Occasion** | A special day or trip from the Wandbild calendar | Nikolaus, a birthday, a ski trip |
 | **Rotation** | Changing pictures inside one screen | a new artwork every 15 minutes |

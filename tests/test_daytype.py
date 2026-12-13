@@ -21,11 +21,11 @@ FEIERTAGE = [all_day("Mariä Empfängnis", "2026-12-08"), all_day("Heilige Drei 
              all_day("Staatsfeiertag", "2027-05-01")]  # 1 May 2027 is a Saturday
 FAMILIE = [
     all_day("Weihnachtsferien 2026", "2026-12-24", "2027-01-07"),
-    all_day("Schulautonom frei (Ben)", "2026-12-10"),
-    all_day("Schulfrei (Ada)", "2026-12-11"),
-    all_day("Schulfrei (Ben, Ada)", "2026-12-15", "2026-12-17"),  # two days, end exclusive
-    timed("Schulfrei (Ada)", "2026-12-18"),
-    all_day("Ben Geburtstag", "2026-12-21"),
+    all_day("Schulautonom frei (Jonas)", "2026-12-10"),
+    all_day("Schulfrei (Mia)", "2026-12-11"),
+    all_day("Schulfrei (Jonas, Mia)", "2026-12-15", "2026-12-17"),  # two days, end exclusive
+    timed("Schulfrei (Mia)", "2026-12-18"),
+    all_day("Jonas Geburtstag", "2026-12-21"),
 ]
 
 
@@ -44,40 +44,40 @@ FAMILIE = [
     ("2027-05-01", (PUBLIC_HOLIDAY, PUBLIC_HOLIDAY)),
     ("2027-01-06", (PUBLIC_HOLIDAY, PUBLIC_HOLIDAY)),
     ("2027-01-07", (SCHOOL, SCHOOL)),
-], ids=["school day", "weekend", "public holiday", "school holidays", "Ben off", "Ada off",
+], ids=["school day", "weekend", "public holiday", "school holidays", "Jonas off", "Mia off",
         "both off", "both off, second day", "end date exclusive", "timed event ignored",
         "birthday ignored", "public holiday on a Saturday", "public holiday in school holidays",
         "school after the holidays"])
 def test_day_types(day, types):
     got = daytype.day_types(date.fromisoformat(day), FEIERTAGE, FAMILIE)
-    assert (got["Ada"], got["Ben"]) == types
+    assert (got["Mia"], got["Jonas"]) == types
 
 
 def test_a_lowercase_entry_still_counts_and_a_name_alone_does_not():
-    familie = [all_day("schulautonom (Ada)", "2026-12-09"), all_day("Ada Zahnarzt", "2026-12-10")]
-    assert daytype.day_types(date(2026, 12, 9), [], familie)["Ada"] == DAY_OFF
-    assert daytype.day_types(date(2026, 12, 10), [], familie)["Ada"] == SCHOOL
+    familie = [all_day("schulautonom (Mia)", "2026-12-09"), all_day("Mia Zahnarzt", "2026-12-10")]
+    assert daytype.day_types(date(2026, 12, 9), [], familie)["Mia"] == DAY_OFF
+    assert daytype.day_types(date(2026, 12, 10), [], familie)["Mia"] == SCHOOL
 
 
 def test_school_day_needs_one_child_at_school():
-    assert daytype.school_day({"Ada": SCHOOL, "Ben": DAY_OFF})
-    assert not daytype.school_day({"Ada": DAY_OFF, "Ben": DAY_OFF})
+    assert daytype.school_day({"Mia": SCHOOL, "Jonas": DAY_OFF})
+    assert not daytype.school_day({"Mia": DAY_OFF, "Jonas": DAY_OFF})
 
 
 def test_the_rules_alone_are_the_fallback():
     types = daytype.rules_lookup()
-    assert types(date(2026, 12, 8)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # no calendar: a holiday is not known
-    assert types(date(2026, 12, 9)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # an uncovered Wednesday is a school day
-    assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # an uncovered Saturday is a free day
+    assert types(date(2026, 12, 8)) == {"Mia": SCHOOL, "Jonas": SCHOOL}  # no calendar: a holiday is not known
+    assert types(date(2026, 12, 9)) == {"Mia": SCHOOL, "Jonas": SCHOOL}  # an uncovered Wednesday is a school day
+    assert types(date(2026, 12, 12)) == {"Mia": WEEKEND, "Jonas": WEEKEND}  # an uncovered Saturday is a free day
     assert daytype.rules_lookup(children=())(date(2026, 12, 9)) == {}
 
 
 def test_names_in_any_case_and_holidays_by_word_ending():
-    familie = [all_day("schulfrei (ben)", "2026-12-09"), all_day("Anzahlung Ferienwohnung", "2026-12-10"),
+    familie = [all_day("schulfrei (jonas)", "2026-12-09"), all_day("Anzahlung Ferienwohnung", "2026-12-10"),
                all_day("Semesterferien", "2027-02-08", "2027-02-13")]
-    assert daytype.day_types(date(2026, 12, 9), [], familie)["Ben"] == DAY_OFF
-    assert daytype.day_types(date(2026, 12, 10), [], familie)["Ben"] == SCHOOL
-    assert daytype.day_types(date(2027, 2, 9), [], familie)["Ben"] == SCHOOL_HOLIDAYS
+    assert daytype.day_types(date(2026, 12, 9), [], familie)["Jonas"] == DAY_OFF
+    assert daytype.day_types(date(2026, 12, 10), [], familie)["Jonas"] == SCHOOL
+    assert daytype.day_types(date(2027, 2, 9), [], familie)["Jonas"] == SCHOOL_HOLIDAYS
 
 
 def test_a_time_without_offset_is_local():
@@ -95,8 +95,8 @@ from wandbild.daytype import (DAY_OFF_DAY, FREE_DAY, HOUSE_TYPES, PUBLIC_HOLIDAY
 PARITY_FAMILIE = FAMILIE + [
     all_day("Semesterferien", "2027-02-08", "2027-02-13"),
     all_day("Anzahlung Ferienwohnung", "2026-12-22"),
-    all_day("schulautonomer Tag (Ada)", "2026-12-14"),
-    all_day("Schulfrei (Ben)", "2026-12-19"),  # a Saturday: weekend wins
+    all_day("schulautonomer Tag (Mia)", "2026-12-14"),
+    all_day("Schulfrei (Jonas)", "2026-12-19"),  # a Saturday: weekend wins
     timed("Weihnachtsferien beginnen", "2026-12-23"),  # timed: not a holiday
     {"summary": None, "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}},
 ]
@@ -120,12 +120,12 @@ def test_the_default_rules_pass_their_own_check():
 
 
 @pytest.mark.parametrize("types, expected", [
-    ({"Ada": SCHOOL, "Ben": PUBLIC_HOLIDAY}, SCHOOL_DAY),
-    ({"Ada": DAY_OFF, "Ben": SCHOOL}, SCHOOL_DAY),
-    ({"Ada": PUBLIC_HOLIDAY, "Ben": SCHOOL_HOLIDAYS}, PUBLIC_HOLIDAY_DAY),
-    ({"Ada": SCHOOL_HOLIDAYS, "Ben": DAY_OFF}, SCHOOL_HOLIDAYS_DAY),
-    ({"Ada": WEEKEND, "Ben": DAY_OFF}, DAY_OFF_DAY),
-    ({"Ada": WEEKEND, "Ben": WEEKEND}, FREE_DAY),
+    ({"Mia": SCHOOL, "Jonas": PUBLIC_HOLIDAY}, SCHOOL_DAY),
+    ({"Mia": DAY_OFF, "Jonas": SCHOOL}, SCHOOL_DAY),
+    ({"Mia": PUBLIC_HOLIDAY, "Jonas": SCHOOL_HOLIDAYS}, PUBLIC_HOLIDAY_DAY),
+    ({"Mia": SCHOOL_HOLIDAYS, "Jonas": DAY_OFF}, SCHOOL_HOLIDAYS_DAY),
+    ({"Mia": WEEKEND, "Jonas": DAY_OFF}, DAY_OFF_DAY),
+    ({"Mia": WEEKEND, "Jonas": WEEKEND}, FREE_DAY),
     ({}, FREE_DAY),
 ])
 def test_house_type(types, expected):
@@ -133,31 +133,31 @@ def test_house_type(types, expected):
 
 
 def test_a_weekday_rule_between_calendar_rules_keeps_the_order():
-    events = {"familie": [all_day("Schulfrei (Ada)", "2026-12-12")]}  # a Saturday
+    events = {"familie": [all_day("Schulfrei (Mia)", "2026-12-12")]}  # a Saturday
     weekend_first = [{"type": WEEKEND, "weekdays": [6, 7]},
                      {"type": DAY_OFF, "calendar": "familie", "words": ["schulfrei"], "child": True}]
-    assert daytype.resolve(date(2026, 12, 12), events, weekend_first)["Ada"] == WEEKEND
-    assert daytype.resolve(date(2026, 12, 12), events, weekend_first[::-1])["Ada"] == DAY_OFF
-    assert daytype.resolve(date(2026, 12, 12), events, weekend_first[::-1])["Ben"] == WEEKEND
+    assert daytype.resolve(date(2026, 12, 12), events, weekend_first)["Mia"] == WEEKEND
+    assert daytype.resolve(date(2026, 12, 12), events, weekend_first[::-1])["Mia"] == DAY_OFF
+    assert daytype.resolve(date(2026, 12, 12), events, weekend_first[::-1])["Jonas"] == WEEKEND
 
 
 def test_words_at_a_word_end_only_when_asked():
     rule = {"type": SCHOOL_HOLIDAYS, "calendar": "familie", "words": ["ferien"], "word_end": True}
     events = {"familie": [all_day("Ferienwohnung", "2026-12-09"), all_day("Herbstferien", "2026-12-10")]}
-    assert daytype.resolve(date(2026, 12, 9), events, [rule])["Ada"] == SCHOOL
-    assert daytype.resolve(date(2026, 12, 10), events, [rule])["Ada"] == SCHOOL_HOLIDAYS
+    assert daytype.resolve(date(2026, 12, 9), events, [rule])["Mia"] == SCHOOL
+    assert daytype.resolve(date(2026, 12, 10), events, [rule])["Mia"] == SCHOOL_HOLIDAYS
     loose = dict(rule, word_end=False)
-    assert daytype.resolve(date(2026, 12, 9), events, [loose])["Ada"] == SCHOOL_HOLIDAYS
+    assert daytype.resolve(date(2026, 12, 9), events, [loose])["Mia"] == SCHOOL_HOLIDAYS
 
 
 def test_end_date_is_exclusive_and_timed_events_count_only_with_all_day_false():
     events = {"feiertage": [all_day("Tag", "2026-12-09", "2026-12-11"), timed("Uhrzeit", "2026-12-14")]}
     strict = [{"type": PUBLIC_HOLIDAY, "calendar": "feiertage"}]
-    assert daytype.resolve(date(2026, 12, 10), events, strict)["Ben"] == PUBLIC_HOLIDAY
-    assert daytype.resolve(date(2026, 12, 11), events, strict)["Ben"] == SCHOOL
-    assert daytype.resolve(date(2026, 12, 14), events, strict)["Ben"] == SCHOOL
+    assert daytype.resolve(date(2026, 12, 10), events, strict)["Jonas"] == PUBLIC_HOLIDAY
+    assert daytype.resolve(date(2026, 12, 11), events, strict)["Jonas"] == SCHOOL
+    assert daytype.resolve(date(2026, 12, 14), events, strict)["Jonas"] == SCHOOL
     loose = [{"type": PUBLIC_HOLIDAY, "calendar": "feiertage", "all_day": False}]
-    assert daytype.resolve(date(2026, 12, 14), events, loose)["Ben"] == PUBLIC_HOLIDAY
+    assert daytype.resolve(date(2026, 12, 14), events, loose)["Jonas"] == PUBLIC_HOLIDAY
 
 
 def test_children_and_default_come_from_the_plan():
@@ -168,7 +168,7 @@ def test_children_and_default_come_from_the_plan():
 
 
 def test_a_missing_calendar_matches_nothing():
-    assert daytype.resolve(date(2026, 12, 8), {}, daytype.DEFAULT_RULES)["Ada"] == SCHOOL
+    assert daytype.resolve(date(2026, 12, 8), {}, daytype.DEFAULT_RULES)["Mia"] == SCHOOL
 
 
 @pytest.mark.parametrize("rules, message", [

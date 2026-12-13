@@ -11,7 +11,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Europe/Vienna")
-CHILDREN = ("Ada", "Ben")
+CHILDREN = ("Mia", "Jonas")
 SCHOOL, WEEKEND, PUBLIC_HOLIDAY, SCHOOL_HOLIDAYS, DAY_OFF = (
     "school", "weekend", "public-holiday", "school-holidays", "day-off")
 HOLIDAYS = re.compile(r"ferien\b", re.I)  # Weihnachtsferien, Ferien; not Ferienwohnung
