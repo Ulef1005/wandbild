@@ -86,7 +86,7 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 ## Note, 2026-12-13: now, log and Try now (#9 slice 3)
 
-- `Engine.wake(tv_id)` sets an event the loop waits on (`stop()` sets it too) and queues the id; the loop then makes one pass for that display only, after dropping its failing run and give-up. Waking never blocks and never talks to a display. The loop's wait is `_wakeup`, not `_stopping`.
+- `Engine.wake(tv_id)` sets an event the loop waits on (`stop()` sets it too) and queues the id; the loop then makes one pass for that display only, after dropping its failing run and marking its give-up as forgotten (not read back from the log). A pass already running when a display is retired may still finish for it. Waking never blocks and never talks to a display. The loop's wait is `_wakeup`, not `_stopping`.
 
 ## Links
 

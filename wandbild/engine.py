@@ -175,7 +175,7 @@ class Engine:
             tvs = [tv for tv in tvs if tv["id"] in only]
             for tv in tvs:
                 self._failing.pop(tv["id"], None)
-                self._gave_up.pop(tv["id"], None)
+                self._gave_up[tv["id"]] = ""  # not read back from the log: the old give-up no longer holds it
         for tv in tvs:
             if self._stopping.is_set():
                 return

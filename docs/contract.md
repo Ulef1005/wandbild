@@ -73,7 +73,7 @@ Both need the admin role.
 
 - `DELETE /api/v1/displays/{id}`: retires the display. 200 with the display, `retired_at` set. The engine, `GET /api/v1/displays`, the notice and the preview leave it out; its callers are revoked, so its tokens give 401; its pictures and log rows stay. Retiring a retired display changes nothing; an unknown id is 404.
 - `POST /api/v1/displays/{id}/restore`: brings a retired display back. 200 with the display; a pull display also gets a new `token`, shown once, because the old ones stay revoked. 409 when it is not retired.
-- A retired display cannot be edited or given a token (409). `POST /api/v1/displays` with a retired display's name is 409 and names the restore call. `python -m wandbild.store seed` with a retired name restores it too.
+- A retired display cannot be edited or given a token (409). `POST /api/v1/displays` with a retired display's name is 409 and names the restore call. `python -m wandbild.store seed` with a retired name restores it too, but mints no token: a pull display then needs `POST /api/v1/displays/{id}/token`.
 
 ## Displays: now, log and Try now
 

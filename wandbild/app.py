@@ -83,6 +83,7 @@ async def lifespan(app: FastAPI):
     finally:
         if notifier:
             await asyncio.to_thread(notifier.stop)
+        app.state.engine = None  # nothing to wake once it stops: Try now answers 503
         if machine:
             await asyncio.to_thread(machine.stop)  # waits for a running upload; selects nothing after it
         await asyncio.to_thread(runner.stop)
@@ -276,6 +277,7 @@ def display_now(tv_id: int) -> dict:
     tv = _live_display(tv_id)
     status = store.tv_status(tv_id, datetime.now(playlist.TZ), max(3 * engine.interval(), 180))
     picture = status.pop("picture")
+    status.pop("result", None)  # the notice's, as in the list
     last = store.log_rows(tv_id, limit=1)
     row = last[0] if last else {}
     return {"id": tv_id, "name": tv["name"], **status, "picture": picture_url(tv_id, picture),
@@ -291,6 +293,8 @@ def display_log(tv_id: int, limit: int = 100, before: int | None = None) -> dict
     _live_display(tv_id)
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=422, detail="limit is 1 to 500")
+    if before is not None and not 0 <= before < 2 ** 63:
+        raise HTTPException(status_code=422, detail="before is not a row id")
     rows = store.log_rows(tv_id, limit=limit + 1, before=before)
     return {"rows": rows[:limit], "next": rows[limit - 1]["id"] if len(rows) > limit else None}
 

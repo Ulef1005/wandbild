@@ -131,6 +131,9 @@ def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
         if sets:
             try:
                 with connection:
+                    connection.execute("BEGIN IMMEDIATE")  # the write lock first: a retire cannot slip in after the check
+                    if connection.execute("SELECT retired_at FROM tvs WHERE id=?", (tv_id,)).fetchone()[0]:
+                        raise DisplayError("this display is retired; restore it first", 409)
                     connection.execute(f"UPDATE tvs SET {', '.join(f'{key}=?' for key in sets)} WHERE id=?",
                                        (*sets.values(), tv_id))
             except sqlite3.IntegrityError:
@@ -154,6 +157,9 @@ def mint_token(tv_id: int, path: Path | None = None) -> str:
     if display.manifest.capabilities.delivery != "pull":
         raise DisplayError("only a pull display has a token")
     with closing(store.connect(path)) as connection, connection:  # one transaction: never a display without a token
+        connection.execute("BEGIN IMMEDIATE")  # the write lock first: a retire cannot slip in after the check below
+        if connection.execute("SELECT retired_at FROM tvs WHERE id=?", (tv_id,)).fetchone()[0]:
+            raise DisplayError("this display is retired; restore it first", 409)
         connection.execute("UPDATE callers SET revoked_at=? WHERE tv_id=? AND revoked_at IS NULL",
                            (callers.now().isoformat(), tv_id))
         try:
@@ -188,8 +194,14 @@ def restore(tv_id: int, path: Path | None = None) -> tuple[dict, str | None]:
             raise DisplayError("this display is not retired", 409)
         display = _display(current["adapter"])
         token = None
-        with connection:
-            connection.execute("UPDATE tvs SET retired_at=NULL WHERE id=?", (tv_id,))
-            if display.manifest.capabilities.delivery == "pull":
-                token = callers.add(f"display-{tv_id}", "display", tv_id=tv_id, connection=connection)
+        try:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if not connection.execute("SELECT retired_at FROM tvs WHERE id=?", (tv_id,)).fetchone()[0]:
+                    raise DisplayError("this display is not retired", 409)
+                connection.execute("UPDATE tvs SET retired_at=NULL WHERE id=?", (tv_id,))
+                if display.manifest.capabilities.delivery == "pull":
+                    token = callers.add(f"display-{tv_id}", "display", tv_id=tv_id, connection=connection)
+        except ValueError as error:  # a caller of this name is live: another restore or a seed got there first
+            raise DisplayError("this display was restored at the same moment; try again", 409) from error
         return _row(connection, tv_id), token

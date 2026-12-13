@@ -149,3 +149,28 @@ def test_wake_ends_the_loops_wait_and_stop_does_too():
     assert ticked.wait(5) and seen[-1] == {7}
     machine.stop()
     assert not machine._thread.is_alive()
+
+
+def test_try_now_after_a_give_up_starts_a_new_run_instead_of_staying_silent(client):
+    created = make(client)
+    store.log(tv_id=created["id"], slot="Early", slot_start=WHEN.replace(minute=0), day_type="school", at=WHEN,
+              action="give-up", result="failed", reason="no right screen")
+    machine = engine.Engine(lambda tv: web.Adapter(tv), lambda slot, tv: None, clock=lambda: WHEN,
+                            lookup=lambda now=None, weekdays=None: None)
+    machine._attempt = lambda tv, now: (
+        "failed", {"slot": "Early", "slot_start": WHEN.replace(minute=0).isoformat(), "tv_id": tv["id"],
+                   "day_type": "school"})
+    machine.tick(WHEN, only={created["id"]})
+    assert created["id"] in machine._failing
+
+
+def test_log_before_out_of_range_is_422_not_500(client):
+    created = make(client)
+    for value in (2 ** 63, -1):
+        assert client.get(f"/api/v1/displays/{created['id']}/log?before={value}", headers=ADMIN).status_code == 422
+
+
+def test_now_leaves_out_the_notices_result(client):
+    created = make(client)
+    row(created["id"], 5)
+    assert "result" not in client.get(f"/api/v1/displays/{created['id']}/now", headers=ADMIN).json()
