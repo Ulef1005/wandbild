@@ -333,6 +333,51 @@
       }
     },
     "/api/v1/displays/{tv_id}": {
+      "delete": {
+        "description": "Retire a display: it leaves the engine, the lists and the notice, its tokens stop working, and its pictures\nand log stay. `POST .../restore` brings it back.",
+        "operationId": "retire_display_api_v1_displays__tv_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Retire Display Api V1 Displays  Tv Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retire Display"
+      },
       "get": {
         "operationId": "read_display_api_v1_displays__tv_id__get",
         "parameters": [
@@ -505,6 +550,49 @@
           }
         ],
         "summary": "Display Picture"
+      }
+    },
+    "/api/v1/displays/{tv_id}/restore": {
+      "post": {
+        "description": "Bring a retired display back; a pull display gets a new token, shown once.",
+        "operationId": "restore_display_api_v1_displays__tv_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Display"
       }
     },
     "/api/v1/displays/{tv_id}/screen": {
