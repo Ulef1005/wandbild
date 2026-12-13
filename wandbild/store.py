@@ -280,7 +280,7 @@ def check_playlist(body: dict) -> None:
                 if screen_id in STATUS_WORDS:
                     raise ValueError(f"screen id {screen_id!r} is a word of the TV status")
                 page, template = screen.get("html"), screen.get("template")
-                if screen.get("layout") is not None:
+                if "layout" in screen:
                     raise ValueError(f"screen {screen_id}: layout files are retired; use a template")
                 if [page, template].count(None) != 1:
                     raise ValueError(f"screen {screen_id} needs exactly one of html and template")

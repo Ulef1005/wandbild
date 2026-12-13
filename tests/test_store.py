@@ -549,8 +549,9 @@ def test_a_template_screen_that_cannot_be_composed_is_refused(isolated_db, chang
         store.check_playlist(_template_plan(**change))
 
 
-def test_a_screen_with_a_layout_is_refused_as_retired():
+@pytest.mark.parametrize("layout", ["school-morning", None])
+def test_a_screen_with_a_layout_is_refused_as_retired(layout):
     body = json.loads(json.dumps(playlist.load_sample()))
-    body["screens"]["school-morning"]["layout"] = "school-morning"
+    body["screens"]["school-morning"]["layout"] = layout
     with pytest.raises(ValueError, match="layout files are retired"):
         store.check_playlist(body)

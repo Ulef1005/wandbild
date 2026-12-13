@@ -7,7 +7,7 @@ import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 

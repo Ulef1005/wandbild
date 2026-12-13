@@ -2,16 +2,14 @@
 retired, #14 slice 6; the template screens are in test_compose_templates.py)."""
 import json
 import os
-import shutil
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from wandbild import blocks, compose, store, vault
+from wandbild import blocks, compose, store
 
 ROOT = Path(__file__).resolve().parent.parent
-PICS = ROOT / "design" / "sources" / "blocks" / "pics"
 SAMPLE = json.loads((ROOT / "wandbild" / "plugins" / "hallway" / "sample.json").read_text())
 CELL = [[{"block": "tomorrow"}], [{"block": "bin"}]]
 DAY = date(2026, 12, 9)
@@ -76,6 +74,11 @@ def test_a_reused_page_stays_when_the_pages_folder_is_a_link(tmp_path):
     os.utime(page, (0, 0))  # older than a day, and still the page this text makes
     assert page_of(made, "school") == page
     assert page.is_file()
+
+
+def test_every_wall_is_a_colour_of_the_design():
+    css = (ROOT / "design" / "components" / "components.css").read_text()
+    assert all(f".wall-{wall}{{" in css for wall in blocks.WALLS)
 
 
 def test_a_picture_without_a_card_says_so():
