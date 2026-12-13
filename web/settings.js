@@ -1,0 +1,144 @@
+import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
+import { api, when } from './api.js';
+
+// Settings (AD18, AD20, AD21): secrets that are written and never read back, and the two connections. An Admin changes
+// them; Family sees names and states only. The server enforces both.
+const PROVIDERS = [['anthropic', 'Anthropic'], ['openrouter', 'OpenRouter'], ['on-device', 'On the device']];
+const MODELS = [['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-haiku-5-5', 'Claude Haiku 5.5'], ['claude-opus-5-5', 'Claude Opus 5.5']];
+const PROVIDER = Object.fromEntries(PROVIDERS);
+const AI_KEY = 'AI_API_KEY', HA_TOKEN = 'HA_LONG_LIVED_TOKEN';
+const SAYS = {
+  NotSet: 'Not set up: the address or the token is missing',
+  Offline: 'Offline: it does not answer',
+  NotAllowed: 'Not allowed: the token was refused',
+  RateLimited: 'Rate limited: it asked to wait',
+  ServerError: 'Server error: it answered with an error',
+  HTTPFailed: 'Failed: it answered something unexpected',
+  BadAnswer: 'Not understood: the answer was not what Wandbild expects',
+};
+// The server's plain sentence when it sent one, else a sentence for a call that never arrived.
+const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
+const who = secret => (secret.used_by || []).map(use => use.plugin).join(', ');
+const stopped = secret => (secret.used_by || []).some(use => use.stopped);
+
+export function Settings({ token, canEdit, children }) {
+  const [secrets, setSecrets] = useState(null);
+  const [ha, setHa] = useState(null);
+  const [ai, setAi] = useState(null);
+  const [error, setError] = useState('');
+  const [loadTry, setLoadTry] = useState(0);
+  const asked = useRef(0);
+
+  async function load() {
+    const mine = ++asked.current;  // only the newest answer counts
+    try {
+      const [list, haNow, aiNow] = await Promise.all([api(token, '/secrets'), api(token, '/connections/ha'), api(token, '/connections/ai')]);
+      if (mine === asked.current) { setSecrets(list.secrets); setHa(haNow); setAi(aiNow); setError(''); }
+      return mine === asked.current;
+    } catch (failure) { if (mine === asked.current) setError(say(failure)); return false; }
+  }
+  useEffect(() => { load(); }, [token, loadTry]);
+
+  const head = html`<div class="ad-h"><h1>Settings</h1></div>`;
+  if (!secrets || !ha || !ai) {
+    return html`<div class="wb"><div class="ad-main">${head}${error ? html`<p class="error" role="alert">${error} <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button></p>` : html`<p class="muted">Loading</p>`}${children}</div></div>`;
+  }
+  return html`<div class="wb"><div class="ad-main">${head}${error && html`<p class="error" role="alert">${error}</p>`}
+    <div class="two"><${Secrets} token=${token} secrets=${secrets} canEdit=${canEdit} reload=${load} setError=${setError} />
+      ${canEdit ? html`<${Connections} key=${JSON.stringify([ha.url, ai.provider, ai.model, ai.base_url])} token=${token} ha=${ha} ai=${ai} secrets=${secrets} reload=${load} setError=${setError} setHa=${setHa} setAi=${setAi} />`
+        : html`<${ReadOnly} ha=${ha} ai=${ai} />`}</div>
+    ${children}</div></div>`;
+}
+
+function Secrets({ token, secrets, canEdit, reload, setError }) {
+  const [editing, setEditing] = useState('');  // the name being written
+  const [value, setValue] = useState('');       // typed once, sent, then dropped: never kept after the call
+  const [busy, setBusy] = useState(false);
+  async function save(name) {
+    if (busy || !value) return;
+    setBusy(true);
+    try { await api(token, `/secrets/${encodeURIComponent(name)}`, { method: 'PUT', body: { value } }); setError(''); setEditing(''); await reload(); }
+    catch (failure) { setError(say(failure)); }
+    setValue(''); setBusy(false);
+  }
+  const state = secret => secret.state === 'set' ? 'Set' : secret.state === 'pairing' ? 'Set by pairing' : html`<b class="errt">Missing</b>`;
+  return html`<section><h2 class="first">Secrets</h2><table class="t"><tbody>
+    ${secrets.map(secret => html`<tr key=${secret.name}><td style="overflow-wrap:anywhere"><b>${secret.name}</b><span class="src">${who(secret) || 'Not used yet'}${stopped(secret) ? ': stopped' : ''}</span></td>
+      <td style="width:110px">${state(secret)}</td>
+      ${canEdit && html`<td style="width:120px">${secret.state === 'pairing' ? html`<span class="muted">On Displays</span>` :
+        editing === secret.name ? null :
+        html`<button class="btn sm" aria-label=${(secret.state === 'set' ? 'Replace ' : 'Set value of ') + secret.name} onClick=${() => { setEditing(secret.name); setValue(''); }}>${secret.state === 'set' ? 'Replace' : 'Set value'}</button>`}</td>`}</tr>
+      ${canEdit && editing === secret.name && html`<tr key=${secret.name + '-edit'}><td colspan="3"><form onSubmit=${event => { event.preventDefault(); save(secret.name); }}>
+        <label class="f" for="sv">New value for ${secret.name}</label>
+        <input type="password" id="sv" autocomplete="off" spellcheck="false" value=${value} onInput=${e => setValue(e.target.value)} ref=${el => el && !value && el.focus()} />
+        <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm pri" type="submit" disabled=${busy || !value}>Save</button>
+          <button class="btn sm" type="button" onClick=${() => { setEditing(''); setValue(''); }}>Cancel</button></div></form></td></tr>`}`)}
+    </tbody></table>
+    <p class="muted" style="margin-top:var(--tw-s-2)">You type a value once. Wandbild keeps it encrypted on the server and never shows it again; other screens name the secret, never its value.</p></section>`;
+}
+
+function Status({ test, ok, what }) {
+  if (!test) return null;
+  if (test.ok) return html`<p class="done"><b>Connected${what(test)} · tested ${when(test.at)}</b></p>`;
+  return html`<div class="note err"><p><b>${SAYS[test.error] || 'Failed'} · ${when(test.at)}</b></p></div>`;
+}
+
+function Connections({ token, ha, ai, secrets, reload, setError, setHa, setAi }) {
+  const [url, setUrl] = useState(ha.url || '');
+  // Nothing saved yet: Anthropic and its first model are offered, and Save writes them.
+  const [provider, setProvider] = useState(ai.provider || 'anthropic');
+  const [model, setModel] = useState(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : ''));
+  const [baseUrl, setBaseUrl] = useState(ai.base_url || '');
+  const [busy, setBusy] = useState('');
+  const haUses = who(secrets.find(secret => secret.name === HA_TOKEN) || {});
+  const aiKey = secrets.find(secret => secret.name === AI_KEY);
+  const dirtyHa = url.trim() !== (ha.url || '');
+  const dirtyAi = provider !== ai.provider || model.trim() !== (ai.model || '') || baseUrl.trim() !== (ai.base_url || '');
+  const aiBody = () => ({ provider, model: model.trim(), ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}) });
+
+  async function saveHa() { if (dirtyHa) setHa(await api(token, '/connections/ha', { method: 'PUT', body: { url: url.trim() } })); }
+  async function saveAi() { if (dirtyAi) setAi(await api(token, '/connections/ai', { method: 'PUT', body: aiBody() })); }
+  async function run(label, work) {
+    if (busy) return;
+    setBusy(label);
+    try { await work(); setError(''); } catch (failure) { setError(say(failure)); }
+    setBusy('');
+  }
+  const save = () => run('save', async () => { await saveHa(); await saveAi(); await reload(); });
+  const test = (which) => run(which, async () => {
+    if (which === 'ha') { await saveHa(); setHa({ ...(await api(token, '/connections/ha')), last_test: await api(token, '/connections/ha/test', { method: 'POST' }) }); }
+    else { await saveAi(); setAi({ ...(await api(token, '/connections/ai')), last_test: await api(token, '/connections/ai/test', { method: 'POST' }) }); }
+  });
+  const pick = next => { setProvider(next); if (next === 'anthropic' && !MODELS.some(([id]) => id === model)) setModel(MODELS[0][0]); };
+  const models = MODELS.some(([id]) => id === model) || !model ? MODELS : [...MODELS, [model, model]];
+
+  return html`<section><h2 class="first">Home Assistant</h2>
+      <${Status} test=${ha.last_test} what=${test => test.version ? ' · Home Assistant ' + test.version : ''} />
+      <label class="f" for="ha">Address</label><input type="text" id="ha" value=${url} placeholder="http://192.168.1.10:8123" onInput=${e => setUrl(e.target.value)} />
+      <p class="muted" style="margin-top:var(--tw-s-2)">Token: ${HA_TOKEN} from Secrets, made for a Home Assistant user just for Wandbild.</p>
+      <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${!!busy} onClick=${() => test('ha')}>Test the connection</button></div>
+      ${haUses && html`<h3 style="margin-top:var(--tw-s-4)">Uses it</h3><p class="muted">${haUses}</p>`}</section>
+    <section style="grid-column:1 / -1"><div class="two"><div><h2 class="first">AI for tagging</h2>
+      <${Status} test=${ai.last_test} what=${() => ''} />
+      <label class="f" id="lProvider">Provider</label><div class="range" role="group" aria-labelledby="lProvider">
+        ${PROVIDERS.map(([id, text]) => html`<button type="button" aria-pressed=${provider === id} onClick=${() => pick(id)}>${text}</button>`)}</div>
+      <label class="f" for="m">Model</label>
+      ${provider === 'anthropic' ? html`<select id="m" onChange=${e => setModel(e.target.value)}>${models.map(([id, text]) => html`<option value=${id} selected=${id === model}>${text}</option>`)}</select>`
+        : html`<input type="text" id="m" value=${model} maxlength="100" onInput=${e => setModel(e.target.value)} />`}
+      ${provider !== 'anthropic' && html`<label class="f" for="bu">Server address${provider === 'openrouter' ? ' (optional)' : ''}</label>
+        <input type="text" id="bu" value=${baseUrl} onInput=${e => setBaseUrl(e.target.value)} />`}
+      ${provider !== 'on-device' && html`<p class="muted" style="margin-top:var(--tw-s-2)">Key: ${AI_KEY} from Secrets${aiKey && aiKey.state === 'missing' ? ' (not set yet)' : ''}.</p>`}
+      <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${!!busy} onClick=${() => test('ai')}>Test the connection</button></div></div>
+      <div><h2 class="first">Where the pictures go</h2><p>With Anthropic or OpenRouter, each new picture is sent to that provider to be tagged.</p>
+        <p class="muted" style="margin-top:var(--tw-s-2)">On the device: no picture leaves the house. It needs a Mac running the Wandbild helper.</p></div></div>
+      <div class="foot"><button class="btn pri" disabled=${!!busy || !(dirtyHa || dirtyAi) || !model.trim()} onClick=${save}>Save</button>
+        <button class="btn" disabled=${!!busy} onClick=${() => { setUrl(ha.url || ''); setProvider(ai.provider || 'anthropic'); setModel(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : '')); setBaseUrl(ai.base_url || ''); }}>Cancel</button></div></section>`;
+}
+
+function ReadOnly({ ha, ai }) {
+  const line = (test, what) => !test ? 'Not tested yet' : test.ok ? `Connected${what} · tested ${when(test.at)}` : `${(SAYS[test.error] || 'Failed').split(':')[0]} · tested ${when(test.at)}`;
+  return html`<section><h2 class="first">Connections</h2><dl class="meta ro">
+    <dt>Home Assistant</dt><dd>${ha.url ? line(ha.last_test, ha.last_test && ha.last_test.version ? ' · ' + ha.last_test.version : '') : 'Not set up'}</dd>
+    <dt>AI for tagging</dt><dd>${ai.provider ? `${PROVIDER[ai.provider] || ai.provider} · ${line(ai.last_test, '')}` : 'Not set up'}</dd></dl>
+    <p class="muted" style="margin-top:var(--tw-s-3)">You can see what is set up. An Admin changes it.</p></section>`;
+}

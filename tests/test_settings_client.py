@@ -1,0 +1,226 @@
+"""Settings in the admin app (#7 slice 6, AD18, AD20, AD21): secrets written once and never read back, the Home Assistant
+and AI connections, and the Family view with names and states only. Structure checks run everywhere; the browser checks
+run web/settings.js in Chromium against stubbed routes and are skipped where no browser runs (CI)."""
+import functools
+import http.server
+import json
+import re
+import threading
+from pathlib import Path
+
+import pytest
+
+from test_render import chromium_runs
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = (ROOT / "web/settings.js").read_text()
+SECRET_VALUE = "TEST-VALUE-not-a-secret"
+
+
+def test_the_page_keeps_no_value_and_calls_only_its_routes():
+    assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a typed value is sent, never kept"
+    assert set(re.findall(r"api\(token, [`']/([a-z]+)", PAGE)) == {"secrets", "connections"}
+    assert 'type="password"' in PAGE and 'autocomplete="off"' in PAGE
+
+
+def test_the_menu_opens_it_and_the_shell_caches_it():
+    app = (ROOT / "web/app.js").read_text()
+    assert "from './settings.js'" in app and "<${Settings} token=${token} canEdit=${role === 'admin'}>" in app
+    assert "'/settings.js'" in (ROOT / "web/sw.js").read_text()
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def server():
+    handler = functools.partial(Quiet, directory=str(ROOT / "web"))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    if not chromium_runs():
+        pytest.skip("needs Playwright and its Chromium (CI has no browser)")
+    import os
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("APP_CHROMIUM") or None)
+        yield browser
+        browser.close()
+
+
+NOW = "2026-12-13T07:40:00+01:00"
+
+
+class Api:
+    def __init__(self):
+        self.seen = []
+        self.secrets = [
+            {"name": "HA_LONG_LIVED_TOKEN", "state": "set", "used_by": [{"plugin": "Home Assistant", "stopped": False}]},
+            {"name": "AI_API_KEY", "state": "set", "used_by": [{"plugin": "AI for tagging", "stopped": False}]},
+            {"name": "FRAME_HALLWAY_TOKEN", "state": "pairing", "used_by": [{"plugin": "Display Hallway", "stopped": False}]},
+            {"name": "TELEGRAM_BOT_TOKEN", "state": "missing", "used_by": [{"plugin": "Notices", "stopped": True}]},
+        ]
+        self.ha = {"url": "http://192.0.2.10:8123", "token": "set", "last_test": {"at": NOW, "ok": True, "version": "2026.12.1", "error": None}}
+        self.ai = {"provider": "anthropic", "model": "claude-sonnet-5-5", "base_url": None, "key": "set",
+                   "last_test": {"at": NOW, "ok": True, "model_listed": True, "error": None}}
+        self.fail = {}
+
+    def handle(self, route):
+        request = route.request
+        tail = request.url.split("/api/v1")[1]
+        body = json.loads(request.post_data) if request.post_data else None
+        self.seen.append((request.method, tail, body))
+        if tail in self.fail and request.method != "GET":
+            return route.fulfill(status=self.fail[tail], content_type="application/json", body=json.dumps({"detail": "The store cannot be written."}))
+        if tail in self.fail:
+            return route.fulfill(status=self.fail[tail], content_type="application/json", body=json.dumps({"detail": "Admins only."}))
+        answer = None
+        if tail == "/secrets":
+            answer = {"secrets": self.secrets}
+        elif tail.startswith("/secrets/") and request.method == "PUT":
+            found = next(s for s in self.secrets if tail.endswith(s["name"]))
+            found["state"] = "set"
+            answer = found
+        elif tail == "/connections/ha":
+            if request.method == "PUT":
+                self.ha.update(body, last_test=None)
+            answer = self.ha
+        elif tail == "/connections/ai":
+            if request.method == "PUT":
+                self.ai.update(body, last_test=None)
+            answer = self.ai
+        elif tail == "/connections/ha/test":
+            answer = {"at": NOW, "ok": False, "version": None, "error": "Offline"}
+        elif tail == "/connections/ai/test":
+            answer = {"at": NOW, "ok": False, "model_listed": None, "error": "NotAllowed"}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(answer))
+
+
+@pytest.fixture
+def show(browser, server):
+    pages = []
+
+    def make(can_edit=True, setup=None):
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        pages.append(page)
+        api = Api()
+        if setup:
+            setup(api)
+        page.route(re.compile(r".*/api/v1/(secrets|connections).*"), api.handle)
+        page.goto(f"{server}/vendor/README.md")
+        page.evaluate("""async (canEdit) => {
+            document.body.innerHTML = '<div id="root"></div>';
+            const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+            const {Settings} = await import('/settings.js');
+            render(html`<${Settings} token="tok" canEdit=${canEdit}><p id="extra">Appearance</p><//>`, document.getElementById('root'));
+        }""", can_edit)
+        page.wait_for_selector("h1")
+        page.wait_for_selector("table.t, .error")
+        return page, api
+    yield make
+    for page in pages:
+        page.close()
+
+
+def test_secrets_name_their_users_and_states_and_the_theme_stays(show):
+    page, _ = show()
+    rows = [r.replace("\n", " ") for r in page.locator("table.t tr").all_inner_texts()]
+    assert any("AI_API_KEY" in r and "AI for tagging" in r and "Set" in r for r in rows)
+    assert any("FRAME_HALLWAY_TOKEN" in r and "Set by pairing" in r and "On Displays" in r for r in rows)
+    assert any("TELEGRAM_BOT_TOKEN" in r and "Notices: stopped" in r and "Missing" in r and "Set value" in r for r in rows)
+    assert page.locator("#extra").count() == 1
+
+
+def test_a_value_is_typed_once_sent_and_dropped(show):
+    page, api = show()
+    page.click("button[aria-label='Set value of TELEGRAM_BOT_TOKEN']")
+    page.fill("#sv", SECRET_VALUE)
+    assert page.get_attribute("#sv", "type") == "password"
+    page.click("text=Save >> nth=0")
+    page.wait_for_function("document.querySelector('#sv') === null")
+    puts = [seen for seen in api.seen if seen[0] == "PUT"]
+    assert puts == [("PUT", "/secrets/TELEGRAM_BOT_TOKEN", {"value": SECRET_VALUE})]
+    assert SECRET_VALUE not in page.content() and SECRET_VALUE not in page.evaluate("JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])")
+    assert "TELEGRAM_BOT_TOKEN" in page.inner_text("table.t") and page.locator("button[aria-label='Set value of TELEGRAM_BOT_TOKEN']").count() == 0
+
+
+def test_cancel_drops_the_typed_value(show):
+    page, api = show()
+    page.click("button[aria-label='Replace AI_API_KEY']")
+    page.fill("#sv", SECRET_VALUE)
+    page.click("text=Cancel >> nth=0")
+    assert page.locator("#sv").count() == 0 and not [s for s in api.seen if s[0] == "PUT"]
+    page.click("button[aria-label='Replace AI_API_KEY']")
+    assert page.input_value("#sv") == ""
+
+
+def test_connected_lines_show_the_version_and_time(show):
+    page, _ = show()
+    text = page.inner_text(".ad-main")
+    assert "Connected · Home Assistant 2026.12.1 · tested 07:40" in text and "Connected · tested 07:40" in text
+    assert "Calendar" not in text and "Home Assistant" in page.inner_text("h3 + p")  # Uses it: the plug-in names of the token
+
+
+def test_a_changed_address_is_saved_before_the_test_and_a_failure_is_named(show):
+    page, api = show()
+    page.fill("#ha", "http://192.0.2.99:8123")
+    page.click("text=Test the connection >> nth=0")
+    page.wait_for_selector(".note.err")
+    calls = [(m, t) for m, t, _ in api.seen if m != "GET" or "/connections/ha" == t][-4:]
+    assert ("PUT", "/connections/ha") in calls and ("POST", "/connections/ha/test") in calls
+    assert api.ha["url"] == "http://192.0.2.99:8123"
+    assert "Offline: it does not answer" in page.inner_text(".note.err")
+
+
+def test_save_sends_only_what_changed(show):
+    page, api = show()
+    assert page.locator("button.btn.pri").is_disabled()
+    page.click("[aria-labelledby=lProvider] >> text=OpenRouter")
+    page.fill("#m", "anthropic/claude-sonnet-5.5")
+    page.click("button.btn.pri")
+    page.wait_for_function("!document.querySelector('button.btn.pri') || document.querySelector('button.btn.pri').disabled")
+    writes = [(m, t, b) for m, t, b in api.seen if m == "PUT"]
+    assert writes == [("PUT", "/connections/ai", {"provider": "openrouter", "model": "anthropic/claude-sonnet-5.5"})]
+
+
+def test_cancel_returns_the_fields(show):
+    page, _ = show()
+    page.fill("#ha", "http://elsewhere")
+    page.click("text=Cancel >> nth=-1")
+    assert page.input_value("#ha") == "http://192.0.2.10:8123"
+
+
+def test_a_refusal_shows_the_servers_sentence(show):
+    page, api = show()
+    api.fail["/secrets/AI_API_KEY"] = 503
+    page.click("button[aria-label='Replace AI_API_KEY']")
+    page.fill("#sv", SECRET_VALUE)
+    page.click("text=Save >> nth=0")
+    page.wait_for_selector(".error")
+    assert page.inner_text(".error") == "The store cannot be written."
+
+
+def test_family_sees_names_and_states_only(show):
+    page, _ = show(can_edit=False)
+    assert page.locator("button, input, select, textarea").count() == 0
+    text = page.inner_text(".ad-main")
+    assert "TELEGRAM_BOT_TOKEN" in text and "Missing" in text and "An Admin changes it" in text
+    assert "Connected · 2026.12.1 · tested 07:40" in text and "Anthropic · Connected · tested 07:40" in text
+    assert SECRET_VALUE not in page.content()
+
+
+def test_a_failed_load_offers_try_again(show):
+    def down(api):
+        api.fail["/secrets"] = 503
+    page, api = show(setup=down)
+    assert "Admins only." in page.inner_text(".error")
+    del api.fail["/secrets"]
+    page.click("text=Try again")
+    page.wait_for_selector("table.t")
