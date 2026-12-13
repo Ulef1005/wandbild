@@ -186,7 +186,7 @@ Returns the caller behind the token: `{"name", "role", "person_id"}`. 401 for a 
 
 ## Compatibility policy
 
-Fill in before extending the API. Unknown newer database schemas refuse startup.
+Under `/api/v1` a change only adds: a new route, a new optional field, a new allowed value. A rename, a removal or a stricter rule needs `/api/v2` or, before the first public release, a dated addendum in this file and a line in `CHANGELOG.md`. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
 
