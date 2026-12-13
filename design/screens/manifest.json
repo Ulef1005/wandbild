@@ -794,6 +794,125 @@
       "built": false
     },
     {
+      "id": "AD38",
+      "folder": "51-admin-settings-quiet-hours",
+      "screen": "Admin app: Settings",
+      "state": "quiet hours: the house window",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD39",
+      "folder": "52-admin-settings-quiet-hours-error",
+      "screen": "Admin app: Settings",
+      "state": "quiet hours: From and To are the same",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD40",
+      "folder": "53-admin-display-quiet-hours",
+      "screen": "Admin app: Displays",
+      "state": "quiet hours: a display's own window",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD41",
+      "folder": "54-admin-display-show-now",
+      "screen": "Admin app: Displays",
+      "state": "Show now: a screen of the plan, how long",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD42",
+      "folder": "55-admin-display-show-now-picture",
+      "screen": "Admin app: Displays",
+      "state": "Show now: your own picture",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD43",
+      "folder": "56-admin-display-show-now-error",
+      "screen": "Admin app: Displays",
+      "state": "Show now: a picture that is not JPEG or PNG",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD44",
+      "folder": "57-admin-display-hold",
+      "screen": "Admin app: Displays",
+      "state": "a hold is on: End hold",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",
