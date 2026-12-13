@@ -225,3 +225,14 @@ def test_a_pull_adapter_without_read_reports_unknown_and_still_gets_its_picture(
     with Bare().session() as bare:
         assert bare.read().state is TvState.UNKNOWN
     assert len(rows("select", world_id("Flur"))) == 1
+
+
+def test_quiet_hours_hold_a_pull_display_back_without_a_render_and_not_an_off_slot(world):
+    from wandbild import config_store
+    config_store.put_setting("APP_QUIET_HOURS", "06:00-07:00")
+    run(world, EARLY)
+    assert picture_ids() == [] and [r["result"] for r in rows("check")] == ["skipped"]
+    assert rows("check")[-1]["reason"] == "quiet hours until 07:00"
+    config_store.put_setting("APP_QUIET_HOURS", "22:00-06:00")
+    run(world, datetime(2026, 12, 9, 23, 0, tzinfo=playlist.TZ))
+    assert len(picture_ids()) == 1  # the off slot's black picture is still prepared

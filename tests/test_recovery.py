@@ -224,7 +224,7 @@ def test_a_second_tv_gets_the_time_now():
         now = EARLY
 
     machine = engine.Engine(lambda tv: None, lambda slot, tv: None, clock=lambda: Clock.now)
-    machine._tick_tv = lambda tv, now: (seen.append(now), setattr(Clock, "now", Clock.now + timedelta(seconds=30)))
+    machine._tick_tv = lambda tv, now, manual=False: (seen.append(now), setattr(Clock, "now", Clock.now + timedelta(seconds=30)))
     store.migrate()
     from wandbild import playlist
     store.seed({"playlists": {"p": playlist.load_sample()},
@@ -243,7 +243,7 @@ def test_the_retry_limit_setting(monkeypatch, raw, expected):
 def test_a_pass_that_raises_leaves_no_due_try(rec, monkeypatch):
     rec["tv"].fail.add("read")
     tick(rec, EARLY)
-    monkeypatch.setattr(rec["engine"], "_attempt", lambda tv, now: (_ for _ in ()).throw(OSError("database is locked")))
+    monkeypatch.setattr(rec["engine"], "_attempt", lambda tv, now, manual=False: (_ for _ in ()).throw(OSError("database is locked")))
     tick(rec, EARLY + timedelta(seconds=10))  # the planned try raises
     assert rec["engine"].next_wait(EARLY + timedelta(seconds=10)) == 60  # the normal interval, no 1 s loop
 

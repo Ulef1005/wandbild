@@ -5,6 +5,7 @@ reuse the same slot resolution over the real playlist. A slot belongs to
 the day it starts on, so Monday 02:00 is Sunday's Night.
 """
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -113,3 +114,46 @@ def timeline(sample: dict, at: datetime, hours: int, lookup: daytype.Lookup | No
             "now": not entries,
         })
     return entries
+
+
+# --- quiet hours (#83): one pure check, shared by the engine and the preview ---------------------------------------
+
+WINDOW = re.compile(r"([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])")
+
+
+def parse_window(text: object) -> tuple[time, time]:
+    """`HH:MM-HH:MM` as (start, end), both wall-clock times in Europe/Vienna. A window that ends before it starts
+    crosses midnight. ValueError for anything else, and for a window whose start equals its end."""
+    found = WINDOW.fullmatch(text) if isinstance(text, str) else None
+    if not found:
+        raise ValueError("a quiet-hours window is HH:MM-HH:MM, for example 22:00-06:00")
+    start, end = time(int(found[1]), int(found[2])), time(int(found[3]), int(found[4]))
+    if start == end:
+        raise ValueError("a quiet-hours window cannot start and end at the same time")
+    return start, end
+
+
+def in_window(at: datetime, window: str) -> bool:
+    """Whether the wall-clock time of `at` lies in the window: `start <= t < end`, and across midnight
+    `t >= start or t < end`."""
+    start, end = parse_window(window)
+    t = local(at).time()
+    return start <= t < end if start < end else t >= start or t < end
+
+
+def gate(kind: str, at: datetime, windows, hold=None, manual: bool = False) -> dict | None:
+    """None when a slot of this `kind` may be sent at `at`, else `{reason, until}`: the sentence for the skipped check
+    row and the time the window ends. An off slot and a manual pass (Try now) are never gated. `windows` are the
+    windows in force (`HH:MM-HH:MM` text; None entries are ignored); `hold` is not read yet (#84)."""
+    if manual or kind == "off":
+        return None
+    moment = local(at)
+    for window in windows or ():
+        if window is None or not in_window(moment, window):
+            continue
+        end = parse_window(window)[1]
+        until = moment.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
+        if until <= moment:
+            until += timedelta(days=1)
+        return {"reason": f"quiet hours until {end:%H:%M}", "until": until.isoformat()}
+    return None

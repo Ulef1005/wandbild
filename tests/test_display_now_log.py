@@ -126,7 +126,7 @@ def test_the_engine_wake_runs_one_pass_for_that_display_only_and_forgets_its_giv
     passes = []
     machine = engine.Engine(lambda tv: web.Adapter(tv), lambda slot, tv: None, clock=lambda: WHEN,
                             lookup=lambda now=None: None)
-    machine._attempt = lambda tv, now: passes.append(tv["id"]) or (None, {})
+    machine._attempt = lambda tv, now, manual=False: passes.append(tv["id"]) or (None, {})
     machine._gave_up[one["id"]] = "slot"
     machine._failing[one["id"]] = {"start": "x", "first": WHEN, "tries": 3, "next_at": None}
     machine.tick(WHEN, only={one["id"]})
@@ -157,7 +157,7 @@ def test_try_now_after_a_give_up_starts_a_new_run_instead_of_staying_silent(clie
               action="give-up", result="failed", reason="no right screen")
     machine = engine.Engine(lambda tv: web.Adapter(tv), lambda slot, tv: None, clock=lambda: WHEN,
                             lookup=lambda now=None: None)
-    machine._attempt = lambda tv, now: (
+    machine._attempt = lambda tv, now, manual=False: (
         "failed", {"slot": "Early", "slot_start": WHEN.replace(minute=0).isoformat(), "tv_id": tv["id"],
                    "day_type": "school"})
     machine.tick(WHEN, only={created["id"]})
