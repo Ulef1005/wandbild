@@ -1,5 +1,6 @@
 import { html, render, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
 import { PreviewPane } from './preview-pane.js';
+import { ApiAccess } from './api-access.js';
 import { loadMenu, visibleGroups, resolve, route } from './menu.js';
 
 const tokenKey = 'wandbild-token';
@@ -37,6 +38,7 @@ function Page({ groups, hash, token, version, theme, chooseTheme, retry }) {
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
       </select></section>`;
   }
+  if (group.id === 'setup' && page.id === 'api-access') return html`<${ApiAccess} token=${token} />`;
   return html`<section aria-label=${page.label}><h2>${page.label}</h2><p class="placeholder">Not built yet.</p></section>`;
 }
 
