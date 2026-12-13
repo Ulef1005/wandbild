@@ -27,6 +27,11 @@ MAX_VALUE = 4096
 KEY_FILE = "secrets.key"
 
 
+class Unreadable(Exception):
+    """The store exists but cannot be read now (locked, damaged). The resolver then answers nothing, never a stale
+    environment value that the saved one was meant to replace."""
+
+
 class ConfigError(ValueError):
     """A name or value that cannot be kept."""
 
@@ -41,11 +46,13 @@ def check_value(value: object) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > MAX_VALUE \
             or any(ord(char) < 32 for char in value):
         raise ConfigError(f"value: 1 to {MAX_VALUE} characters, no control characters")
+    if value != value.strip():
+        raise ConfigError("value: no space or line break at the start or the end")
     try:
         value.encode("utf-8")
     except UnicodeEncodeError:
         raise ConfigError("value is not valid text") from None
-    return value.strip()
+    return value
 
 
 def _now() -> str:
@@ -56,18 +63,32 @@ def key_path() -> Path:
     return store.state_dir() / KEY_FILE
 
 
+def _make_key(path: Path) -> None:
+    """Write the key to a private part file, then link it into place: the key file is never seen half written, and a
+    process that loses the race keeps the winner's key (os.link fails when the file exists)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    try:
+        descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(Fernet.generate_key())
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(part, path)
+        except FileExistsError:
+            pass
+    except OSError as error:
+        raise ConfigError(f"the key file cannot be made: {type(error).__name__}") from None
+    finally:
+        part.unlink(missing_ok=True)
+
+
 def _fernet(create: bool) -> Fernet | None:
     """The cipher for the key file; with `create`, the file is made (0600, never overwritten) when it is missing."""
     path = key_path()
     if create and not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            pass  # another process made it first: read theirs
-        else:
-            with os.fdopen(descriptor, "wb") as handle:
-                handle.write(Fernet.generate_key())
+        _make_key(path)
     try:
         return Fernet(path.read_bytes().strip())
     except (OSError, ValueError):
@@ -82,9 +103,12 @@ def _rows(sql: str, args: tuple, path: Path | None) -> list[tuple]:
     try:
         with closing(store.connect(database)) as connection:
             return connection.execute(sql, args).fetchall()
-    except sqlite3.Error as error:
-        log.warning("config read failed: %s", type(error).__name__)
-        return []
+    except sqlite3.OperationalError as error:
+        if "no such table" in str(error):
+            return []  # not migrated yet: a host that has only its environment
+        raise Unreadable from None
+    except sqlite3.Error:
+        raise Unreadable from None
 
 
 def _secret(name: str, path: Path | None) -> str | None:
@@ -101,17 +125,24 @@ def _secret(name: str, path: Path | None) -> str | None:
 
 def get(name: str, path: Path | None = None) -> str | None:
     """The value of `name`: settings, then secrets, then the environment; None (never "") when none has one."""
-    rows = _rows("SELECT value FROM settings WHERE key=?", (name,), path)
-    if rows and rows[0][0]:
-        return rows[0][0]
-    return _secret(name, path) or os.environ.get(name) or None
+    try:
+        rows = _rows("SELECT value FROM settings WHERE key=?", (name,), path)
+        if rows and rows[0][0]:
+            return rows[0][0]
+        return _secret(name, path) or os.environ.get(name) or None
+    except Unreadable:
+        log.warning("config store not readable: %s is answered as not set", name)
+        return None
 
 
 def state(name: str, path: Path | None = None) -> str:
     """`set` (a value from anywhere), `pairing` (a secret a pairing made) or `missing`. Never the value."""
-    rows = _rows("SELECT source FROM secrets WHERE name=?", (name,), path)
-    if rows and _secret(name, path):
-        return "pairing" if rows[0][0] == "pairing" else "set"
+    try:
+        rows = _rows("SELECT source FROM secrets WHERE name=?", (name,), path)
+        if rows and _secret(name, path):
+            return "pairing" if rows[0][0] == "pairing" else "set"
+    except Unreadable:
+        return "missing"
     return "set" if get(name, path) else "missing"
 
 
@@ -119,6 +150,7 @@ def put_secret(name: str, value: str, source: str = "set", path: Path | None = N
     name, value = check_name(name), check_value(value)
     if source not in ("set", "pairing"):
         raise ConfigError("source is set or pairing")
+    _needs_store(path)
     cipher = _fernet(create=True)
     if cipher is None:
         raise ConfigError("the key file cannot be read")
@@ -129,19 +161,69 @@ def put_secret(name: str, value: str, source: str = "set", path: Path | None = N
                            (name, cipher.encrypt(value.encode("utf-8")), source, _now()))
 
 
+def _needs_store(path: Path | None) -> None:
+    if not (path or store.database_path()).exists():
+        raise ConfigError("the store is not set up")
+
+
 def delete_secret(name: str, path: Path | None = None) -> bool:
+    _needs_store(path)
     with closing(store.connect(path)) as connection, connection:
         return connection.execute("DELETE FROM secrets WHERE name=?", (check_name(name),)).rowcount > 0
 
 
 def put_setting(key: str, value: str, path: Path | None = None) -> None:
     key, value = check_name(key), check_value(value)
+    _needs_store(path)
     with closing(store.connect(path)) as connection, connection:
+        if connection.execute("SELECT 1 FROM secrets WHERE name=?", (key,)).fetchone():
+            raise ConfigError("this name holds a secret: it is never saved as a plain setting")
         connection.execute("INSERT INTO settings(key, value, updated_at) VALUES (?,?,?) "
                            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
                            (key, value, _now()))
 
 
 def delete_setting(key: str, path: Path | None = None) -> bool:
+    _needs_store(path)
     with closing(store.connect(path)) as connection, connection:
         return connection.execute("DELETE FROM settings WHERE key=?", (check_name(key),)).rowcount > 0
+
+
+FIXED = {"TELEGRAM_BOT_TOKEN": "notice", "TELEGRAM_CHAT_ID": "notice"}
+
+
+def known(plugins: dict) -> dict[str, list[str]]:
+    """The secret names the app knows and who reads each: the plug-ins' `secret` settings, the calendars of the plan
+    (their link, user and password names), and the Telegram notice. `plugins` maps a plug-in name to its Plugin."""
+    names: dict[str, list[str]] = {name: [user] for name, user in FIXED.items()}
+    for plugin in plugins.values():
+        for setting in plugin.manifest.settings:
+            if setting.secret:
+                names.setdefault(plugin.manifest.env_name(setting), []).append(plugin.name)
+    calendars = plugins.get("calendars")
+    if calendars is not None:
+        try:
+            sources = calendars.module.config()[0]
+        except Exception as error:  # noqa: BLE001 - a bad plan hides the calendar names, not the others
+            log.warning("calendar secret names not read: %s", type(error).__name__)
+            sources = ()
+        for source in sources:
+            for key in ("url_env", "user_env", "password_env"):
+                if key in source:
+                    names.setdefault(source[key], []).append("calendars")
+    return {name: sorted(set(users)) for name, users in names.items()}
+
+
+def entry(name: str, plugins: dict, path: Path | None = None) -> dict:
+    """One name for the API: its state and who uses it; `stopped` while it is missing and the user cannot run."""
+    current = state(name, path)
+    users = []
+    for user in known(plugins).get(name, []):
+        plugin = plugins.get(user)
+        stopped = current == "missing" and (plugin is None or not plugin.configured())
+        users.append({"plugin": user, "stopped": stopped})
+    return {"name": name, "state": current, "used_by": users}
+
+
+def listing(plugins: dict, path: Path | None = None) -> list[dict]:
+    return [entry(name, plugins, path) for name in sorted(known(plugins))]

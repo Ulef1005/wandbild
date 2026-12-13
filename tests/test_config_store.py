@@ -1,5 +1,6 @@
 """One resolver for settings and secrets (#7 slices 1 and 2): table, then env; encrypted; never in a GET."""
 import os
+import re
 import stat
 
 import pytest
@@ -27,10 +28,10 @@ def test_a_value_comes_from_the_table_else_the_environment(monkeypatch):
     assert config_store.get("SOME_NAME") == "from-env" and config_store.state("SOME_NAME") == "set"
     config_store.put_secret("SOME_NAME", "from-secret")
     assert config_store.get("SOME_NAME") == "from-secret"
+    config_store.delete_secret("SOME_NAME")
     config_store.put_setting("SOME_NAME", "from-settings")
     assert config_store.get("SOME_NAME") == "from-settings"
     config_store.delete_setting("SOME_NAME")
-    config_store.delete_secret("SOME_NAME")
     assert config_store.get("SOME_NAME") == "from-env"
 
 
@@ -112,10 +113,48 @@ def test_the_sentinel_is_in_no_get_under_api_v1():
     with TestClient(app) as client:
         for route in app.routes:
             if isinstance(route, APIRoute) and route.path.startswith("/api/v1") and "GET" in route.methods:
-                url = route.path.replace("{tv_id}", "1").replace("{person_id}", "1").replace("{id}", "1")
-                if "{" in url:
-                    url = url.split("{")[0]
+                url = route.path.replace("{name}", "calendars")
+                url = re.sub(r"\{[a-z_]+\}", "1", url)
                 response = client.get(url, headers=ADMIN)
-                seen += 1
+                seen += response.status_code == 200
                 assert SENTINEL not in response.text, route.path
-    assert seen > 10
+    assert seen > 8
+
+
+def test_the_key_file_is_never_half_written_and_a_loser_keeps_the_winners_key():
+    config_store.put_secret("SOME_NAME", SENTINEL)
+    first = config_store.key_path().read_bytes()
+    config_store._make_key(config_store.key_path())  # a second maker: the file stays
+    assert config_store.key_path().read_bytes() == first
+    assert not list(config_store.key_path().parent.glob("*.part"))
+
+
+def test_a_locked_or_damaged_store_answers_not_set_not_the_old_environment_value(monkeypatch):
+    monkeypatch.setenv("SOME_NAME", "old-env-value")
+    config_store.put_secret("SOME_NAME", "new")
+
+    def broken(*args, **kwargs):
+        raise config_store.sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(config_store.store, "connect", broken)
+    assert config_store.get("SOME_NAME") is None and config_store.state("SOME_NAME") == "missing"
+
+
+def test_a_name_that_holds_a_secret_is_never_saved_as_a_plain_setting():
+    config_store.put_secret("SOME_NAME", SENTINEL)
+    with pytest.raises(config_store.ConfigError):
+        config_store.put_setting("SOME_NAME", "plain")
+
+
+def test_whitespace_at_the_edges_is_refused_not_trimmed():
+    for value in (" a", "a ", "a\n"):
+        with pytest.raises(config_store.ConfigError):
+            config_store.put_secret("SOME_NAME", value)
+
+
+def test_writes_without_a_store_raise_config_error_and_make_no_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_DB", str(tmp_path / "none.db"))
+    for call in (lambda: config_store.put_secret("SOME_NAME", "v"), lambda: config_store.delete_secret("SOME_NAME"),
+                 lambda: config_store.put_setting("SOME_NAME", "v")):
+        with pytest.raises(config_store.ConfigError):
+            call()
+    assert not (tmp_path / "none.db").exists()

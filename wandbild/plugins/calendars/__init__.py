@@ -160,6 +160,8 @@ def read_calendar(entity: str, start: datetime, end: datetime) -> list[dict]:
 
 def _https(source: dict) -> str:
     url = (config_store.get(source["url_env"]) or "").strip()
+    if not url:
+        raise ValueError(f"{source['name']}: the calendar link is not set")
     if urllib.parse.urlsplit(url).scheme != "https":  # the link or the password must not cross the network in clear
         raise ValueError(f"{source['name']}: the calendar link must start https://")
     return url
