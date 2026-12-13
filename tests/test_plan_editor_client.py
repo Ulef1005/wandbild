@@ -273,6 +273,8 @@ def test_editing_a_slot_shows_a_preview_of_the_draft_before_saving(show):
     page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
     page.wait_for_selector("section.ed")
     page.select_option("#template", "art-1-3-right-2col")
+    while page.locator(".itemrow input:checked").count():  # the sample's school morning already has blocks
+        page.locator(".itemrow input:checked").first.uncheck()
     page.check("label:has-text('Weather') input")
     page.check("label:has-text('Bin') input")
     page.select_option("select[aria-label='Area for Bin']", "2")
