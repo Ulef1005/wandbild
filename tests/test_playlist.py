@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -194,3 +194,8 @@ def test_timeline_carries_the_children():
     types = lookup_with({"2026-12-10": {"Ada": "school", "Ben": "day-off"}})
     entries = playlist.timeline(SAMPLE, at(18, 30), 24, types)
     assert entries[-1]["date"] == "2026-12-10" and entries[-1]["children"]["Ben"] == "day-off"
+
+
+def test_a_plan_that_still_has_a_weekday_table_is_not_read():
+    old = dict(SAMPLE, weekdays=["Free day"] * 7)  # every day free in a table nothing reads any more
+    assert playlist.day_type(old, date(2026, 12, 9)) == "School day"

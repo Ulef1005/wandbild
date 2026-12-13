@@ -84,7 +84,7 @@ Changes no data of its own, apart from the caller's last-used time; it may start
                "children": {"Ada": "school", "Ben": "day-off"}, "now": false}]}
 ```
 
-`timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (School day when at least one child has school, else Free day; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by weekday when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of the draft playlist with its approved pictures (`"sample": true`).
+`timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (School day when at least one child has school, else Free day; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by the rules alone when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of the draft playlist with its approved pictures (`"sample": true`).
 
 ## GET /api/v1/displays
 
@@ -192,7 +192,7 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ### 2026-12-13 (#11 slice 4)
 
-A plan has no weekday table: `weekdays` is neither required nor read (a stored plan that still has it is accepted). A day no calendar covers resolves by the rules alone, so an uncovered Saturday or Sunday is a Free day and any other uncovered day is a School day for a child. In `GET /daytypes`, `source` is `calendar` or `rules` (it was `weekdays`).
+A plan has no weekday table: `weekdays` is neither required nor read (a stored plan that still has it is accepted). A day no calendar covers resolves by the rules alone (with the default rules, an uncovered Saturday or Sunday is a Free day and any other uncovered day is a School day for a child). In `GET /daytypes`, `source` is `calendar` or `rules` (it was `weekdays`).
 
 ### 2026-12-13 (#11 slice 2)
 

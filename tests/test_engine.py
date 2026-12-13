@@ -15,8 +15,8 @@ DAY = datetime(2026, 12, 9, 9, 0, tzinfo=TZ)          # Art Mode
 NIGHT = datetime(2026, 12, 9, 23, 0, tzinfo=TZ)       # TV off
 
 
-def no_calendar(now=None, weekdays=None):
-    return None  # the playlist's weekday rule
+def no_calendar(now=None):
+    return None  # the rules alone
 
 
 @pytest.fixture
@@ -397,7 +397,7 @@ def test_a_failed_delete_still_ends_in_a_check(world):
 
 def test_the_engine_passes_its_own_time_to_the_calendars(world):
     seen = []
-    world["engine"].lookup = lambda now=None, weekdays=None: seen.append(now)
+    world["engine"].lookup = lambda now=None: seen.append(now)
     tick(world, EARLY)
     assert seen == [EARLY]
 

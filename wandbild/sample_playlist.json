@@ -1,6 +1,6 @@
 {
   "sample": true,
-  "note": "Sample playlist for the preview pane. The school-day rule is a sample; the real playlist is stored in the database.",
+  "note": "Sample playlist for the preview pane. This is a sample; the real playlist is stored in the database.",
   "slots": [
     {"slot": "Early", "start": "06:00"},
     {"slot": "Day", "start": "08:00"},

@@ -121,7 +121,7 @@ def test_never_read_and_ha_down_falls_back_to_the_rules_alone(ha, caplog):
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         types = calendars.load(NOW)
     assert "calendar read failed" in caplog.text
-    data = store.plugin(calendars.PLUGIN)[0]  # the failing calendars are named, no events: the weekday rule
+    data = store.plugin(calendars.PLUGIN)[0]  # the failing calendars are named, no events: the rules alone
     assert data["failing"] == ["feiertage", "familie"] and "familie" not in data
     assert types(date(2026, 12, 8)) == {"Ada": SCHOOL, "Ben": SCHOOL}
     assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}
@@ -346,7 +346,7 @@ def test_a_request_never_waits_for_home_assistant(ha, monkeypatch):
         return slow(entity, start, end)
     monkeypatch.setattr(calendars, "read_calendar", fetch)
     try:
-        types = calendars.load(NOW)  # returns at once, with the weekday rule
+        types = calendars.load(NOW)  # returns at once, with the rules alone
         assert started.wait(5)
         assert types(date(2026, 12, 24)) == {"Ada": SCHOOL, "Ben": SCHOOL}
         calendars.load(NOW)  # a read is running: no second one
@@ -651,7 +651,7 @@ def test_a_secret_link_never_reaches_the_log_when_every_calendar_fails(monkeypat
 def test_custom_children_get_the_rules_under_their_own_names(ha, monkeypatch):
     use_house(monkeypatch, {"children": ["Clara", "Max"]})
     types = calendars.load(NOW)
-    assert set(types(date(2027, 6, 1))) == {"Clara", "Max"}  # outside the window: the weekday rule
+    assert set(types(date(2027, 6, 1))) == {"Clara", "Max"}  # outside the window: the rules alone
     assert set(types(date(2026, 12, 10))) == {"Clara", "Max"}
 
 
@@ -711,7 +711,8 @@ def test_a_failing_calendar_s_old_events_cover_only_their_own_window(ha):
     types = calendars.load(later)
     data = store.plugin(calendars.PLUGIN)[0]
     assert data["sources"]["familie"]["until"] == "2027-02-11" and data["until"] == "2027-02-14"
-    assert types(date(2027, 2, 13)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # past familie's window: the rules alone
+    assert types(date(2027, 2, 12)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # past familie's window: the rules alone
+    assert types(date(2027, 2, 13)) == {"Ada": WEEKEND, "Ben": WEEKEND}
 
 
 def test_a_rule_change_reads_a_fresh_row_again(ha, monkeypatch):
@@ -821,4 +822,4 @@ def test_the_children_are_the_people_of_kind_child_and_none_means_free_days(monk
     for name, kind in (("Clara", "child"), ("Mama", "adult"), ("Max", "child"), ("Clara", "child")):
         people.create({"name": name, "kind": kind})
     assert calendars.children() == ("Clara", "Max")  # adults are not children; a repeated name counts once
-    assert calendars.lookup(None, ["School day"] * 7)(date(2026, 12, 9)) == {"Clara": SCHOOL, "Max": SCHOOL}
+    assert calendars.lookup(None)(date(2026, 12, 9)) == {"Clara": SCHOOL, "Max": SCHOOL}

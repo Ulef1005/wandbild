@@ -59,7 +59,7 @@ def test_preview_shape(hours):
     assert body["hours"] == hours and body["sample"] is True
     assert set(body["timeline"][0]) == {"slot", "date", "start", "end", "screen", "kind", "title", "sources", "picture",
                                      "day_type", "children", "now"}
-    assert body["timeline"][0]["children"] == {"Ada": "school", "Ben": "school"}  # no calendars: the weekday rule
+    assert body["timeline"][0]["children"] == {"Ada": "school", "Ben": "school"}  # no calendars: the rules alone
 
 
 def test_preview_defaults_to_now():

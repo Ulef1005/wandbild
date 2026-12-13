@@ -121,7 +121,7 @@ def test_a_restart_keeps_the_give_up_clock_and_the_row(rec):
 
 
 def test_an_unknown_slot_gives_up_and_a_later_one_again(rec):
-    def broken(now=None, weekdays=None):
+    def broken(now=None):
         raise KeyError("no such screen")
 
     good = rec["engine"].lookup
@@ -182,7 +182,7 @@ def test_a_normal_pass_before_the_quick_try_counts_no_try(rec):
 
 
 def test_an_unknown_slot_keeps_its_clock_across_a_restart(rec):
-    def broken(now=None, weekdays=None):
+    def broken(now=None):
         raise KeyError("no such screen")
 
     rec["engine"].lookup = broken
