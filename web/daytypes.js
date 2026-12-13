@@ -57,6 +57,16 @@ export function lastRead(source, state) {
   return { text: state.fetched_at ? `Read ${when(state.fetched_at)}` : 'Not read yet' };
 }
 
+const shortDay = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+// What a test read found, in the words of the frame: "38 entries, 8 Dec to 14 Feb", "0 entries in the next 60 days" or the error.
+export function testLine(result) {
+  if (!result || typeof result !== 'object') return { error: 'No answer.' };
+  if (!result.ok) return { error: typeof result.error === 'string' && result.error ? result.error : 'No answer.' };
+  const count = Number(result.entries) || 0;
+  if (!count || !result.from || !result.to) return { text: '0 entries in the next 60 days' };
+  return { text: `${count} ${count === 1 ? 'entry' : 'entries'}, ${shortDay(result.from)} to ${shortDay(result.to)}` };
+}
+
 export function DayTypes({ token, canEdit }) {
   const [data, setData] = useState(null);       // {calendars, rules, saved}
   const [days, setDays] = useState(null);       // GET /daytypes
@@ -67,6 +77,7 @@ export function DayTypes({ token, canEdit }) {
   const [rule, setRule] = useState(null);       // {index, draft} while a rule is open; index -1 is a new one
   const [adding, setAdding] = useState(null);   // a calendar draft while the form is open
   const [haTest, setHaTest] = useState(null);
+  const [tests, setTests] = useState({});       // by calendar name: {state: 'running' | 'done', result?, failure?}
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(null);
   const asked = useRef(0);
@@ -78,6 +89,13 @@ export function DayTypes({ token, canEdit }) {
       const found = await api(token, '/daytypes?days=14');
       if (mine === askedDays.current && found && Array.isArray(found.days)) setDays(found);
     } catch (failure) { if (mine === askedDays.current) setError(say(failure)); }
+  }
+  async function testCalendar(name) {
+    setTests(old => ({ ...old, [name]: { state: 'running' } }));
+    try {
+      const result = await api(token, '/calendars/test', { method: 'POST', body: { name } });
+      setTests(old => ({ ...old, [name]: { state: 'done', result } }));
+    } catch (failure) { setTests(old => ({ ...old, [name]: { state: 'done', failure: say(failure) } })); }
   }
   async function load() {
     const mine = ++asked.current;
@@ -160,12 +178,14 @@ export function DayTypes({ token, canEdit }) {
     <h2 class="first">Calendars</h2>
     <table class="t cals"><thead><tr><td><b>Name</b></td><td><b>Source</b></td><td><b>Where</b></td><td><b>Last read</b></td><td></td></tr></thead>
       <tbody>${calendars.map(source => {
-        const read = lastRead(source, state[source.name]);
+        const test = tests[source.name];
+        const read = !test ? lastRead(source, state[source.name]) : test.state === 'running' ? { text: 'Reading…' }
+          : test.failure ? { error: test.failure } : testLine(test.result);
         const secret = source.url_env;
         return html`<tr key=${source.name}><td><b>${nameOf(source.name)}</b></td><td>${SOURCES[source.kind] || source.kind}</td>
           <td>${source.entity || secret}${secret && html`<span class="src">A secret. ${secrets[secret] === 'set' ? 'Set in Settings.' : html`Not set yet: <a href="#/setup/settings">set it in Settings</a>.`}</span>`}</td>
           <td>${read.error ? html`<span class="errt">${read.error}</span>` : html`<span class="muted">${read.text}</span>`}</td>
-          <td><div class="row tight"><button class="btn sm" onClick=${loadDays}>Test fetch</button>
+          <td><div class="row tight">${canEdit && html`<button class="btn sm" disabled=${test && test.state === 'running'} aria-label=${'Test fetch of ' + nameOf(source.name)} onClick=${() => testCalendar(source.name)}>Test fetch</button>`}
             ${canEdit && calendars.length > 1 && html`<button class="btn sm del" disabled=${busy} aria-label=${'Remove ' + nameOf(source.name)} onClick=${() => removeCalendar(source.name)}>Remove</button>`}</div></td></tr>`;
       })}</tbody></table>
     ${canEdit && html`<div class="row"><button class="btn sm" disabled=${calendars.length >= MAX_CALENDARS} onClick=${() => setAdding({ name: '', kind: 'ical', where: '' })}>Add a calendar</button>

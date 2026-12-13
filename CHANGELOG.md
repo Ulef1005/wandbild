@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Test fetch on the day types screen (#227): the button (Admin) asks `POST /api/v1/calendars/test` and shows the result in that calendar's Last read cell: "38 entries, 8 Dec to 14 Feb", "0 entries in the next 60 days" or the error sentence; a refused test (for example one already running) says why there. Family sees no button.
 - Framed art on the white wall (#171, #172, #177, #178): a template with data beside the art (3/4, 2/3, 1/2, 1/3) hangs the picture in a mat-coloured frame on a white wall with a paper sign (artist, title, year, technique; none for a poster) under it, as in TV05; without a picture the frame stays and says "Kein Bild". Art at the whole screen keeps its look. New template `school-morning` (art 2/3 left, one data column), and the sample plan's School day Early cell uses it. The mat is one cream colour for now; it is not measured from the picture.
 - A display without a plan can get one (#234): Plan > Slot plan offers "Use the plan of" with the plan of each other display and a button "Use this plan" (Admin), after which it shares that plan; Family sees the note only. Uses `PUT /api/v1/displays/{id}` with `{plan}`; no new route.
 - Display edit form says "Saved" after Cancel, as in the frame, after a successful change (#233); it goes when the form is edited again. A refused save still shows the server's sentence.

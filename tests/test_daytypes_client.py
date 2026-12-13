@@ -87,9 +87,10 @@ def day(date, house, mia="school", jonas="school"):
 
 
 class Api:
-    def __init__(self, saved=True, people=("Mia", "Jonas"), failing=False, refuse=None):
+    def __init__(self, saved=True, people=("Mia", "Jonas"), failing=False, refuse=None, tests=None):
         self.data = {"calendars": copy.deepcopy(CALENDARS), "rules": copy.deepcopy(RULES), "saved": saved}
         self.people, self.failing, self.refuse, self.seen = people, failing, refuse, []
+        self.tests = tests or {}  # calendar name -> the answer of POST /calendars/test, or an int for an error status
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -99,6 +100,12 @@ class Api:
         tail = request.url.split("/api/v1")[1]
         sent = json.loads(request.post_data) if request.post_data else None
         self.seen.append((request.method, tail, sent))
+        if tail == "/calendars/test" and request.method == "POST":
+            answer = self.tests.get(sent["name"])
+            if isinstance(answer, int):
+                return self.reply(route, {"detail": "A test read is already running."}, answer)
+            return self.reply(route, answer or {"at": "2026-12-13T08:00:00+01:00", "ok": True, "entries": 0, "from": None,
+                                                "to": None, "error": None})
         if tail == "/daytypes/rules" and request.method == "PUT":
             if self.refuse:
                 return self.reply(route, {"detail": self.refuse}, 422)
@@ -261,3 +268,42 @@ def test_moving_a_rule_closes_the_open_editor_so_a_save_never_lands_on_another_r
     page.locator(".rule .icbtn").nth(4).focus()
     page.keyboard.press("ArrowUp")
     page.wait_for_function("document.querySelector('section.ed') === null")
+
+
+FOUND = {"at": "2026-12-13T08:00:00+01:00", "ok": True, "entries": 38, "from": "2026-12-08", "to": "2027-02-14", "error": None}
+BROKEN = {"at": "2026-12-13T08:00:00+01:00", "ok": False, "entries": 0, "from": None, "to": None,
+          "error": "Not a secure link. It must start with https."}
+
+
+def last_read(page, row):
+    return page.locator("table.cals tbody tr").nth(row).locator("td").nth(3)
+
+
+def test_test_fetch_asks_the_server_and_shows_what_it_found_in_the_calendars_row(show):
+    page, api = show(tests={"feiertage": FOUND, "familie": {**FOUND, "entries": 0, "from": None, "to": None}, "school": BROKEN})
+    page.wait_for_selector(".rule")
+    page.locator("table.cals tbody tr").nth(0).locator("text=Test fetch").click()
+    page.wait_for_function("document.querySelector('table.cals tbody tr td:nth-child(4)').textContent.includes('38 entries')")
+    assert last_read(page, 0).inner_text() == "38 entries, 8 Dec to 14 Feb"
+    page.locator("table.cals tbody tr").nth(1).locator("text=Test fetch").click()
+    page.wait_for_function("document.querySelectorAll('table.cals tbody tr')[1].children[3].textContent.includes('next 60 days')")
+    assert last_read(page, 1).inner_text() == "0 entries in the next 60 days"
+    page.locator("table.cals tbody tr").nth(2).locator("text=Test fetch").click()
+    page.wait_for_function("document.querySelectorAll('table.cals tbody tr')[2].children[3].textContent.includes('secure link')")
+    assert last_read(page, 2).locator(".errt").inner_text() == "Not a secure link. It must start with https."
+    assert [sent for method, tail, sent in api.seen if tail == "/calendars/test"] == [
+        {"name": "feiertage"}, {"name": "familie"}, {"name": "school"}]
+
+
+def test_a_test_that_is_refused_says_why_in_the_row(show):
+    page, _ = show(tests={"feiertage": 429})
+    page.wait_for_selector(".rule")
+    page.locator("table.cals tbody tr").nth(0).locator("text=Test fetch").click()
+    page.wait_for_function("document.querySelector('table.cals tbody tr td:nth-child(4) .errt') !== null")
+    assert "already running" in last_read(page, 0).inner_text()
+
+
+def test_family_has_no_test_fetch_button(show):
+    page, _ = show(can_edit=False)
+    page.wait_for_selector(".rule")
+    assert page.locator("text=Test fetch").count() == 0
