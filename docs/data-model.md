@@ -123,7 +123,7 @@ Writer: the admin app's Settings (#7), and pairing. Values are encrypted with th
 
 - `name`: TEXT PRIMARY KEY.
 - `value`: BLOB NOT NULL; the encrypted value.
-- `source`: TEXT NOT NULL; `set` (typed in) or `pairing` (written by a display pairing).
+- `source`: TEXT NOT NULL; `set` (typed in) or `pairing` (reserved for a display that stores a real secret; no display writes it yet: the Frame's tokens are the files `tv-<id>.token` and `tv-<id>.ip.token` in the state folder).
 - `updated_at`: TEXT NOT NULL.
 
 ### settings (migration 4)
