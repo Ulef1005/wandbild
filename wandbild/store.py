@@ -12,7 +12,7 @@ from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from . import playlist
+from . import daytype, playlist
 
 ON_TIME = timedelta(minutes=5)  # the measure: the expected screen up within 5 minutes of the slot's start (#42)
 MEASURED_SLOT, MEASURED_DAY_TYPE = "Early", "School day"
@@ -259,9 +259,14 @@ def check_playlist(body: dict) -> None:
         raise ValueError(f"playlist lacks {', '.join(missing)}")
     monday = date(2026, 1, 5)
     try:
-        starts = [start for _, start in playlist._starts(body, monday)]
-        if not starts or starts != sorted(set(starts)):
-            raise ValueError("slots need distinct start times in ascending order")
+        if not isinstance(body["slots"], list) and not isinstance(body["slots"].get(daytype.FREE_DAY), list):
+            raise ValueError("slots per day type need a list for Free day")
+        if "playlist" in body and not isinstance(body["playlist"].get(daytype.FREE_DAY), dict):
+            raise ValueError("playlist needs a column for Free day")
+        for kind in daytype.HOUSE_TYPES:  # each day type has its own slot times, in order
+            starts = [start for _, start in playlist._starts(body, monday, kind)]
+            if not starts or starts != sorted(set(starts)):
+                raise ValueError(f"slots of {kind} need distinct start times in ascending order")
         for screen_id, screen in body["screens"].items():
             if not SCREEN_ID.fullmatch(screen_id):
                 raise ValueError(f"screen id {screen_id!r}: lower-case letters, digits and hyphens only")  # the renderer needs the page of each screen of ours
@@ -279,9 +284,14 @@ def check_playlist(body: dict) -> None:
                         raise ValueError(f"screen {screen_id} has no html")
                     if not page_in_repo(page):
                         raise ValueError(f"screen {screen_id}: {page} is not a page in the repo (a path under design/)")
-        for offset in range(7):  # each weekday, and each next-day rule of the Evening
-            for slot in body["slots"]:
-                playlist._screen(body, slot["slot"], monday + timedelta(days=offset))
+        for kind in daytype.HOUSE_TYPES:  # every slot of every day type, and each next-day rule of the Evening
+            for slot in playlist.slots_of(body, kind):
+                column = playlist.column_of(body, kind)[slot["slot"]]
+                if isinstance(column, dict) and daytype.FREE_DAY not in column:
+                    raise ValueError(f"slot {slot['slot']} of {kind}: the next-day map needs Free day")
+                for following in (column.values() if isinstance(column, dict) else [column]):
+                    if following not in body["screens"]:
+                        raise ValueError(f"slot {slot['slot']} of {kind} names no screen {following}")
         # `calendars`, `rules` and `children` in a stored plan are tolerated and not read: they live house-wide (#11)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError) as error:
         raise ValueError(f"playlist does not resolve: {error}") from None

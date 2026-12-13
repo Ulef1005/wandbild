@@ -178,10 +178,21 @@ def test_one_child_at_school_keeps_the_school_morning():
     assert got["children"] == {"Ada": "school", "Ben": "day-off"}
 
 
-def test_both_children_off_is_a_free_day():
+def test_both_children_off_is_a_day_off_and_shows_the_free_day_cell():
     types = lookup_with({"2026-12-09": {"Ada": "day-off", "Ben": "day-off"}})
+    assert "Day off" not in SAMPLE["playlist"]  # the sample has no column for it
     got = playlist.showing(SAMPLE, at(6, 30), types)
-    assert (got["screen"], got["kind"], got["day_type"]) == ("art-mode", "art-mode", "Free day")
+    assert (got["screen"], got["kind"], got["day_type"]) == ("art-mode", "art-mode", "Day off")
+
+
+def test_a_plan_with_its_own_slot_times_per_day_type():
+    plan = json.loads(json.dumps(SAMPLE))
+    plan["slots"] = {"School day": [dict(s, start="05:30" if s["slot"] == "Early" else s["start"]) for s in SAMPLE["slots"]],
+                     "Free day": SAMPLE["slots"]}
+    got = playlist.showing(plan, at(23, 0, SUN))  # Sunday is a Free day, Monday a School day
+    assert (got["slot"], got["end"]) == ("Night", "2026-12-14T05:30:00+01:00")  # Monday's School day start
+    assert playlist.showing(plan, at(5, 45, FRI))["slot"] == "Early"  # a School day starts at 05:30
+    assert playlist.showing(plan, at(5, 45, SAT))["slot"] == "Night"  # a Free day still starts at 06:00
 
 
 def test_the_evening_before_a_day_both_are_off_is_art_mode():

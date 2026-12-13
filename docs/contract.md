@@ -84,7 +84,7 @@ Changes no data of its own, apart from the caller's last-used time; it may start
                "children": {"Ada": "school", "Ben": "day-off"}, "now": false}]}
 ```
 
-`timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (School day when at least one child has school, else Free day; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by the rules alone when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of the draft playlist with its approved pictures (`"sample": true`).
+`timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (one of the five house words, the TV's day type of `GET /daytypes`; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by the rules alone when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of the draft playlist with its approved pictures (`"sample": true`).
 
 ## GET /api/v1/displays
 
@@ -194,13 +194,17 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 A plan has no weekday table: `weekdays` is neither required nor read (a stored plan that still has it is accepted). A day no calendar covers resolves by the rules alone (with the default rules, an uncovered Saturday or Sunday is a Free day and any other uncovered day is a School day for a child). In `GET /daytypes`, `source` is `calendar` or `rules` (it was `weekdays`).
 
+### 2026-12-13 (#12 slice 1)
+
+A plan reads the five day-type words. `playlist` may have a column for each; a day type without one shows the Free day's column, so `Free day` is required. A map for the Evening names the next day's type and needs a `Free day` key; a next day with no key uses it. `slots` is still one list for every type, or an object with one list per day type, each in ascending order with `Free day` required; a type without a list uses the Free day's. A day's last slot ends at the first start of the next day's type, so Sunday's Night ends at Monday's School day start. `day_type` in `GET /preview` and in the engine's checks is now any of the five words, where it was `School day` or `Free day`.
+
 ### 2026-12-13 (#11 slice 2)
 
 The children of `GET /daytypes` and `GET /preview` are the people of kind child in People, in the order they were added. With none, `children` is `{}` and `house` is `Free day` every day. The calendars and rules are the house's, not the plan's; a plan that still carries `calendars`, `rules` or `children` is accepted and those keys are not read.
 
 ### 2026-12-13 (#11 slice 1, [ADR 0016](adr/0016-plan-day-types-and-templates.md))
 
-The house's day-type words are `School day`, `Public holiday`, `School holidays`, `Day off` and `Free day`. `Bank holiday` and `Holiday` are gone; `house` in `GET /daytypes` answers the new words. The plan's cells stay `School day` and `Free day` until the slot plan (#12) reads the five words.
+The house's day-type words are `School day`, `Public holiday`, `School holidays`, `Day off` and `Free day`. `Bank holiday` and `Holiday` are gone; `house` in `GET /daytypes` answers the new words. The plan's cells read the five words from #12 slice 1 on (see that addendum).
 
 ### 2026-12-12 (#3)
 

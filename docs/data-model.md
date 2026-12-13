@@ -19,7 +19,7 @@ Writer: the seed command (later the playlist editor, D2).
 
 - `id`: INTEGER PRIMARY KEY.
 - `name`: TEXT NOT NULL UNIQUE; the seed's key.
-- `body`: TEXT NOT NULL; JSON in the shape of `wandbild/sample_playlist.json` (slots with start times, screens with their kind, the screen per day type and slot). A screen of kind `screen` names exactly one of `html`, a page under `design/` that the renderer opens, or `layout`, the name of a layout file in `wandbild/layouts/` (the layout files); the seed refuses a screen with both, neither, or a layout that fails its check, which `playlist.py` reads. The day types are named `School day` and `Free day` (the calendars pick between them); `weekdays` is the fallback when there is no calendar data.
+- `body`: TEXT NOT NULL; JSON in the shape of `wandbild/sample_playlist.json` (slots with start times, one list or one list per day type, screens with their kind, the screen per day type and slot, with Free day as the column a type without one uses). A screen of kind `screen` names exactly one of `html`, a page under `design/` that the renderer opens, or `layout`, the name of a layout file in `wandbild/layouts/` (the layout files); the seed refuses a screen with both, neither, or a layout that fails its check, which `playlist.py` reads. The day types are named `School day` and `Free day` (the calendars pick between them); `weekdays` is the fallback when there is no calendar data.
 
 ### tvs (migration 2)
 
