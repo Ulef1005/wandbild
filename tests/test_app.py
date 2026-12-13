@@ -215,7 +215,7 @@ def test_daytypes_gives_each_child_and_the_house_with_the_calendars_state(monkey
     body = response.json()
     assert len(body["days"]) == 14
     assert body["days"][0] == {"date": "2026-12-08", "children": {"Ada": "public-holiday", "Ben": "public-holiday"},
-                               "house": "Bank holiday", "source": "calendar"}
+                               "house": "Public holiday", "source": "calendar"}
     assert body["days"][1]["children"] == {"Ada": "school", "Ben": "day-off"} and body["days"][1]["house"] == "School day"
     assert body["days"][4]["house"] == "Free day"  # Saturday 12.12.
     assert body["calendars"] == [

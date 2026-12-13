@@ -17,3 +17,4 @@ The public record starts with this snapshot and keeps the numbers of the private
 | [0013](0013-plugin-and-display-contract.md) | Plug-ins and display adapters: one folder, a manifest, a fixed interface | accepted | 2026-12-10 |
 | [0014](0014-callers-and-roles.md) | Callers and roles: a token per caller, kept as a hash | accepted | 2026-12-12 |
 | [0015](0015-secrets-encrypted-with-a-key-file.md) | Secrets: encrypted in the database with a key file | accepted | 2026-12-10 |
+| [0016](0016-plan-day-types-and-templates.md) | Plan, day types and templates | accepted | 2026-12-13 |

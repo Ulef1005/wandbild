@@ -79,8 +79,9 @@ def day_types(day: date, feiertage: list[dict], familie: list[dict]) -> dict:
 
 # The house's (the TV's) day type: the plan's cells are keyed by these words (#11). "School day"
 # and "Free day" keep their meaning from the D1 playlist, so the #42 measure is unchanged.
-SCHOOL_DAY, BANK_HOLIDAY, HOLIDAY, FREE_DAY = "School day", "Bank holiday", "Holiday", "Free day"
-HOUSE_TYPES = (SCHOOL_DAY, BANK_HOLIDAY, HOLIDAY, FREE_DAY)
+SCHOOL_DAY, PUBLIC_HOLIDAY_DAY, SCHOOL_HOLIDAYS_DAY, DAY_OFF_DAY, FREE_DAY = (
+    "School day", "Public holiday", "School holidays", "Day off", "Free day")
+HOUSE_TYPES = (SCHOOL_DAY, PUBLIC_HOLIDAY_DAY, SCHOOL_HOLIDAYS_DAY, DAY_OFF_DAY, FREE_DAY)
 CHILD_TYPES = (SCHOOL, WEEKEND, PUBLIC_HOLIDAY, SCHOOL_HOLIDAYS, DAY_OFF)
 RULE_KEYS = {"type", "calendar", "words", "word_end", "weekdays", "child", "all_day"}
 
@@ -170,14 +171,17 @@ def resolve(day: date, events: dict, rules=DEFAULT_RULES, children=CHILDREN, def
 
 
 def house(types: dict) -> str:
-    """The TV's day type: school if one child has school, else the first of bank holiday, holiday, free day."""
+    """The TV's day type: school if one child has school, else the first of public holiday, school holidays,
+    day off any child has, else free day."""
     kinds = set(types.values())
     if SCHOOL in kinds:
         return SCHOOL_DAY
     if PUBLIC_HOLIDAY in kinds:
-        return BANK_HOLIDAY
+        return PUBLIC_HOLIDAY_DAY
     if SCHOOL_HOLIDAYS in kinds:
-        return HOLIDAY
+        return SCHOOL_HOLIDAYS_DAY
+    if DAY_OFF in kinds:
+        return DAY_OFF_DAY
     return FREE_DAY
 
 

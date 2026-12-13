@@ -87,7 +87,8 @@ def test_a_time_without_offset_is_local():
 
 from datetime import timedelta  # noqa: E402
 
-from wandbild.daytype import BANK_HOLIDAY, FREE_DAY, HOLIDAY, SCHOOL_DAY  # noqa: E402
+from wandbild.daytype import (DAY_OFF_DAY, FREE_DAY, HOUSE_TYPES, PUBLIC_HOLIDAY_DAY, SCHOOL_DAY,  # noqa: E402
+                              SCHOOL_HOLIDAYS_DAY)
 
 PARITY_FAMILIE = FAMILIE + [
     all_day("Semesterferien", "2027-02-08", "2027-02-13"),
@@ -119,9 +120,10 @@ def test_the_default_rules_pass_their_own_check():
 @pytest.mark.parametrize("types, expected", [
     ({"Ada": SCHOOL, "Ben": PUBLIC_HOLIDAY}, SCHOOL_DAY),
     ({"Ada": DAY_OFF, "Ben": SCHOOL}, SCHOOL_DAY),
-    ({"Ada": PUBLIC_HOLIDAY, "Ben": SCHOOL_HOLIDAYS}, BANK_HOLIDAY),
-    ({"Ada": SCHOOL_HOLIDAYS, "Ben": DAY_OFF}, HOLIDAY),
-    ({"Ada": WEEKEND, "Ben": DAY_OFF}, FREE_DAY),
+    ({"Ada": PUBLIC_HOLIDAY, "Ben": SCHOOL_HOLIDAYS}, PUBLIC_HOLIDAY_DAY),
+    ({"Ada": SCHOOL_HOLIDAYS, "Ben": DAY_OFF}, SCHOOL_HOLIDAYS_DAY),
+    ({"Ada": WEEKEND, "Ben": DAY_OFF}, DAY_OFF_DAY),
+    ({"Ada": WEEKEND, "Ben": WEEKEND}, FREE_DAY),
     ({}, FREE_DAY),
 ])
 def test_house_type(types, expected):
@@ -196,3 +198,7 @@ def test_a_timed_event_covers_the_days_it_touches():
     assert daytype.covers(same_day, date(2026, 12, 14)) and not daytype.covers(same_day, date(2026, 12, 15))
     assert daytype.covers(overnight, date(2026, 12, 15))
     assert daytype.covers(to_midnight, date(2026, 12, 14)) and not daytype.covers(to_midnight, date(2026, 12, 15))
+
+
+def test_the_house_words_are_the_five_of_the_colour_screens():
+    assert HOUSE_TYPES == ("School day", "Public holiday", "School holidays", "Day off", "Free day")
