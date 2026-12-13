@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Set-up reminder on the slot plan (#10): while set-up steps are open, Plan > Slot plan shows "Set-up: n of 7 steps done", the next step and a button to Setup > Start, for Admin and Family; it reads `GET /api/v1/setup` and is hidden when that call fails or all steps are done. No new route.
 - Slot plan in the admin app (#12): a table per display with a template and the information per slot and day type, a preview of the draft before saving, a shared plan and an own copy. New `GET /api/v1/templates`; each entry of `GET /api/v1/displays` gains `plan`.
 - Day types screen in the admin app (#11): the calendars with their newest read, the ordered rules (edit, delete, drag or arrow keys to reorder), today with its reason and the next 14 days. A calendar is added by a secret name, never a link.
 

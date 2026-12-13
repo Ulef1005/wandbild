@@ -146,10 +146,11 @@ def browser():
 
 
 class Api:
-    def __init__(self, shared=False, render=200):
+    def __init__(self, shared=False, render=200, setup=None):
         self.plans = {"Hallway plan": plan(), "Family plan": plan()}
         self.displays = [{"id": 1, "name": "Hallway", "plan": "Family plan" if shared else "Hallway plan"},
                          {"id": 2, "name": "Living room", "plan": "Family plan"}]
+        self.setup = setup
         self.seen, self.render, self.fail_put, self.role, self.family_gets = [], render, None, "admin", 0
 
     def reply(self, route, body, status=200):
@@ -162,6 +163,8 @@ class Api:
         self.seen.append((request.method, tail, sent))
         if tail == "/displays":
             return self.reply(route, {"displays": self.displays})
+        if tail == "/setup":
+            return self.reply(route, self.setup, 200) if self.setup else self.reply(route, {"detail": "down"}, 503)
         if tail == "/templates":
             return self.reply(route, {"templates": SHAPES})
         if tail == "/people":
@@ -359,3 +362,27 @@ def test_an_evening_cell_previews_the_day_that_its_key_names(show):
             break
         page.wait_for_timeout(100)
     assert posts and posts[-1].endswith("at=2026-12-18T18:00:00")  # the Friday before a Saturday
+
+
+def steps(done):
+    names = ["plugins", "home-assistant", "ai", "display", "people", "pictures", "day-types"]
+    return {"done": done, "total": 7, "steps": [{"id": name, "title": name, "done": at < done} for at, name in enumerate(names)]}
+
+
+def test_the_plan_shows_the_set_up_reminder_with_the_next_step_and_a_link_to_start(show):
+    page, _ = show(setup=steps(3))
+    text = page.inner_text("section[aria-label='Slot plan']")
+    assert "Set-up: 3 of 7 steps done" in text and "Next: pair a display." in text
+    assert page.get_attribute("a:has-text('Continue set-up')", "href") == "#/setup/start"
+
+
+def test_the_reminder_is_gone_when_all_seven_steps_are_done_or_the_call_fails(show):
+    page, _ = show(setup=steps(7))
+    assert "Set-up:" not in page.inner_text("section[aria-label='Slot plan']")
+    page, _ = show()
+    assert "Set-up:" not in page.inner_text("section[aria-label='Slot plan']") and page.locator("table.sp").count() == 1
+
+
+def test_family_sees_the_reminder_too(show):
+    page, _ = show(can_edit=False, setup=steps(5))
+    assert "Set-up: 5 of 7 steps done" in page.inner_text("section[aria-label='Slot plan']")
