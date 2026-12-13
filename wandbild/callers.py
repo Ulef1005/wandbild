@@ -101,7 +101,8 @@ def authenticate(token: str, path: Path | None = None) -> Caller | None:
     return _caller(row)
 
 
-def add(name: str, role: str, tv_id: int | None = None, person_id: int | None = None, path: Path | None = None) -> str:
+def add(name: str, role: str, tv_id: int | None = None, person_id: int | None = None, path: Path | None = None,
+        connection: sqlite3.Connection | None = None) -> str:
     """Create a caller and return its token, the only time it exists in clear."""
     if role not in ROLES:
         raise ValueError(f"role must be one of {', '.join(ROLES)}")
@@ -110,11 +111,14 @@ def add(name: str, role: str, tv_id: int | None = None, person_id: int | None = 
     if role == "display" and person_id is not None:
         raise ValueError("a display caller belongs to no person")
     token = new_token()
+    sql = "INSERT INTO callers(name, role, token_sha256, person_id, tv_id, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    values = (name, role, hash_token(token), person_id, tv_id, now().isoformat())
     try:
-        with closing(store.connect(path)) as connection, connection:
-            connection.execute(
-                "INSERT INTO callers(name, role, token_sha256, person_id, tv_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (name, role, hash_token(token), person_id, tv_id, now().isoformat()))
+        if connection is not None:  # the caller's transaction: it commits or rolls back with the caller's other writes
+            connection.execute(sql, values)
+        else:
+            with closing(store.connect(path)) as own, own:
+                own.execute(sql, values)
     except sqlite3.IntegrityError as error:
         raise ValueError(f"cannot add caller {name!r}: {error}") from error
     return token

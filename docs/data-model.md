@@ -27,7 +27,7 @@ Writer: the seed command; `art_before` the engine.
 
 - `id`: INTEGER PRIMARY KEY.
 - `name`: TEXT NOT NULL UNIQUE; the seed's key.
-- `address`: TEXT NOT NULL; the fixed IP address the router gives the TV (no discovery).
+- `address`: TEXT NOT NULL; the fixed IP address the router gives the TV; for a pull display (the web screen) a unique label `<adapter id>:<name>`, never used for networking (no discovery).
 - `model`: TEXT NOT NULL; the TV's model, such as `QE55LS03B`.
 - `adapter`: TEXT NOT NULL; which TV adapter speaks to it, such as `frame-2022`.
 - `resolution`: TEXT NOT NULL; the picture size the renderer makes, such as `3840x2160`.

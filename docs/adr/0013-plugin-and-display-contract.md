@@ -68,6 +68,10 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 - A web display that nobody watches reads `unknown` like an unreachable TV: quick tries, a give-up row and the notice follow, per slot. A closed tab is indistinguishable from a dead one.
 - The picture route and the screen page are slices 2 and 3 of #52.
 
+## Note, 2026-12-13: creating a display (#9 slice 1)
+
+- `POST /api/v1/displays` takes the adapter from the registry and the resolution from its manifest sizes. A push display needs the screen's network address. A pull display gets the label `<adapter id>:<name>` (unique, never used for networking, unchanged by a rename) and its display caller, whose token is shown once; `POST …/token` mints a new one and revokes the old.
+
 ## Links
 
 #79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)
