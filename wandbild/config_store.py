@@ -163,7 +163,7 @@ def get(name: str, path: Path | None = None) -> str | None:
             return rows[0][0]
         return _secret(name, path) or os.environ.get(name) or None
     except Unreadable:
-        log.warning("config store not readable: %s is answered as not set", name)
+        log.warning("config store not readable: a value is answered as not set")
         return None
 
 
