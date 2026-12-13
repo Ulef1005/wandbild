@@ -438,13 +438,16 @@ def change_display(tv_id: int, body: DisplayChange) -> dict:
 def retire_display(tv_id: int) -> dict:
     """Retire a display: it leaves the engine, the lists and the notice, its tokens stop working, and its pictures
     and log stay. `POST .../restore` brings it back."""
-    return _setup(displaysetup.retire, tv_id)
+    shown = _setup(displaysetup.retire, tv_id)
+    pairing.forget(tv_id)
+    return shown
 
 
 @app.post("/api/v1/displays/{tv_id}/restore", dependencies=[Depends(require_role("admin"))])
 def restore_display(tv_id: int) -> JSONResponse:
     """Bring a retired display back; a pull display gets a new token, shown once."""
     restored, token = _setup(displaysetup.restore, tv_id)
+    pairing.forget(tv_id)
     return JSONResponse({**restored, **({"token": token} if token else {})}, headers=NO_STORE)
 
 

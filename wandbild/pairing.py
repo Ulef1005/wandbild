@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from . import tv as tvmod
@@ -43,10 +42,14 @@ def can_pair(module) -> bool:
 def _lock_address(tv: dict, module) -> str:
     """The address the display's adapter locks on: its own `address`, which is not always the row's (the web display
     locks on `web:<id>`), so the pairing and an engine pass meet at one lock."""
+    adapter = getattr(module, "Adapter", None)
     try:
-        return module.Adapter(tv).address
-    except Exception:  # noqa: BLE001 - a module without an adapter object, or one that cannot be built here
-        return tv["address"]
+        address = adapter(tv).address if adapter else tv.get("address")
+    except Exception as error:  # noqa: BLE001 - never guess a lock: a pairing that does not meet the engine's is unsafe
+        raise PairError(f"the display's adapter cannot be built ({type(error).__name__})", 503) from None
+    if not isinstance(address, str) or not address:
+        raise PairError("the display has no address to lock on", 503)
+    return address
 
 
 def progress(tv_id: int) -> dict:
@@ -57,17 +60,16 @@ def progress(tv_id: int) -> dict:
         return {"state": run.state, "step": run.step, "steps": STEPS, "error": run.error}
 
 
-def start(tv: dict, module, *, run_in: Callable[[Callable[[], None]], threading.Thread] | None = None) -> dict:
+def start(tv: dict, module) -> dict:
     """Begins pairing in a thread and returns at once. A second start while one runs is a PairError (409)."""
     if not can_pair(module):
         raise PairError("this kind of display has no pairing", 422)
+    address = _lock_address(tv, module)  # before the run exists: a refusal leaves nothing "running"
     with _guard:
         current = _runs.get(tv["id"])
         if current is not None and current.state == "running":
             raise PairError("this display is already being paired")
         run = _runs[tv["id"]] = Run()
-
-    address = _lock_address(tv, module)
 
     def on_step(number: int) -> None:
         with _guard:
@@ -79,17 +81,32 @@ def start(tv: dict, module, *, run_in: Callable[[Callable[[], None]], threading.
                 module.pair(tv, on_step=on_step)
             with _guard:
                 run.step, run.state = STEPS, "done"
+            log.info("pairing display %s: done", tv["id"])
         except tvmod.TvError as error:
+            log.info("pairing display %s: failed: %s", tv["id"], error)
             with _guard:
                 run.state, run.error = "failed", str(error)
         except Exception as error:  # noqa: BLE001 - the thread ends in a state the client can read
-            log.exception("pairing display %s failed", tv["id"])
+            log.error("pairing display %s failed: %s", tv["id"], type(error).__name__)  # the text may hold a token
             with _guard:
                 run.state, run.error = "failed", f"unexpected error: {type(error).__name__}"
 
     run.thread = threading.Thread(target=work, name=f"wandbild-pair-{tv['id']}", daemon=True)
-    run.thread.start()
+    try:
+        run.thread.start()
+    except RuntimeError as error:  # no thread to be had: never a run stuck at "running"
+        with _guard:
+            run.state, run.error = "failed", f"could not start: {type(error).__name__}"
     return progress(tv["id"])
+
+
+def forget(tv_id: int) -> None:
+    """A retired or restored display starts clean: a finished run's state is dropped (a running one stays, and its
+    thread ends on its own within the module's own time limits)."""
+    with _guard:
+        run = _runs.get(tv_id)
+        if run is not None and run.state != "running":
+            del _runs[tv_id]
 
 
 def reset() -> None:

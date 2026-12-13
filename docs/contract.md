@@ -87,7 +87,7 @@ Both need the admin role.
 Both need the admin role. Only a display whose module has a `pair` (today the Frame 2022) can be paired.
 
 - `POST /api/v1/displays/{id}/pair`: starts pairing and returns 202 at once with the progress. The display shows an Allow prompt for each step. 422 when the display has no pairing; 409 while a pairing of this display runs; 404 for an unknown or retired display. The pairing runs under the display's lock, so an engine pass waits for it.
-- `GET /api/v1/displays/{id}/pair`: `state` (`idle`, `running`, `done` or `failed`), `step` of `steps` (1 and 2 are the prompts, 3 is done; 0 while it waits for the lock), and `error` on failure. The progress is kept in memory only: after a restart it reads `idle`. The tokens stay in their own files.
+- `GET /api/v1/displays/{id}/pair`: `state` (`idle`, `running`, `done` or `failed`), `step` of `steps` (1 and 2 are the module's steps, each a prompt on the display unless it was paired before; 3 is done; 0 while it waits for the lock), and `error` on failure. The progress is kept in memory only: after a restart it reads `idle`. The tokens stay in their own files.
 
 ## GET /api/v1/preview/gallery
 

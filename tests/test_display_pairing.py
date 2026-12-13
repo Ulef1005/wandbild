@@ -115,6 +115,38 @@ def test_only_an_admin_may_pair_or_read_it(world):
     assert fake.calls == []
 
 
+def test_a_failed_thread_start_is_a_failed_run_not_a_stuck_one(world, monkeypatch):
+    client, fake, shown = world
+
+    class Refusing:
+        def __init__(self, **_):
+            pass
+
+        def start(self):
+            raise RuntimeError("can't start new thread")
+    with monkeypatch.context() as patch:
+        patch.setattr(pairing, "threading", types.SimpleNamespace(Thread=Refusing, Lock=threading.Lock))
+        assert client.post(f"/api/v1/displays/{shown['id']}/pair", headers=ADMIN).json()["state"] == "failed"
+    assert client.post(f"/api/v1/displays/{shown['id']}/pair", headers=ADMIN).status_code == 202
+
+
+def test_retiring_drops_a_finished_run(world):
+    client, fake, shown = world
+    fake.go.set()
+    client.post(f"/api/v1/displays/{shown['id']}/pair", headers=ADMIN)
+    pairing._runs[shown["id"]].thread.join(5)
+    client.delete(f"/api/v1/displays/{shown['id']}", headers=ADMIN)
+    client.post(f"/api/v1/displays/{shown['id']}/restore", headers=ADMIN)
+    assert client.get(f"/api/v1/displays/{shown['id']}/pair", headers=ADMIN).json()["state"] == "idle"
+
+
+def test_an_adapter_that_cannot_be_built_refuses_the_pairing(world, monkeypatch):
+    client, fake, shown = world
+    monkeypatch.setattr(fake, "Adapter", lambda row: 1 / 0)
+    assert client.post(f"/api/v1/displays/{shown['id']}/pair", headers=ADMIN).status_code == 503
+    assert client.get(f"/api/v1/displays/{shown['id']}/pair", headers=ADMIN).json()["state"] == "idle"
+
+
 def test_the_frame_module_tells_its_steps(monkeypatch, tmp_path):
     from wandbild.displays import frame_2022
     seen = []

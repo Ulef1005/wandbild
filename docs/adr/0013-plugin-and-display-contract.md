@@ -90,7 +90,7 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 ## Note, 2026-12-13: pairing from the app (#9 slice 4)
 
-- A display module with a module-level `pair(tv, on_step=...)` can be paired through `POST /api/v1/displays/{id}/pair` (`wandbild/pairing.py`). The thread holds `tv.lock_for(address)`, the lock every adapter session takes, so an engine pass waits. The steps live in memory; the token files stay the record.
+- A display module with a module-level `pair(tv, on_step=...)` can be paired through `POST /api/v1/displays/{id}/pair` (`wandbild/pairing.py`). The thread holds `tv.lock_for(address)`, the lock every adapter session takes, so an engine pass waits. The engine has one loop, so while a pairing holds the lock (up to the module's own limit, about 4½ minutes for the Frame) every display's pass waits, not only this one's. The steps live in memory; the token files stay the record. Retiring or restoring a display drops a finished run.
 
 ## Links
 
