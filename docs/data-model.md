@@ -15,7 +15,7 @@ Migration 1 made the template's `items` table, which nothing wrote; migration 3 
 
 ### playlists (migration 2)
 
-Writer: the seed command (later the playlist editor, D2).
+Writer: the seed command, `PUT /api/v1/plans/{name}` and `POST /api/v1/displays/{id}/plan/own` (a display's own copy); later the playlist editor, D2.
 
 - `id`: INTEGER PRIMARY KEY.
 - `name`: TEXT NOT NULL UNIQUE; the seed's key.

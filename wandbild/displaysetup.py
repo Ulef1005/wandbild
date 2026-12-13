@@ -116,7 +116,7 @@ def own_plan(tv_id: int, path: Path | None = None) -> tuple[dict, bool]:
     """Give the display its own copy of the plan it shows, named "<display> plan", and show that copy. Returns the
     display and whether a copy was made: a repeat finds the display already on its copy and changes nothing. 409
     for a retired display, one with no plan, or another plan that already has the name (nothing is overwritten)."""
-    with closing(store.connect(path)) as connection:
+    with closing(store.connect(path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         connection.execute("BEGIN IMMEDIATE")  # the write lock first: two calls cannot both copy
         current = _row(connection, tv_id)
@@ -129,17 +129,15 @@ def own_plan(tv_id: int, path: Path | None = None) -> tuple[dict, bool]:
         own = f"{current['name']} plan"
         try:
             store.check_plan_name(own)
-        except ValueError as error:
-            raise DisplayError(str(error)) from None
+        except ValueError:
+            raise DisplayError(f"the display's name does not make a plan name ({own!r}); rename the display", 409) from None
         if current["plan"] == own:
-            connection.rollback()
             return current, False
         if connection.execute("SELECT 1 FROM playlists WHERE name=?", (own,)).fetchone():
             raise DisplayError(f"a plan named {own!r} exists already; this display does not use it", 409)
         body = connection.execute("SELECT body FROM playlists WHERE name=?", (current["plan"],)).fetchone()[0]
         copy_id = connection.execute("INSERT INTO playlists(name, body) VALUES (?, ?)", (own, body)).lastrowid
         connection.execute("UPDATE tvs SET playlist_id=? WHERE id=?", (copy_id, tv_id))
-        connection.commit()
         return _row(connection, tv_id), True
 
 

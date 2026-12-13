@@ -1395,6 +1395,12 @@
             },
             "description": "Successful Response"
           },
+          "201": {
+            "description": "a new copy was made"
+          },
+          "409": {
+            "description": "retired, no plan, or the name is taken"
+          },
           "422": {
             "content": {
               "application/json": {

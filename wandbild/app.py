@@ -729,7 +729,8 @@ def change_display(tv_id: int, body: DisplayChange) -> dict:
     return _setup(displaysetup.update, tv_id, body.model_dump(exclude_unset=True))
 
 
-@app.post("/api/v1/displays/{tv_id}/plan/own", dependencies=[Depends(require_role("admin"))])
+@app.post("/api/v1/displays/{tv_id}/plan/own", dependencies=[Depends(require_role("admin"))],
+          responses={201: {"description": "a new copy was made"}, 409: {"description": "retired, no plan, or the name is taken"}})
 def own_display_plan(tv_id: int) -> JSONResponse:
     """Copy the plan this display shows to "<display> plan" and show the copy, so a change to it leaves the other
     displays alone. 201 for a new copy; a repeat answers 200 with the same copy and changes nothing."""
@@ -891,7 +892,7 @@ def get_plan(name: str) -> JSONResponse:
     _plan_name(name)
     try:
         found = store.get_plan(name)
-    except sqlite3.Error:
+    except (sqlite3.Error, ValueError):
         raise HTTPException(status_code=503, detail="The store could not be read") from None
     if found is None:
         raise HTTPException(status_code=404, detail="no such plan")

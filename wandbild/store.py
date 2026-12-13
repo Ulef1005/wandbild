@@ -237,6 +237,7 @@ TV_FIELDS = ("address", "model", "adapter", "resolution")
 REPO = Path(__file__).resolve().parent.parent
 PAGES = "design"  # every page a screen names lives here, and is served without a token: never real family data
 SCREEN_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
+SCREEN_KINDS = ("screen", "art-mode", "off")  # the engine renders any other kind as a screen of ours (and fails)
 STATUS_WORDS = frozenset({"off", "tv", "art", "unknown", "no-answer", "never"})  # never a screen of ours
 
 
@@ -270,6 +271,8 @@ def check_playlist(body: dict) -> None:
         for screen_id, screen in body["screens"].items():
             if not SCREEN_ID.fullmatch(screen_id):
                 raise ValueError(f"screen id {screen_id!r}: lower-case letters, digits and hyphens only")  # the renderer needs the page of each screen of ours
+            if screen["kind"] not in SCREEN_KINDS:
+                raise ValueError(f"screen {screen_id}: kind must be one of {', '.join(SCREEN_KINDS)}")
             if screen["kind"] == "screen":
                 if screen_id in STATUS_WORDS:
                     raise ValueError(f"screen id {screen_id!r} is a word of the TV status")
@@ -360,10 +363,11 @@ def put_plan(name: str, body: dict, path: Path | None = None) -> None:
     (ValueError). A display that uses the plan shows the new body at its next check."""
     check_plan_name(name)
     check_playlist(body)
+    text = json.dumps(body, ensure_ascii=False, allow_nan=False)  # NaN or Infinity would be stored and never read back
     with closing(connect(path)) as connection, connection:
         connection.execute(
             "INSERT INTO playlists(name, body) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
-            (name, json.dumps(body, ensure_ascii=False)))
+            (name, text))
 
 
 def preview_playlist(path: Path | None = None) -> dict | None:

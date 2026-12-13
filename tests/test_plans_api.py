@@ -132,6 +132,26 @@ def test_an_own_copy_never_overwrites_another_plan_of_that_name(client):
     assert client.get(f"/api/v1/displays/{made['id']}", headers=ADMIN).json()["plan"] == "main"
 
 
+def test_nan_in_a_plan_is_422_and_nothing_is_stored(client):
+    raw = json.dumps(sample()).replace('"note"', '"x": NaN, "note"', 1)
+    refused = client.put("/api/v1/plans/main", content=raw, headers={**ADMIN, "Content-Type": "application/json"})
+    assert refused.status_code == 422 and store.get_plan("main") == sample()
+
+
+def test_a_screen_kind_that_is_not_ours_is_422(client):
+    body = sample()
+    body["screens"]["art-mode"]["kind"] = "Screen"
+    assert client.put("/api/v1/plans/main", json=body, headers=ADMIN).status_code == 422
+    assert store.get_plan("main") == sample()
+
+
+def test_a_display_name_that_cannot_be_a_plan_name_is_409(client):
+    made = display(client, name="Kids/TV")
+    refused = client.post(f"/api/v1/displays/{made['id']}/plan/own", headers=ADMIN)
+    assert refused.status_code == 409 and "rename the display" in refused.json()["detail"]
+    assert set(plans()) == {"main"}
+
+
 def test_a_display_without_a_plan_or_retired_or_missing(client):
     bare = client.post("/api/v1/displays", json=WEB, headers=ADMIN).json()
     assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", headers=ADMIN).status_code == 409
