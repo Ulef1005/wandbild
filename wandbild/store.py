@@ -279,27 +279,29 @@ def seed(data: dict, path: Path | None = None) -> None:
             connection.execute(
                 """INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id) VALUES (?, ?, ?, ?, ?, ?)
                    ON CONFLICT(name) DO UPDATE SET address=excluded.address, model=excluded.model,
-                   adapter=excluded.adapter, resolution=excluded.resolution, playlist_id=excluded.playlist_id""",
+                   adapter=excluded.adapter, resolution=excluded.resolution, playlist_id=excluded.playlist_id,
+                   retired_at=NULL""",
                 (tv["name"], *(tv[field] for field in TV_FIELDS), row[0]))
 
 
 def preview_playlist(path: Path | None = None) -> dict | None:
-    """The playlist the preview shows: the first TV's, else the first stored one; None when none is stored."""
+    """The playlist the preview shows: the first live TV's, else the first stored one; None when none is stored."""
     with closing(connect(path)) as connection:
         row = connection.execute(
             """SELECT body FROM playlists ORDER BY
-               (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id) IS NULL,
-               (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id), id LIMIT 1""").fetchone()
+               (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id AND tvs.retired_at IS NULL) IS NULL,
+               (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id AND tvs.retired_at IS NULL), id
+               LIMIT 1""").fetchone()
     return json.loads(row[0]) if row else None
 
 
 def tvs(path: Path | None = None) -> list[dict]:
-    """Every TV with its playlist body, as playlist.py reads it."""
+    """Every live TV with its playlist body, as playlist.py reads it. A retired display (#9) is left out."""
     with closing(connect(path)) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """SELECT tvs.*, playlists.body AS playlist FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
-               ORDER BY tvs.id""").fetchall()
+               WHERE tvs.retired_at IS NULL ORDER BY tvs.id""").fetchall()
     return [dict(row, playlist=json.loads(row["playlist"]) if row["playlist"] else None) for row in rows]
 
 
@@ -619,10 +621,20 @@ def tv_status(tv_id: int, now: datetime, stale_after: float, path: Path | None =
             "picture": newest["tv_content_id"] if ours and not stale else None}
 
 
-def tv_names(path: Path | None = None) -> list[dict]:
-    """Every TV's id and name, without its playlist (a broken playlist body never hides the status bar)."""
+def log_rows(tv_id: int, *, limit: int = 100, before: int | None = None, path: Path | None = None) -> list[dict]:
+    """The display's log rows, newest first; `before` is a row id (only older rows)."""
     with closing(connect(path)) as connection:
-        return [{"id": row[0], "name": row[1]} for row in connection.execute("SELECT id, name FROM tvs ORDER BY id")]
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            "SELECT id, " + ", ".join(LOG_FIELDS) + " FROM log WHERE tv_id=? AND id<? ORDER BY id DESC LIMIT ?",
+            (tv_id, before if before is not None else 2 ** 63 - 1, limit)).fetchall()
+    return [dict(row) for row in rows]
+
+
+def tv_names(path: Path | None = None) -> list[dict]:
+    """Every live TV's id and name, without its playlist (a broken playlist body never hides the status bar)."""
+    with closing(connect(path)) as connection:
+        return [{"id": row[0], "name": row[1]} for row in connection.execute("SELECT id, name FROM tvs WHERE retired_at IS NULL ORDER BY id")]
 
 
 def picture_files(path: Path | None = None) -> set[str]:

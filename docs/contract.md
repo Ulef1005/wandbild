@@ -67,6 +67,21 @@ All four need the admin role (403 for family and display tokens, 401 without a t
 - `PUT /api/v1/displays/{id}`, body any of `name`, `resolution`, `plan` (`null` clears the plan); the adapter cannot change. 200 with the display; 422, 404 or 409 as above.
 - `POST /api/v1/displays/{id}/token`: a new display token for a pull display, shown once in `{"token"}`; the old one stops working at once. 422 for a push display, 404 for an unknown id.
 
+## Displays: retire and restore
+
+Both need the admin role.
+
+- `DELETE /api/v1/displays/{id}`: retires the display. 200 with the display, `retired_at` set. The engine, `GET /api/v1/displays`, the notice and the preview leave it out; its callers are revoked, so its tokens give 401; its pictures and log rows stay. Retiring a retired display changes nothing; an unknown id is 404.
+- `POST /api/v1/displays/{id}/restore`: brings a retired display back. 200 with the display; a pull display also gets a new `token`, shown once, because the old ones stay revoked. 409 when it is not retired.
+- A retired display cannot be edited or given a token (409). `POST /api/v1/displays` with a retired display's name is 409 and names the restore call. `python -m wandbild.store seed` with a retired name restores it too, but mints no token: a pull display then needs `POST /api/v1/displays/{id}/token`.
+
+## Displays: now, log and Try now
+
+- `GET /api/v1/displays/{id}/now` (any user caller): what the display shows and why. The display's status as in `GET /api/v1/displays` (`shown`, `since`, `checked_at`, `last_answer`, `stale`, `mismatch`, `picture`, `screen_expected`, `reason`) plus, from its newest log row, `slot`, `slot_start` and `day_type`. A display with no log yet gives `shown: "never"` and nulls. It reads the store only and never talks to the display.
+- `GET /api/v1/displays/{id}/log` (any user caller): the log rows, newest first. `limit` is 1 to 500 (default 100, else 422); `before` is a row id, to page back. `next` is the id to pass as `before` for the next page, or null at the end.
+- `POST /api/v1/displays/{id}/check` (admin or family), "Try now": the engine makes one pass for this display at once, with its give-up forgotten. 202 `{"queued": true}`; the pass runs after the answer. 503 while the engine is off. A display token gets 403.
+- An unknown or retired display is 404 on all three.
+
 ## GET /api/v1/preview/gallery
 
 Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.

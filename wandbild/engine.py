@@ -95,6 +95,9 @@ class Engine:
         self.clock = clock or (lambda: datetime.now(playlist.TZ))
         self.lookup = lookup
         self._stopping = threading.Event()
+        self._wakeup = threading.Event()  # set by stop() and by wake(): the loop's wait ends
+        self._asked: set[int] = set()  # TV ids that asked for a pass now ("Try now"), under _ask_lock
+        self._ask_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._no_retry: dict[int, str] = {}  # tv id -> start of the slot that woke into normal TV
         self._pending: dict[int, dict[str, str]] = {}  # tv id -> {sha256: id}: uploads whose row is not written yet
@@ -125,18 +128,35 @@ class Engine:
         (select, delete, power) is started once stop() has set its flag. Waits for that step: a TV call (bounded
         by the adapter's timeout), a render or a calendar read."""
         self._stopping.set()
+        self._wakeup.set()
         if self._thread:
             self._thread.join(STOP_WAIT)
             if self._thread.is_alive():
                 log.warning("engine still busy after %s s at stop; the app stops without it", STOP_WAIT)
 
+    def wake(self, tv_id: int) -> None:
+        """"Try now": the loop makes one pass for this display at once, with its failing run forgotten, so a give-up
+        no longer holds it back. It never blocks and never talks to the display itself."""
+        with self._ask_lock:
+            self._asked.add(tv_id)
+        self._wakeup.set()
+
     def _run(self) -> None:
+        only: set[int] | None = None
         while not self._stopping.is_set():
             try:
-                self.tick(self.clock())
+                self.tick(self.clock()) if only is None else self.tick(self.clock(), only=only)
             except Exception:  # noqa: BLE001 - the loop outlives a failed pass (a database error, a bad row)
                 log.exception("engine pass failed")
-            self._stopping.wait(self.next_wait(self.clock()))
+            if self._stopping.is_set():
+                return
+            self._wakeup.wait(self.next_wait(self.clock()))
+            with self._ask_lock:  # clear and read together: a wake after this starts the next wait over
+                self._wakeup.clear()
+                only = set(self._asked) or None
+                self._asked.clear()
+            if self._stopping.is_set():
+                return
 
     def next_wait(self, now: datetime) -> float:
         """Seconds to the next pass: the check interval, or sooner when a quick try is due. Waiting is never
@@ -146,10 +166,16 @@ class Engine:
             return self.interval
         return max(1.0, min(self.interval, (min(due) - now).total_seconds()))
 
-    def tick(self, now: datetime) -> None:
+    def tick(self, now: datetime, only: set[int] | None = None) -> None:
+        """One pass over the TVs, or over those in `only` (Try now), whose failing run is forgotten first."""
         tvs = store.tvs(self.path)
         for gone in set(self._failing) - {tv["id"] for tv in tvs}:  # a TV no longer stored plans no try
             self._failing.pop(gone)
+        if only is not None:
+            tvs = [tv for tv in tvs if tv["id"] in only]
+            for tv in tvs:
+                self._failing.pop(tv["id"], None)
+                self._gave_up[tv["id"]] = ""  # not read back from the log: the old give-up no longer holds it
         for tv in tvs:
             if self._stopping.is_set():
                 return

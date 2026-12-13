@@ -333,6 +333,51 @@
       }
     },
     "/api/v1/displays/{tv_id}": {
+      "delete": {
+        "description": "Retire a display: it leaves the engine, the lists and the notice, its tokens stop working, and its pictures\nand log stay. `POST .../restore` brings it back.",
+        "operationId": "retire_display_api_v1_displays__tv_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Retire Display Api V1 Displays  Tv Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retire Display"
+      },
       "get": {
         "operationId": "read_display_api_v1_displays__tv_id__get",
         "parameters": [
@@ -432,6 +477,173 @@
         "summary": "Change Display"
       }
     },
+    "/api/v1/displays/{tv_id}/check": {
+      "post": {
+        "description": "Try now: the engine makes one pass for this display at once. 202 when it is asked (the pass runs after this\nanswer), 503 while the engine is off.",
+        "operationId": "display_check_api_v1_displays__tv_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Display Check Api V1 Displays  Tv Id  Check Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Display Check"
+      }
+    },
+    "/api/v1/displays/{tv_id}/log": {
+      "get": {
+        "description": "The display's log rows, newest first. `limit` is 1 to 500; `before` is a row id: only older rows, to page back.\n`next` is the id to pass as `before` for the next page, or null at the end.",
+        "operationId": "display_log_api_v1_displays__tv_id__log_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Display Log Api V1 Displays  Tv Id  Log Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Display Log"
+      }
+    },
+    "/api/v1/displays/{tv_id}/now": {
+      "get": {
+        "description": "What the display shows and why: its status (`tv_status`) and, from its newest log row, the slot, the day type,\nthe screen expected and the reason. From the store only; a display with no log yet gives nulls.",
+        "operationId": "display_now_api_v1_displays__tv_id__now_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Display Now Api V1 Displays  Tv Id  Now Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Display Now"
+      }
+    },
     "/api/v1/displays/{tv_id}/picture": {
       "get": {
         "description": "A picture of ours. With `content_id` (a user caller): that one, as the bar's thumbnail. Without it, or from\na display's own token: the picture the display shows now, the newest successful select, with an ETag (its\nsha256) and 304 for a screen that already holds it. A display token's fetch is the screen's check-in. The TV is\nnever asked for a picture.",
@@ -505,6 +717,49 @@
           }
         ],
         "summary": "Display Picture"
+      }
+    },
+    "/api/v1/displays/{tv_id}/restore": {
+      "post": {
+        "description": "Bring a retired display back; a pull display gets a new token, shown once.",
+        "operationId": "restore_display_api_v1_displays__tv_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Display"
       }
     },
     "/api/v1/displays/{tv_id}/screen": {
