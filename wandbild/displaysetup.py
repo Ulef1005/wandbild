@@ -11,7 +11,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from . import callers, displays, store
+from . import callers, displays, playlist, store
 
 
 class DisplayError(Exception):
@@ -20,6 +20,17 @@ class DisplayError(Exception):
     def __init__(self, message: str, status: int = 422):
         super().__init__(message)
         self.status = status
+
+
+def _quiet_hours(value: object) -> str | None:
+    """A display's own quiet-hours window `HH:MM-HH:MM` (#83), or None for the house's."""
+    if value is None:
+        return None
+    try:
+        playlist.parse_window(value)
+    except ValueError as error:
+        raise DisplayError(f"quiet_hours: {error}") from None
+    return value
 
 
 def _name(value: object) -> str:
@@ -57,7 +68,7 @@ def _row(connection: sqlite3.Connection, tv_id: int) -> dict | None:
     connection.row_factory = sqlite3.Row
     row = connection.execute(
         """SELECT tvs.id, tvs.name, tvs.adapter, tvs.model, tvs.address, tvs.resolution, tvs.retired_at,
-                  playlists.name AS plan FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
+                  tvs.quiet_hours, playlists.name AS plan FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
            WHERE tvs.id=?""", (tv_id,)).fetchone()
     if row is None:
         return None
@@ -142,7 +153,7 @@ def own_plan(tv_id: int, path: Path | None = None) -> tuple[dict, bool]:
 
 
 def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
-    """name, resolution and plan; a key not in `changes` stays as it is, plan None clears the playlist."""
+    """name, resolution, plan and quiet_hours (None clears it); a key not in `changes` stays as it is, plan None clears the playlist."""
     with closing(store.connect(path)) as connection:
         current = _row(connection, tv_id)
         if current is None:
@@ -157,6 +168,8 @@ def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
             sets["resolution"] = _resolution(display, changes["resolution"])
         if "plan" in changes:
             sets["playlist_id"] = _plan(connection, changes["plan"])
+        if "quiet_hours" in changes:
+            sets["quiet_hours"] = _quiet_hours(changes["quiet_hours"])
         if sets:
             try:
                 with connection:

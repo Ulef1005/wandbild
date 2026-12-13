@@ -133,9 +133,9 @@ Read-only. 200 JSON: `{"display_types": [{"id", "name", "capabilities": {"sizes"
 
 All four need the admin role (403 for family and display tokens, 401 without a token).
 
-- `POST /api/v1/displays`, body `{"name", "adapter", "resolution", "address"?, "plan"?}`, no other fields. 201 with the display: `{"id", "name", "adapter", "model", "address", "resolution", "plan", "retired_at"}`. `adapter` must be an `id` from `/api/v1/display-types`, `resolution` one of its `capabilities.sizes`, `plan` the name of a playlist; a failure is 422 naming the field, a name already used is 409. A push display needs `address` (the screen's network address). A pull display (the web screen) takes none: the server stores `<adapter id>:<name>` as a label, never used for networking and unchanged by a rename, and answers `address: null`. For a pull display the answer also holds `token`, its display token, shown once.
+- `POST /api/v1/displays`, body `{"name", "adapter", "resolution", "address"?, "plan"?}`, no other fields. 201 with the display: `{"id", "name", "adapter", "model", "address", "resolution", "plan", "retired_at", "quiet_hours"}`. `adapter` must be an `id` from `/api/v1/display-types`, `resolution` one of its `capabilities.sizes`, `plan` the name of a playlist; a failure is 422 naming the field, a name already used is 409. A push display needs `address` (the screen's network address). A pull display (the web screen) takes none: the server stores `<adapter id>:<name>` as a label, never used for networking and unchanged by a rename, and answers `address: null`. For a pull display the answer also holds `token`, its display token, shown once.
 - `GET /api/v1/displays/{id}`: the same object, without a token. 404 for an unknown id.
-- `PUT /api/v1/displays/{id}`, body any of `name`, `resolution`, `plan` (`null` clears the plan); the adapter cannot change. 200 with the display; 422, 404 or 409 as above.
+- `PUT /api/v1/displays/{id}`, body any of `name`, `resolution`, `plan` (`null` clears the plan), `quiet_hours` (`HH:MM-HH:MM`, `null` clears the display's own window; 422 for anything else, and for a start equal to the end); the adapter cannot change. 200 with the display; 422, 404 or 409 as above.
 - `POST /api/v1/displays/{id}/token`: a new display token for a pull display, shown once in `{"token"}`; the old one stops working at once. 422 for a push display, 404 for an unknown id.
 
 ## Displays: retire and restore
@@ -159,6 +159,10 @@ Both need the admin role. Only a display whose module has a `pair` (today the Fr
 
 - `POST /api/v1/displays/{id}/pair`: starts pairing and returns 202 at once with the progress. The display shows an Allow prompt for each step. 422 when the display has no pairing; 409 while a pairing of this display runs; 404 for an unknown or retired display. The pairing runs under the display's lock, so an engine pass waits for it.
 - `GET /api/v1/displays/{id}/pair`: `state` (`idle`, `running`, `done` or `failed`), `step` of `steps` (1 and 2 are the module's steps, each a prompt on the display unless it was paired before; 3 is done; 0 while it waits for the lock), and `error` on failure. The progress is kept in memory only: after a restart it reads `idle`. The tokens stay in their own files.
+
+## Quiet hours: GET and PUT /api/v1/quiet-hours
+
+`GET` (Admin, Family) answers `{quiet_hours}`: the house's window as `HH:MM-HH:MM` in Europe/Vienna, or `null`. `PUT` (Admin) takes `{quiet_hours}` with the same text, or `null` to remove it, and answers as `GET` does; `25:00-06:00`, `22:00-22:00` and anything not in the form are 422, a Family caller is 403. A window that ends before it starts crosses midnight (`22:00-06:00`: 22:00 up to, not including, 06:00). A display with its own `quiet_hours` (`PUT /displays/{id}`, also in the display's read) uses that window instead of the house's. Inside the window the engine sends nothing to a screen or Art Mode slot and writes one skipped check, "quiet hours until HH:MM"; an off slot and Try now are not held back. The value may also come from the `APP_QUIET_HOURS` environment variable until a window is saved.
 
 ## GET /api/v1/preview/gallery
 

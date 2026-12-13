@@ -828,6 +828,12 @@ class DisplayChange(BaseModel):
     name: str | None = None
     resolution: str | None = None
     plan: str | None = None
+    quiet_hours: str | None = None  # HH:MM-HH:MM; null clears the display's own window
+
+
+class QuietHoursIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quiet_hours: str | None
 
 
 def _setup(call, *args):
@@ -857,6 +863,30 @@ def read_display(tv_id: int) -> dict:
     if found is None:
         raise HTTPException(status_code=404, detail="no such display")
     return found
+
+
+@app.get("/api/v1/quiet-hours", dependencies=[Depends(require_role("admin", "family"))])
+def get_quiet_hours() -> JSONResponse:
+    """The house's quiet-hours window (#83): `{quiet_hours}`, `HH:MM-HH:MM` in Europe/Vienna, or null for none."""
+    return JSONResponse({"quiet_hours": config_store.get(config_store.QUIET_HOURS)}, headers=NO_STORE)
+
+
+@app.put("/api/v1/quiet-hours", dependencies=[Depends(require_role("admin"))])
+def put_quiet_hours(body: QuietHoursIn) -> JSONResponse:
+    """Set the house's window, or `null` to remove it. The screens and Art Mode are not sent inside it; an off slot and
+    Try now are not held back. A display's own window replaces it for that display."""
+    try:
+        if body.quiet_hours is None:
+            config_store.delete_setting(config_store.QUIET_HOURS)
+        else:
+            config_store.put_setting(config_store.QUIET_HOURS, body.quiet_hours)
+    except config_store.Unavailable as error:  # first: it is a ConfigError too
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except config_store.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+    return JSONResponse({"quiet_hours": config_store.get(config_store.QUIET_HOURS)}, headers=NO_STORE)
 
 
 @app.put("/api/v1/displays/{tv_id}", dependencies=[Depends(require_role("admin"))])

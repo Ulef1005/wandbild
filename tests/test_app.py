@@ -89,7 +89,7 @@ def test_api_is_read_only():
     from fastapi.routing import APIRoute
 
     generated = {app.openapi_url, app.docs_url, app.redoc_url, "/docs/oauth2-redirect"}
-    writes = {"/api/v1/displays": {"POST"}, "/api/v1/displays/{tv_id}": {"PUT", "DELETE"},
+    writes = {"/api/v1/quiet-hours": {"PUT"}, "/api/v1/displays": {"POST"}, "/api/v1/displays/{tv_id}": {"PUT", "DELETE"},
               "/api/v1/displays/{tv_id}/token": {"POST"}, "/api/v1/displays/{tv_id}/restore": {"POST"},
               "/api/v1/displays/{tv_id}/check": {"POST"},
               "/api/v1/displays/{tv_id}/render": {"POST"},

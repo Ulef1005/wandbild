@@ -20,7 +20,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import store
+from . import playlist, store
 
 log = logging.getLogger(__name__)
 
@@ -206,8 +206,21 @@ def delete_secret(name: str, path: Path | None = None) -> bool:
         return connection.execute("DELETE FROM secrets WHERE name=?", (check_name(name),)).rowcount > 0
 
 
+QUIET_HOURS = "APP_QUIET_HOURS"  # the house's quiet-hours window, HH:MM-HH:MM (#83)
+
+
+def _check_setting(key: str, value: str) -> None:
+    """A setting with a shape is refused in that shape, whoever writes it (#83: the quiet-hours window)."""
+    if key == QUIET_HOURS:
+        try:
+            playlist.parse_window(value)
+        except ValueError as error:
+            raise ConfigError(str(error)) from None
+
+
 def put_setting(key: str, value: str, path: Path | None = None) -> None:
     key, value = check_name(key), check_value(value)
+    _check_setting(key, value)
     _needs_store(path)
     with closing(store.connect(path)) as connection, connection:
         if connection.execute("SELECT 1 FROM secrets WHERE name=?", (key,)).fetchone():
@@ -220,6 +233,8 @@ def put_setting(key: str, value: str, path: Path | None = None) -> None:
 def apply_settings(values: dict, remove: tuple = (), path: Path | None = None) -> None:
     """Several plain settings in one transaction: all of them change, or none."""
     checked = {check_name(key): check_value(value) for key, value in values.items()}
+    for key, value in checked.items():
+        _check_setting(key, value)
     names = [check_name(key) for key in remove]
     _needs_store(path)
     with closing(store.connect(path)) as connection, connection:
