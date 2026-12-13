@@ -64,7 +64,9 @@ def test_the_database_file_holds_no_sentinel_and_the_key_file_is_0600():
 def test_a_changed_key_file_reads_as_missing_not_as_a_crash():
     config_store.put_secret("SOME_NAME", SENTINEL)
     config_store.key_path().write_bytes(b"A" * 43 + b"=")
-    assert config_store.get("SOME_NAME") is None and config_store.state("SOME_NAME") == "missing"
+    assert config_store.get("SOME_NAME") is None  # not even an environment value stands in for the lost one
+    with pytest.raises(config_store.Unreadable):
+        config_store.state("SOME_NAME")
 
 
 @pytest.mark.parametrize("name", ["", "1a", "a b", "a-b", "x" * 65, None, 5])
@@ -108,13 +110,12 @@ def test_telegram_settings_from_the_table_make_a_notifier():
 def test_the_sentinel_is_in_no_get_under_api_v1():
     config_store.put_secret("HA_LONG_LIVED_TOKEN", SENTINEL)
     config_store.put_secret("TELEGRAM_BOT_TOKEN", SENTINEL)
-    config_store.put_setting("HA_URL", SENTINEL)
+    config_store.put_setting("HA_URL", "http://127.0.0.1:1")
     seen = 0
     with TestClient(app) as client:
         for route in app.routes:
             if isinstance(route, APIRoute) and route.path.startswith("/api/v1") and "GET" in route.methods:
-                url = route.path.replace("{name}", "calendars")
-                url = re.sub(r"\{[a-z_]+\}", "1", url)
+                url = re.sub(r"\{[a-z_]+\}", "1", route.path)
                 response = client.get(url, headers=ADMIN)
                 seen += response.status_code == 200
                 assert SENTINEL not in response.text, route.path
@@ -136,13 +137,52 @@ def test_a_locked_or_damaged_store_answers_not_set_not_the_old_environment_value
     def broken(*args, **kwargs):
         raise config_store.sqlite3.OperationalError("database is locked")
     monkeypatch.setattr(config_store.store, "connect", broken)
-    assert config_store.get("SOME_NAME") is None and config_store.state("SOME_NAME") == "missing"
+    assert config_store.get("SOME_NAME") is None
+    with pytest.raises(config_store.Unreadable):
+        config_store.state("SOME_NAME")
+
+
+def test_an_undecryptable_secret_hides_the_environment_value(monkeypatch):
+    monkeypatch.setenv("SOME_NAME", "old-env-token")
+    config_store.put_secret("SOME_NAME", "rotated")
+    config_store.key_path().write_bytes(b"A" * 43 + b"=")
+    assert config_store.get("SOME_NAME") is None
 
 
 def test_a_name_that_holds_a_secret_is_never_saved_as_a_plain_setting():
     config_store.put_secret("SOME_NAME", SENTINEL)
     with pytest.raises(config_store.ConfigError):
         config_store.put_setting("SOME_NAME", "plain")
+
+
+def test_a_setting_blocks_a_secret_of_the_same_name():
+    config_store.put_setting("SOME_NAME", "plain")
+    with pytest.raises(config_store.ConfigError):
+        config_store.put_secret("SOME_NAME", "v")
+
+
+def test_two_key_makers_in_one_process_both_leave_a_key():
+    import threading
+    errors = []
+
+    def make():
+        try:
+            config_store._make_key(config_store.key_path())
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+    threads = [threading.Thread(target=make) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors and len(config_store.key_path().read_bytes().strip()) == 44
+    assert not list(config_store.key_path().parent.glob("*.part"))
+
+
+def test_del_and_c1_characters_are_refused():
+    for value in ("a\x7fb", "a\x85b"):
+        with pytest.raises(config_store.ConfigError):
+            config_store.put_secret("SOME_NAME", value)
 
 
 def test_whitespace_at_the_edges_is_refused_not_trimmed():

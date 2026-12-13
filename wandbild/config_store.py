@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import secrets
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -27,13 +28,17 @@ MAX_VALUE = 4096
 KEY_FILE = "secrets.key"
 
 
-class Unreadable(Exception):
+class Unreadable(sqlite3.Error):
     """The store exists but cannot be read now (locked, damaged). The resolver then answers nothing, never a stale
     environment value that the saved one was meant to replace."""
 
 
 class ConfigError(ValueError):
     """A name or value that cannot be kept."""
+
+
+class Unavailable(ConfigError):
+    """Nothing is wrong with the value: the store or the key file cannot be used now (a 503, not a 422)."""
 
 
 def check_name(name: object) -> str:
@@ -44,7 +49,7 @@ def check_name(name: object) -> str:
 
 def check_value(value: object) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > MAX_VALUE \
-            or any(ord(char) < 32 for char in value):
+            or any(ord(char) < 32 or 0x7F <= ord(char) <= 0x9F for char in value):
         raise ConfigError(f"value: 1 to {MAX_VALUE} characters, no control characters")
     if value != value.strip():
         raise ConfigError("value: no space or line break at the start or the end")
@@ -67,9 +72,11 @@ def _make_key(path: Path) -> None:
     """Write the key to a private part file, then link it into place: the key file is never seen half written, and a
     process that loses the race keeps the winner's key (os.link fails when the file exists)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    part = path.with_name(f"{path.name}.{secrets.token_hex(8)}.part")  # this call's own name: never another's
+    made = False
     try:
         descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        made = True
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(Fernet.generate_key())
             handle.flush()
@@ -78,10 +85,19 @@ def _make_key(path: Path) -> None:
             os.link(part, path)
         except FileExistsError:
             pass
+        directory = os.open(path.parent, os.O_RDONLY)  # the new name must survive a power cut with the rows
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     except OSError as error:
-        raise ConfigError(f"the key file cannot be made: {type(error).__name__}") from None
+        raise Unavailable(f"the key file cannot be made: {type(error).__name__}") from None
     finally:
-        part.unlink(missing_ok=True)
+        if made:
+            try:
+                part.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def _fernet(create: bool) -> Fernet | None:
@@ -117,10 +133,12 @@ def _secret(name: str, path: Path | None) -> str | None:
         return None
     cipher = _fernet(create=False)
     try:
-        return cipher.decrypt(rows[0][0]).decode("utf-8") if cipher else None
+        if cipher:
+            return cipher.decrypt(rows[0][0]).decode("utf-8")
     except (InvalidToken, UnicodeDecodeError):
-        log.warning("a stored secret could not be decrypted (key file changed?)")
-        return None
+        pass
+    log.warning("a saved secret cannot be decrypted (key file lost or changed): answered as not set")
+    raise Unreadable("undecryptable")
 
 
 def get(name: str, path: Path | None = None) -> str | None:
@@ -137,12 +155,12 @@ def get(name: str, path: Path | None = None) -> str | None:
 
 def state(name: str, path: Path | None = None) -> str:
     """`set` (a value from anywhere), `pairing` (a secret a pairing made) or `missing`. Never the value."""
-    try:
-        rows = _rows("SELECT source FROM secrets WHERE name=?", (name,), path)
-        if rows and _secret(name, path):
-            return "pairing" if rows[0][0] == "pairing" else "set"
-    except Unreadable:
-        return "missing"
+    """Raises Unreadable (a sqlite3.Error) when the store or a saved secret cannot be read, so a route says 503 and
+    never shows a damaged store as nothing set."""
+    rows = _rows("SELECT source FROM secrets WHERE name=?", (name,), path)
+    if rows:
+        _secret(name, path)
+        return "pairing" if rows[0][0] == "pairing" else "set"
     return "set" if get(name, path) else "missing"
 
 
@@ -153,8 +171,10 @@ def put_secret(name: str, value: str, source: str = "set", path: Path | None = N
     _needs_store(path)
     cipher = _fernet(create=True)
     if cipher is None:
-        raise ConfigError("the key file cannot be read")
+        raise Unavailable("the key file cannot be read")
     with closing(store.connect(path)) as connection, connection:
+        if connection.execute("SELECT 1 FROM settings WHERE key=?", (name,)).fetchone():
+            raise ConfigError("this name is saved as a plain setting: remove that first")
         connection.execute("INSERT INTO secrets(name, value, source, updated_at) VALUES (?,?,?,?) "
                            "ON CONFLICT(name) DO UPDATE SET value=excluded.value, source=excluded.source, "
                            "updated_at=excluded.updated_at",
@@ -163,7 +183,7 @@ def put_secret(name: str, value: str, source: str = "set", path: Path | None = N
 
 def _needs_store(path: Path | None) -> None:
     if not (path or store.database_path()).exists():
-        raise ConfigError("the store is not set up")
+        raise Unavailable("the store is not set up")
 
 
 def delete_secret(name: str, path: Path | None = None) -> bool:
@@ -214,16 +234,25 @@ def known(plugins: dict) -> dict[str, list[str]]:
     return {name: sorted(set(users)) for name, users in names.items()}
 
 
-def entry(name: str, plugins: dict, path: Path | None = None) -> dict:
+def _cannot_run(plugin) -> bool:
+    try:
+        return plugin is None or not plugin.configured()
+    except Exception as error:  # noqa: BLE001 - one broken plug-in does not hide the others
+        log.warning("configured() failed: %s", type(error).__name__)
+        return True
+
+
+def entry(name: str, plugins: dict, path: Path | None = None, names: dict | None = None) -> dict:
     """One name for the API: its state and who uses it; `stopped` while it is missing and the user cannot run."""
     current = state(name, path)
     users = []
-    for user in known(plugins).get(name, []):
+    for user in (names if names is not None else known(plugins)).get(name, []):
         plugin = plugins.get(user)
-        stopped = current == "missing" and (plugin is None or not plugin.configured())
+        stopped = current == "missing" and _cannot_run(plugin)
         users.append({"plugin": user, "stopped": stopped})
     return {"name": name, "state": current, "used_by": users}
 
 
 def listing(plugins: dict, path: Path | None = None) -> list[dict]:
-    return [entry(name, plugins, path) for name in sorted(known(plugins))]
+    names = known(plugins)
+    return [entry(name, plugins, path, names) for name in sorted(names)]

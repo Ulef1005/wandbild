@@ -13,9 +13,15 @@ Every route is under `/api/v1`. The routes of the first versions (`/health`, `/t
 A secret is kept encrypted (ADR 0015) and read through one resolver: a value saved in the app, else the environment. No route returns a value.
 
 - `GET /api/v1/secrets` (admin, family): `{secrets: [{name, state, used_by: [{plugin, stopped}]}]}`. `state` is `set` (saved or in the environment), `missing`, or `pairing` (written by a pairing). `used_by` names the plug-ins that read it, and `notice` for the Telegram settings; `stopped` is true while the secret is missing and that plug-in cannot run. The names are the plug-ins' secret settings, the calendars of the plan (link, user and password names) and `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
-- `PUT /api/v1/secrets/{name}` (admin) with `{value}`: saves it, 1 to 4096 characters without control characters; answers the entry. 404 for a name the app does not know, 422 for a bad value.
+- `PUT /api/v1/secrets/{name}` (admin) with `{value}`: saves it, 1 to 4096 characters, no control characters and no space or line break at the start or end (nothing is trimmed); answers the entry. 404 for a name the app does not know, 422 for a bad value or a name already saved as a plain setting, 503 when the store or the key file cannot be used. A saved value that cannot be decrypted (the key file was lost or changed) reads as not set: the list answers 503 until it is saved again.
 - `DELETE /api/v1/secrets/{name}` (admin): removes the saved value; a value in the environment still counts, so the state may stay `set`.
 - Family gets 403 on both writes.
+
+## Connections
+
+- `GET /api/v1/connections/ha` (admin, family): `{url, token, last_test}`. `url` is the saved Home Assistant address or null; `token` is the state of `HA_LONG_LIVED_TOKEN` (`set`, `missing`, `pairing`); `last_test` is the last test or null. Never the token.
+- `PUT /api/v1/connections/ha` (admin) with `{url}`: saves the address, `http://` or `https://` with a host and no user, query or fragment (422 otherwise). The calendars read it at once. The token is saved with `PUT /api/v1/secrets/HA_LONG_LIVED_TOKEN`.
+- `POST /api/v1/connections/ha/test` (admin): asks Home Assistant for its version, without following a redirect, and keeps and returns `{at, ok, version, error}`. `error` is null, or one of `NotSet` (no address or token), `Offline`, `NotAllowed` (the token was refused), `RateLimited`, `ServerError`, `HTTPFailed`, `BadAnswer` (no version in the answer). Family gets 403 on both writes.
 
 ## People
 

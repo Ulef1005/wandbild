@@ -54,6 +54,20 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HaConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "HaConnection",
+        "type": "object"
+      },
       "NewCaller": {
         "additionalProperties": false,
         "properties": {
@@ -409,6 +423,90 @@
           }
         ],
         "summary": "Revoke Caller"
+      }
+    },
+    "/api/v1/connections/ha": {
+      "get": {
+        "description": "The Home Assistant address, whether its token is set, and the last test; never the token.",
+        "operationId": "get_ha_connection_api_v1_connections_ha_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ha Connection"
+      },
+      "put": {
+        "description": "Save the Home Assistant address (the token goes to `/api/v1/secrets/HA_LONG_LIVED_TOKEN`).",
+        "operationId": "put_ha_connection_api_v1_connections_ha_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HaConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Ha Connection"
+      }
+    },
+    "/api/v1/connections/ha/test": {
+      "post": {
+        "description": "Ask Home Assistant for its version; the result is kept. A wrong token is `NotAllowed`, no answer `Offline`.",
+        "operationId": "test_ha_connection_api_v1_connections_ha_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Test Ha Connection"
       }
     },
     "/api/v1/daytypes": {

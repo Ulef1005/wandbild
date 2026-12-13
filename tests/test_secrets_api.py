@@ -60,6 +60,22 @@ def test_unknown_names_and_bad_values(client):
     assert config_store.state("HA_LONG_LIVED_TOKEN") == "missing"
 
 
+def test_a_lost_key_file_is_503_not_nothing_set(client):
+    config_store.put_secret("HA_LONG_LIVED_TOKEN", SENTINEL)
+    config_store.key_path().write_bytes(b"A" * 43 + b"=")
+    assert client.get("/api/v1/secrets", headers=ADMIN).status_code == 503
+    put = client.put("/api/v1/secrets/HA_LONG_LIVED_TOKEN", json={"value": "new"}, headers=ADMIN)
+    assert put.status_code == 200 and put.json()["state"] == "set"  # saving again under the key now in place heals it
+    assert client.get("/api/v1/secrets", headers=ADMIN).status_code == 200
+
+
+def test_a_broken_plugin_does_not_break_the_list(client, monkeypatch):
+    plugin = app.state.plugins.plugins["calendars"]
+    monkeypatch.setattr(type(plugin), "configured", lambda self: 1 / 0)
+    found = by_name(client)
+    assert {"plugin": "calendars", "stopped": True} in found["HA_LONG_LIVED_TOKEN"]["used_by"]
+
+
 def test_a_value_in_the_environment_counts_as_set(client, monkeypatch):
     monkeypatch.setenv("HA_LONG_LIVED_TOKEN", SENTINEL)
     assert by_name(client)["HA_LONG_LIVED_TOKEN"]["state"] == "set"

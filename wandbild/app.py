@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, config_store, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
+from . import __version__, calendars, callers, config_store, connections, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -382,6 +382,8 @@ def put_secret(name: str, body: SecretValue) -> JSONResponse:
     try:
         config_store.put_secret(name, body.value)
         return JSONResponse(config_store.entry(name, _known_plugins()), headers=NO_STORE)
+    except config_store.Unavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
     except config_store.ConfigError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except sqlite3.Error:
@@ -395,8 +397,45 @@ def delete_secret(name: str) -> JSONResponse:
     try:
         config_store.delete_secret(name)
         return JSONResponse(config_store.entry(name, _known_plugins()), headers=NO_STORE)
+    except config_store.Unavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be written") from None
+
+
+class HaConnection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str
+
+
+@app.get("/api/v1/connections/ha", dependencies=[Depends(require_role("admin", "family"))])
+def get_ha_connection() -> JSONResponse:
+    """The Home Assistant address, whether its token is set, and the last test; never the token."""
+    return JSONResponse(_connection(connections.status), headers=NO_STORE)
+
+
+@app.put("/api/v1/connections/ha", dependencies=[Depends(require_role("admin"))])
+def put_ha_connection(body: HaConnection) -> JSONResponse:
+    """Save the Home Assistant address (the token goes to `/api/v1/secrets/HA_LONG_LIVED_TOKEN`)."""
+    _connection(connections.save_ha_url, body.url)
+    return JSONResponse(_connection(connections.status), headers=NO_STORE)
+
+
+@app.post("/api/v1/connections/ha/test", dependencies=[Depends(require_role("admin"))])
+def test_ha_connection() -> JSONResponse:
+    """Ask Home Assistant for its version; the result is kept. A wrong token is `NotAllowed`, no answer `Offline`."""
+    return JSONResponse(_connection(connections.test_ha), headers=NO_STORE)
+
+
+def _connection(call, *args):
+    try:
+        return call(*args)
+    except config_store.Unavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except config_store.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read or written") from None
 
 
 @app.get("/api/v1/display-types", dependencies=[Depends(caller)])
