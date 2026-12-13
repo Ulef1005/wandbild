@@ -1,6 +1,7 @@
 import { html, render, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
 import { PreviewPane } from './preview-pane.js';
 import { ApiAccess } from './api-access.js';
+import { People } from './people.js';
 import { loadMenu, visibleGroups, resolve, route } from './menu.js';
 
 const tokenKey = 'wandbild-token';
@@ -26,7 +27,7 @@ function Menu({ groups, hash, name, role, onSignOut }) {
 }
 
 // A page with no screen yet shows a placeholder; Preview and Settings are the screens that exist.
-function Page({ groups, hash, token, name, version, theme, chooseTheme, retry }) {
+function Page({ groups, hash, token, name, role, version, theme, chooseTheme, retry }) {
   const { group, page } = resolve(groups, hash);
   if (group.id === 'plan' && page.id === 'preview') {
     return html`<section aria-label=${page.label}><${PreviewPane} token=${token} at=${previewAt} />
@@ -38,6 +39,7 @@ function Page({ groups, hash, token, name, version, theme, chooseTheme, retry })
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
       </select></section>`;
   }
+  if (group.id === 'setup' && page.id === 'people') return html`<${People} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'setup' && page.id === 'api-access') return html`<${ApiAccess} token=${token} me=${name} />`;
   return html`<section aria-label=${page.label}><h2>${page.label}</h2><p class="placeholder">Not built yet.</p></section>`;
 }
@@ -134,7 +136,7 @@ function App() {
       ${groups.length ? html`<${Menu} groups=${visibleGroups(groups, role)} hash=${hash} name=${name} role=${role}
         onSignOut=${() => { save(tokenKey, ''); setToken(''); setVersion('—'); setRole(''); setName(''); }} />` : null}
       <p class="sync" data-state=${state} role="status">${state}</p>
-      ${groups.length ? html`<${Page} groups=${visibleGroups(groups, role)} hash=${hash} token=${token} name=${name}
+      ${groups.length ? html`<${Page} groups=${visibleGroups(groups, role)} hash=${hash} token=${token} name=${name} role=${role}
         version=${version} theme=${theme} chooseTheme=${chooseTheme} retry=${() => setRetry(n => n + 1)} />` : null}
     `}
   </main>`;
