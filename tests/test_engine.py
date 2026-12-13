@@ -612,3 +612,51 @@ def test_an_inline_hold_and_an_upload_hold_name_their_screen():
     shown, clear = playlist.effective(slot, tv, EARLY, {"screens": {}})
     assert shown["screen"] == "upload-" + "ab" * 8 and shown["upload"] == "ab" * 32 and not clear
     assert playlist.effective(slot, {"hold": None}, EARLY) == (slot, False)
+
+
+def test_a_clear_never_removes_a_newer_hold():
+    store.migrate()
+    store.seed({"playlists": {"main": playlist.load_sample()},
+                "tvs": [{"name": "W", "address": "192.0.2.10", "model": "m", "adapter": "frame-2022",
+                         "resolution": "3840x2160", "playlist": "main"}]})
+    store.set_hold(1, {"screen": "tomorrow"}, EARLY + timedelta(minutes=5))
+    old = store.tvs()[0]
+    store.set_hold(1, {"screen": "school-morning"}, EARLY + timedelta(hours=1))  # Show now, after the engine's read
+    assert store.clear_hold(1, None, old["hold"], old["hold_until"]) is False
+    assert store.tvs()[0]["hold"] is not None
+    assert store.clear_hold(1) is True and store.tvs()[0]["hold"] is None
+
+
+def test_a_hold_that_cannot_be_drawn_is_dropped_so_the_plan_returns(world):
+    store.set_hold(1, {"inline": {"template": "my-99", "word": "sea"}}, EARLY + timedelta(hours=1))
+    from wandbild.render import RenderError
+    drawn = world["engine"].render
+
+    def render(slot, tv):
+        if slot["screen"] == "hold":
+            raise RenderError("template my-99 is gone")
+        return drawn(slot, tv)
+
+    world["engine"].render = render
+    tick(world, EARLY)
+    assert rows("check")[-1]["result"] == "failed" and store.tvs()[0]["hold"] is None
+    tick(world, EARLY + timedelta(minutes=1))
+    assert rows("check")[-1]["screen_expected"] == "school-morning" and rows("check")[-1]["result"] == "ok"
+
+
+def test_a_hold_on_a_display_without_a_plan_is_dropped_and_so_is_a_time_without_a_hold(world):
+    hold(until=EARLY + timedelta(hours=3))
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE tvs SET playlist_id=NULL WHERE id=1")
+    tick(world, EARLY)
+    assert store.tvs()[0]["hold"] is None and store.tvs()[0]["hold_until"] is None
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE tvs SET hold_until=? WHERE id=1", ("2026-12-09T07:00:00+01:00",))
+    tv = store.tvs()[0]
+    assert playlist.effective({"kind": "screen"}, tv, EARLY) == ({"kind": "screen"}, True)
+
+
+def test_an_upload_hold_needs_a_real_sha256():
+    slot = {"slot": "Early", "start": "x", "kind": "screen", "screen": "school-morning"}
+    tv = {"hold": '{"upload": "' + "../" * 21 + 'x"}', "hold_until": "2026-12-09T07:00:00+01:00"}
+    assert playlist.effective(slot, tv, EARLY) == (slot, True)

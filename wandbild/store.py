@@ -726,9 +726,15 @@ def set_hold(tv_id: int, hold: dict, until: str | datetime, path: Path | None = 
                            (json.dumps(hold, sort_keys=True), end.isoformat(), tv_id))
 
 
-def clear_hold(tv_id: int, path: Path | None = None) -> None:
+def clear_hold(tv_id: int, path: Path | None = None, hold: str | None = ..., until: str | None = ...) -> bool:
+    """Remove a display's hold. With `hold` and `until` (the values the caller read) only that hold goes: a newer one
+    written since (Show now between the engine's read and this call) stays. True when a row changed."""
+    sql, args = "UPDATE tvs SET hold=NULL, hold_until=NULL WHERE id=?", [tv_id]
+    if hold is not ...:
+        sql += " AND hold IS ? AND hold_until IS ?"
+        args += [hold, until]
     with closing(connect(path)) as connection, connection:
-        connection.execute("UPDATE tvs SET hold=NULL, hold_until=NULL WHERE id=?", (tv_id,))
+        return connection.execute(sql, args).rowcount > 0
 
 
 def set_art_before(tv_id: int, content_id: str, path: Path | None = None) -> None:

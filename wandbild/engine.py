@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import calendars, config_store, playlist, store
+from .render import RenderError
 from .tv import BLACK_ID, BLACK_SCREEN, Factory, Reading, TvError, TvState, implements, is_local
 
 log = logging.getLogger(__name__)
@@ -255,15 +256,19 @@ class Engine:
         body = tv["playlist"]
         row = {"tv_id": tv["id"], "slot": "unknown", "slot_start": now, "day_type": "unknown"}
         if not body:
+            if tv.get("hold") or tv.get("hold_until"):  # no plan to hold a screen in: nothing is left to show later
+                store.clear_hold(tv["id"], self.path, tv.get("hold"), tv.get("hold_until"))
             return None, row
+        held = False
         self._checked = False
         self._unsupported = None
         self._guarded = False  # this pass's skip "normal TV" is written
         try:  # every pass ends in a check row, also when the playlist, the TV, the renderer or the store fails
             slot = playlist.showing(body, now, self.lookup(now))
             slot, ended = playlist.effective(slot, tv, now, body)  # a hold puts its screen in the plan's place
+            held = bool(tv.get("hold")) and not ended
             if ended:
-                store.clear_hold(tv["id"], self.path)
+                store.clear_hold(tv["id"], self.path, tv.get("hold"), tv.get("hold_until"))
                 tv["hold"] = tv["hold_until"] = None
             self._quiet = playlist.gate(slot["kind"], now, self._quiet_windows(tv), None, manual)
             row.update(slot=slot["slot"], slot_start=slot["start"], day_type=slot["day_type"],
@@ -282,6 +287,8 @@ class Engine:
                 return self._result, row
             if not isinstance(error, TvError):
                 log.exception("engine pass failed for TV %s", tv["name"])
+            if held and isinstance(error, RenderError):  # a hold that cannot be drawn is dropped: the plan shows next
+                store.clear_hold(tv["id"], self.path, tv.get("hold"), tv.get("hold_until"))
             self._log(row, "check", "failed", reason=f"{type(error).__name__}: {error}"[:200])
         return self._result, row
 

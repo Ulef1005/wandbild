@@ -173,7 +173,7 @@ def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> t
     the plan no longer has, damaged text) and the caller should remove it. An off slot always wins."""
     raw = tv.get("hold")
     if not raw:
-        return slot, False
+        return slot, bool(tv.get("hold_until"))  # a time without a hold is a partial write: drop it
     try:
         until = datetime.fromisoformat(tv["hold_until"])
         held = json.loads(raw)
@@ -190,7 +190,7 @@ def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> t
                      "template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
         elif "upload" in held:
             sha = held["upload"]
-            if not (isinstance(sha, str) and len(sha) == 64):
+            if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):
                 return slot, True
             shown = {"screen": f"upload-{sha[:16]}", "title": "Show now", "sources": [], "picture": None,
                      "html": None, "template": None, "blocks": None, "word": None, "upload": sha}
