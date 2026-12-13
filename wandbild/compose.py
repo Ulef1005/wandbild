@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 KEEP_PAGES = 24 * 3600  # seconds a screen's older composed page is kept
 _preview_lock = threading.Lock()
+RENDER_WAIT = 15  # seconds a render waits for the one before it
 SHEET = ("sheet-1", "sheet-2", "school-morning")  # every block once, for the maintainer's one approval
 STYLES = ("tokens/tokens.css", "tokens/wandbild-tokens.css", "components/components.css", "components/blocks.css")
 DataFor = Callable[[str], blocks.Part]
@@ -232,11 +233,20 @@ class Composer:
 def preview(layout_id: str | list[str], runner, source: str, day: date, resolution: str = "1920x1080") -> bytes:
     """A layout (or the sheet's walls) rendered from live or sample data for a person to look at: it never changes
     which vault picture a block keeps, and its files are not kept. Raises render.RenderError."""
+    name = "sheet" if isinstance(layout_id, (list, tuple)) else "preview"  # never from the request: its own folder
+    return render_slot({"screen": name, "layout": layout_id, "start": day.isoformat()}, runner, source, resolution)
+
+
+def render_slot(slot: dict, runner, source: str = "live", resolution: str = "1920x1080") -> bytes:
+    """One slot's screen (an html page of design/, a layout or a template) rendered for a person to look at, from
+    live or sample data. Nothing is stored: no vault picture is remembered and no file is kept. One at a time in
+    this process: one Chromium beside the engine's. Raises render.RenderError."""
     from . import render  # render imports store only; imported here so compose stays importable without it
     parent = store.state_dir() / "preview"
     parent.mkdir(parents=True, exist_ok=True)
-    name = "sheet" if isinstance(layout_id, (list, tuple)) else "preview"  # never from the request: its own folder
-    with _preview_lock:  # one preview at a time in this process: one Chromium beside the engine's
+    if not _preview_lock.acquire(timeout=RENDER_WAIT):  # a queue of renders never holds every worker thread
+        raise render.RenderError("another render is running")
+    try:  # one preview at a time in this process: one Chromium beside the engine's
         for stale in parent.iterdir():  # a preview killed mid-render left its folder: gone after an hour
             try:
                 if stale.is_dir() and time.time() - stale.stat().st_mtime > 3600:
@@ -246,11 +256,12 @@ def preview(layout_id: str | list[str], runner, source: str, day: date, resoluti
         state = Path(tempfile.mkdtemp(dir=parent))  # its own folder: another process's preview never touches it
         try:
             composer = Composer(runner_data(runner, source), remember=False, state=state)
-            file = render.Renderer(state, composer=composer)(
-                {"screen": name, "layout": layout_id, "start": day.isoformat()}, {"resolution": resolution})
+            file = render.Renderer(state, composer=composer)(slot, {"resolution": resolution})
             return file.read_bytes()
         finally:  # a preview keeps nothing: its page holds family data
             shutil.rmtree(state, ignore_errors=True)
+    finally:
+        _preview_lock.release()
 
 
 def main(argv: list[str] | None = None) -> int:

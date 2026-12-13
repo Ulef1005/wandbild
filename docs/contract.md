@@ -166,6 +166,10 @@ Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the 
 
 200 `text/html`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. The web screen's page: a static shell that holds no token and no display id and needs no login. Its script reads the display token from its own address, the fragment (`#token=…` or `#…`) or, for a device that cannot set one, `?token=`, takes the id from the path, and fetches `/api/v1/displays/{id}/picture` every 30 s with `Authorization: Bearer` and `If-None-Match`, so an unchanged picture costs a 304. It shows the picture full screen on black, and one line of text when the token is not valid, there is no picture yet, or the connection fails. The fragment is never sent to a server; a `?token=` is, but is kept out of the log.
 
+## Render: GET and POST /api/v1/displays/{id}/render
+
+A picture of what a display shows, for the editor to look at; stored nowhere (no row, no file, no vault pick). Query `at` (ISO date and time, default now). `GET` (admin, family) renders the screen the display's plan shows at `at`, from live data. `POST` (admin only) takes a draft plan as the body, runs the plan check first (422 with the reason, nothing rendered) and renders the screen the draft would show on that display. 200 `image/jpeg`, `Cache-Control: no-store`, at the display's resolution. 404 for an unknown or retired display; 409 when the display has no plan or the plan shows art mode or off at `at` (no screen of ours); 413 for a draft over 256 KiB (by its declared length); 422 for an unreadable `at`; 503 when the screen cannot be rendered or another render has run for 15 seconds, without the reason. A display's own token is 403, no token 401. One render runs at a time in the process, the same one as the layout previews.
+
 ## Plans: GET and PUT /api/v1/plans/{name}, POST /api/v1/displays/{id}/plan/own
 
 - `GET /api/v1/plans/{name}` (admin, family): the stored plan as the playlist file reads it (`slots`, `screens`, `playlist`, `note`); 404 for an unknown name. `Cache-Control: no-store`.

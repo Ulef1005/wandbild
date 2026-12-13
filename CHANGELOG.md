@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Render route: `GET /api/v1/displays/{id}/render?at=` (admin, family) and `POST` with a draft plan (admin) return a JPEG of what the display shows, stored nowhere (#14).
+
 - Plans by name at `GET` and `PUT /api/v1/plans/{name}`, and `POST /api/v1/displays/{id}/plan/own` for a display's own copy (#12): a plan the check refuses is 422 and nothing is stored.
 
 - `GET /api/v1/preview?display={id}` shows that display's plan (#12); without it the first display's, as before. `GET /daytypes` takes no display: its rules are house-wide.
