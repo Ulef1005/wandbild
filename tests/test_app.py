@@ -152,7 +152,7 @@ def test_preview_takes_the_day_types_from_stored_calendars():
     with TestClient(app) as client:
         response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
     entry = response.json()["timeline"][0]
-    assert (entry["screen"], entry["day_type"]) == ("art-mode", "Free day")
+    assert (entry["screen"], entry["day_type"]) == ("art-mode", "Day off")  # no Day off column: the Free day's cell
     assert entry["children"] == {"Ada": "day-off", "Ben": "day-off"}
 
 

@@ -490,3 +490,31 @@ def test_a_display_caller_needs_a_tv_and_no_person(isolated_db):
         with pytest.raises(sqlite3.IntegrityError):  # an unknown role
             _caller(connection, "a2", role="root", token="h")
         _caller(connection, "anna", role="family", token="i", person_id=1)
+
+
+def test_slots_per_day_type_need_free_day_and_ascending_starts():
+    plan = playlist.load_sample()
+    store.check_playlist(dict(plan, slots={"Free day": plan["slots"], "School day": plan["slots"]}))
+    with pytest.raises(ValueError, match="Free day"):
+        store.check_playlist(dict(plan, slots={"School day": plan["slots"]}))
+    backwards = list(reversed(plan["slots"]))
+    with pytest.raises(ValueError, match="School day need distinct"):
+        store.check_playlist(dict(plan, slots={"Free day": plan["slots"], "School day": backwards}))
+
+
+def test_a_column_or_map_without_free_day_is_refused():
+    plan = json.loads(json.dumps(playlist.load_sample()))
+    del plan["playlist"]["Free day"]
+    with pytest.raises(ValueError, match="Free day"):
+        store.check_playlist(plan)
+    plan = json.loads(json.dumps(playlist.load_sample()))
+    plan["playlist"]["School day"]["Evening"] = {"School day": "tomorrow"}
+    with pytest.raises(ValueError, match="needs Free day"):
+        store.check_playlist(plan)
+
+
+def test_a_screen_without_the_keys_the_plan_reads_is_refused():
+    plan = json.loads(json.dumps(playlist.load_sample()))
+    del plan["screens"]["tomorrow"]["picture"]
+    with pytest.raises(ValueError, match="picture"):
+        store.check_playlist(plan)
