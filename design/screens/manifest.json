@@ -760,6 +760,40 @@
       "built": false
     },
     {
+      "id": "AD36",
+      "folder": "49-admin-slot-plan-no-plan",
+      "screen": "Admin app: Slot plan",
+      "state": "a display without a plan: use the plan of another display",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD37",
+      "folder": "50-admin-slot-plan-no-plan-family",
+      "screen": "Admin app: Slot plan",
+      "state": "a display without a plan, Family view: the note only",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",
