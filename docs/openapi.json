@@ -2499,6 +2499,50 @@
       }
     },
     "/api/v1/templates/{template_id}": {
+      "delete": {
+        "description": "Delete a saved template. Every screen that named it shows the whole-screen art instead (`template: \"art\"`, no\nblocks, the same `word`). 200 `{\"id\", \"used_by\"}`: the screens that changed, as `GET /templates/{id}` lists them.\nA shipped template is 409, an unknown id 404; if a rewritten plan would fail its check nothing changes (409 with\n`used_by`).",
+        "operationId": "delete_template_api_v1_templates__template_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "a shipped template, or a plan the rewrite would break"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Template"
+      },
       "get": {
         "description": "One template, shipped or saved: `{id, name, shipped, body, used_by}` (a saved one also `created_at` and\n`updated_at`). `used_by` lists where the template is used: one entry per screen with its plan, the slots that show\nit (`{day_type, slot}`) and the displays that show the plan.",
         "operationId": "read_template_api_v1_templates__template_id__get",

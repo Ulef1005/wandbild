@@ -425,6 +425,8 @@ def template_use(template_id: str, connection: sqlite3.Connection) -> list[dict]
                     continue
                 slots = []
                 for kind, column in body["playlist"].items():  # the columns as written: a type without one shows Free day's
+                    if not isinstance(column, dict):
+                        continue  # an extra key of the plan is no column
                     for slot, cell in column.items():
                         if screen_id in (cell.values() if isinstance(cell, dict) else [cell]):
                             slots.append({"day_type": kind, "slot": slot})
@@ -523,6 +525,51 @@ def change_template(template_id: str, name: str, body: dict, path: Path | None =
         if broken:
             raise TemplateBreaksPlans([use for use in uses if use["plan"] in broken])  # the with-block rolls back
         return {**_saved_row(number, connection), "used_by": uses}
+
+
+def delete_template(template_id: str, path: Path | None = None) -> list[dict]:
+    """Delete a saved template and give every screen that named it the whole-screen art (`template: "art"`, no
+    blocks, the same `word`), all in one transaction. Returns what changed, as `template_use` lists it (plan,
+    screen, slots, displays). KeyError for an id that is no saved template. TemplateBreaksPlans, with nothing
+    changed, when a plan that resolved before would fail the plan check after the rewrite, or when a plan's text
+    names the id and cannot be read (it could not be rewritten). A plan that was already broken for another reason is
+    rewritten all the same and does not stop the delete."""
+    from . import templates
+    if not templates.SAVED.fullmatch(template_id):
+        raise KeyError(template_id)
+    number = int(template_id[3:])
+    with closing(connect(path)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if connection.execute("SELECT 1 FROM templates WHERE id = ?", (number,)).fetchone() is None:
+            raise KeyError(template_id)
+        uses = template_use(template_id, connection)
+        rewrites, failed = [], []
+        for plan, text in connection.execute("SELECT name, body FROM playlists ORDER BY id").fetchall():
+            try:
+                body = json.loads(text)
+                screens = [screen for screen in body["screens"].values()
+                           if isinstance(screen, dict) and screen.get("template") == template_id]
+            except (TypeError, ValueError, KeyError, AttributeError):
+                if json.dumps(template_id) in text:  # it names the id and cannot be read, so it cannot be rewritten
+                    failed.append({"plan": plan, "screen": None, "slots": [], "displays": []})
+                continue
+            if not screens:
+                continue
+            was_fine = _resolves(body, connection)
+            for screen in screens:
+                screen["template"] = "art"
+                screen.pop("blocks", None)
+            rewrites.append((plan, body, was_fine))
+        connection.execute("DELETE FROM templates WHERE id = ?", (number,))
+        for plan, body, was_fine in rewrites:
+            if was_fine and not _resolves(body, connection):
+                failed += [use for use in uses if use["plan"] == plan]
+                continue
+            connection.execute("UPDATE playlists SET body = ? WHERE name = ?",
+                               (json.dumps(body, ensure_ascii=False, allow_nan=False), plan))
+        if failed:
+            raise TemplateBreaksPlans(failed)  # the with-block rolls the delete and every rewrite back
+        return uses
 
 
 def _resolves(plan_body: dict, connection: sqlite3.Connection) -> bool:
