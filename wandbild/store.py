@@ -211,7 +211,14 @@ def migration_6(connection: MigrationConnection) -> None:
             updated_at TEXT NOT NULL)""")
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6]
+def migration_7(connection: MigrationConnection) -> None:
+    """Quiet hours and the hold of a display (#83, #84): three nullable columns, nothing copied. `quiet_hours` is
+    `HH:MM-HH:MM`; `hold` and `hold_until` are read by the hold slice."""
+    for column in ("quiet_hours", "hold", "hold_until"):
+        connection.execute(f"ALTER TABLE tvs ADD COLUMN {column} TEXT")
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7]
 
 
 def migrate(path: Path | None = None) -> None:

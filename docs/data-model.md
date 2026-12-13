@@ -34,6 +34,9 @@ Writer: the seed command; `art_before` the engine.
 - `playlist_id`: INTEGER; the TV's playlist.
 - `art_before`: TEXT; the TV's own art content ID last seen in Art Mode, the way back after our screen.
 - `retired_at`: TEXT; set when a display is removed (migration 4, #9); its rows stay for the log.
+- `quiet_hours`: TEXT, nullable (migration 7, #83); the display's own quiet-hours window `HH:MM-HH:MM`, Europe/Vienna; null means the house window applies. Writer: none yet; the route comes with #83 slice 3.
+- `hold`: TEXT, nullable (migration 7, #84); the display's hold, read by the hold slice. Writer: none yet.
+- `hold_until`: TEXT, nullable (migration 7, #84); when the hold ends. Writer: none yet.
 
 ### pictures (migration 2)
 
