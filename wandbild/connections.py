@@ -65,7 +65,7 @@ def _state(name: str, path: Path | None) -> str:
     """The secret's state; `unreadable` when a saved value cannot be read, so a save that worked still answers 200."""
     try:
         return config_store.state(name, path)
-    except config_store.Unreadable:
+    except config_store.Undecryptable:
         return "unreadable"
 
 
@@ -86,6 +86,8 @@ def test_ha(path: Path | None = None, now=None) -> dict:
                 error, version = "BadAnswer", None  # the answer is the remote's text: it is shown, so it is bounded
         except http.FetchError as failure:
             error = _kind(failure)
+        except config_store.ConfigError:
+            raise
         except ValueError:  # not JSON, not text, or larger than the limit
             error = "BadAnswer"
     result = {"at": (now or datetime.now(timezone.utc)).isoformat(), "ok": error is None, "version": version,
@@ -110,13 +112,11 @@ def save_ai(provider: object, model: object, base_url: object, path: Path | None
     address = check_url(base_url) if base_url else None
     if provider == "on-device" and not address:
         raise config_store.ConfigError("on-device needs the address of the local server")
-    config_store.delete_setting(AI_RESULT, path)  # a result belongs to the settings it tested
-    config_store.put_setting(AI_PROVIDER, provider, path)
-    config_store.put_setting(AI_MODEL, model, path)
-    if address:
-        config_store.put_setting(AI_BASE_URL, address, path)
-    else:
-        config_store.delete_setting(AI_BASE_URL, path)
+    wanted = {AI_PROVIDER: provider, AI_MODEL: model, **({AI_BASE_URL: address} if address else {})}
+    changed = any(config_store.get(key, path) != value for key, value in wanted.items()) \
+        or (not address and config_store.get(AI_BASE_URL, path) is not None)
+    # one transaction: the provider, model and address never mix old and new; a result belongs to what it tested
+    config_store.apply_settings(wanted, ((AI_RESULT,) if changed else ()) + (() if address else (AI_BASE_URL,)), path)
 
 
 def ai_status(path: Path | None = None) -> dict:
@@ -132,10 +132,11 @@ def ai_status(path: Path | None = None) -> dict:
 def test_ai(path: Path | None = None, now=None) -> dict:
     """List the provider's models with the saved key; store and return `{at, ok, model_listed, error}`.
     `model_listed` is whether the chosen model is in the answer (null when the answer has no list)."""
-    config_store.state(AI_KEY, path)  # Unreadable (a 503) before anything is stored
     provider, model = config_store.get(AI_PROVIDER, path), config_store.get(AI_MODEL, path)
+    if provider != "on-device":
+        config_store.state(AI_KEY, path)  # Unreadable (a 503) before anything is stored; on-device never reads the key
     base = config_store.get(AI_BASE_URL, path) or PROVIDERS.get(provider or "")
-    key = config_store.get(AI_KEY, path)
+    key = config_store.get(AI_KEY, path) if provider != "on-device" else None  # a hosted key never goes to a local address
     listed, error = None, None
     if not provider or not model or not base or (provider != "on-device" and not key):
         error = "NotSet"
@@ -151,6 +152,8 @@ def test_ai(path: Path | None = None, now=None) -> dict:
                 listed = any(isinstance(item, dict) and item.get("id") == model for item in items)
         except http.FetchError as failure:
             error = _kind(failure)
+        except config_store.ConfigError:
+            raise
         except ValueError:
             error = "BadAnswer"
     result = {"at": (now or datetime.now(timezone.utc)).isoformat(), "ok": error is None, "model_listed": listed,

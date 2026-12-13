@@ -25,7 +25,7 @@ A secret is kept encrypted (ADR 0015) and read through one resolver: a value sav
 
 - `GET /api/v1/connections/ai` (admin, family): `{provider, model, base_url, key, last_test}`; `key` is the state of `AI_API_KEY`. Never the key.
 - `PUT /api/v1/connections/ai` (admin) with `{provider, model, base_url?}`: `provider` is `anthropic`, `openrouter` or `on-device`; `model` is 1 to 100 letters, digits and `. _ : / @ -`; `base_url` is an optional address (a test server, or the on-device server, which needs one). 422 for anything else. The key is saved with `PUT /api/v1/secrets/AI_API_KEY`; its `used_by` is `tagging`.
-- `POST /api/v1/connections/ai/test` (admin): lists the provider's models with the saved key (no redirect) and keeps and returns `{at, ok, model_listed, error}`. `model_listed` says whether the chosen model is in the list, or null when the answer has no list. `error` is null, `NotSet` (hosted providers need a key), `Offline`, `NotAllowed`, `RateLimited`, `ServerError`, `HTTPFailed` or `BadAnswer`. Family gets 403 on both writes.
+- `POST /api/v1/connections/ai/test` (admin): lists the provider's models with the saved key (no redirect) and keeps and returns `{at, ok, model_listed, error}`. `model_listed` says whether the chosen model is in the list, or null when the answer has no list. On-device never sends a key, saved or not. `error` is null, `NotSet` (hosted providers need a key), `Offline`, `NotAllowed`, `RateLimited`, `ServerError`, `HTTPFailed` or `BadAnswer`. Family gets 403 on both writes.
 
 ## People
 

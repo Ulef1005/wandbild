@@ -86,9 +86,33 @@ def test_on_device_needs_an_address_but_no_key(client, stub):
     bad = client.put("/api/v1/connections/ai", json={"provider": "on-device", "model": "m"}, headers=ADMIN)
     assert bad.status_code == 422
     assert client.post("/api/v1/connections/ai/test", headers=ADMIN).json()["error"] == "NotSet"
-    config_store.put_secret("AI_API_KEY", KEY)  # the stub wants one; on-device sends it only when saved
     configure(client, "on-device", "model-a", stub, key=None)
-    assert client.post("/api/v1/connections/ai/test", headers=ADMIN).json()["ok"] is True
+    assert client.post("/api/v1/connections/ai/test", headers=ADMIN).json()["error"] == "NotAllowed"  # the stub wants a key
+
+
+def test_on_device_never_sends_a_saved_hosted_key(client, stub):
+    configure(client, "openrouter", "model-a", stub)  # a hosted key is saved
+    configure(client, "on-device", "model-a", stub, key=None)
+    client.post("/api/v1/connections/ai/test", headers=ADMIN)
+    assert KEY not in json.dumps(Stub.seen[-1]) and "authorization" not in Stub.seen[-1][1]
+
+
+def test_saving_the_same_settings_keeps_the_result_and_a_change_clears_it(client, stub):
+    configure(client, "anthropic", "model-a", stub)
+    client.post("/api/v1/connections/ai/test", headers=ADMIN)
+    same = {"provider": "anthropic", "model": "model-a", "base_url": stub}
+    assert client.put("/api/v1/connections/ai", json=same, headers=ADMIN).json()["last_test"] is not None
+    changed = client.put("/api/v1/connections/ai", json={**same, "model": "model-b"}, headers=ADMIN).json()
+    assert changed["last_test"] is None and changed["model"] == "model-b"
+    cleared = client.put("/api/v1/connections/ai", json={"provider": "anthropic", "model": "model-b"}, headers=ADMIN).json()
+    assert cleared["base_url"] is None
+
+
+def test_an_unused_lost_key_does_not_block_the_on_device_test(client, stub):
+    config_store.put_secret("AI_API_KEY", KEY)
+    config_store.key_path().write_bytes(b"A" * 43 + b"=")
+    configure(client, "on-device", "model-a", stub, key=None)
+    assert client.post("/api/v1/connections/ai/test", headers=ADMIN).status_code == 200
 
 
 def test_not_set_without_a_key_for_a_hosted_provider(client, stub):

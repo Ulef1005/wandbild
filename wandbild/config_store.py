@@ -34,6 +34,10 @@ class Unreadable(sqlite3.Error):
     environment value that the saved one was meant to replace."""
 
 
+class Undecryptable(Unreadable):
+    """A saved secret exists but the key file cannot open it (lost or changed)."""
+
+
 class ConfigError(ValueError):
     """A name or value that cannot be kept."""
 
@@ -73,12 +77,12 @@ def _make_key(path: Path) -> None:
     """Write the key to a private part file, then link it into place: the key file is never seen half written, and a
     process that loses the race keeps the winner's key (os.link fails when the file exists)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    for stale in path.parent.glob(f"{path.name}.*.part"):  # left by a killed run
-        try:
+    try:
+        for stale in path.parent.glob(f"{path.name}.*.part"):  # left by a killed run
             if time.time() - stale.stat().st_mtime > 3600:
                 stale.unlink()
-        except OSError:
-            pass
+    except OSError:
+        pass
     part = path.with_name(f"{path.name}.{secrets.token_hex(8)}.part")  # this call's own name: never another's
     made = False
     try:
@@ -148,7 +152,7 @@ def _secret(name: str, path: Path | None) -> str | None:
     except (InvalidToken, UnicodeDecodeError):
         pass
     log.warning("a saved secret cannot be decrypted (key file lost or changed): answered as not set")
-    raise Unreadable("undecryptable")
+    raise Undecryptable("undecryptable")
 
 
 def get(name: str, path: Path | None = None) -> str | None:
@@ -211,6 +215,23 @@ def put_setting(key: str, value: str, path: Path | None = None) -> None:
         connection.execute("INSERT INTO settings(key, value, updated_at) VALUES (?,?,?) "
                            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
                            (key, value, _now()))
+
+
+def apply_settings(values: dict, remove: tuple = (), path: Path | None = None) -> None:
+    """Several plain settings in one transaction: all of them change, or none."""
+    checked = {check_name(key): check_value(value) for key, value in values.items()}
+    names = [check_name(key) for key in remove]
+    _needs_store(path)
+    with closing(store.connect(path)) as connection, connection:
+        for key in checked:
+            if connection.execute("SELECT 1 FROM secrets WHERE name=?", (key,)).fetchone():
+                raise ConfigError("this name holds a secret: it is never saved as a plain setting")
+        for key, value in checked.items():
+            connection.execute("INSERT INTO settings(key, value, updated_at) VALUES (?,?,?) "
+                               "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                               (key, value, _now()))
+        for key in names:
+            connection.execute("DELETE FROM settings WHERE key=?", (key,))
 
 
 def delete_setting(key: str, path: Path | None = None) -> bool:
