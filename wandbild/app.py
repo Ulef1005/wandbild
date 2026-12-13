@@ -957,17 +957,17 @@ def put_daytype_rules(body: DaytypeRules) -> JSONResponse:
 
 
 @app.get("/api/v1/preview", dependencies=[Depends(caller)])
-def preview(hours: int = 12, at: datetime | None = None):
-    """The coming slots with their screens, from the stored playlist (the first TV's), or the sample while none
-    is stored; the day types come from the calendars, which this may read again from Home Assistant when
-    they are older than 6 hours."""
+def preview(hours: int = 12, at: datetime | None = None, display: int | None = None):
+    """The coming slots with their screens, from the stored playlist (the first TV's, or the live display `display`'s),
+    or the sample while none is stored; the day types come from the calendars, which this may read again from Home
+    Assistant when they are older than 6 hours."""
     if hours not in playlist.HOURS:
         raise HTTPException(status_code=422, detail=f"hours must be one of {playlist.HOURS}")
     try:
         at = playlist.local(at) if at else datetime.now(playlist.TZ)
         body, timeline = SAMPLE, None
         try:
-            stored = store.preview_playlist()
+            stored = store.preview_playlist() if display is None else store.display_playlist(display)
             if stored:
                 timeline = playlist.timeline(stored, at, hours, calendars.load())
                 body = stored
@@ -981,6 +981,8 @@ def preview(hours: int = 12, at: datetime | None = None):
             entry.pop("layout", None)  # likewise the layout file a screen is composed from
             for key in ("template", "blocks", "word"):  # and the template, cell blocks and art word of one (#14)
                 entry.pop(key, None)
+    except store.NoSuchDisplay:
+        raise HTTPException(status_code=404, detail="no such display") from None
     except OverflowError:  # a time at the very edge of the calendar
         raise HTTPException(status_code=422, detail="at is out of range") from None
     return {

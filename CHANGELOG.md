@@ -4,6 +4,8 @@
 
 - Plans by name at `GET` and `PUT /api/v1/plans/{name}`, and `POST /api/v1/displays/{id}/plan/own` for a display's own copy (#12): a plan the check refuses is 422 and nothing is stored.
 
+- `GET /api/v1/preview?display={id}` shows that display's plan (#12); without it the first display's, as before. `GET /daytypes` takes no display: its rules are house-wide.
+
 - The house's calendars and day-type rules at `GET` and `PUT /api/v1/daytypes/rules` (#11): the admin changes them without a file edit; a calendar names a Home Assistant entity or an environment variable, and a raw URL is refused with 422.
 
 - Plug-in gallery at `GET /preview/gallery` (#88): one card per plug-in with its sizes, hosts, reads and sample data; a plug-in that does not load is a red card, and the check fails on it.

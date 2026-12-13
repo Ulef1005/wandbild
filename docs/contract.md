@@ -69,7 +69,7 @@ The one-time setup link (#5): how the first person of an install becomes Admin o
 
 ## GET /api/v1/preview
 
-Changes no data of its own, apart from the caller's last-used time; it may start a new read of the school calendars from Home Assistant, which stores them after the answer, and never waits for it. Query: `hours` (3, 12 or 24, default 12) and `at` (ISO date and time; without an offset it is local time, Europe/Vienna; default now). Any other `hours` or an unreadable `at` returns 422. 200 JSON:
+Changes no data of its own, apart from the caller's last-used time; it may start a new read of the school calendars from Home Assistant, which stores them after the answer, and never waits for it. Query: `hours` (3, 12 or 24, default 12), `at` (ISO date and time; without an offset it is local time, Europe/Vienna; default now) and `display` (a live display's id: the timeline of that display's plan instead of the first display's; 404 for an unknown or retired display, and the sample with `"sample": true` for a display with no plan). Any other `hours` or an unreadable `at` returns 422. 200 JSON:
 
 ```json
 {"at": "2026-12-09T06:30:00+01:00", "hours": 12, "sample": true,
