@@ -54,6 +54,36 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "NewCaller": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "NewCaller",
+        "type": "object"
+      },
       "NewDisplay": {
         "additionalProperties": false,
         "properties": {
@@ -154,6 +184,111 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/callers": {
+      "get": {
+        "description": "The admin and family callers (a display's token is managed under its display), revoked ones included with\n`revoked_at`. Never a token.",
+        "operationId": "list_callers_api_v1_callers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Callers"
+      },
+      "post": {
+        "description": "A new admin or family caller; its `token` is in this answer only. 409 for a name a live caller holds, 422 for\na role other than admin or family.",
+        "operationId": "create_caller_api_v1_callers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCaller"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Caller"
+      }
+    },
+    "/api/v1/callers/{caller_id}": {
+      "delete": {
+        "description": "Revoke a live admin or family caller: its token stops working at once. 404 for an unknown, already revoked or\ndisplay caller; 409 for the last live Admin.",
+        "operationId": "revoke_caller_api_v1_callers__caller_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caller_id",
+            "required": true,
+            "schema": {
+              "title": "Caller Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Caller"
+      }
+    },
     "/api/v1/daytypes": {
       "get": {
         "description": "Each child's day type and the TV's for the coming days (#11, WF07), with each calendar's state. Read\nthrough calendars.load, so the request never waits for a calendar: it gets the data there is.",
