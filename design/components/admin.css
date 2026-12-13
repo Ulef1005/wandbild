@@ -179,3 +179,9 @@ tr.gone td{color:var(--tw-text-muted)}
 
 .rules{list-style:none;margin:0;padding:0}.rule{display:grid;grid-template-columns:44px 28px 1fr auto;gap:var(--tw-s-2);align-items:center;background:var(--tw-surface);border:1px solid var(--tw-divider);border-bottom:0;padding:var(--tw-s-1) var(--tw-s-2)}.rule:last-child{border-bottom:1px solid var(--tw-divider)}.rule.sel{outline:2px solid var(--tw-text);outline-offset:-2px}.rule b,.rule .muted{display:block}.rn{font-weight:800;text-align:center}
 @media(max-width:720px){.rule{grid-template-columns:44px 24px 1fr}.rule>.row{grid-column:1/-1}table.cals thead{display:none}table.cals,table.cals tbody,table.cals tr,table.cals td{display:block}table.cals td[data-l]::before{content:attr(data-l) ": ";font-weight:800}table.cals tr{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2) 0}}
+
+/* Preview (#15): one row per slot, the rendered screen beside its reasons */
+.pvl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--tw-s-3)}
+.pv{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--tw-s-3);padding:var(--tw-s-3);background:var(--tw-surface);border:1px solid var(--tw-divider)}
+@media(min-width:900px){.pv{grid-template-columns:320px minmax(0,1fr)}}
+.pv h3{margin:0 0 var(--tw-s-1);font-size:var(--tw-fs-h3,1.125rem)}.pv p{margin:0 0 var(--tw-s-1)}.pv.off{border-style:dashed}

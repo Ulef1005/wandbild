@@ -692,6 +692,74 @@
       "built": false
     },
     {
+      "id": "AD32",
+      "folder": "45-admin-preview",
+      "screen": "Admin app: Preview",
+      "state": "normal, with a quiet-hours note",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD33",
+      "folder": "46-admin-preview-hold",
+      "screen": "Admin app: Preview",
+      "state": "a hold is on",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD34",
+      "folder": "47-admin-preview-no-picture",
+      "screen": "Admin app: Preview",
+      "state": "no picture matches a slot",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD35",
+      "folder": "48-admin-preview-loading",
+      "screen": "Admin app: Preview",
+      "state": "loading",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",
