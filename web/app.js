@@ -1,6 +1,7 @@
 import { html, render, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { PreviewPane } from './preview-pane.js';
 import { ApiAccess } from './api-access.js';
+import { Displays } from './displays.js';
 import { People } from './people.js';
 import { Settings } from './settings.js';
 import { loadMenu, visibleGroups, resolve, route } from './menu.js';
@@ -47,6 +48,7 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
       </select></section><//>`;
   }
   if (group.id === 'setup' && page.id === 'people') return html`<${People} token=${token} canEdit=${role === 'admin'} selfId=${personId} />`;
+  if (group.id === 'setup' && page.id === 'displays') return html`<${Displays} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'setup' && page.id === 'api-access') return html`<${ApiAccess} token=${token} me=${name} />`;
   return html`<section aria-label=${page.label}><h2>${page.label}</h2><p class="placeholder">Not built yet.</p></section>`;
 }
