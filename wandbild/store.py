@@ -443,11 +443,16 @@ class TemplateBreaksPlans(Exception):
 
 
 def _saved_row(number: int, connection: sqlite3.Connection) -> dict | None:
+    """The saved template `number`, or None. A row whose body is no JSON is a damaged store (sqlite3.DatabaseError)."""
     row = connection.execute("SELECT id, name, body, created_at, updated_at FROM templates WHERE id = ?",
                              (number,)).fetchone()
     if row is None:
         return None
-    return {"id": f"my-{row[0]}", "name": row[1], "body": json.loads(row[2]), "created_at": row[3], "updated_at": row[4]}
+    try:
+        body = json.loads(row[2])
+    except (TypeError, ValueError):
+        raise sqlite3.DatabaseError(f"the body of template my-{row[0]} is not JSON") from None
+    return {"id": f"my-{row[0]}", "name": row[1], "body": body, "created_at": row[3], "updated_at": row[4]}
 
 
 def saved_template(template_id: str, path: Path | None = None) -> dict | None:
@@ -456,40 +461,48 @@ def saved_template(template_id: str, path: Path | None = None) -> dict | None:
     if not templates.SAVED.fullmatch(template_id):
         return None
     with closing(connect(path)) as connection:
-        try:
-            return _saved_row(int(template_id[3:]), connection)
-        except ValueError:  # a body that is no JSON
-            return None
+        return _saved_row(int(template_id[3:]), connection)
+
+
+def template_input(name: object, body: object) -> str:
+    """The name, trimmed, of a template that may be saved; ValueError for a name outside 1 to 60 characters, a body
+    `templates.check` refuses or a plug-in's `area` body."""
+    from . import templates
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
+        raise ValueError("a template's name is 1 to 60 characters")
+    templates.check(body, "template")
+    if "area" in body:
+        raise ValueError("a plug-in's own area cannot be saved as a template")
+    return name.strip()
+
+
+def _name_taken(name: str, connection: sqlite3.Connection, own: int | None = None) -> bool:
+    """Whether another saved template has this name, whatever its case (SQLite's NOCASE folds ASCII only)."""
+    return any(other != own and existing.casefold() == name.casefold()
+               for other, existing in connection.execute("SELECT id, name FROM templates"))
 
 
 def add_template(name: str, body: dict, path: Path | None = None) -> dict:
-    """Save a template under a new `my-<n>` id. ValueError for a body `templates.check` refuses, an area template, a
-    blank name or a name another saved template has (whatever its case)."""
-    from . import templates
-    name = _template_name(name)
-    templates.check(body, "template")
-    if "area" in body:
-        raise ValueError("a plug-in's own area cannot be saved as a template")
+    """Save a template under a new `my-<n>` id and return it as `saved_templates` lists it, plus `used_by` (empty).
+    ValueError as for `template_input`, or for a name another saved template has."""
+    name = template_input(name, body)
     now = datetime.now(UTC).isoformat()
     with closing(connect(path)) as connection, connection:
-        try:
-            cursor = connection.execute(
-                "INSERT INTO templates(name, body, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                (name, json.dumps(body, sort_keys=True), now, now))
-        except sqlite3.IntegrityError:
-            raise ValueError(f"a template named {name!r} already exists") from None
-        return _saved_row(cursor.lastrowid, connection)
+        connection.execute("BEGIN IMMEDIATE")
+        if _name_taken(name, connection):
+            raise ValueError(f"a template named {name!r} already exists")
+        cursor = connection.execute("INSERT INTO templates(name, body, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                                    (name, json.dumps(body, sort_keys=True), now, now))
+        return {**_saved_row(cursor.lastrowid, connection), "used_by": []}
 
 
 def change_template(template_id: str, name: str, body: dict, path: Path | None = None) -> dict:
-    """Replace a saved template's name and body. KeyError for an id that is no saved template; ValueError as for
-    `add_template`; TemplateBreaksPlans, with the row left as it was, when a plan that resolved before would not
-    resolve now. A plan that was already broken for another reason is not counted."""
+    """Replace a saved template's name and body and return it as `add_template` does, with its `used_by` from the same
+    transaction. KeyError for an id that is no saved template; ValueError as for `add_template`;
+    TemplateBreaksPlans, with the row left as it was, when a plan that resolved before would not resolve now. A plan
+    that was already broken for another reason is not counted."""
     from . import templates
-    name = _template_name(name)
-    templates.check(body, "template")
-    if "area" in body:
-        raise ValueError("a plug-in's own area cannot be saved as a template")
+    name = template_input(name, body)
     if not templates.SAVED.fullmatch(template_id):
         raise KeyError(template_id)
     number = int(template_id[3:])
@@ -497,20 +510,19 @@ def change_template(template_id: str, name: str, body: dict, path: Path | None =
         connection.execute("BEGIN IMMEDIATE")
         if _saved_row(number, connection) is None:
             raise KeyError(template_id)
+        if _name_taken(name, connection, number):
+            raise ValueError(f"a template named {name!r} already exists")
         uses = template_use(template_id, connection)
         plans = {}
         for plan in {use["plan"] for use in uses}:
             plans[plan] = json.loads(connection.execute("SELECT body FROM playlists WHERE name = ?", (plan,)).fetchone()[0])
         before = {plan for plan, plan_body in plans.items() if _resolves(plan_body, connection)}
-        try:
-            connection.execute("UPDATE templates SET name = ?, body = ?, updated_at = ? WHERE id = ?",
-                               (name, json.dumps(body, sort_keys=True), datetime.now(UTC).isoformat(), number))
-        except sqlite3.IntegrityError:
-            raise ValueError(f"a template named {name!r} already exists") from None
+        connection.execute("UPDATE templates SET name = ?, body = ?, updated_at = ? WHERE id = ?",
+                           (name, json.dumps(body, sort_keys=True), datetime.now(UTC).isoformat(), number))
         broken = [plan for plan in before if not _resolves(plans[plan], connection)]
         if broken:
             raise TemplateBreaksPlans([use for use in uses if use["plan"] in broken])  # the with-block rolls back
-        return _saved_row(number, connection)
+        return {**_saved_row(number, connection), "used_by": uses}
 
 
 def _resolves(plan_body: dict, connection: sqlite3.Connection) -> bool:
@@ -519,12 +531,6 @@ def _resolves(plan_body: dict, connection: sqlite3.Connection) -> bool:
     except ValueError:
         return False
     return True
-
-
-def _template_name(name: object) -> str:
-    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
-        raise ValueError("a template's name is 1 to 60 characters")
-    return name.strip()
 
 
 class NoSuchDisplay(Exception):

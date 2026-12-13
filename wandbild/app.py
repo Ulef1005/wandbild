@@ -374,13 +374,26 @@ def _template_store(call, *args):
         raise HTTPException(status_code=503, detail="The store could not be read or written") from None
 
 
+def _saved_answer(row: dict) -> dict:
+    return _template_answer(row["id"], row["name"], row["body"], False, row["used_by"],
+                            {"created_at": row["created_at"], "updated_at": row["updated_at"]})
+
+
+def _is_shipped(template_id: str) -> bool:
+    """Whether the id names a shipped file that passes its check; a saved id (`my-<n>`) never does."""
+    if templates.SAVED.fullmatch(template_id):
+        return False
+    try:
+        return template_id in templates.listing() and "area" not in templates.load(template_id)
+    except templates.TemplateError:
+        return False
+
+
 def _read_template(template_id: str) -> dict:
     """One template with its `used_by`, shipped or saved; 404 for an id that is neither."""
     try:
-        shipped = template_id in templates.listing()
-        if shipped:
-            body = templates.load(template_id)
-            row = None
+        if _is_shipped(template_id):
+            body, row = templates.load(template_id), None
         else:
             row = store.saved_template(template_id)
             if row is None:
@@ -388,21 +401,21 @@ def _read_template(template_id: str) -> dict:
             body = row["body"]
         with closing(store.connect()) as connection:
             used = store.template_use(template_id, connection)
-    except templates.TemplateError:
-        raise HTTPException(status_code=503, detail="The template could not be read") from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
-    return _template_answer(template_id, template_id if shipped else row["name"], body, shipped, used,
-                            {} if shipped else {"created_at": row["created_at"], "updated_at": row["updated_at"]})
+    if row is None:
+        return _template_answer(template_id, template_id, body, True, used)
+    return _saved_answer({**row, "used_by": used})
 
 
 @app.post("/api/v1/templates", status_code=201, dependencies=[Depends(require_role("admin"))],
           responses={422: {"description": "a body the template check refuses, an area, or a name that is taken"}})
 def create_template(body: TemplateIn) -> JSONResponse:
     """Save a template: `{name, body}` with the body's keys as in a template file (`art`, `side`, `columns`, `wall`).
-    The server mints the id `my-<n>`; a shipped id is never given."""
+    The server mints the id `my-<n>`; a shipped id is never given. Names are unique among the saved templates, whatever
+    their case; a saved template may share a shipped template's name."""
     row = _template_store(store.add_template, body.name, body.body)
-    return JSONResponse(_read_template(row["id"]), status_code=201, headers=NO_STORE)
+    return JSONResponse(_saved_answer(row), status_code=201, headers=NO_STORE)
 
 
 @app.get("/api/v1/templates/{template_id}", dependencies=[Depends(require_role("admin", "family"))])
@@ -416,16 +429,14 @@ def read_template(template_id: str) -> JSONResponse:
 @app.put("/api/v1/templates/{template_id}", dependencies=[Depends(require_role("admin"))],
          responses={409: {"description": "a shipped template, or a plan that uses this one would no longer resolve"}})
 def change_template(template_id: str, body: TemplateIn) -> JSONResponse:
-    """Replace a saved template's name and body. A shipped template cannot be changed (409). Every plan that uses the
-    template is checked against the new body in the same step: if one that worked before would not (for example 2
-    columns to 1), nothing changes and the answer is 409 with `used_by`."""
-    try:
-        if template_id in templates.listing():
-            raise HTTPException(status_code=409, detail="a shipped template cannot be changed")
-    except templates.TemplateError:
-        raise HTTPException(status_code=503, detail="The templates could not be read") from None
-    _template_store(store.change_template, template_id, body.name, body.body)
-    return JSONResponse(_read_template(template_id), headers=NO_STORE)
+    """Replace a saved template's name and body. The body is checked first (422), then a shipped template is refused
+    (409). Every plan that uses the template is checked against the new body in the same step: if one that worked
+    before would not (for example 2 columns to 1), nothing changes and the answer is 409 with `used_by`."""
+    if _is_shipped(template_id):
+        _template_store(store.template_input, body.name, body.body)
+        raise HTTPException(status_code=409, detail="a shipped template cannot be changed")
+    row = _template_store(store.change_template, template_id, body.name, body.body)
+    return JSONResponse(_saved_answer(row), headers=NO_STORE)
 
 
 @app.get("/api/v1/people", dependencies=[Depends(caller)])

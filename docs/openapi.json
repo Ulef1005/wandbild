@@ -2465,7 +2465,7 @@
         "summary": "List Templates"
       },
       "post": {
-        "description": "Save a template: `{name, body}` with the body's keys as in a template file (`art`, `side`, `columns`, `wall`).\nThe server mints the id `my-<n>`; a shipped id is never given.",
+        "description": "Save a template: `{name, body}` with the body's keys as in a template file (`art`, `side`, `columns`, `wall`).\nThe server mints the id `my-<n>`; a shipped id is never given. Names are unique among the saved templates, whatever\ntheir case; a saved template may share a shipped template's name.",
         "operationId": "create_template_api_v1_templates_post",
         "requestBody": {
           "content": {
@@ -2541,7 +2541,7 @@
         "summary": "Read Template"
       },
       "put": {
-        "description": "Replace a saved template's name and body. A shipped template cannot be changed (409). Every plan that uses the\ntemplate is checked against the new body in the same step: if one that worked before would not (for example 2\ncolumns to 1), nothing changes and the answer is 409 with `used_by`.",
+        "description": "Replace a saved template's name and body. The body is checked first (422), then a shipped template is refused\n(409). Every plan that uses the template is checked against the new body in the same step: if one that worked\nbefore would not (for example 2 columns to 1), nothing changes and the answer is 409 with `used_by`.",
         "operationId": "change_template_api_v1_templates__template_id__put",
         "parameters": [
           {

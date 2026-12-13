@@ -92,7 +92,7 @@ Admin and family. 200 `{"templates": [{"id", "name", "shipped", "art", "side", "
 
 ## POST /api/v1/templates
 
-Admin only. Body `{name, body}` and nothing else (422): `name` is 1 to 60 characters and unique whatever its case (a duplicate is 422), `body` has the keys of a template file (`art`, `side`, `columns`, `wall`) and passes the template check; a body with an `area` is 422. 201 with the template as `GET /api/v1/templates/{id}` shows it. The server mints the id `my-<n>`; the number of a deleted template is never given again.
+Admin only. Body `{name, body}` and nothing else (422): `name` is 1 to 60 characters after trimming and unique among the saved templates whatever its case (a duplicate is 422; a saved template may share a shipped template's name, the `shipped` flag tells them apart), `body` has the keys of a template file (`art`, `side`, `columns`, `wall`) and passes the template check; a body with an `area` is 422. 201 with the template as `GET /api/v1/templates/{id}` shows it. The server mints the id `my-<n>`; the number of a deleted template is never given again.
 
 ## GET /api/v1/templates/{id}
 
@@ -100,7 +100,7 @@ Admin and family. A shipped or a saved template: `{id, name, shipped, body, used
 
 ## PUT /api/v1/templates/{id}
 
-Admin only. Body `{name, body}` as for POST. A shipped template cannot be changed (409); an unknown id is 404; a refused body or a taken name is 422. In one transaction the row is replaced and every plan that uses the template is checked against the new body: if a plan that resolved before would not now (for example two columns to one), nothing changes and the answer is 409 `{"detail": {"message", "used_by"}}` with the entries of the plans that would break. A plan that was already broken for another reason is not counted. 200 with the template as GET shows it. A screen's picture is made from the composed page's bytes, so the next render shows the change.
+Admin only. Body `{name, body}` as for POST. A refused body or a taken name is 422, also on a shipped id; then a shipped template cannot be changed (409); an unknown id is 404; a saved template whose stored body is damaged is 503. In one transaction the row is replaced and every plan that uses the template is checked against the new body: if a plan that resolved before would not now (for example two columns to one), nothing changes and the answer is 409 `{"detail": {"message", "used_by"}}` with the entries of the plans that would break. A plan that was already broken for another reason is not counted. 200 with the template as GET shows it. A screen's picture is made from the composed page's bytes, so the next render shows the change.
 
 ## GET /api/v1/displays
 

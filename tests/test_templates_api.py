@@ -158,3 +158,37 @@ def test_a_database_that_cannot_be_read_is_503(client, monkeypatch):
         raise store.sqlite3.OperationalError("disk I/O error")
     monkeypatch.setattr(store, "saved_templates", broken)
     assert client.get("/api/v1/templates", headers=ADMIN).status_code == 503
+
+
+def test_a_shipped_template_refuses_a_bad_body_with_422_before_the_409(client):
+    bad = client.put("/api/v1/templates/art-2-3-left", json={"name": "X", "body": {"area": "hallway"}}, headers=ADMIN)
+    assert bad.status_code == 422
+    assert client.put("/api/v1/templates/art-2-3-left", json={"name": "X", "body": {"art": "3/4", "side": "left", "columns": 2}},
+                      headers=ADMIN).status_code == 422
+
+
+def test_the_name_is_unique_for_more_than_ascii_case(client):
+    assert make(client, "Äste").status_code == 201
+    assert make(client, "äste").status_code == 422
+
+
+def test_a_saved_template_may_share_a_shipped_name_and_is_still_told_apart(client):
+    made = make(client, "art").json()
+    listed = client.get("/api/v1/templates", headers=ADMIN).json()["templates"]
+    assert [(item["id"], item["shipped"]) for item in listed if item["name"] == "art"] == [("art", True), (made["id"], False)]
+
+
+def test_a_damaged_row_is_503_everywhere_and_a_saved_id_needs_no_template_folder(client):
+    created = make(client).json()
+    with closing(store.connect()) as db, db:
+        db.execute("UPDATE templates SET body = 'not json' WHERE id = ?", (int(created["id"][3:]),))
+    assert client.get(f"/api/v1/templates/{created['id']}", headers=ADMIN).status_code == 503
+    assert client.put(f"/api/v1/templates/{created['id']}", json={"name": "Mine", "body": ONE}, headers=ADMIN).status_code == 503
+
+
+def test_the_answer_of_a_put_is_the_row_that_was_written(client):
+    created = make(client).json()
+    store.put_plan("Hall", plan_using(created["id"]))
+    changed = client.put(f"/api/v1/templates/{created['id']}", json={"name": "Mine2", "body": {**TWO, "side": "right"}},
+                         headers=ADMIN).json()
+    assert changed["name"] == "Mine2" and changed["body"]["side"] == "right" and changed["used_by"][0]["plan"] == "Hall"
