@@ -332,6 +332,23 @@ def check_playlist(body: dict, connection: sqlite3.Connection | None = None) -> 
         raise ValueError(f"playlist does not resolve: {error}") from None
 
 
+def check_inline(inline: object, connection: sqlite3.Connection) -> dict:
+    """The `{template, blocks, word}` of a Show now (#84) checked as a plan screen is. ValueError when it fails."""
+    from . import blocks, templates
+    if not isinstance(inline, dict) or set(inline) - {"template", "blocks", "word"} or "template" not in inline:
+        raise ValueError("inline is {template, blocks, word}")
+    try:
+        shape = templates.load(inline["template"], connection)
+    except (templates.TemplateError, TypeError, KeyError, OSError) as error:
+        raise ValueError(f"template: {error}") from None
+    if "area" in shape:
+        raise ValueError("a plug-in's own area template cannot be shown yet")
+    templates.check_blocks(shape, inline.get("blocks"), "inline")
+    if not (isinstance(inline.get("word"), str) and blocks.WORD.fullmatch(inline["word"])):
+        raise ValueError("word must be one lower-case vault word for the art")
+    return {"template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
+
+
 def seed(data: dict, path: Path | None = None) -> None:
     """Insert or update playlists and TVs by name, all or nothing. Rows the file does not name are kept."""
     with closing(connect(path)) as connection, connection:

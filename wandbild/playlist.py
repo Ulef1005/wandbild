@@ -200,3 +200,37 @@ def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> t
         return slot, True
     return {**slot, **shown, "kind": "screen"}, False
 
+
+def hold_end(body: dict, at: datetime, hold: int | str | None, window: str | None = None,
+             lookup: daytype.Lookup | None = None) -> datetime:
+    """When a hold started at `at` ends (#84). `hold` is a number of minutes, `"tonight"` or None.
+    None: when the slot now on ends. `"tonight"`: whichever comes first of the start of the quiet-hours `window` in
+    force for the display and the start of its next off slot, else midnight (Europe/Vienna). ValueError for a hold
+    that is none of these, or when the slot now on is an off slot (nothing can be shown in it)."""
+    moment = local(at)
+    now = showing(body, moment, lookup)
+    if now["kind"] == "off":
+        raise ValueError("the display is switched off in this slot")
+    if hold is None:
+        return datetime.fromisoformat(now["end"])
+    if isinstance(hold, int) and not isinstance(hold, bool):
+        if not 1 <= hold <= 1440:
+            raise ValueError("hold is 1 to 1440 minutes or \"tonight\"")
+        return moment + timedelta(minutes=hold)
+    if hold != "tonight":
+        raise ValueError("hold is 1 to 1440 minutes or \"tonight\"")
+    midnight = (moment + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    ends = [midnight]
+    if window:
+        begins = parse_window(window)[0]
+        start = moment.replace(hour=begins.hour, minute=begins.minute, second=0, microsecond=0)
+        ends.append(start if start > moment else start + timedelta(days=1))
+    horizon = moment + timedelta(hours=72)
+    for slot, start, _ in _slot_spans(body, moment, _lookup(body, lookup)):
+        if start >= horizon:
+            break
+        if start > moment and _screen(body, slot, start.date(), _lookup(body, lookup))["kind"] == "off":
+            ends.append(start)
+            break
+    return min(ends)
+

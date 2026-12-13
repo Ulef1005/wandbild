@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from typing import Literal
 
@@ -740,6 +740,67 @@ def display_check(tv_id: int, request: Request) -> dict:
         raise HTTPException(status_code=503, detail="The engine is off")
     machine.wake(tv_id)
     return {"queued": True}
+
+
+class ShowIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    screen: str | None = None      # a screen of the display's own plan
+    inline: dict | None = None     # or {template, blocks, word}
+    hold: StrictInt | Literal["tonight"] | None = None  # minutes (1 to 1440), "tonight", or None: until the slot ends
+
+
+@app.post("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],
+          responses={409: {"description": "no plan, or switched off in this slot"}, 503: {"description": "the engine is off"}})
+def show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
+    """Show now (#84): put a screen on the display in place of the plan's, until `hold` is over, and make one pass for
+    it at once (quiet hours do not hold it back). `screen` names a screen of the display's own plan, or `inline` gives
+    `{template, blocks, word}`, checked as a plan screen is. `hold` is 1 to 1440 minutes or `"tonight"` (the display's
+    quiet window or its next off slot, whichever comes first, else midnight); without it the screen stays until the
+    slot now on ends. A new hold replaces the old one. 202 with `{queued, hold_until}`."""
+    if (body.screen is None) == (body.inline is None):
+        raise HTTPException(status_code=422, detail="give screen or inline, not both and not neither")
+    _live_display(tv_id)
+    tv = next((row for row in store.tvs() if row["id"] == tv_id), None)
+    if tv is None or not tv["playlist"]:
+        raise HTTPException(status_code=409, detail="The display has no plan to show a screen in")
+    machine = getattr(request.app.state, "engine", None)
+    if machine is None:
+        raise HTTPException(status_code=503, detail="The engine is off")
+    plan = tv["playlist"]
+    if body.screen is not None:
+        screen = plan["screens"].get(body.screen)
+        if screen is None or screen.get("kind") != "screen":
+            raise HTTPException(status_code=422, detail="No such screen in the display's plan")
+        held = {"screen": body.screen}
+    else:
+        try:
+            with closing(store.connect()) as connection:
+                held = {"inline": store.check_inline(body.inline, connection)}
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+    try:
+        windows = machine._quiet_windows(tv)
+        now = machine.clock()
+        until = playlist.hold_end(plan, now, body.hold, windows[0] if windows else None, machine.lookup(now))
+    except ValueError as error:
+        status = 409 if "switched off" in str(error) else 422
+        raise HTTPException(status_code=status, detail=str(error)) from None
+    store.set_hold(tv_id, held, until)
+    machine.wake(tv_id)
+    return JSONResponse({"queued": True, "hold_until": until.isoformat()}, status_code=202, headers=NO_STORE)
+
+
+@app.delete("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],
+            responses={503: {"description": "the engine is off"}})
+def end_show_now(tv_id: int, request: Request) -> JSONResponse:
+    """End the hold (#84): the display goes back to the plan's screen at once. Also 202 when it has none."""
+    _live_display(tv_id)
+    machine = getattr(request.app.state, "engine", None)
+    if machine is None:
+        raise HTTPException(status_code=503, detail="The engine is off")
+    store.clear_hold(tv_id)
+    machine.wake(tv_id)
+    return JSONResponse({"queued": True}, status_code=202, headers=NO_STORE)
 
 
 SCREEN_PAGE = Path(__file__).with_name("screen.html")

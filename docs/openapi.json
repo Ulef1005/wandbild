@@ -379,6 +379,51 @@
         "title": "SecretValue",
         "type": "object"
       },
+      "ShowIn": {
+        "additionalProperties": false,
+        "properties": {
+          "hold": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "tonight",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold"
+          },
+          "inline": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inline"
+          },
+          "screen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screen"
+          }
+        },
+        "title": "ShowIn",
+        "type": "object"
+      },
       "TemplateIn": {
         "additionalProperties": false,
         "properties": {
@@ -1755,6 +1800,109 @@
           }
         },
         "summary": "Display Screen"
+      }
+    },
+    "/api/v1/displays/{tv_id}/show": {
+      "delete": {
+        "description": "End the hold (#84): the display goes back to the plan's screen at once. Also 202 when it has none.",
+        "operationId": "end_show_now_api_v1_displays__tv_id__show_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "the engine is off"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "End Show Now"
+      },
+      "post": {
+        "description": "Show now (#84): put a screen on the display in place of the plan's, until `hold` is over, and make one pass for\nit at once (quiet hours do not hold it back). `screen` names a screen of the display's own plan, or `inline` gives\n`{template, blocks, word}`, checked as a plan screen is. `hold` is 1 to 1440 minutes or `\"tonight\"` (the display's\nquiet window or its next off slot, whichever comes first, else midnight); without it the screen stays until the\nslot now on ends. A new hold replaces the old one. 202 with `{queued, hold_until}`.",
+        "operationId": "show_now_api_v1_displays__tv_id__show_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShowIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "no plan, or switched off in this slot"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "the engine is off"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Show Now"
       }
     },
     "/api/v1/displays/{tv_id}/token": {
