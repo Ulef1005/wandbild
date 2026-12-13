@@ -913,6 +913,125 @@
       "built": false
     },
     {
+      "id": "AD45",
+      "folder": "58-admin-art-review",
+      "screen": "Admin app: Art review",
+      "state": "needs you: three kinds of question",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD46",
+      "folder": "59-admin-art-review-empty",
+      "screen": "Admin app: Art review",
+      "state": "nothing needs you",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD47",
+      "folder": "60-admin-art-selection",
+      "screen": "Admin app: Art selection",
+      "state": "rules, next 7 days, never show, pins",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD48",
+      "folder": "61-admin-art-selection-edit",
+      "screen": "Admin app: Art selection",
+      "state": "edit a rule",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD49",
+      "folder": "62-admin-tags",
+      "screen": "Admin app: Tags",
+      "state": "topics and their tags",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD50",
+      "folder": "63-admin-tags-remove",
+      "screen": "Admin app: Tags",
+      "state": "remove a tag that rules use: asks first",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD51",
+      "folder": "64-admin-art-settings",
+      "screen": "Admin app: Art settings",
+      "state": "wall, frame, Art 100 percent choice, museum label",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",
