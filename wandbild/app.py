@@ -2,6 +2,7 @@
 import asyncio
 import functools
 import ipaddress
+import json
 import logging
 import os
 import sqlite3
@@ -276,14 +277,19 @@ def setup_link_is_post_only() -> None:
 async def redeem_setup_link(request: Request) -> JSONResponse:
     """Redeem the one-time setup link (#5): `{"secret"}` from the link's `#setup=` fragment. No bearer token. 200 with
     `{token, name, role}`, an Admin caller made on the spot; the token is shown once. 410 for a link that is used,
-    expired or unknown (one answer for all three). The body is read by hand so that no validation error ever echoes
-    the secret."""
+    expired or unknown (one answer for all three). The body is read by hand (at most 4 KiB, only the key `secret`)
+    so that no validation error ever echoes it."""
+    raw = b""
+    async for chunk in request.stream():  # at most 4 KiB: this route has no token to protect it from a big body
+        raw += chunk
+        if len(raw) > 4096:
+            raise HTTPException(status_code=413, detail="The body is too large")
     try:
-        body = await request.json()
+        body = json.loads(raw)
     except ValueError:
         body = None
-    secret = body.get("secret") if isinstance(body, dict) else None
-    if not isinstance(secret, str):
+    secret = body.get("secret") if isinstance(body, dict) and set(body) == {"secret"} else None
+    if not isinstance(secret, str) or len(secret) > setuplink.MAX_SECRET:
         raise HTTPException(status_code=422, detail="the body is {\"secret\": \"...\"}")
     try:
         token, name, role = await asyncio.to_thread(setuplink.redeem, secret)

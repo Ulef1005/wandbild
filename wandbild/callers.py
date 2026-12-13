@@ -158,7 +158,8 @@ def main(argv: list[str] | None = None) -> int:
     link_command.add_argument("--name", default="admin", help="the Admin's caller name (default admin)")
     args = parser.parse_args(argv)
     try:
-        store.migrate()
+        if args.action != "link":  # a link writes a file only: it must never create or change a database
+            store.migrate()
         if args.action == "add":
             token = add(args.name, args.role, args.tv, args.person)
             try:

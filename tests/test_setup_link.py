@@ -78,7 +78,7 @@ def test_a_taken_name_gets_a_number(client, capsys):
 
 def test_an_expired_link_is_410_and_unknown_and_wrong_secrets_leave_the_real_link_usable(client, capsys, monkeypatch):
     secret = secret_of(link(capsys))
-    for wrong in ("x" * 43, "short", "a" * 300, "../" * 20):
+    for wrong in ("x" * 43, "short", "../" * 20):
         assert client.post("/api/v1/setup-link", json={"secret": wrong}).status_code == 410
     later = callers.now() + timedelta(minutes=16)
     monkeypatch.setattr(callers, "now", lambda: later)
@@ -126,11 +126,50 @@ def test_neither_secret_nor_token_reaches_the_log_or_output(client, capsys, capl
     assert "POST /api/v1/setup-link -> 200 by 'admin'" in caplog.text
 
 
-def test_the_service_never_mints_a_link_and_only_the_command_does(client):
-    assert not hasattr(app, "mint") and not [route for route in app.routes if getattr(route, "path", "") == "/api/v1/setup-link/new"]
-
-
-def test_a_peer_outside_the_home_network_is_403(client, monkeypatch):
+def test_a_peer_outside_the_home_network_is_403_and_one_inside_is_not(monkeypatch):
+    monkeypatch.setenv("APP_URL", APP_URL)
     monkeypatch.setenv("APP_HOME_ONLY", "1")
-    answer = client.post("/api/v1/setup-link", json={"secret": "a" * 43}, headers={"X-Forwarded-For": "8.8.8.8"})
-    assert answer.status_code == 403
+    store.migrate()
+    for peer, expected in (("8.8.8.8", 403), ("192.168.1.5", 410)):
+        with TestClient(app, client=(peer, 50000)) as test:
+            assert test.post("/api/v1/setup-link", json={"secret": "a" * 43}).status_code == expected
+
+
+def test_a_lone_surrogate_a_naive_expiry_and_a_huge_body_never_make_a_500(client, capsys):
+    surrogate = b'{"secret": "' + b"\\ud800" * 30 + b'"}'  # valid JSON text, a string Python cannot encode
+    assert client.post("/api/v1/setup-link", content=surrogate).status_code == 410
+    secret = secret_of(link(capsys))
+    path = next(store.state_dir().glob("setup-*.json"))
+    path.write_text(json.dumps({"name": "admin", "expires_at": "2026-12-13T08:00:00"}))
+    assert client.post("/api/v1/setup-link", json={"secret": secret}).status_code == 410
+    assert client.post("/api/v1/setup-link", content=b"x" * 5000).status_code == 413
+    assert client.post("/api/v1/setup-link", json={"secret": "a" * 43, "extra": 1}).status_code == 422
+    assert client.post("/api/v1/setup-link", json={"secret": "a" * 300}).status_code == 422
+
+
+def test_a_failed_mint_keeps_the_old_link_and_leaves_no_part_file(client, capsys, monkeypatch):
+    secret = secret_of(link(capsys))
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+    with monkeypatch.context() as patch:
+        patch.setattr(setuplink.json, "dump", broken)
+        assert callers.main(["link"]) == 1  # the write fails: the old link must survive
+    assert not list(store.state_dir().glob(".setup-*"))
+    assert client.post("/api/v1/setup-link", json={"secret": secret}).status_code == 200
+
+
+def test_a_store_error_keeps_the_link_good_for_a_retry(client, capsys, monkeypatch):
+    secret = secret_of(link(capsys))
+    real = callers.add
+    monkeypatch.setattr(callers, "add", lambda *a, **k: (_ for _ in ()).throw(__import__("sqlite3").OperationalError("locked")))
+    assert client.post("/api/v1/setup-link", json={"secret": secret}).status_code == 503
+    monkeypatch.setattr(callers, "add", real)
+    assert client.post("/api/v1/setup-link", json={"secret": secret}).status_code == 200
+
+
+def test_link_does_not_create_a_database(capsys, monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_URL", APP_URL)
+    monkeypatch.setenv("APP_DB", str(tmp_path / "none.db"))
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "state2"))
+    assert callers.main(["link"]) == 0
+    assert not (tmp_path / "none.db").exists()

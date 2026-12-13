@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 import secrets
-from contextlib import closing
+import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -39,13 +39,19 @@ def mint(name: str = "admin", base: str | None = None) -> str:
         raise ValueError("the name must be 1 to 100 characters")
     folder = store.state_dir()
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob("setup-*"):
-        old.unlink(missing_ok=True)
     secret = secrets.token_urlsafe(32)
+    final = _file(secret)
+    part = final.with_name(f".{final.name}.part")
     expires = (callers.now() + VALID_FOR).isoformat()
-    descriptor = os.open(_file(secret), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        json.dump({"name": name.strip(), "expires_at": expires}, handle)
+    try:  # all or nothing: the old links go only once the new one is whole
+        descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump({"name": name.strip(), "expires_at": expires}, handle)
+        for old in folder.glob("setup-*.json"):  # not a link being redeemed right now (`.claimed-*`)
+            old.unlink(missing_ok=True)
+        os.replace(part, final)
+    finally:
+        part.unlink(missing_ok=True)
     return f"{base}/#setup={secret}"
 
 
@@ -53,7 +59,10 @@ def redeem(secret: object) -> tuple[str, str, str]:
     """(token, name, role) of a new Admin caller. Raises SetupLinkError for an unknown, used or expired link."""
     if not isinstance(secret, str) or not 20 <= len(secret) <= MAX_SECRET:
         raise SetupLinkError
-    path = _file(secret)
+    try:
+        path = _file(secret)
+    except ValueError:  # a lone surrogate cannot be hashed: an unknown link like any other
+        raise SetupLinkError from None
     claimed = path.with_name(f"{path.name}.claimed-{secrets.token_hex(8)}")
     try:
         os.rename(path, claimed)  # atomic: of two requests only one gets the file
@@ -62,17 +71,29 @@ def redeem(secret: object) -> tuple[str, str, str]:
     try:
         body = json.loads(claimed.read_text(encoding="utf-8"))
         name, expires = str(body["name"]), datetime.fromisoformat(body["expires_at"])
-    except (OSError, ValueError, KeyError, TypeError):
-        raise SetupLinkError from None
-    finally:
+        expired = callers.now() > expires
+    except (OSError, ValueError, KeyError, TypeError):  # damaged, or an expiry without its offset
         claimed.unlink(missing_ok=True)
-    if callers.now() > expires:
+        raise SetupLinkError from None
+    if expired:
+        claimed.unlink(missing_ok=True)
         raise SetupLinkError
-    for number in range(1, NAMES_TRIED + 1):
-        taken = name if number == 1 else f"{name}-{number}"
-        try:
-            return callers.add(taken, "admin"), taken, "admin"
-        except ValueError as error:
-            if "UNIQUE" not in str(error).upper() and "already" not in str(error).lower():
-                raise
-    raise SetupLinkError  # fifty names taken: mint another link with a different --name
+    try:
+        for number in range(1, NAMES_TRIED + 1):
+            taken = name if number == 1 else f"{name}-{number}"
+            try:
+                result = callers.add(taken, "admin"), taken, "admin"
+            except ValueError as error:
+                if "UNIQUE" not in str(error).upper():
+                    raise
+                continue
+            claimed.unlink(missing_ok=True)
+            return result
+        claimed.unlink(missing_ok=True)
+        raise SetupLinkError  # fifty names taken: the link is spent; mint another with a different --name
+    except sqlite3.Error:
+        try:  # the store failed before the Admin existed: the link stays good, the answer is a retry
+            os.rename(claimed, path)
+        except OSError:
+            pass
+        raise
