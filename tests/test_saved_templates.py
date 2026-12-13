@@ -37,7 +37,9 @@ def test_a_schema_5_database_migrates_and_health_reports_the_new_number(isolated
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         assert connection.execute("SELECT name FROM sqlite_schema WHERE name='templates'").fetchone() is None
     store.migrate()
-    assert store.health() == len(store.MIGRATIONS) == 6
+    assert store.health() == len(store.MIGRATIONS) >= 6
+    with closing(sqlite3.connect(isolated_db)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
     with closing(sqlite3.connect(isolated_db)) as connection:
         assert connection.execute("SELECT name FROM sqlite_schema WHERE name='templates'").fetchone() is not None
 

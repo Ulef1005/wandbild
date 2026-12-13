@@ -555,3 +555,20 @@ def test_a_screen_with_a_layout_is_refused_as_retired(layout):
     body["screens"]["school-morning"]["layout"] = layout
     with pytest.raises(ValueError, match="layout files are retired"):
         store.check_playlist(body)
+
+
+def test_schema_6_database_gets_the_quiet_hours_and_hold_columns(isolated_db):
+    with sqlite3.connect(isolated_db) as connection:
+        connection.execute("BEGIN")
+        for number, migration in enumerate(store.MIGRATIONS[:6], start=1):
+            migration(store.MigrationConnection(connection))
+        connection.execute("PRAGMA user_version=6")
+        connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('A', 'a', 'm', 'x', '1x1')")
+        connection.commit()
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        row = connection.execute("SELECT name, quiet_hours, hold, hold_until FROM tvs").fetchall()
+        assert row == [("A", None, None, None)]
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+    assert store.health() == 7
+    assert "quiet_hours" in store.tvs()[0]
