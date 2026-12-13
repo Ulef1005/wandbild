@@ -717,6 +717,26 @@ def screen_of(tv_id: int, content_id: str | None, path: Path | None = None) -> s
     return row[0] if row else None
 
 
+def set_hold(tv_id: int, hold: dict, until: str | datetime, path: Path | None = None) -> None:
+    """Show now (#84): `hold` replaces the plan's screen for the display until `until` (aware). One hold per display:
+    a new one replaces the old."""
+    end = aware(until)
+    with closing(connect(path)) as connection, connection:
+        connection.execute("UPDATE tvs SET hold=?, hold_until=? WHERE id=?",
+                           (json.dumps(hold, sort_keys=True), end.isoformat(), tv_id))
+
+
+def clear_hold(tv_id: int, path: Path | None = None, hold: str | None = ..., until: str | None = ...) -> bool:
+    """Remove a display's hold. With `hold` and `until` (the values the caller read) only that hold goes: a newer one
+    written since (Show now between the engine's read and this call) stays. True when a row changed."""
+    sql, args = "UPDATE tvs SET hold=NULL, hold_until=NULL WHERE id=?", [tv_id]
+    if hold is not ...:
+        sql += " AND hold IS ? AND hold_until IS ?"
+        args += [hold, until]
+    with closing(connect(path)) as connection, connection:
+        return connection.execute(sql, args).rowcount > 0
+
+
 def set_art_before(tv_id: int, content_id: str, path: Path | None = None) -> None:
     """The art the family had on before our picture: the way back for an Art Mode slot (ADR 0007)."""
     with closing(connect(path)) as connection, connection:

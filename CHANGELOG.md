@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The hold in the engine (#84): while a display's `hold` lasts, its held screen is shown in place of the plan's (an off slot still switches off and ends it; Try now sends it again). Nothing sets a hold yet.
 - Quiet-hours routes (#83): `GET` and `PUT /api/v1/quiet-hours` for the house window, and an optional `quiet_hours` on `PUT /api/v1/displays/{id}` (`null` clears it); a text that is no `HH:MM-HH:MM` window is 422, also when `APP_QUIET_HOURS` is saved any other way.
 - Migration 7 (#83, #84): three empty columns on `tvs`, `quiet_hours`, `hold` and `hold_until`. No route writes them yet; the engine already prefers a display's own `quiet_hours` over the house window when one is set. The schema version is now 7.
 - Templates screen in the admin app (Look > Templates, #13): the list with where each template is used, an editor with a live preview, New template, Save, and Remove with the confirm that says which slots change to Art only. Family reads; a shipped template is read-only.
