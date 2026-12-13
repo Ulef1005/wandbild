@@ -261,6 +261,10 @@ class Engine:
         self._guarded = False  # this pass's skip "normal TV" is written
         try:  # every pass ends in a check row, also when the playlist, the TV, the renderer or the store fails
             slot = playlist.showing(body, now, self.lookup(now))
+            slot, ended = playlist.effective(slot, tv, now, body)  # a hold puts its screen in the plan's place
+            if ended:
+                store.clear_hold(tv["id"], self.path)
+                tv["hold"] = tv["hold_until"] = None
             self._quiet = playlist.gate(slot["kind"], now, self._quiet_windows(tv), None, manual)
             row.update(slot=slot["slot"], slot_start=slot["start"], day_type=slot["day_type"],
                        screen_expected=expected(slot))

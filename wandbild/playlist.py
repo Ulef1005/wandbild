@@ -157,3 +157,46 @@ def gate(kind: str, at: datetime, windows, hold=None, manual: bool = False) -> d
             until += timedelta(days=1)
         return {"reason": f"quiet hours until {end:%H:%M}", "until": until.isoformat()}
     return None
+
+
+# --- the hold (#84): "show now" puts a screen in place of the plan's until a time ------------------------------------
+
+HELD_KEYS = ("title", "sources", "picture", "html", "template", "blocks", "word")
+
+
+def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> tuple[dict, bool]:
+    """The slot to show: the plan's `slot`, or, while the display's hold lasts, the held screen in its place (the slot's
+    own name and start stay, so a picture and a check row are recorded as for any screen). The hold is the JSON in
+    `tv["hold"]`, one of `{"screen": <id of the display's plan>}`, `{"inline": {template, blocks, word}}` and
+    `{"upload": <sha256 of a stored picture>}`, and `tv["hold_until"]` its end (ISO-8601 with an offset).
+    Returns `(slot, clear)`; `clear` is True when a hold is stored that no longer holds (ended, an off slot, a screen
+    the plan no longer has, damaged text) and the caller should remove it. An off slot always wins."""
+    raw = tv.get("hold")
+    if not raw:
+        return slot, False
+    try:
+        until = datetime.fromisoformat(tv["hold_until"])
+        held = json.loads(raw)
+        if until.tzinfo is None or local(at) >= local(until) or slot["kind"] == "off" or not isinstance(held, dict):
+            return slot, True
+        if "screen" in held:
+            screen = (body or tv.get("playlist") or {})["screens"][held["screen"]]
+            if screen["kind"] != "screen":
+                return slot, True
+            shown = {"screen": held["screen"], **{key: screen.get(key) for key in HELD_KEYS}}
+        elif "inline" in held:
+            inline = held["inline"]
+            shown = {"screen": "hold", "title": "Show now", "sources": [], "picture": None, "html": None,
+                     "template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
+        elif "upload" in held:
+            sha = held["upload"]
+            if not (isinstance(sha, str) and len(sha) == 64):
+                return slot, True
+            shown = {"screen": f"upload-{sha[:16]}", "title": "Show now", "sources": [], "picture": None,
+                     "html": None, "template": None, "blocks": None, "word": None, "upload": sha}
+        else:
+            return slot, True
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return slot, True
+    return {**slot, **shown, "kind": "screen"}, False
+

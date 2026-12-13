@@ -542,3 +542,73 @@ def test_try_now_is_never_held_back(world):
     world["engine"].tick(EARLY, only={1})
     assert "upload" in world["tv"].names()
     assert rows("check")[-1]["result"] == "ok"
+
+
+# --- the hold (#84 slice 1) --------------------------------------------------------------------------------------
+
+def hold(screen="tomorrow", until=None):
+    store.set_hold(1, {"screen": screen}, until or EARLY + timedelta(minutes=30))
+
+
+def test_a_held_screen_is_sent_while_the_hold_lasts_and_the_plans_after_it(world):
+    hold()
+    tick(world, EARLY)
+    assert [(r["screen_expected"], r["result"]) for r in rows("check")] == [("tomorrow", "ok")]
+    assert rows("upload") and store.own_ids(1) == ["MY_F0001"]
+    assert store.tvs()[0]["hold"] is not None
+    tick(world, EARLY + timedelta(minutes=31))  # the hold has ended: the plan's screen, the hold is gone
+    assert rows("check")[-1]["screen_expected"] == "school-morning" and rows("check")[-1]["result"] == "ok"
+    assert store.tvs()[0]["hold"] is None and store.tvs()[0]["hold_until"] is None
+
+
+def test_an_off_slot_switches_off_and_ends_the_hold(world):
+    hold(until=NIGHT + timedelta(hours=3))
+    tick(world, NIGHT)
+    assert "screen_off" in world["tv"].names()
+    assert rows("check")[-1]["screen_expected"] == "off"
+    assert store.tvs()[0]["hold"] is None
+
+
+def test_try_now_during_a_hold_sends_the_held_screen_again_and_keeps_the_hold(world):
+    hold()
+    tick(world, EARLY)
+    world["tv"].shown = "SAM-2"  # someone chose other art
+    world["engine"].tick(EARLY + timedelta(minutes=5), only={1})
+    assert rows("check")[-1]["screen_expected"] == "tomorrow" and rows("check")[-1]["result"] == "ok"
+    assert world["tv"].shown == "MY_F0001" and store.tvs()[0]["hold"] is not None
+
+
+def test_a_hold_that_ends_inside_quiet_hours_leaves_the_picture_as_it_is(world):
+    from wandbild import config_store
+    config_store.put_setting("APP_QUIET_HOURS", "06:00-07:00")
+    hold(until=EARLY + timedelta(minutes=10))
+    world["engine"].tick(EARLY, only={1})  # Show now is a manual pass: sent inside the window
+    shown = world["tv"].shown
+    calls = len(world["tv"].calls)
+    tick(world, EARLY + timedelta(minutes=11))  # ended, the window goes on: nothing is sent
+    assert store.tvs()[0]["hold"] is None
+    assert world["tv"].shown == shown and [c[0] for c in world["tv"].calls[calls:]] == ["read"]
+    assert rows("check")[-1]["result"] == "skipped"
+
+
+@pytest.mark.parametrize("held, until", [
+    ("{not json", "2026-12-09T07:00:00+01:00"), ('{"screen": "nope"}', "2026-12-09T07:00:00+01:00"),
+    ('{"screen": "art-mode"}', "2026-12-09T07:00:00+01:00"), ('{"screen": "tomorrow"}', "2026-12-09T07:00:00"),
+    ('{"screen": "tomorrow"}', "garbage"), ('["tomorrow"]', "2026-12-09T07:00:00+01:00"),
+])
+def test_a_hold_that_cannot_be_read_is_dropped_and_the_plan_shows(world, held, until):
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE tvs SET hold=?, hold_until=? WHERE id=1", (held, until))
+    tick(world, EARLY)
+    assert rows("check")[-1]["screen_expected"] == "school-morning" and store.tvs()[0]["hold"] is None
+
+
+def test_an_inline_hold_and_an_upload_hold_name_their_screen():
+    slot = {"slot": "Early", "start": "x", "kind": "screen", "screen": "school-morning"}
+    tv = {"hold": '{"inline": {"template": "art", "word": "sea"}}', "hold_until": "2026-12-09T07:00:00+01:00"}
+    shown, clear = playlist.effective(slot, tv, EARLY, {"screens": {}})
+    assert (shown["screen"], shown["template"], shown["word"], shown["slot"], clear) == ("hold", "art", "sea", "Early", False)
+    tv["hold"] = '{"upload": "' + "ab" * 32 + '"}'
+    shown, clear = playlist.effective(slot, tv, EARLY, {"screens": {}})
+    assert shown["screen"] == "upload-" + "ab" * 8 and shown["upload"] == "ab" * 32 and not clear
+    assert playlist.effective(slot, {"hold": None}, EARLY) == (slot, False)
