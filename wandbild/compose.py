@@ -36,7 +36,23 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     ".tpl .art{flex:0 0 calc(var(--art) - 36px);display:flex;align-items:center;justify-content:center;min-width:0}"
     ".tpl.art-all .art{flex-basis:100%}.tpl .art img{width:100%;height:100%;object-fit:contain}"
     ".tpl .data{flex:1 1 0;display:flex;align-items:center;justify-content:center;min-width:0}"
-    ".tpl .cols{display:flex;gap:36px;flex:none}.tpl .col{display:flex;flex-direction:column;gap:36px;flex:none}</style>")
+    ".tpl .cols{display:flex;gap:36px;flex:none}.tpl .col{display:flex;flex-direction:column;gap:36px;flex:none}"
+    # the framed art (TV05): a picture beside data hangs in a mat-coloured frame on a white wall, its sign under it
+    ".tpl.framed{--w:#fff;background:#fff;color:#000}.tpl.framed .art{flex-direction:column;gap:30px;background:none;"
+    "color:inherit;padding:0;width:auto}"
+    ".tpl .hang{position:relative;box-sizing:content-box;border:34px solid var(--fc);max-width:calc(100% - 100px);"
+    "max-height:calc(100% - 232px);box-shadow:0 22px 36px -8px rgba(20,20,30,.34),0 5px 10px rgba(20,20,30,.18),"
+    "inset 0 0 0 2px rgba(0,0,0,.12)}.tpl .hang::before{content:\"\";position:absolute;inset:-5px;border:5px solid;"
+    "border-color:var(--dk) var(--lt) var(--lt) var(--dk);pointer-events:none}"
+    ".tpl .hang::after{content:\"\";position:absolute;inset:0;box-shadow:inset 8px 12px 22px rgba(0,0,0,.55),"
+    "inset -2px -2px 6px rgba(0,0,0,.18);pointer-events:none}.tpl .hang img{display:block;width:auto;height:auto;"
+    "max-width:100%;max-height:708px}.tpl .hang.empty{width:calc(100% - 100px);height:calc(100% - 232px);display:grid;"
+    "place-items:center;background:#f3f1ec}.tpl .hang.empty::after{display:none}"
+    ".tpl .hang .nopic{border:0;color:#555;font-size:40px;font-weight:600}"
+    ".tpl .sign{background:#fbfaf6;border:1px solid #d8d4ca;box-shadow:0 2px 3px rgba(0,0,0,.10);font-size:22px;"
+    "line-height:28px;padding:10px 16px;color:#222;max-width:calc(100% - 100px);max-height:112px;overflow:hidden}.tpl .sign p{margin:0}"
+    ".tpl .sign b{font-weight:800}</style>")
+MAT = ("--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)")
 GAP, CONTENT_W, CONTENT_H = 36, 1848, 1008  # the wall's gap and the room inside its padding (design/components/blocks.css)
 BLOCK_W, WIDE_W, BLOCK_H = 592, 1220, 486  # a block's own size there: the blocks are drawn at it and never reflow
 
@@ -96,7 +112,8 @@ class Composer:
         design = self.root / store.PAGES
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
         cache: dict[str, blocks.Part] = {}
-        art = self._template_art(template, word, day, key)
+        framed = share != "1"
+        art = self._template_art(template, word, day, key, framed)
         data = ""
         if columns:
             parts = []
@@ -113,19 +130,43 @@ class Composer:
             data = f'<div class="data"><div class="cols" style="zoom:{zoom:.4f}">{"".join(parts)}</div></div>'
         classes = ["wall", f"wall-{template.get('wall', 'day')}", "tpl", f"art-{share.replace('/', '-')}"]
         classes.append("art-all" if share == "1" else f"side-{template['side']}")
+        if framed:
+            classes.append("framed")
         classes.append(f"cols-{len(columns)}")
         return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
                 f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}</head><body class="wb">'
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
 
-    def _template_art(self, template: dict, word: str, day: date, key: str) -> str:
+    def _template_art(self, template: dict, word: str, day: date, key: str, framed: bool = False) -> str:
         found = self._pick(word, f"{key}/art", "f", day)
         if not found:
             log.warning("screen %s, template %s: no vault picture for %r, the art area stays empty", key,
                         json.dumps(template, sort_keys=True), word)
+            if framed:
+                return f'<div class="art"><div class="hang empty" style="{MAT}"><div class="nopic">Kein Bild</div></div></div>'
             return '<div class="art"><div class="nopic">Kein Bild</div></div>'
-        return (f'<div class="art"><img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="'
-                f'{blocks.e(found["sha256"])}"></div>')
+        image = (f'<img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}">')
+        if not framed:
+            return f'<div class="art">{image}</div>'
+        return f'<div class="art"><div class="hang" style="{MAT}">{image}</div>{self._sign(found)}</div>'
+
+    @staticmethod
+    def _sign(found: dict) -> str:
+        """The paper sign under a framed artwork: the artist in bold, then the title, year and technique. A poster has
+        no artist in its card and so no sign."""
+        def text(name: str) -> str:  # a card's free fields are unchecked: a number or a list must not break the page
+            value = found.get(name)
+            return str(value).strip() if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+        artist = text("artist")
+        if not artist:
+            return ""
+        rest = ", ".join(part for part in (text("year"), text("technique"))
+                         if part)
+        title = text("title")
+        second = f"<i>{blocks.e(title)}</i>" if title else ""
+        if rest:
+            second += (", " if second else "") + blocks.e(rest)
+        return f'<div class="sign"><p><b>{blocks.e(artist)}</b></p>{f"<p>{second}</p>" if second else ""}</div>'
 
     def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date) -> Path:
         """The page of a template screen (#14), written to APP_STATE/pages/. The template is the

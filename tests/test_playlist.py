@@ -210,3 +210,12 @@ def test_timeline_carries_the_children():
 def test_a_plan_that_still_has_a_weekday_table_is_not_read():
     old = dict(SAMPLE, weekdays=["Free day"] * 7)  # every day free in a table nothing reads any more
     assert playlist.day_type(old, date(2026, 12, 9)) == "School day"
+
+
+def test_the_school_day_early_cell_is_the_school_morning_template():
+    """#178: the sample's School day 06:30 entry is a template screen, no longer a drawn page."""
+    first = playlist.timeline(SAMPLE, at(6, 30), 24)[0]
+    assert (first["slot"], first["screen"]) == ("Early", "school-morning")
+    screen = SAMPLE["screens"]["school-morning"]
+    assert screen["template"] == "school-morning" and "html" not in screen
+    assert [entry["block"] for entry in screen["blocks"][0]] == ["today", "timetable", "timetable"]

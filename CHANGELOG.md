@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Framed art on the white wall (#171, #172, #177, #178): a template with data beside the art (3/4, 2/3, 1/2, 1/3) hangs the picture in a mat-coloured frame on a white wall with a paper sign (artist, title, year, technique; none for a poster) under it, as in TV05; without a picture the frame stays and says "Kein Bild". Art at the whole screen keeps its look. New template `school-morning` (art 2/3 left, one data column), and the sample plan's School day Early cell uses it. The mat is one cream colour for now; it is not measured from the picture.
 - A display without a plan can get one (#234): Plan > Slot plan offers "Use the plan of" with the plan of each other display and a button "Use this plan" (Admin), after which it shares that plan; Family sees the note only. Uses `PUT /api/v1/displays/{id}` with `{plan}`; no new route.
 - Display edit form says "Saved" after Cancel, as in the frame, after a successful change (#233); it goes when the form is edited again. A refused save still shows the server's sentence.
 - Calendar test route (#11): `POST /api/v1/calendars/test` (admin) with `{name}` reads one calendar of the house once and answers `{at, ok, entries, from, to, error}`: the count and date range of its entries in the read window, or the error kind. It writes nothing and never returns a title.

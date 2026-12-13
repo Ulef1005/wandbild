@@ -86,15 +86,59 @@ def test_the_picture_hangs_whole_in_the_art_area(tmp_path):
     folder = vault_with(tmp_path)
     html = composer(tmp_path, folder=folder, remember=False).template_html(
         shape("2/3", "left", 1), ONE, "sun", DAY, "t")
-    assert re.search(r'<div class="art"><img src="file://[^"]*sun\.jpg"[^>]*data-sha256="[0-9a-f]{64}"', html)
-    assert "object-fit:contain" in html and "object-fit:cover" not in html and "object-position" not in html
+    assert re.search(r'<div class="art"><div class="hang"[^>]*><img src="file://[^"]*sun\.jpg"[^>]*data-sha256="[0-9a-f]{64}"',
+                     html)
+    assert "object-fit:cover" not in html and "object-position" not in html
     assert "Kein Bild" not in html
+
+
+def test_art_at_the_whole_screen_keeps_its_own_look_and_is_not_framed(tmp_path):
+    folder = vault_with(tmp_path)
+    html = composer(tmp_path, folder=folder, remember=False).template_html(shape("1", None, 0), [], "sun", DAY, "t")
+    assert re.search(r'<div class="art"><img src="file://[^"]*sun\.jpg"', html)
+    assert 'class="hang' not in html and " framed" not in html
+
+
+@pytest.mark.parametrize("fraction, side, columns, css", SHAPES[1:])
+def test_every_art_beside_data_hangs_framed_on_the_white_wall(tmp_path, fraction, side, columns, css):
+    html = composer(tmp_path).template_html(shape(fraction, side, columns), ONE if columns == 1 else TWO, "sun", DAY, "t")
+    assert "framed" in re.search(r'<main class="([^"]*)"', html).group(1).split()
+    assert ".tpl.framed{--w:#fff;background:#fff" in html
+
+
+def sign_of(tmp_path, **card):
+    tmp_path = tmp_path / str(len(list(tmp_path.iterdir())))
+    tmp_path.mkdir()
+    folder = vault_with(tmp_path)
+    cards = json.loads((folder / "cards.json").read_text())
+    cards["cards"][0].update(card)
+    (folder / "cards.json").write_text(json.dumps(cards))
+    vault.import_(folder)
+    html = composer(tmp_path, folder=folder, remember=False).template_html(shape("3/4", "left", 1), ONE, "sun", DAY, "t")
+    found = re.search(r'<div class="sign">(.*?)</div>', html)
+    return found.group(1) if found else None
+
+
+def test_an_artwork_gets_a_paper_sign_and_a_poster_none(tmp_path):
+    assert sign_of(tmp_path, artist="Camille Pissarro", title="Wintermorgen in Paris", year="1897",
+                   technique="Öl auf Leinwand") == (
+        "<p><b>Camille Pissarro</b></p><p><i>Wintermorgen in Paris</i>, 1897, Öl auf Leinwand</p>")
+    assert sign_of(tmp_path, artist="", title="Invented") is None
+
+
+def test_the_sign_escapes_what_the_card_says(tmp_path):
+    assert "<script>" not in sign_of(tmp_path, artist="<script>x</script>", title="a & b")
+
+
+def test_the_school_morning_is_art_2_3_left_with_one_data_column():
+    template = templates.load("school-morning")
+    assert (template["art"], template["side"], template["columns"]) == ("2/3", "left", 1)
 
 
 def test_without_a_picture_the_art_area_is_empty_and_the_log_names_template_and_word(tmp_path, caplog):
     with caplog.at_level(logging.WARNING, logger="wandbild.compose"):
         html = composer(tmp_path).template_html(shape("1/2", "right", 1), ONE, "sunny", DAY, "evening-cell")
-    assert '<div class="art"><div class="nopic">Kein Bild</div></div>' in html
+    assert '<div class="art"><div class="hang empty"' in html and '<div class="nopic">Kein Bild</div></div></div>' in html
     assert any("evening-cell" in line and "'sunny'" in line and '"art": "1/2"' in line for line in caplog.messages)
 
 
@@ -145,3 +189,8 @@ def test_a_column_with_no_block_is_refused_by_fit():
 def test_a_small_cell_is_never_enlarged(tmp_path):
     widths, zoom = compose.fit("1/3", [[{"block": "bin"}]])
     assert widths == [592] and zoom == 1.0
+
+
+def test_a_card_with_a_number_or_a_list_in_a_free_field_still_composes(tmp_path):
+    sign = sign_of(tmp_path, artist="Monet", title=["x"], year=1897, technique=None)
+    assert sign == "<p><b>Monet</b></p><p>1897</p>"
