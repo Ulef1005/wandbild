@@ -128,11 +128,18 @@ def test_a_template_or_cell_that_does_not_fit_is_refused(tmp_path, template, cel
     ("1/3", 1 / 3, [[{"block": "bin"}], [{"block": "birthday"}]], [592, 592], 592 + 36 + 592)])
 def test_the_data_area_is_zoomed_to_fit_the_room_the_art_leaves(fraction, art, columns, widths, natural):
     got_widths, got_zoom = compose.fit(fraction, columns)
-    room = 1848 * (1 - art) - 36  # the wall's content width, less the art and one gap
+    room = 1848 * (1 - art)  # the wall's content width, less the art's share (its slot already holds the gap)
     assert got_widths == widths
     assert got_zoom == pytest.approx(min(1.0, room / natural, 1008 / (486 * max(len(c) for c in columns)
                                                                        + 36 * (max(len(c) for c in columns) - 1))))
     assert got_zoom * natural <= room + 0.01
+
+
+def test_a_column_with_no_block_is_refused_by_fit():
+    with pytest.raises(templates.TemplateError, match="at least one block"):
+        compose.fit("1/2", [[]])
+    with pytest.raises(templates.TemplateError, match="at least one block"):
+        compose.fit("1/2", [])
 
 
 def test_a_small_cell_is_never_enlarged(tmp_path):

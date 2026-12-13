@@ -45,11 +45,13 @@ def fit(share: str, columns: list) -> tuple[list[int], float]:
     """The width of each data column at the blocks' own size, and the zoom that makes the columns fit the room the
     art leaves: a wide block needs its two cells, and the blocks stack at 486 px each."""
     from fractions import Fraction
+    if not columns or not all(columns):
+        raise templates.TemplateError("template: a data column needs at least one block")
     widths = [WIDE_W if any(layouts.BLOCKS[entry["block"]]["wide"] for entry in column) else BLOCK_W
               for column in columns]
     natural_w = sum(widths) + GAP * (len(widths) - 1)
     natural_h = max(BLOCK_H * len(column) + GAP * (len(column) - 1) for column in columns)
-    room = float(CONTENT_W * (1 - Fraction(share)) - GAP)
+    room = float(CONTENT_W * (1 - Fraction(share)))  # the art's slot is its share less one gap, and the gap is the rest
     return widths, min(1.0, room / natural_w, CONTENT_H / natural_h)
 
 

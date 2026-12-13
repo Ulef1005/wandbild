@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -5,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from wandbild import __version__, store
+from wandbild import __version__, playlist, store
 from wandbild.app import app
 
 
@@ -341,3 +342,16 @@ def test_daytypes_children_come_from_people(monkeypatch):
         second = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-12T07:00"}, headers=AUTH).json()
     assert first["days"][0]["children"] == {} and first["days"][0]["house"] == "Free day"
     assert list(second["days"][0]["children"]) == ["Clara"]
+
+
+def test_preview_hides_the_template_blocks_and_word_of_a_screen():
+    plan = json.loads(json.dumps(playlist.load_sample()))
+    plan["screens"]["tomorrow"] = {"kind": "screen", "title": "T", "sources": [], "picture": None,
+                                   "template": "art-2-3-left", "blocks": [[{"block": "tomorrow"}]], "word": "sun"}
+    store.migrate()
+    store.seed({"playlists": {"main": plan}})
+    with TestClient(app) as client:
+        body = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T19:00"}, headers=AUTH).json()
+    entry = body["timeline"][0]
+    assert entry["screen"] == "tomorrow"
+    assert not {"template", "blocks", "word", "html", "layout"} & set(entry)
