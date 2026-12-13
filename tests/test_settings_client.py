@@ -2,6 +2,7 @@
 and AI connections, and the Family view with names and states only. Structure checks run everywhere; the browser checks
 run web/settings.js in Chromium against stubbed routes and are skipped where no browser runs (CI)."""
 import functools
+from datetime import datetime
 import http.server
 import json
 import re
@@ -20,7 +21,7 @@ SECRET_VALUE = "TEST-VALUE-not-a-secret"
 def test_the_page_keeps_no_value_and_calls_only_its_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a typed value is sent, never kept"
     assert set(re.findall(r"api\(token, [`']/([a-z]+)", PAGE)) == {"secrets", "connections"}
-    assert 'type="password"' in PAGE and 'autocomplete="off"' in PAGE
+    assert 'type="password"' in PAGE and 'autocomplete="new-password"' in PAGE
 
 
 def test_the_menu_opens_it_and_the_shell_caches_it():
@@ -55,7 +56,7 @@ def browser():
         browser.close()
 
 
-NOW = "2026-12-13T07:40:00+01:00"
+NOW = datetime.now().astimezone().replace(hour=7, minute=40, second=0, microsecond=0).isoformat()  # today 07:40 in the clock the browser uses
 
 
 class Api:
@@ -173,8 +174,8 @@ def test_a_changed_address_is_saved_before_the_test_and_a_failure_is_named(show)
     page.fill("#ha", "http://192.0.2.99:8123")
     page.click("text=Test the connection >> nth=0")
     page.wait_for_selector(".note.err")
-    calls = [(m, t) for m, t, _ in api.seen if m != "GET" or "/connections/ha" == t][-4:]
-    assert ("PUT", "/connections/ha") in calls and ("POST", "/connections/ha/test") in calls
+    writes = [(m, t) for m, t, _ in api.seen if m != "GET"]
+    assert writes == [("PUT", "/connections/ha"), ("POST", "/connections/ha/test")]  # saved first, then tested
     assert api.ha["url"] == "http://192.0.2.99:8123"
     assert "Offline: it does not answer" in page.inner_text(".note.err")
 
@@ -188,6 +189,26 @@ def test_save_sends_only_what_changed(show):
     page.wait_for_function("!document.querySelector('button.btn.pri') || document.querySelector('button.btn.pri').disabled")
     writes = [(m, t, b) for m, t, b in api.seen if m == "PUT"]
     assert writes == [("PUT", "/connections/ai", {"provider": "openrouter", "model": "anthropic/claude-sonnet-5.5"})]
+
+
+def test_a_server_address_left_over_from_another_provider_is_not_sent_for_anthropic(show):
+    def configured(api):
+        api.ai.update(provider="openrouter", model="x/y", base_url="http://proxy.example")
+    page, api = show(setup=configured)
+    page.click("[aria-labelledby=lProvider] >> text=Anthropic")
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('button.btn.pri').disabled")
+    assert [b for m, t, b in api.seen if m == "PUT"] == [{"provider": "anthropic", "model": "claude-sonnet-5-5"}]
+
+
+def test_a_failed_save_keeps_what_was_typed(show):
+    page, api = show()
+    api.fail["/secrets/AI_API_KEY"] = 503
+    page.click("button[aria-label='Replace AI_API_KEY']")
+    page.fill("#sv", SECRET_VALUE)
+    page.click("text=Save >> nth=0")
+    page.wait_for_selector(".error")
+    assert page.input_value("#sv") == SECRET_VALUE
 
 
 def test_cancel_returns_the_fields(show):

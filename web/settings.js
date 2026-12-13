@@ -33,6 +33,7 @@ export function Settings({ token, canEdit, children }) {
     const mine = ++asked.current;  // only the newest answer counts
     try {
       const [list, haNow, aiNow] = await Promise.all([api(token, '/secrets'), api(token, '/connections/ha'), api(token, '/connections/ai')]);
+      if (!Array.isArray(list && list.secrets) || !haNow || !aiNow) throw new Error('The server sent an answer Wandbild does not understand.');
       if (mine === asked.current) { setSecrets(list.secrets); setHa(haNow); setAi(aiNow); setError(''); }
       return mine === asked.current;
     } catch (failure) { if (mine === asked.current) setError(say(failure)); return false; }
@@ -45,10 +46,12 @@ export function Settings({ token, canEdit, children }) {
   }
   return html`<div class="wb"><div class="ad-main">${head}${error && html`<p class="error" role="alert">${error}</p>`}
     <div class="two"><${Secrets} token=${token} secrets=${secrets} canEdit=${canEdit} reload=${load} setError=${setError} />
-      ${canEdit ? html`<${Connections} key=${JSON.stringify([ha.url, ai.provider, ai.model, ai.base_url])} token=${token} ha=${ha} ai=${ai} secrets=${secrets} reload=${load} setError=${setError} setHa=${setHa} setAi=${setAi} />`
+      ${canEdit ? html`<${Connections} token=${token} ha=${ha} ai=${ai} secrets=${secrets} reload=${load} setError=${setError} setHa=${setHa} setAi=${setAi} />`
         : html`<${ReadOnly} ha=${ha} ai=${ai} />`}</div>
     ${children}</div></div>`;
 }
+
+const focusOnce = el => { if (el && !el.dataset.seen) { el.dataset.seen = '1'; el.focus(); } };
 
 function Secrets({ token, secrets, canEdit, reload, setError }) {
   const [editing, setEditing] = useState('');  // the name being written
@@ -57,9 +60,9 @@ function Secrets({ token, secrets, canEdit, reload, setError }) {
   async function save(name) {
     if (busy || !value) return;
     setBusy(true);
-    try { await api(token, `/secrets/${encodeURIComponent(name)}`, { method: 'PUT', body: { value } }); setError(''); setEditing(''); await reload(); }
-    catch (failure) { setError(say(failure)); }
-    setValue(''); setBusy(false);
+    try { await api(token, `/secrets/${encodeURIComponent(name)}`, { method: 'PUT', body: { value } }); setValue(''); setError(''); setEditing(''); await reload(); }
+    catch (failure) { setError(say(failure)); }  // the typed value stays, so a retry needs no second paste
+    setBusy(false);
   }
   const state = secret => secret.state === 'set' ? 'Set' : secret.state === 'pairing' ? 'Set by pairing' : html`<b class="errt">Missing</b>`;
   return html`<section><h2 class="first">Secrets</h2><table class="t"><tbody>
@@ -70,7 +73,7 @@ function Secrets({ token, secrets, canEdit, reload, setError }) {
         html`<button class="btn sm" aria-label=${(secret.state === 'set' ? 'Replace ' : 'Set value of ') + secret.name} onClick=${() => { setEditing(secret.name); setValue(''); }}>${secret.state === 'set' ? 'Replace' : 'Set value'}</button>`}</td>`}</tr>
       ${canEdit && editing === secret.name && html`<tr key=${secret.name + '-edit'}><td colspan="3"><form onSubmit=${event => { event.preventDefault(); save(secret.name); }}>
         <label class="f" for="sv">New value for ${secret.name}</label>
-        <input type="password" id="sv" autocomplete="off" spellcheck="false" value=${value} onInput=${e => setValue(e.target.value)} ref=${el => el && !value && el.focus()} />
+        <input type="password" id="sv" autocomplete="new-password" spellcheck="false" value=${value} onInput=${e => setValue(e.target.value)} ref=${focusOnce} />
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm pri" type="submit" disabled=${busy || !value}>Save</button>
           <button class="btn sm" type="button" onClick=${() => { setEditing(''); setValue(''); }}>Cancel</button></div></form></td></tr>`}`)}
     </tbody></table>
@@ -93,23 +96,28 @@ function Connections({ token, ha, ai, secrets, reload, setError, setHa, setAi })
   const haUses = who(secrets.find(secret => secret.name === HA_TOKEN) || {});
   const aiKey = secrets.find(secret => secret.name === AI_KEY);
   const dirtyHa = url.trim() !== (ha.url || '');
-  const dirtyAi = provider !== ai.provider || model.trim() !== (ai.model || '') || baseUrl.trim() !== (ai.base_url || '');
-  const aiBody = () => ({ provider, model: model.trim(), ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}) });
+  const dirtyAi = provider !== ai.provider || model.trim() !== (ai.model || '') || (provider !== 'anthropic' && baseUrl.trim() !== (ai.base_url || ''));
+  // The server replaces the whole AI setting: an address no longer shown (Anthropic has none) or cleared is left out, so it goes.
+  const aiBody = () => ({ provider, model: model.trim(), ...(provider !== 'anthropic' && baseUrl.trim() ? { base_url: baseUrl.trim() } : {}) });
 
   async function saveHa() { if (dirtyHa) setHa(await api(token, '/connections/ha', { method: 'PUT', body: { url: url.trim() } })); }
   async function saveAi() { if (dirtyAi) setAi(await api(token, '/connections/ai', { method: 'PUT', body: aiBody() })); }
   async function run(label, work) {
     if (busy) return;
     setBusy(label);
-    try { await work(); setError(''); } catch (failure) { setError(say(failure)); }
+    try { if (await work() !== false) setError(''); } catch (failure) { setError(say(failure)); }
     setBusy('');
   }
-  const save = () => run('save', async () => { await saveHa(); await saveAi(); await reload(); });
+  const save = () => run('save', async () => { await saveHa(); await saveAi(); return reload(); });  // a failed refresh keeps its own error
   const test = (which) => run(which, async () => {
     if (which === 'ha') { await saveHa(); setHa({ ...(await api(token, '/connections/ha')), last_test: await api(token, '/connections/ha/test', { method: 'POST' }) }); }
     else { await saveAi(); setAi({ ...(await api(token, '/connections/ai')), last_test: await api(token, '/connections/ai/test', { method: 'POST' }) }); }
   });
-  const pick = next => { setProvider(next); if (next === 'anthropic' && !MODELS.some(([id]) => id === model)) setModel(MODELS[0][0]); };
+  const pick = next => {
+    setProvider(next);
+    if (next === 'anthropic' && !MODELS.some(([id]) => id === model)) setModel(MODELS[0][0]);
+    if (next !== 'anthropic' && MODELS.some(([id]) => id === model)) setModel('');  // an Anthropic id means nothing to the other providers
+  };
   const models = MODELS.some(([id]) => id === model) || !model ? MODELS : [...MODELS, [model, model]];
 
   return html`<section><h2 class="first">Home Assistant</h2>
