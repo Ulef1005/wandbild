@@ -204,6 +204,12 @@ class Capabilities(BaseModel):
     read: bool = Field(description="It can read what the screen shows.")
     delivery: Literal["push", "pull"] = Field(description="push: Wandbild sends the picture; pull: the screen fetches it.")
 
+    @model_validator(mode="after")
+    def _push_reads(self) -> "Capabilities":
+        if self.delivery == "push" and not self.read:
+            raise ValueError("delivery push needs read: without it the state is unknown, so nothing could be checked")
+        return self
+
     @field_validator("sizes")
     @classmethod
     def _sizes(cls, sizes: list[str]) -> list[str]:

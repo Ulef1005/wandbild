@@ -341,6 +341,21 @@ def picture_by_hash(tv_id: int, sha256: str, path: Path | None = None) -> str | 
     return row[0] if row else None
 
 
+def selected(tv_id: int, count: int = 1, path: Path | None = None) -> list[str]:
+    """The content ids of the newest successful select rows, newest first, each id once: for a pull display the first
+    is the current picture (the one its screen fetches) and the second the previous one."""
+    found: list[str] = []
+    with closing(connect(path)) as connection:
+        for (content_id,) in connection.execute(
+                "SELECT tv_content_id FROM log WHERE tv_id=? AND action='select' AND result='ok' "
+                "AND tv_content_id IS NOT NULL ORDER BY id DESC", (tv_id,)):
+            if content_id not in found:
+                found.append(content_id)
+                if len(found) == count:
+                    break
+    return found
+
+
 def screen_of(tv_id: int, content_id: str | None, path: Path | None = None) -> str | None:
     """The screen id of one of our pictures (deleted or not), or None for an id we never uploaded."""
     if not content_id:
