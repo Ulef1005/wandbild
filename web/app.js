@@ -4,6 +4,7 @@ import { ApiAccess } from './api-access.js';
 import { People } from './people.js';
 import { Settings } from './settings.js';
 import { loadMenu, visibleGroups, resolve, route } from './menu.js';
+import { SignIn, Offline, setupFromLink, watchUnauthorized } from './signin.js';
 
 const tokenKey = 'wandbild-token';
 const themeKey = 'wandbild-theme';
@@ -15,6 +16,11 @@ function read(key, fallback = '') {
 function save(key, value) {
   try { localStorage.setItem(key, value); return true; } catch (_) { return false; }
 }
+function forget(key) {
+  try { localStorage.removeItem(key); } catch (_) { /* nothing was kept */ }
+}
+// A setup link in the address is taken before anything else reads the hash (signin.js).
+const linking = setupFromLink();
 function Menu({ groups, hash, name, role, onSignOut }) {
   const { group, page } = resolve(groups, hash);
   return html`<header class="ad-top wb">
@@ -46,8 +52,10 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
 }
 
 function App() {
-  const [token, setToken] = useState(() => read(tokenKey));
-  const [entry, setEntry] = useState('');
+  const [token, setToken] = useState(() => linking ? '' : read(tokenKey));
+  const [problem, setProblem] = useState('');       // '' | 'revoked' | a sentence for the sign-in screen
+  const [unreachable, setUnreachable] = useState(false);
+  const [working, setWorking] = useState(!!linking);  // a setup link is being redeemed
   const [groups, setGroups] = useState([]);
   const [role, setRole] = useState('');
   const [personId, setPersonId] = useState(null);
@@ -71,24 +79,32 @@ function App() {
         const response = await fetch('/api/v1/health', {
           headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal,
         });
-        if (response.status === 401) {
-          save(tokenKey, ''); setToken(''); setError('Token rejected. Enter a valid token.');
-          setState('offline'); return;
-        }
+        if (response.status === 401) { signOut('revoked'); return; }
         if (!response.ok) throw new Error('Health check failed');
         const data = await response.json();
-        setVersion(data.version); setState('synced'); setError('');
+        setVersion(data.version); setState('synced'); setError(''); setUnreachable(false);
       } catch (_) {
-        if (!controller.signal.aborted) { setState('offline'); setError('Cannot reach the server. Try again when connected.'); }
+        if (!controller.signal.aborted) { setState('offline'); setUnreachable(true); }
       }
     }
-    const offline = () => setState('offline');
+    const offline = () => { setState('offline'); setUnreachable(true); };
     sync();
     window.addEventListener('online', sync);
     window.addEventListener('offline', offline);
     return () => { controller.abort(); window.removeEventListener('online', sync); window.removeEventListener('offline', offline); };
   }, [token, retry]);
 
+  useEffect(() => {
+    if (!linking) return;
+    linking.then(result => {
+      const kept = read(tokenKey);  // a device that is already signed in stays signed in when its link fails
+      if (result.token) setToken(result.token);
+      else if (kept) { setToken(kept); setNotice(result.error); }
+      else setProblem(result.error);
+      setWorking(false);
+    });
+  }, []);
+  useEffect(() => watchUnauthorized(() => signOut('revoked')), []);
   useEffect(() => {
     const change = () => setHash(location.hash);
     window.addEventListener('hashchange', change);
@@ -103,18 +119,18 @@ function App() {
     if (!token) return;
     let current = true;  // an answer for an earlier token must not set the role of this one
     fetch('/api/v1/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null)
+      .then(response => { if (response.status === 403) signOut('revoked'); return response.ok ? response.json() : null; })  // 403: a display token
       .then(me => { if (me && current) { setRole(me.role); setName(me.name); setPersonId(me.person_id ?? null); } }).catch(() => {});
     return () => { current = false; };
   }, [token]);
 
-  function enter(event) {
-    event.preventDefault();
-    if (!entry.trim()) return;
-    const value = entry.trim();
+  function signOut(why = '') {
+    forget(tokenKey); setToken(''); setVersion('—'); setRole(''); setName(''); setPersonId(null);
+    setProblem(why); setUnreachable(false);
+  }
+  function enter(value) {
     const stored = save(tokenKey, value);
-    setToken(value); setEntry('');
-    setError('');
+    setToken(value); setProblem(''); setError('');
     setNotice(stored ? '' : 'Browser storage is unavailable; the token lasts for this session.');
   }
   function chooseTheme(event) {
@@ -124,19 +140,18 @@ function App() {
     if (value !== 'system') document.documentElement.classList.add('tw-' + value);
     if (!save(themeKey, value)) setNotice('Browser storage is unavailable; the theme lasts for this session.');
   }
+  if (working) return html`<div class="wb"><main class="ad-solo"><p class="muted" role="status">Signing in</p></main></div>`;
+  if (!token) return html`<${SignIn} problem=${problem} onToken=${enter} />`;
+  if (unreachable) return html`<${Offline} onRetry=${() => setRetry(n => n + 1)} />`;
   return html`<main>
     <h1>Wandbild</h1>
     ${error && html`<p class="error" role="alert">${error}</p>`}
     ${menuError && token && html`<p class="error" role="alert">${menuError} <button onClick=${() => setMenuTry(n => n + 1)}>Try again</button>
-      <button onClick=${() => { save(tokenKey, ''); setToken(''); setVersion('—'); }}>Sign out</button></p>`}
+      <button onClick=${() => signOut()}>Sign out</button></p>`}
     ${notice && html`<p class="notice" role="status">${notice}</p>`}
-    ${!token ? html`<form onSubmit=${enter}>
-      <label for="token">Bearer token</label>
-      <input id="token" type="password" autoComplete="off" required value=${entry} onInput=${e => setEntry(e.target.value)} />
-      <button type="submit">Continue</button>
-    </form>` : html`
+    ${html`
       ${groups.length ? html`<${Menu} groups=${visibleGroups(groups, role)} hash=${hash} name=${name} role=${role}
-        onSignOut=${() => { save(tokenKey, ''); setToken(''); setVersion('—'); setRole(''); setName(''); }} />` : null}
+        onSignOut=${() => signOut()} />` : null}
       <p class="sync" data-state=${state} role="status">${state}</p>
       ${groups.length ? html`<${Page} groups=${visibleGroups(groups, role)} hash=${hash} token=${token} name=${name} role=${role} personId=${personId}
         version=${version} theme=${theme} chooseTheme=${chooseTheme} retry=${() => setRetry(n => n + 1)} />` : null}
