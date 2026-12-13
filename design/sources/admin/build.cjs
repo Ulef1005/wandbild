@@ -208,7 +208,7 @@ const displays = () => `${menu('Displays')}<main class="ad-main"><div class="ad-
 <div class="disp">${dlist('Hallway')}<section><h2 class="first">Hallway</h2>${now()}
 <h2>Connection</h2><div class="two"><div><label class="f" for="n">Name</label><input type="text" id="n" value="Hallway">${kind('Samsung The Frame')}
 <label class="f" for="ip">Network address</label><input type="text" id="ip" value="192.0.2.60"></div>
-<div><h3 style="margin-top:var(--tw-s-4)">Pairing</h3>${pairSteps(3)}<p class="muted" style="margin-top:var(--tw-s-2)">Paired 3 Dec. The TV reports 3840 × 2160 and Art Mode. Its token is kept as a secret, set by pairing.</p>
+<div><h3 style="margin-top:var(--tw-s-4)">Pairing</h3>${pairSteps(3)}<p class="muted" style="margin-top:var(--tw-s-2)">Paired 3 Dec. The TV reports 3840 × 2160 and Art Mode. Its token is kept on the host.</p>
 <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Pair again</button></div></div></div>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove this display</button></div></section></div></main>`;
 const pairing = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1></div>
