@@ -29,3 +29,8 @@ button[aria-current='page'] { color: var(--tw-accent-text); border-color: var(--
 .sync[data-state='synced'] { color: var(--tw-success); }
 .sync[data-state='syncing'] { color: var(--tw-info); }
 .sync[data-state='offline'], .error { color: var(--tw-danger); }
+/* The menu's links are anchors (hash routes) dressed like CO28's buttons. */
+.ad-link { display: inline-flex; align-items: center; min-height: var(--tw-hit); padding: 0 var(--tw-s-3); font-weight: 600; color: var(--tw-text); text-decoration: none; border-bottom: 4px solid transparent; }
+.ad-sub .ad-link { font-size: var(--tw-fs-small); border-bottom-width: 3px; }
+.ad-link[aria-current] { border-bottom-color: var(--tw-accent); }
+.placeholder { color: var(--tw-text-muted); }

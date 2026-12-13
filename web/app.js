@@ -1,5 +1,6 @@
 import { html, render, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
 import { PreviewPane } from './preview-pane.js';
+import { loadMenu, visibleGroups, resolve, route } from './menu.js';
 
 const tokenKey = 'wandbild-token';
 const themeKey = 'wandbild-theme';
@@ -11,10 +12,41 @@ function read(key, fallback = '') {
 function save(key, value) {
   try { localStorage.setItem(key, value); return true; } catch (_) { return false; }
 }
+function Menu({ groups, hash, name, role, onSignOut }) {
+  const { group, page } = resolve(groups, hash);
+  return html`<header class="ad-top wb">
+    <nav class="ad-groups" aria-label="Sections">${groups.map(item => html`<a class="ad-link" href=${route(item, item.pages[0])}
+      aria-current=${item === group ? 'true' : undefined}>${item.label}</a>`)}</nav>
+    <span class="ad-logo"><img class="on-light" src="/design/logo/lockup.svg" alt="Wandbild" /><img class="on-dark" src="/design/logo/lockup-on-dark.svg" alt="Wandbild" /></span>
+    <button class="ad-acct" onClick=${onSignOut}>${name ? name + ' · ' : ''}${role === 'family' ? 'Family · ' : ''}Sign out</button>
+  </header>
+  <nav class="ad-sub wb" aria-label=${group.label}>${group.pages.map(item => html`<a class="ad-link" href=${route(group, item)}
+    aria-current=${item === page ? 'page' : undefined}>${item.label}</a>`)}</nav>`;
+}
+
+// A page with no screen yet shows a placeholder; Preview and Settings are the screens that exist.
+function Page({ groups, hash, token, version, theme, chooseTheme, retry }) {
+  const { group, page } = resolve(groups, hash);
+  if (group.id === 'plan' && page.id === 'preview') {
+    return html`<section aria-label=${page.label}><${PreviewPane} token=${token} at=${previewAt} />
+      <p>Version ${version}</p><button onClick=${retry}>Sync now</button></section>`;
+  }
+  if (group.id === 'setup' && page.id === 'settings') {
+    return html`<section aria-label=${page.label}><h2>${page.label}</h2>
+      <label for="theme">Theme </label><select id="theme" value=${theme} onChange=${chooseTheme}>
+        <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+      </select></section>`;
+  }
+  return html`<section aria-label=${page.label}><h2>${page.label}</h2><p class="placeholder">Not built yet.</p></section>`;
+}
+
 function App() {
   const [token, setToken] = useState(() => read(tokenKey));
   const [entry, setEntry] = useState('');
-  const [view, setView] = useState('home');
+  const [groups, setGroups] = useState([]);
+  const [role, setRole] = useState('');
+  const [name, setName] = useState('');
+  const [hash, setHash] = useState(location.hash);
   const [theme, setTheme] = useState(() => read(themeKey, 'system'));
   const [state, setState] = useState('offline');
   const [version, setVersion] = useState('—');
@@ -49,6 +81,19 @@ function App() {
     return () => { controller.abort(); window.removeEventListener('online', sync); window.removeEventListener('offline', offline); };
   }, [token, retry]);
 
+  useEffect(() => {
+    const change = () => setHash(location.hash);
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, []);
+  useEffect(() => { loadMenu().then(setGroups).catch(() => setError('The menu could not be loaded.')); }, []);
+  useEffect(() => {
+    if (!token) return;
+    fetch('/api/v1/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(me => { if (me) { setRole(me.role); setName(me.name); } }).catch(() => {});
+  }, [token]);
+
   function enter(event) {
     event.preventDefault();
     if (!entry.trim()) return;
@@ -74,19 +119,11 @@ function App() {
       <input id="token" type="password" autoComplete="off" required value=${entry} onInput=${e => setEntry(e.target.value)} />
       <button type="submit">Continue</button>
     </form>` : html`
-      <nav aria-label="Main">
-        <button aria-current=${view === 'home' ? 'page' : undefined} onClick=${() => setView('home')}>Home</button>
-        <button aria-current=${view === 'settings' ? 'page' : undefined} onClick=${() => setView('settings')}>Settings</button>
-      </nav>
+      ${groups.length ? html`<${Menu} groups=${visibleGroups(groups, role)} hash=${hash} name=${name} role=${role}
+        onSignOut=${() => { save(tokenKey, ''); setToken(''); setVersion('—'); setRole(''); setName(''); }} />` : null}
       <p class="sync" data-state=${state} role="status">${state}</p>
-      ${view === 'home' ? html`<section aria-label="Home"><${PreviewPane} token=${token} at=${previewAt} />
-        <p>Version ${version}</p><button onClick=${() => setRetry(n => n + 1)}>Sync now</button></section>` : html`
-        <section aria-label="Settings"><h2>Settings</h2>
-          <label for="theme">Theme </label><select id="theme" value=${theme} onChange=${chooseTheme}>
-            <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
-          </select>
-          <p><button onClick=${() => { save(tokenKey, ''); setToken(''); setVersion('—'); }}>Forget token</button></p>
-        </section>`}
+      ${groups.length ? html`<${Page} groups=${visibleGroups(groups, role)} hash=${hash} token=${token}
+        version=${version} theme=${theme} chooseTheme=${chooseTheme} retry=${() => setRetry(n => n + 1)} />` : null}
     `}
   </main>`;
 }
