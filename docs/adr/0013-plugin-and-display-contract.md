@@ -84,6 +84,10 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 - A retired display (`tvs.retired_at`) is left out of `store.tvs()`, `tv_names()` and the preview playlist, so the engine, the list, the notice and the preview skip it. Its pictures and log rows stay, its callers are revoked, and restoring brings it back (a pull display gets a new token).
 
+## Note, 2026-12-13: now, log and Try now (#9 slice 3)
+
+- `Engine.wake(tv_id)` sets an event the loop waits on (`stop()` sets it too) and queues the id; the loop then makes one pass for that display only, after dropping its failing run and give-up. Waking never blocks and never talks to a display. The loop's wait is `_wakeup`, not `_stopping`.
+
 ## Links
 
 #79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)

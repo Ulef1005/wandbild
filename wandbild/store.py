@@ -621,6 +621,16 @@ def tv_status(tv_id: int, now: datetime, stale_after: float, path: Path | None =
             "picture": newest["tv_content_id"] if ours and not stale else None}
 
 
+def log_rows(tv_id: int, *, limit: int = 100, before: int | None = None, path: Path | None = None) -> list[dict]:
+    """The display's log rows, newest first; `before` is a row id (only older rows)."""
+    with closing(connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            "SELECT id, " + ", ".join(LOG_FIELDS) + " FROM log WHERE tv_id=? AND id<? ORDER BY id DESC LIMIT ?",
+            (tv_id, before if before is not None else 2 ** 63 - 1, limit)).fetchall()
+    return [dict(row) for row in rows]
+
+
 def tv_names(path: Path | None = None) -> list[dict]:
     """Every live TV's id and name, without its playlist (a broken playlist body never hides the status bar)."""
     with closing(connect(path)) as connection:

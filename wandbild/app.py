@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
     machine = notifier = None
     try:
         notifier = start_notice(app, runner)
-        machine = start_engine(app)
+        machine = app.state.engine = start_engine(app)
         yield
     finally:
         if notifier:
@@ -259,6 +259,53 @@ def displays_status(at: datetime | None = None):
         status.pop("result", None)  # the notice's, not part of the contract
         result.append({"id": tv["id"], "name": tv["name"], **status, "picture": picture_url(tv["id"], picture)})
     return {"displays": result}
+
+
+def _live_display(tv_id: int) -> dict:
+    """The stored, live display, or 404 (a retired display has no now, log or check)."""
+    found = next((tv for tv in store.tv_names() if tv["id"] == tv_id), None)
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such display")
+    return found
+
+
+@app.get("/api/v1/displays/{tv_id}/now", dependencies=[Depends(caller)])
+def display_now(tv_id: int) -> dict:
+    """What the display shows and why: its status (`tv_status`) and, from its newest log row, the slot, the day type,
+    the screen expected and the reason. From the store only; a display with no log yet gives nulls."""
+    tv = _live_display(tv_id)
+    status = store.tv_status(tv_id, datetime.now(playlist.TZ), max(3 * engine.interval(), 180))
+    picture = status.pop("picture")
+    last = store.log_rows(tv_id, limit=1)
+    row = last[0] if last else {}
+    return {"id": tv_id, "name": tv["name"], **status, "picture": picture_url(tv_id, picture),
+            "slot": row.get("slot"), "day_type": row.get("day_type"), "slot_start": row.get("slot_start"),
+            "screen_expected": status["screen_expected"] or row.get("screen_expected"),
+            "reason": status["reason"] or row.get("reason")}
+
+
+@app.get("/api/v1/displays/{tv_id}/log", dependencies=[Depends(caller)])
+def display_log(tv_id: int, limit: int = 100, before: int | None = None) -> dict:
+    """The display's log rows, newest first. `limit` is 1 to 500; `before` is a row id: only older rows, to page back.
+    `next` is the id to pass as `before` for the next page, or null at the end."""
+    _live_display(tv_id)
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=422, detail="limit is 1 to 500")
+    rows = store.log_rows(tv_id, limit=limit + 1, before=before)
+    return {"rows": rows[:limit], "next": rows[limit - 1]["id"] if len(rows) > limit else None}
+
+
+@app.post("/api/v1/displays/{tv_id}/check", status_code=202,
+          dependencies=[Depends(require_role("admin", "family"))])
+def display_check(tv_id: int, request: Request) -> dict:
+    """Try now: the engine makes one pass for this display at once. 202 when it is asked (the pass runs after this
+    answer), 503 while the engine is off."""
+    _live_display(tv_id)
+    machine = getattr(request.app.state, "engine", None)
+    if machine is None:
+        raise HTTPException(status_code=503, detail="The engine is off")
+    machine.wake(tv_id)
+    return {"queued": True}
 
 
 SCREEN_PAGE = Path(__file__).with_name("screen.html")

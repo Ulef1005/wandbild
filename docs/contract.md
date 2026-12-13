@@ -75,6 +75,13 @@ Both need the admin role.
 - `POST /api/v1/displays/{id}/restore`: brings a retired display back. 200 with the display; a pull display also gets a new `token`, shown once, because the old ones stay revoked. 409 when it is not retired.
 - A retired display cannot be edited or given a token (409). `POST /api/v1/displays` with a retired display's name is 409 and names the restore call. `python -m wandbild.store seed` with a retired name restores it too.
 
+## Displays: now, log and Try now
+
+- `GET /api/v1/displays/{id}/now` (any user caller): what the display shows and why. The display's status as in `GET /api/v1/displays` (`shown`, `since`, `checked_at`, `last_answer`, `stale`, `mismatch`, `picture`, `screen_expected`, `reason`) plus, from its newest log row, `slot`, `slot_start` and `day_type`. A display with no log yet gives `shown: "never"` and nulls. It reads the store only and never talks to the display.
+- `GET /api/v1/displays/{id}/log` (any user caller): the log rows, newest first. `limit` is 1 to 500 (default 100, else 422); `before` is a row id, to page back. `next` is the id to pass as `before` for the next page, or null at the end.
+- `POST /api/v1/displays/{id}/check` (admin or family), "Try now": the engine makes one pass for this display at once, with its give-up forgotten. 202 `{"queued": true}`; the pass runs after the answer. 503 while the engine is off. A display token gets 403.
+- An unknown or retired display is 404 on all three.
+
 ## GET /api/v1/preview/gallery
 
 Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.
