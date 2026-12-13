@@ -64,10 +64,12 @@ def test_school_day_needs_one_child_at_school():
     assert not daytype.school_day({"Ada": DAY_OFF, "Ben": DAY_OFF})
 
 
-def test_weekday_lookup_is_the_fallback():
-    types = daytype.weekday_lookup(["School day"] * 5 + ["Free day"] * 2)
+def test_the_rules_alone_are_the_fallback():
+    types = daytype.rules_lookup()
     assert types(date(2026, 12, 8)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # no calendar: a holiday is not known
-    assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}
+    assert types(date(2026, 12, 9)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # an uncovered Wednesday is a school day
+    assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # an uncovered Saturday is a free day
+    assert daytype.rules_lookup(children=())(date(2026, 12, 9)) == {}
 
 
 def test_names_in_any_case_and_holidays_by_word_ending():

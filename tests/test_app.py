@@ -59,7 +59,7 @@ def test_preview_shape(hours):
     assert body["hours"] == hours and body["sample"] is True
     assert set(body["timeline"][0]) == {"slot", "date", "start", "end", "screen", "kind", "title", "sources", "picture",
                                      "day_type", "children", "now"}
-    assert body["timeline"][0]["children"] == {"Ada": "school", "Ben": "school"}  # no calendars: the weekday rule
+    assert body["timeline"][0]["children"] == {"Ada": "school", "Ben": "school"}  # no calendars: the rules alone
 
 
 def test_preview_defaults_to_now():
@@ -257,7 +257,7 @@ def test_daytypes_never_waits_for_a_calendar(monkeypatch):
             response = client.get("/api/v1/daytypes", params={"days": 3, "at": "2026-12-12T07:00"}, headers=AUTH)
         assert response.status_code == 200 and not release.is_set()  # answered while the read still waits
         assert started.wait(2) and len(calls) == 1  # the read was started, beside the request
-        assert [day["source"] for day in response.json()["days"]] == ["weekdays"] * 3
+        assert [day["source"] for day in response.json()["days"]] == ["rules"] * 3
         assert response.json()["days"][0]["house"] == "Free day"
     finally:
         release.set()
@@ -289,17 +289,17 @@ def test_daytypes_at_never_decides_a_read(monkeypatch):
     assert response.json()["days"][0]["source"] == "calendar"
 
 
-def test_daytypes_with_bad_house_rules_answers_from_the_weekdays(monkeypatch):
+def test_daytypes_with_bad_house_rules_answers_from_the_rules_alone(monkeypatch):
     from wandbild import calendars
     store.migrate()
     store.save_plugin(calendars.PLUGIN, {"from": "2026-01-01", "until": "2099-01-01", "feiertage": [], "familie": []},
-                      datetime.now(timezone.utc))  # a row that covers the days: only the bad rules make them weekdays
+                      datetime.now(timezone.utc))  # a row that covers the days: only the bad rules make them rules-only
     monkeypatch.setattr(store, "house_rules", lambda path=None: {"rules": True})
     monkeypatch.setattr(calendars, "read_calendar", lambda *args: pytest.fail("bad rules read a calendar"))
     with TestClient(app) as client:
         response = client.get("/api/v1/daytypes", params={"days": 2, "at": "2026-12-12T07:00"}, headers=AUTH)
     assert response.status_code == 200 and response.json()["calendars"] == []
-    assert [day["source"] for day in response.json()["days"]] == ["weekdays"] * 2
+    assert [day["source"] for day in response.json()["days"]] == ["rules"] * 2
 
 
 def test_daytypes_dates_a_row_from_before_109_by_its_own_time(monkeypatch):

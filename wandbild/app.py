@@ -842,13 +842,7 @@ def daytypes(days: int = 14, at: datetime | None = None):
         raise HTTPException(status_code=422, detail="days must be 1 to 62")
     try:
         now = playlist.local(at) if at else datetime.now(playlist.TZ)
-        weekdays = SAMPLE["weekdays"]
-        try:
-            stored = store.preview_playlist()
-            weekdays = stored["weekdays"] if stored else weekdays
-        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as error:
-            log.warning("daytypes: stored playlist not read, sample weekdays used: %s", type(error).__name__)
-        types = calendars.load(weekdays=weekdays)  # the real clock decides a read, never `at`
+        types = calendars.load()  # the real clock decides a read, never `at`
         row = calendars.stored()
         data = row[0] if row and calendars.usable(row[0]) else None
         try:
@@ -862,7 +856,7 @@ def daytypes(days: int = 14, at: datetime | None = None):
             children = types(day)
             covered = bool(sources) and calendars.covers(data, day, sources)
             result.append({"date": day.isoformat(), "children": children, "house": daytype.house(children),
-                           "source": "calendar" if covered else "weekdays"})
+                           "source": "calendar" if covered else "rules"})
     except OverflowError:
         raise HTTPException(status_code=422, detail="at is out of range") from None
     states = (data or {}).get("sources") if isinstance((data or {}).get("sources"), dict) else {}
@@ -889,13 +883,13 @@ def preview(hours: int = 12, at: datetime | None = None):
         try:
             stored = store.preview_playlist()
             if stored:
-                timeline = playlist.timeline(stored, at, hours, calendars.load(weekdays=stored["weekdays"]))
+                timeline = playlist.timeline(stored, at, hours, calendars.load())
                 body = stored
         except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
             log.warning("preview: reading or resolving the stored playlist failed, showing the sample: %s: %s",
                         type(error).__name__, error)
         if timeline is None:
-            timeline = playlist.timeline(SAMPLE, at, hours, calendars.load(weekdays=SAMPLE["weekdays"]))
+            timeline = playlist.timeline(SAMPLE, at, hours, calendars.load())
         for entry in timeline:
             entry.pop("html", None)  # the renderer's page, not part of the preview (docs/contract.md)
             entry.pop("layout", None)  # likewise the layout file a screen is composed from

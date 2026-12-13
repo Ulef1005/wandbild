@@ -17,7 +17,7 @@ DAY = datetime(2026, 12, 9, 9, 0, tzinfo=TZ)       # art mode
 NIGHT = datetime(2026, 12, 9, 23, 0, tzinfo=TZ)    # off
 
 
-def no_calendar(now=None, weekdays=None):
+def no_calendar(now=None):
     return None
 
 

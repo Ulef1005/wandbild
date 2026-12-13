@@ -219,8 +219,8 @@ def test_seed_updates_by_name_and_refuses_a_broken_file(isolated_db, tmp_path, m
     assert [(row["id"], row["address"]) for row in store.tvs()] == [(tv, "192.0.2.11")]
     with pytest.raises(ValueError, match="no playlist"):
         store.seed({"tvs": [dict(data["tvs"][0], name="kitchen", playlist="none")]})
-    with pytest.raises(ValueError, match="seven weekdays"):
-        store.seed({"playlists": {"bad": dict(playlist.load_sample(), weekdays=[])}})
+    with pytest.raises(ValueError, match="slots"):
+        store.seed({"playlists": {"bad": dict(playlist.load_sample(), slots=[])}})
     assert len(store.tvs()) == 1
 
 
@@ -236,7 +236,6 @@ def test_seed_is_all_or_nothing(isolated_db):
 
 @pytest.mark.parametrize("change", [
     {"slots": []},
-    {"weekdays": None},
     {"slots": [{"slot": "Early", "start": "08:00"}, {"slot": "Day", "start": "06:00"}]},
     {"screens": {}},
     {"playlist": {"School day": {}}},

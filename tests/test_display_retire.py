@@ -61,7 +61,7 @@ def test_the_engine_drives_no_retired_display(client):
     first = make(client, "Flur")
     seen = []
     machine = engine.Engine(lambda row: seen.append(row["name"]) or web.Adapter(row), lambda slot, row: None,
-                            clock=lambda: WHEN, lookup=lambda now=None, weekdays=None: None)
+                            clock=lambda: WHEN, lookup=lambda now=None: None)
     client.delete(f"/api/v1/displays/{first['id']}", headers=ADMIN)
     machine.tick(WHEN)
     assert seen == []
