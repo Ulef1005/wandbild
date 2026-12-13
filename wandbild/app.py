@@ -870,6 +870,48 @@ def daytypes(days: int = 14, at: datetime | None = None):
     return {"at": now.isoformat(), "days": result, "calendars": listed}
 
 
+class DaytypeRules(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    calendars: list[dict] | None = None
+    rules: list[dict] | None = None
+
+
+def _daytype_rules() -> dict:
+    """The house's calendars and rules as they apply (the defaults for a key not saved), and whether a row is saved."""
+    saved = store.house_rules()
+    sources, rules = calendars.check_config(saved)
+    return {"calendars": list(sources), "rules": list(rules), "saved": bool(saved)}
+
+
+@app.get("/api/v1/daytypes/rules", dependencies=[Depends(require_role("admin", "family"))])
+def get_daytype_rules() -> JSONResponse:
+    """The house's calendars and day-type rules (#11), with the defaults filled in; `saved` says whether any are stored."""
+    try:
+        return JSONResponse(_daytype_rules(), headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    except ValueError:
+        raise HTTPException(status_code=503, detail="The saved day-type rules cannot be read") from None
+
+
+@app.put("/api/v1/daytypes/rules", dependencies=[Depends(require_role("admin"))])
+def put_daytype_rules(body: DaytypeRules) -> JSONResponse:
+    """Replace the house's calendars and rules. A calendar names where it is read, never a URL: a Home Assistant
+    entity, or the name of an environment variable (WANDBILD_CAL_*) that holds the address. 422 for anything
+    the calendars plug-in cannot read, a raw URL included. A key left out stays as stored (the defaults when
+    none are); the rules must name only calendars that exist after the change."""
+    given = body.model_dump(exclude_none=True)
+    try:
+        if empty := [key for key, value in given.items() if value == []]:  # an empty list would read as the defaults
+            raise ValueError(f"{empty[0]}: at least one entry, or leave the key out for the defaults")
+        store.put_house_rules({**store.house_rules(), **given})  # a key left out stays as stored
+        return JSONResponse(_daytype_rules(), headers=NO_STORE)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+
+
 @app.get("/api/v1/preview", dependencies=[Depends(caller)])
 def preview(hours: int = 12, at: datetime | None = None):
     """The coming slots with their screens, from the stored playlist (the first TV's), or the sample while none

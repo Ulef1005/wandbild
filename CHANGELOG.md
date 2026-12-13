@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The house's calendars and day-type rules at `GET` and `PUT /api/v1/daytypes/rules` (#11): the admin changes them without a file edit; a calendar names a Home Assistant entity or an environment variable, and a raw URL is refused with 422.
+
 - Plug-in gallery at `GET /preview/gallery` (#88): one card per plug-in with its sizes, hosts, reads and sample data; a plug-in that does not load is a red card, and the check fails on it.
 - Plug-ins share one HTTP helper, `wandbild/plugins/http.py` (#96): bounded answers and a deadline a watchdog enforces from the TLS handshake on, retries with growing waits, Retry-After on 429, If-None-Match and 304, and error kinds (`Offline`, `NotAllowed`, `RateLimited`, `ServerError`, `HTTPFailed`). The calendars plug-in uses it: any failed request is stored as one of these kinds (a local network or certificate fault counts as `Offline`, its type name in the text), and an answer over the size limit as `TooLarge`, a `ValueError` outside the kinds. A plug-in can read another plug-in's last good data by listing it in `reads`. The template fetches through the helper.
 

@@ -166,6 +166,11 @@ Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the 
 
 200 `text/html`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. The web screen's page: a static shell that holds no token and no display id and needs no login. Its script reads the display token from its own address, the fragment (`#token=…` or `#…`) or, for a device that cannot set one, `?token=`, takes the id from the path, and fetches `/api/v1/displays/{id}/picture` every 30 s with `Authorization: Bearer` and `If-None-Match`, so an unchanged picture costs a 304. It shows the picture full screen on black, and one line of text when the token is not valid, there is no picture yet, or the connection fails. The fragment is never sent to a server; a `?token=` is, but is kept out of the log.
 
+## GET and PUT /api/v1/daytypes/rules
+
+- `GET` (admin, family): `{calendars: [...], rules: [...], saved}`. The calendars and rules of the whole house, with the defaults filled in for a key that was never saved; `saved` is true once a `PUT` stored them. `Cache-Control: no-store`.
+- `PUT` (admin) with `{calendars?, rules?}` (at least one; any other key is 422): replaces them and answers like `GET`. A calendar is `{name, kind: "ha", entity: "calendar.<id>"}`, or `{name, kind: "ical"|"caldav", url_env, ...}` where `url_env`, `user_env` and `password_env` name environment variables starting `WANDBILD_CAL_`. A raw URL, a password or any other key is 422, and so is a rule the resolver cannot read; the message names the calendar or the rule. An empty list is 422 (leave the key out for the stored value or the defaults). A key left out stays as stored, or the defaults when nothing was saved, and the whole is checked together: the rules may name only calendars that exist after the change, so a new calendar name needs the rules in the same `PUT`. Family gets 403.
+
 ## GET /api/v1/daytypes
 
 Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first day shown). Changes no data of its own, apart from the caller's last-used time; like `/preview` it may start a new read of the calendars, decided by the real clock, which stores them after the answer, and it never waits for it (#11). Answer:
