@@ -166,6 +166,8 @@ def check_house_rules(body: object) -> dict:
     kept = {key: body[key] for key in ("calendars", "rules") if body.get(key) is not None}
     if not kept:
         raise ValueError("the day-type rules need calendars or rules")
+    if empty := [key for key, value in kept.items() if value == []]:  # an empty list would read as the defaults
+        raise ValueError(f"{empty[0]}: at least one entry, or leave the key out for the defaults")
     from .plugins import calendars
     calendars.check_config(kept)  # the checks of the plug-in
     return kept
