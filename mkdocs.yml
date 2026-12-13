@@ -60,6 +60,7 @@ nav:
       - How-to guides:
           - how-to/index.md
           - how-to/preview-the-day.md
+          - how-to/web-screen.md
       - Concepts:
           - concepts/index.md
       - Reference:
