@@ -189,3 +189,8 @@ def test_a_column_with_no_block_is_refused_by_fit():
 def test_a_small_cell_is_never_enlarged(tmp_path):
     widths, zoom = compose.fit("1/3", [[{"block": "bin"}]])
     assert widths == [592] and zoom == 1.0
+
+
+def test_a_card_with_a_number_or_a_list_in_a_free_field_still_composes(tmp_path):
+    sign = sign_of(tmp_path, artist="Monet", title=["x"], year=1897, technique=None)
+    assert sign == "<p><b>Monet</b></p><p>1897</p>"

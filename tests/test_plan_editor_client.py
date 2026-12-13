@@ -25,6 +25,10 @@ def plan():
     found = copy.deepcopy(SAMPLE)
     for key in ("sample", "note"):
         found.pop(key, None)
+    # the editor's tests need one slot that still shows a page of ours (a plan from before the templates)
+    found["screens"]["school-morning"] = {"kind": "screen", "title": "School morning", "sources": [],
+                                          "picture": SAMPLE["screens"]["school-morning"]["picture"],
+                                          "html": "design/screens/02-school-morning/light-1920.html"}
     return found
 
 

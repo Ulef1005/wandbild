@@ -46,11 +46,11 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     "border-color:var(--dk) var(--lt) var(--lt) var(--dk);pointer-events:none}"
     ".tpl .hang::after{content:\"\";position:absolute;inset:0;box-shadow:inset 8px 12px 22px rgba(0,0,0,.55),"
     "inset -2px -2px 6px rgba(0,0,0,.18);pointer-events:none}.tpl .hang img{display:block;width:auto;height:auto;"
-    "max-width:100%;max-height:100%}.tpl .hang.empty{width:calc(100% - 100px);height:calc(100% - 232px);display:grid;"
+    "max-width:100%;max-height:708px}.tpl .hang.empty{width:calc(100% - 100px);height:calc(100% - 232px);display:grid;"
     "place-items:center;background:#f3f1ec}.tpl .hang.empty::after{display:none}"
     ".tpl .hang .nopic{border:0;color:#555;font-size:40px;font-weight:600}"
     ".tpl .sign{background:#fbfaf6;border:1px solid #d8d4ca;box-shadow:0 2px 3px rgba(0,0,0,.10);font-size:22px;"
-    "line-height:28px;padding:10px 16px;color:#222;max-width:calc(100% - 100px)}.tpl .sign p{margin:0}"
+    "line-height:28px;padding:10px 16px;color:#222;max-width:calc(100% - 100px);max-height:112px;overflow:hidden}.tpl .sign p{margin:0}"
     ".tpl .sign b{font-weight:800}</style>")
 MAT = ("--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)")
 GAP, CONTENT_W, CONTENT_H = 36, 1848, 1008  # the wall's gap and the room inside its padding (design/components/blocks.css)
@@ -154,12 +154,15 @@ class Composer:
     def _sign(found: dict) -> str:
         """The paper sign under a framed artwork: the artist in bold, then the title, year and technique. A poster has
         no artist in its card and so no sign."""
-        artist = (found.get("artist") or "").strip()
+        def text(name: str) -> str:  # a card's free fields are unchecked: a number or a list must not break the page
+            value = found.get(name)
+            return str(value).strip() if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+        artist = text("artist")
         if not artist:
             return ""
-        rest = ", ".join(part for part in ((found.get("year") or "").strip(), (found.get("technique") or "").strip())
+        rest = ", ".join(part for part in (text("year"), text("technique"))
                          if part)
-        title = (found.get("title") or "").strip()
+        title = text("title")
         second = f"<i>{blocks.e(title)}</i>" if title else ""
         if rest:
             second += (", " if second else "") + blocks.e(rest)
