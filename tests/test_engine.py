@@ -497,3 +497,47 @@ def test_normal_tv_seen_only_at_the_check_is_a_skip_row(world):
 def test_a_template_screen_is_expected_by_its_own_id():
     assert engine.expected({"kind": "screen", "screen": "tomorrow-cell", "template": "art-2-3-left"}) == "tomorrow-cell"
     assert engine.expected({"kind": "art-mode", "screen": "art-mode"}) == "art"
+
+
+# --- quiet hours (#83 slice 1) -----------------------------------------------------------------------------------
+
+def test_a_gated_pass_sends_nothing_and_writes_one_skipped_check_and_no_retry(world, monkeypatch):
+    from wandbild import config_store
+    config_store.put_setting("APP_QUIET_HOURS", "06:00-07:00")
+    world["engine"].retry_limit = 3
+    tick(world, EARLY)
+    assert world["tv"].names() == ["read"]  # no upload, no select
+    checks = rows("check")
+    assert [(r["result"], r["reason"]) for r in checks] == [("skipped", "quiet hours until 07:00")]
+    assert [r["action"] for r in rows()] == ["check"]  # no retry row, no give-up
+    tick(world, EARLY + timedelta(minutes=1))
+    assert "upload" not in world["tv"].names()
+    tick(world, EARLY.replace(hour=7, minute=0))  # the window has ended
+    assert "upload" in world["tv"].names()
+
+
+def test_a_displays_own_window_replaces_the_house_window(world):
+    from wandbild import config_store
+    config_store.put_setting("APP_QUIET_HOURS", "06:00-07:00")
+    machine = world["engine"]
+    assert machine._quiet_windows({"quiet_hours": "20:00-21:00"}) == ["20:00-21:00"]
+    assert machine._quiet_windows({}) == ["06:00-07:00"]
+    config_store.put_setting("APP_QUIET_HOURS", "bad")
+    assert machine._quiet_windows({}) == []  # a setting that is no window never stops a TV
+
+
+def test_an_off_slot_still_switches_the_screen_off_inside_the_window(world):
+    from wandbild import config_store
+    config_store.put_setting("APP_QUIET_HOURS", "22:00-06:00")
+    tick(world, NIGHT)
+    assert "screen_off" in world["tv"].names()
+    assert rows("check")[-1]["result"] == "ok"
+
+
+def test_try_now_is_never_held_back(world):
+    from wandbild import config_store
+    config_store.put_setting("APP_QUIET_HOURS", "06:00-07:00")
+    world["clock"]["now"] = EARLY
+    world["engine"].tick(EARLY, only={1})
+    assert "upload" in world["tv"].names()
+    assert rows("check")[-1]["result"] == "ok"

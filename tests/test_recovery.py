@@ -224,7 +224,7 @@ def test_a_second_tv_gets_the_time_now():
         now = EARLY
 
     machine = engine.Engine(lambda tv: None, lambda slot, tv: None, clock=lambda: Clock.now)
-    machine._tick_tv = lambda tv, now: (seen.append(now), setattr(Clock, "now", Clock.now + timedelta(seconds=30)))
+    machine._tick_tv = lambda tv, now, manual=False: (seen.append(now), setattr(Clock, "now", Clock.now + timedelta(seconds=30)))
     store.migrate()
     from wandbild import playlist
     store.seed({"playlists": {"p": playlist.load_sample()},

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Templates screen in the admin app (Look > Templates, #13): the list with where each template is used, an editor with a live preview, New template, Save, and Remove with the confirm that says which slots change to Art only. Family reads; a shipped template is read-only.
+- Quiet hours gate (#83): a screen or Art Mode slot is not sent inside the window set in `APP_QUIET_HOURS` (`HH:MM-HH:MM`, Europe/Vienna); the check is skipped with "quiet hours until HH:MM". Off slots and Try now are never held back. The setting has no route or screen yet.
 - Delete a saved template (#13): `DELETE /api/v1/templates/{id}` gives every screen that used it the whole-screen art and answers with the screens it changed; a shipped template is 409.
 - Template routes (#13): `POST /api/v1/templates` saves a template, `GET /api/v1/templates/{id}` reads one with where it is used, `PUT /api/v1/templates/{id}` changes a saved one and answers 409 with `used_by` when a plan that uses it would no longer resolve. `GET /api/v1/templates` also lists the saved ones and gains `name` and `shipped` (additive).
 - Saved templates in the store (#13, migration 6): a `templates` table (`my-<n>` ids, never reused); `templates.load(id, connection=None)` reads the shipped file first, then the row; a plan may name a saved template; `store.saved_templates()` lists the rows and `store.template_use(id, connection)` finds the screens, slots and displays that use one. `put_plan` now checks the plan inside one transaction. No route yet.

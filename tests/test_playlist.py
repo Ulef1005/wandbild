@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -219,3 +219,38 @@ def test_the_school_day_early_cell_is_the_school_morning_template():
     screen = SAMPLE["screens"]["school-morning"]
     assert screen["template"] == "school-morning" and "html" not in screen
     assert [entry["block"] for entry in screen["blocks"][0]] == ["today", "timetable", "timetable"]
+
+
+# --- quiet hours (#83 slice 1) -----------------------------------------------------------------------------------
+
+def _at(hour, minute=0, day=9):
+    return datetime(2026, 12, day, hour, minute, tzinfo=playlist.TZ)
+
+
+@pytest.mark.parametrize("hour, minute, inside", [(23, 0, True), (5, 59, True), (22, 0, True), (6, 0, False), (21, 59, False), (12, 0, False)])
+def test_a_window_across_midnight(hour, minute, inside):
+    assert playlist.in_window(_at(hour, minute), "22:00-06:00") is inside
+
+
+def test_a_window_within_one_day_and_the_naive_time_is_local():
+    assert playlist.in_window(_at(13, 0), "12:00-14:00") and not playlist.in_window(_at(14, 0), "12:00-14:00")
+    assert playlist.in_window(datetime(2026, 12, 9, 12, 30), "12:00-14:00")
+    # 23:00 UTC is midnight in Vienna in winter: inside 22:00-06:00
+    assert playlist.in_window(datetime(2026, 12, 9, 22, 30, tzinfo=timezone.utc), "22:00-06:00")
+
+
+@pytest.mark.parametrize("text", ["25:00-06:00", "22:00-24:00", "22:00", "22:00-22:00", "", "22:0-06:00", " 22:00-06:00", None, 2200])
+def test_a_text_that_is_no_window_is_refused(text):
+    with pytest.raises(ValueError):
+        playlist.parse_window(text)
+
+
+def test_the_gate_names_the_end_and_never_holds_off_slots_or_manual_passes():
+    assert playlist.gate("screen", _at(23, 0), ["22:00-06:00"]) == {"reason": "quiet hours until 06:00", "until": _at(6, 0, 10).isoformat()}
+    assert playlist.gate("screen", _at(5, 59), ["22:00-06:00"])["until"] == _at(6, 0).isoformat()
+    assert playlist.gate("screen", _at(6, 0), ["22:00-06:00"]) is None
+    assert playlist.gate("off", _at(22, 30), ["22:00-06:00"]) is None
+    assert playlist.gate("art-mode", _at(22, 30), ["22:00-06:00"])
+    assert playlist.gate("screen", _at(23, 0), ["22:00-06:00"], manual=True) is None
+    assert playlist.gate("screen", _at(23, 0), [None, "22:00-06:00"]) and playlist.gate("screen", _at(23, 0), []) is None
+    assert playlist.gate("screen", _at(23, 0), None) is None

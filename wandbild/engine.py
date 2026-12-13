@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from . import calendars, playlist, store
+from . import calendars, config_store, playlist, store
 from .tv import BLACK_ID, BLACK_SCREEN, Factory, Reading, TvError, TvState, implements, is_local
 
 log = logging.getLogger(__name__)
@@ -105,6 +105,7 @@ class Engine:
         self._checked = False  # this pass's check row is written
         self._guarded = False  # this pass's skip "normal TV" is written
         self._unsupported: str | None = None  # this pass's slot asks for what the display cannot do: why
+        self._quiet: dict | None = None  # this pass's quiet-hours gate (#83): {reason, until} or None
         self._result: str | None = None  # this pass's check result
         limit = setting("APP_RETRY_LIMIT", RETRY_LIMIT, 0, 10)
         if not limit.is_integer():
@@ -180,13 +181,13 @@ class Engine:
             if self._stopping.is_set():
                 return
             try:  # a TV after a slow one gets the time now, so it is never sent an ended slot
-                self._tick_tv(tv, max(now, self.clock()))
+                self._tick_tv(tv, max(now, self.clock()), manual=only is not None)
             except Exception:  # noqa: BLE001 - one TV's failure never stops the loop or the other TVs
                 log.exception("engine pass failed for TV %s", tv["name"])
 
     # --- one TV -----------------------------------------------------------------------------------------
 
-    def _tick_tv(self, tv: dict, now: datetime) -> None:
+    def _tick_tv(self, tv: dict, now: datetime, manual: bool = False) -> None:
         """One pass, then recovery. A pass whose check failed or showed a wrong screen schedules a quick try
         after a back-off (APP_RETRY_DELAY, doubled each time, up to APP_RETRY_LIMIT tries), logged as a retry row;
         the loop wakes for it, so nothing waits inside a pass. When the TV has not shown the right screen
@@ -196,7 +197,7 @@ class Engine:
         planned = self._failing.get(tv["id"])
         if planned and planned["next_at"] is not None and now >= planned["next_at"]:
             planned["next_at"] = None  # this pass is the planned try: if it raises, no due try is left behind
-        result, row = self._attempt(tv, now)
+        result, row = self._attempt(tv, now, manual)
         fresh = tv["id"] not in self._seen  # the first pass since the engine started
         if result not in ("failed", "mismatch"):
             self._seen.add(tv["id"])
@@ -233,9 +234,24 @@ class Engine:
         run["next_at"] = max(now, self.clock()) + timedelta(seconds=delay)  # from the pass's end: a slow TV call counts
         self._log(row, "retry", result, reason=f"try {run['tries']} of {self.retry_limit} planned in {delay:g} s")
 
-    def _attempt(self, tv: dict, now: datetime) -> tuple[str | None, dict]:
-        """One pass; returns its check result (None when no check row was written) and its row."""
+    def _quiet_windows(self, tv: dict) -> list[str]:
+        """The quiet-hours window in force for a TV: its own when it has one, else the house's (APP_QUIET_HOURS). A
+        value that is not a window is ignored and logged: a bad setting never stops a TV."""
+        for text in (tv.get("quiet_hours"), config_store.get("APP_QUIET_HOURS", self.path)):
+            if text:
+                try:
+                    playlist.parse_window(text)
+                except ValueError:
+                    log.warning("quiet hours %r is not a window HH:MM-HH:MM: ignored", text)
+                    continue
+                return [text]
+        return []
+
+    def _attempt(self, tv: dict, now: datetime, manual: bool = False) -> tuple[str | None, dict]:
+        """One pass; returns its check result (None when no check row was written) and its row. A `manual` pass
+        (Try now) is never held back by quiet hours."""
         self._result = None
+        self._quiet = None
         body = tv["playlist"]
         row = {"tv_id": tv["id"], "slot": "unknown", "slot_start": now, "day_type": "unknown"}
         if not body:
@@ -245,6 +261,7 @@ class Engine:
         self._guarded = False  # this pass's skip "normal TV" is written
         try:  # every pass ends in a check row, also when the playlist, the TV, the renderer or the store fails
             slot = playlist.showing(body, now, self.lookup(now))
+            self._quiet = playlist.gate(slot["kind"], now, self._quiet_windows(tv), None, manual)
             row.update(slot=slot["slot"], slot_start=slot["start"], day_type=slot["day_type"],
                        screen_expected=expected(slot))
             adapter = self.factory(tv)
@@ -313,6 +330,9 @@ class Engine:
             if reading.state is TvState.ART and self._send(adapter, row, adapter.screen_off) is not BLOCKED:
                 self._log(row, "power", "ok", reason="screen off")
             return
+        if self._quiet:  # quiet hours: nothing is sent, the check is skipped (no retry, no give-up)
+            self._unsupported = self._quiet["reason"]
+            return
         if self._no_retry.get(tv["id"]) == slot["start"]:
             return
         if reading.state is TvState.OFF:
@@ -349,6 +369,9 @@ class Engine:
         if slot["kind"] == "off":
             content_id = self._black(tv, slot)
         else:
+            if self._quiet:  # quiet hours: no render, no new picture, the check is skipped
+                self._unsupported = self._quiet["reason"]
+                return
             file = self.render(slot, tv)
             if self._stopping.is_set():  # the render can take long: no write after stop()
                 return
