@@ -190,6 +190,10 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
 
+### 2026-12-13 (#11 slice 2)
+
+The children of `GET /daytypes` and `GET /preview` are the people of kind child in People, in the order they were added. With none, `children` is `{}` and `house` is `Free day` every day. The calendars and rules are the house's, not the plan's; a plan that still carries `calendars`, `rules` or `children` is accepted and those keys are not read.
+
 ### 2026-12-13 (#11 slice 1, [ADR 0016](adr/0016-plan-day-types-and-templates.md))
 
 The house's day-type words are `School day`, `Public holiday`, `School holidays`, `Day off` and `Free day`. `Bank holiday` and `Holiday` are gone; `house` in `GET /daytypes` answers the new words. The plan's cells stay `School day` and `Free day` until the slot plan (#12) reads the five words.

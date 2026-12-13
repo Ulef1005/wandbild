@@ -350,10 +350,82 @@ def test_a_relative_state_folder_is_made_absolute(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("plan", [{"children": "Clara"}, {"rules": [{"type": "day-off", "calendar": "familie"}]},
                                   {"calendars": [{"name": "x", "kind": "ical", "url_env": "HA_LONG_LIVED_TOKEN"}]}])
-def test_a_plan_the_calendars_refuse_is_refused_by_seed(plan):
+def test_a_plan_with_day_type_keys_is_tolerated_and_not_read(plan):
+    """The calendars, rules and children live house-wide (#11): a stored plan may still carry them."""
     body = dict(json.loads((pathlib.Path(__file__).parent.parent / "wandbild" / "sample_playlist.json").read_text()), **plan)
+    store.check_playlist(body)
+
+
+def test_no_house_row_means_the_defaults(isolated_db):
+    store.migrate()
+    assert store.house_rules() == {}
+    from wandbild import calendars, daytype
+    assert calendars.config()[:2] == (calendars.DEFAULT_SOURCES, daytype.DEFAULT_RULES)
+
+
+def test_the_house_rules_are_saved_in_one_row(isolated_db):
+    store.migrate()
+    weekend = {"type": "weekend", "weekdays": [6, 7]}
+    store.put_house_rules({"rules": [weekend]})
+    store.put_house_rules({"rules": [weekend, {"type": "day-off", "calendar": "familie"}]})
+    assert store.house_rules() == {"rules": [weekend, {"type": "day-off", "calendar": "familie"}]}
+    with sqlite3.connect(isolated_db) as connection:
+        assert connection.execute("SELECT count(*) FROM daytypes").fetchone()[0] == 1
+
+
+def test_migration_5_copies_the_rules_and_calendars_of_the_first_live_plan(isolated_db):
+    with sqlite3.connect(isolated_db) as connection:
+        for number in range(4):
+            store.MIGRATIONS[number](store.MigrationConnection(connection))
+        connection.execute("PRAGMA user_version=4")
+        plan = {"weekdays": ["School day"] * 7, "rules": [{"type": "weekend", "weekdays": [6, 7]}],
+                "calendars": [{"name": "schule", "kind": "ical", "url_env": "WANDBILD_CAL_SCHULE"}], "children": ["Clara"]}
+        connection.execute("INSERT INTO playlists(name, body) VALUES ('Living plan', ?)", (json.dumps(plan),))
+        connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id) "
+                           "VALUES ('Living', '192.168.1.9', 'M', 'a', '3840x2160', 1)")
+    store.migrate()
+    assert store.house_rules() == {"rules": plan["rules"], "calendars": plan["calendars"]}  # children are not copied
+
+
+def test_migration_5_leaves_the_defaults_when_the_plan_keys_disagree(isolated_db):
+    """calendars without the rules that name them: the calendars plug-in would refuse the row, so none is written."""
+    with sqlite3.connect(isolated_db) as connection:
+        for number in range(4):
+            store.MIGRATIONS[number](store.MigrationConnection(connection))
+        connection.execute("PRAGMA user_version=4")
+        plan = {"calendars": [{"name": "schule", "kind": "ical", "url_env": "WANDBILD_CAL_SCHULE"}]}
+        connection.execute("INSERT INTO playlists(name, body) VALUES ('Living plan', ?)", (json.dumps(plan),))
+        connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id) "
+                           "VALUES ('Living', '192.168.1.9', 'M', 'a', '3840x2160', 1)")
+    store.migrate()
+    assert store.house_rules() == {}
+
+
+def test_migration_5_ignores_the_plan_of_a_retired_display_and_bad_json(isolated_db):
+    with sqlite3.connect(isolated_db) as connection:
+        for number in range(4):
+            store.MIGRATIONS[number](store.MigrationConnection(connection))
+        connection.execute("PRAGMA user_version=4")
+        rules = json.dumps({"rules": [{"type": "weekend", "weekdays": [6, 7]}]})
+        connection.execute("INSERT INTO playlists(name, body) VALUES ('Old', ?)", (rules,))
+        connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id, retired_at) "
+                           "VALUES ('Gone', '192.168.1.8', 'M', 'a', '3840x2160', 1, '2026-12-01T00:00:00+01:00')")
+    store.migrate()
+    assert store.house_rules() == {}
+
+
+@pytest.mark.parametrize("body", [[1], {}, {"calendars": {}}, {"rules": [{"type": "nonsense"}]}])
+def test_put_house_rules_refuses_what_the_calendars_refuse(isolated_db, body):
+    store.migrate()
     with pytest.raises(ValueError):
-        store.check_playlist(body)
+        store.put_house_rules(body)
+    assert store.house_rules() == {}
+
+
+def test_put_house_rules_keeps_only_calendars_and_rules(isolated_db):
+    store.migrate()
+    store.put_house_rules({"rules": [{"type": "weekend", "weekdays": [6, 7]}], "children": ["Clara"], "x": 1})
+    assert store.house_rules() == {"rules": [{"type": "weekend", "weekdays": [6, 7]}]}
 
 
 def _v3_database(path):
@@ -374,12 +446,13 @@ def _caller(connection, name, role="admin", token="t", revoked=None, tv_id=None,
     )
 
 
-def test_v3_database_migrates_to_v4(isolated_db):
+def test_v3_database_migrates_to_the_latest(isolated_db):
     _v3_database(isolated_db)
     store.migrate()
     with sqlite3.connect(isolated_db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
         assert connection.execute("SELECT name, retired_at FROM tvs").fetchall() == [("Living", None)]
+        assert connection.execute("SELECT count(*) FROM daytypes").fetchone()[0] == 0
         for table in ("callers", "people", "secrets", "settings"):
             assert connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
 

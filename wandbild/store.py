@@ -9,7 +9,7 @@ import re
 import sqlite3
 import sys
 from contextlib import closing
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from . import playlist
@@ -159,7 +159,47 @@ def migration_4(connection: MigrationConnection) -> None:
         connection.execute(statement)
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4]
+def check_house_rules(body: object) -> dict:
+    """The house's calendars and rules as the calendars plug-in will read them, or ValueError. Only those two keys."""
+    if not isinstance(body, dict):
+        raise ValueError("the day-type rules are not an object")
+    kept = {key: body[key] for key in ("calendars", "rules") if body.get(key) is not None}
+    if not kept:
+        raise ValueError("the day-type rules need calendars or rules")
+    from .plugins import calendars
+    calendars.check_config(kept)  # the checks of the plug-in
+    return kept
+
+
+def migration_5(connection: MigrationConnection) -> None:
+    """The day-type rules and calendars of the house, in one row (#11, ADR 0016). A live deployment keeps what the
+    first live display's plan already had under `calendars` and `rules`."""
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS daytypes(
+            id INTEGER PRIMARY KEY CHECK(id = 1),
+            body TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""")
+    row = connection.execute(
+        """SELECT playlists.body FROM tvs JOIN playlists ON playlists.id = tvs.playlist_id
+           WHERE tvs.retired_at IS NULL ORDER BY tvs.id LIMIT 1""").fetchone()
+    if row:
+        try:
+            plan = json.loads(row[0])
+        except ValueError:
+            plan = None
+        kept = {key: plan[key] for key in ("calendars", "rules") if isinstance(plan, dict) and isinstance(plan.get(key), list)}
+        try:
+            if kept:
+                check_house_rules(kept)
+        except ValueError as error:  # a plan the calendars refuse: the defaults, as for a house with no row
+            print(f"migration 5: the plan's day-type keys were not copied: {error}", file=sys.stderr)
+            kept = {}
+        if kept:
+            connection.execute("INSERT OR IGNORE INTO daytypes(id, body, updated_at) VALUES (1, ?, ?)",
+                               (json.dumps(kept, sort_keys=True), datetime.now(UTC).isoformat()))
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5]
 
 
 def migrate(path: Path | None = None) -> None:
@@ -244,9 +284,7 @@ def check_playlist(body: dict) -> None:
         for offset in range(7):  # each weekday, and each next-day rule of the Evening
             for slot in body["slots"]:
                 playlist._screen(body, slot["slot"], monday + timedelta(days=offset))
-        if {"calendars", "rules", "children"} & set(body):
-            from .plugins import calendars
-            calendars.config(body)  # a plan the calendars refuse is refused here, never at read time (#11)
+        # `calendars`, `rules` and `children` in a stored plan are tolerated and not read: they live house-wide (#11)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError) as error:
         raise ValueError(f"playlist does not resolve: {error}") from None
 
@@ -293,6 +331,25 @@ def preview_playlist(path: Path | None = None) -> dict | None:
                (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id AND tvs.retired_at IS NULL), id
                LIMIT 1""").fetchone()
     return json.loads(row[0]) if row else None
+
+
+def house_rules(path: Path | None = None) -> dict:
+    """The house's calendars and day-type rules, `{"calendars": [...], "rules": [...]}`; {} when none were saved,
+    which means the defaults (#11)."""
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT body FROM daytypes WHERE id = 1").fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def put_house_rules(body: dict, path: Path | None = None) -> None:
+    """Replace the house's calendars and rules. Only those two keys are kept, after the plug-in's own checks;
+    ValueError for a body it refuses."""
+    body = check_house_rules(body)
+    with closing(connect(path)) as connection, connection:
+        connection.execute(
+            """INSERT INTO daytypes(id, body, updated_at) VALUES (1, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at""",
+            (json.dumps(body, sort_keys=True), datetime.now(UTC).isoformat()))
 
 
 def tvs(path: Path | None = None) -> list[dict]:

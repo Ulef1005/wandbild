@@ -9,6 +9,18 @@ from wandbild import __version__, store
 from wandbild.app import app
 
 
+
+from wandbild import calendars as _calendars  # noqa: E402
+
+REAL_CHILDREN = _calendars.children
+
+
+@pytest.fixture(autouse=True)
+def household(monkeypatch):
+    """The sample household: two children in People."""
+    from wandbild import calendars, daytype
+    monkeypatch.setattr(calendars, "children", lambda: daytype.CHILDREN)
+
 def test_health_requires_token():
     with TestClient(app) as client:
         assert client.get("/api/v1/health").status_code == 401
@@ -277,14 +289,13 @@ def test_daytypes_at_never_decides_a_read(monkeypatch):
     assert response.json()["days"][0]["source"] == "calendar"
 
 
-def test_daytypes_with_a_bad_plan_answers_from_the_weekdays(monkeypatch):
+def test_daytypes_with_bad_house_rules_answers_from_the_weekdays(monkeypatch):
     from wandbild import calendars
     store.migrate()
     store.save_plugin(calendars.PLUGIN, {"from": "2026-01-01", "until": "2099-01-01", "feiertage": [], "familie": []},
-                      datetime.now(timezone.utc))  # a row that covers the days: only the plan makes them weekdays
-    plan = dict(store.preview_playlist() or {}, weekdays=["School day"] * 5 + ["Free day"] * 2, children="Clara")
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
-    monkeypatch.setattr(calendars, "read_calendar", lambda *args: pytest.fail("a bad plan read a calendar"))
+                      datetime.now(timezone.utc))  # a row that covers the days: only the bad rules make them weekdays
+    monkeypatch.setattr(store, "house_rules", lambda path=None: {"rules": True})
+    monkeypatch.setattr(calendars, "read_calendar", lambda *args: pytest.fail("bad rules read a calendar"))
     with TestClient(app) as client:
         response = client.get("/api/v1/daytypes", params={"days": 2, "at": "2026-12-12T07:00"}, headers=AUTH)
     assert response.status_code == 200 and response.json()["calendars"] == []
@@ -318,3 +329,15 @@ def test_daytypes_gives_no_time_for_a_calendar_missing_from_the_row(monkeypatch)
 def test_daytypes_refuses_a_time_out_of_range():
     with TestClient(app) as client:
         assert client.get("/api/v1/daytypes", params={"days": 62, "at": "9999-12-30T07:00"}, headers=AUTH).status_code == 422
+
+
+def test_daytypes_children_come_from_people(monkeypatch):
+    from wandbild import calendars, people
+    monkeypatch.setattr(calendars, "children", REAL_CHILDREN)
+    store.migrate()
+    with TestClient(app) as client:
+        first = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-12T07:00"}, headers=AUTH).json()
+        people.create({"name": "Clara", "kind": "child"})
+        second = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-12T07:00"}, headers=AUTH).json()
+    assert first["days"][0]["children"] == {} and first["days"][0]["house"] == "Free day"
+    assert list(second["days"][0]["children"]) == ["Clara"]
