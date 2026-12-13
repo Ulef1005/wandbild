@@ -5,7 +5,7 @@ verified: 0.1
 
 # Terminology
 
-The words Wandbild uses in the app, the code, the issues and the docs. Decided on 2026-12-08; vault, card, Art Archive, block, layout file and plug-in added on 2026-12-09.
+The words Wandbild uses in the app, the code, the issues and the docs. Decided on 2026-12-08; vault, card, Art Archive, block, layout file and plug-in added on 2026-12-09, template on 2026-12-13.
 
 ## Words
 
@@ -26,6 +26,7 @@ The words Wandbild uses in the app, the code, the issues and the docs. Decided o
 | **Art Archive** | The source that rotates art from the vault | an artwork every 15 minutes in the Day slot |
 | **Block** | One part of a screen with one job, such as the weather or a child's timetable, in a fixed size on the screen's grid | the weather block |
 | **Layout file** | A small file that says which blocks a screen has and where they sit on the grid | the school-morning layout |
+| **Template** | A small file in `wandbild/templates/` that says where the art and the data sit: the art's share and side, one or two data columns, or a plug-in's area. The plan's cell names the blocks | the art 2/3 left template |
 | **Plug-in** | The code that fetches one kind of data and hands it to a block | the timetable plug-in |
 
 ## Slots
