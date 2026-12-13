@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Migration 7 (#83, #84): three empty columns on `tvs`, `quiet_hours`, `hold` and `hold_until`. Nothing reads or writes them yet; the schema version is now 7.
+- Migration 7 (#83, #84): three empty columns on `tvs`, `quiet_hours`, `hold` and `hold_until`. No route writes them yet; the engine already prefers a display's own `quiet_hours` over the house window when one is set. The schema version is now 7.
 - Templates screen in the admin app (Look > Templates, #13): the list with where each template is used, an editor with a live preview, New template, Save, and Remove with the confirm that says which slots change to Art only. Family reads; a shipped template is read-only.
 - Quiet hours gate (#83): a screen or Art Mode slot is not sent inside the window set in `APP_QUIET_HOURS` (`HH:MM-HH:MM`, Europe/Vienna); the check is skipped with "quiet hours until HH:MM". Off slots and Try now are never held back. The setting has no route or screen yet.
 - Delete a saved template (#13): `DELETE /api/v1/templates/{id}` gives every screen that used it the whole-screen art and answers with the screens it changed; a shipped template is 409.
