@@ -78,7 +78,8 @@ def test_api_is_read_only():
     generated = {app.openapi_url, app.docs_url, app.redoc_url, "/docs/oauth2-redirect"}
     writes = {"/api/v1/displays": {"POST"}, "/api/v1/displays/{tv_id}": {"PUT", "DELETE"},
               "/api/v1/displays/{tv_id}/token": {"POST"}, "/api/v1/displays/{tv_id}/restore": {"POST"},
-              "/api/v1/displays/{tv_id}/check": {"POST"}}
+              "/api/v1/displays/{tv_id}/check": {"POST"},
+              "/api/v1/displays/{tv_id}/pair": {"POST"}}
     for route in app.routes:
         if isinstance(route, APIRoute) and route.path not in generated:
             assert route.methods <= {"GET", "HEAD"} | writes.get(route.path, set()), route.path

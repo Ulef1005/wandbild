@@ -203,10 +203,11 @@ def _step(coro_factory, part: Path, timeout: float, close_timeout: float) -> Non
             loop.close()
 
 
-def pair(tv: dict, state: Path | None = None, *, wait: float = PAIR_WAIT, timeout: float = TIMEOUT) -> None:
+def pair(tv: dict, state: Path | None = None, *, wait: float = PAIR_WAIT, timeout: float = TIMEOUT,
+         on_step=None) -> None:
     """Pair IP control, then the art channel; each shows an Allow prompt on the TV. Raises TvError on failure; a
     token file exists only once its pairing succeeded, so a failed or interrupted run leaves the TV unpaired, never
-    half-written (a killed process may leave a 0600 part file, which the next run removes). A step with a non-empty token file is skipped; an empty one is paired again."""
+    half-written (a killed process may leave a 0600 part file, which the next run removes). A step with a non-empty token file is skipped; an empty one is paired again. `on_step(n)` is told 1 when the IP control step begins, 2 for the art channel and 3 when both are paired."""
     if tv.get("adapter") != "frame-2022":
         raise TvError(f"TV {tv.get('name')}: pairing knows only frame-2022, not {tv.get('adapter')!r}")
     adapter = FrameAdapter2022(tv, state, timeout=timeout)
@@ -237,8 +238,10 @@ def pair(tv: dict, state: Path | None = None, *, wait: float = PAIR_WAIT, timeou
             finally:
                 await asyncio.wait_for(art.close(), adapter.timeout)  # a dead socket never hangs the command
 
-        for label, step, path in (("IP control", ip_control, adapter.ip_token),
-                                  ("art channel", art_channel, adapter.token)):
+        for number, (label, step, path) in enumerate((("IP control", ip_control, adapter.ip_token),
+                                                      ("art channel", art_channel, adapter.token)), 1):
+            if on_step:
+                on_step(number)
             if _has_token(path):
                 continue  # paired before: a new prompt only if the token is removed or empty
             part = path.with_name(f".{path.name}.part")
@@ -258,6 +261,8 @@ def pair(tv: dict, state: Path | None = None, *, wait: float = PAIR_WAIT, timeou
                 raise TvError(f"{label}: {type(error).__name__}") from None
             finally:
                 part.unlink(missing_ok=True)  # also on Ctrl-C: no token left in a hidden file
+        if on_step:
+            on_step(3)
     finally:
         os.close(lock)
 

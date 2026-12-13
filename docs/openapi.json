@@ -644,6 +644,90 @@
         "summary": "Display Now"
       }
     },
+    "/api/v1/displays/{tv_id}/pair": {
+      "get": {
+        "description": "The pairing's step in memory: `state` idle, running, done or failed; `step` of `steps`; `error` on failure.",
+        "operationId": "pair_progress_api_v1_displays__tv_id__pair_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pair Progress"
+      },
+      "post": {
+        "description": "Start pairing: the display shows an Allow prompt for each step. Returns at once; read `GET .../pair` for the\nstep. 422 for a display with no pairing, 409 while a pairing of this display runs.",
+        "operationId": "pair_display_api_v1_displays__tv_id__pair_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pair Display"
+      }
+    },
     "/api/v1/displays/{tv_id}/picture": {
       "get": {
         "description": "A picture of ours. With `content_id` (a user caller): that one, as the bar's thumbnail. Without it, or from\na display's own token: the picture the display shows now, the newest successful select, with an ETag (its\nsha256) and 304 for a screen that already holds it. A display token's fetch is the screen's check-in. The TV is\nnever asked for a picture.",

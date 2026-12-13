@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, playlist, plugins, render, store
+from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, playlist, plugins, render, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -438,14 +438,43 @@ def change_display(tv_id: int, body: DisplayChange) -> dict:
 def retire_display(tv_id: int) -> dict:
     """Retire a display: it leaves the engine, the lists and the notice, its tokens stop working, and its pictures
     and log stay. `POST .../restore` brings it back."""
-    return _setup(displaysetup.retire, tv_id)
+    shown = _setup(displaysetup.retire, tv_id)
+    pairing.forget(tv_id)
+    return shown
 
 
 @app.post("/api/v1/displays/{tv_id}/restore", dependencies=[Depends(require_role("admin"))])
 def restore_display(tv_id: int) -> JSONResponse:
     """Bring a retired display back; a pull display gets a new token, shown once."""
     restored, token = _setup(displaysetup.restore, tv_id)
+    pairing.forget(tv_id)
     return JSONResponse({**restored, **({"token": token} if token else {})}, headers=NO_STORE)
+
+
+def _pair_target(tv_id: int):
+    """The live display's row and its display module, for pairing."""
+    row = _setup(displaysetup.get, tv_id)
+    if row is None or row["retired_at"]:
+        raise HTTPException(status_code=404, detail="no such display")
+    return row, displays.known().get(row["adapter"])
+
+
+@app.post("/api/v1/displays/{tv_id}/pair", status_code=202, dependencies=[Depends(require_role("admin"))])
+def pair_display(tv_id: int) -> JSONResponse:
+    """Start pairing: the display shows an Allow prompt for each step. Returns at once; read `GET .../pair` for the
+    step. 422 for a display with no pairing, 409 while a pairing of this display runs."""
+    row, display = _pair_target(tv_id)
+    try:
+        return JSONResponse(pairing.start(row, display.module if display else None), status_code=202, headers=NO_STORE)
+    except pairing.PairError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+
+
+@app.get("/api/v1/displays/{tv_id}/pair", dependencies=[Depends(require_role("admin"))])
+def pair_progress(tv_id: int) -> JSONResponse:
+    """The pairing's step in memory: `state` idle, running, done or failed; `step` of `steps`; `error` on failure."""
+    _pair_target(tv_id)
+    return JSONResponse(pairing.progress(tv_id), headers=NO_STORE)
 
 
 @app.post("/api/v1/displays/{tv_id}/token", dependencies=[Depends(require_role("admin"))])
