@@ -39,8 +39,8 @@ def mint(name: str = "admin", base: str | None = None) -> str:
         raise ValueError("the name must be 1 to 100 characters")
     folder = store.state_dir()
     folder.mkdir(parents=True, exist_ok=True)
-    secret = secrets.token_urlsafe(32)
-    final = _file(secret)
+    code = secrets.token_urlsafe(32)
+    final = _file(code)
     part = final.with_name(f".{final.name}.part")
     expires = (callers.now() + VALID_FOR).isoformat()
     try:  # all or nothing: the old links go only once the new one is whole
@@ -52,7 +52,7 @@ def mint(name: str = "admin", base: str | None = None) -> str:
         os.replace(part, final)
     finally:
         part.unlink(missing_ok=True)
-    return f"{base}/#setup={secret}"
+    return f"{base}/#setup={code}"
 
 
 def redeem(secret: object) -> tuple[str, str, str]:
