@@ -690,6 +690,21 @@
       ],
       "approved": "2026-12-13",
       "built": false
+    },
+    {
+      "id": "TV05",
+      "folder": "43-art-areas",
+      "screen": "Art area beside data",
+      "state": "the framed picture on the white wall beside data at 3/4, 1/2 and 1/3 on the right, and the school morning with no picture at 2/3",
+      "surface": "tv",
+      "sizes": [
+        1920
+      ],
+      "themes": [
+        "light"
+      ],
+      "approved": null,
+      "built": false
     }
   ]
 }

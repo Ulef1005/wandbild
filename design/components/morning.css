@@ -20,3 +20,7 @@
 .sm-kid .off span{text-decoration:line-through;text-decoration-thickness:3px}.sm-kid .off em{border:3px solid #000;padding:0 8px;line-height:38px}
 .sm-kid .bring{display:inline-block;margin:8px 0 0;background:#000;color:#fff;font-weight:800;padding:2px 14px}
 .sm-info.dense li{line-height:40px}
+/* The art area on any share (#171, #177, #178): the same frame on the white wall at every width; the data column keeps the black-and-white look. */
+.sm-info.narrow{padding:48px 28px 40px 32px}.sm-info.narrow li span{white-space:normal}.sm-info.narrow .wx{white-space:normal}
+.sm-info.two{flex-direction:row;gap:0;padding:48px 48px 40px 48px}.sm-info.two .c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:22px}.sm-info.two .c+.c{margin-left:48px}
+.sm-frame .in.empty{display:grid;place-items:center;background:#f3f1ec;font-size:40px;font-weight:600;color:#555}.sm-frame .in.empty::after{display:none}
