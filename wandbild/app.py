@@ -859,7 +859,7 @@ def _render_screen(tv_id: int, plan: dict | None, at: datetime | None) -> Respon
         raise HTTPException(status_code=404, detail="no such display") from None
     except OverflowError:
         raise HTTPException(status_code=422, detail="at is out of range") from None
-    except (sqlite3.Error, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
         log.warning("render of display %s: the plan could not be resolved: %s", tv_id, type(error).__name__)
         raise HTTPException(status_code=503, detail="The plan could not be read") from None
     if slot["kind"] != "screen":
@@ -882,12 +882,25 @@ def render_display(tv_id: int, at: datetime | None = None) -> Response:
     return _render_screen(tv_id, None, at)
 
 
-@app.post("/api/v1/displays/{tv_id}/render", dependencies=[Depends(require_role("admin"))],
+def _draft_size(request: Request) -> None:
+    """A draft plan is small: refuse a big one by its declared length before the body is read."""
+    try:
+        size = int(request.headers.get("content-length", "0"))
+    except ValueError:
+        size = 0
+    if size > 256 * 1024:
+        raise HTTPException(status_code=413, detail="The draft plan is too big")
+
+
+@app.post("/api/v1/displays/{tv_id}/render", dependencies=[Depends(_draft_size), Depends(require_role("admin"))],
           responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "no such display"},
                      409: {"description": "no screen of ours at that time"}})
 def render_draft(tv_id: int, body: dict, at: datetime | None = None) -> Response:
     """The picture a draft plan (the body) would show on the display at `at`; the draft goes through the plan
-    check first (422) and is never stored."""
+    check first (422) and is never stored. The body is at most 256 KiB (413)."""
+    shown = _setup(displaysetup.get, tv_id)
+    if shown is None or shown["retired_at"]:
+        raise HTTPException(status_code=404, detail="no such display")
     try:
         store.check_playlist(body)
     except ValueError as error:

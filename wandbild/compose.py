@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 KEEP_PAGES = 24 * 3600  # seconds a screen's older composed page is kept
 _preview_lock = threading.Lock()
+RENDER_WAIT = 15  # seconds a render waits for the one before it
 SHEET = ("sheet-1", "sheet-2", "school-morning")  # every block once, for the maintainer's one approval
 STYLES = ("tokens/tokens.css", "tokens/wandbild-tokens.css", "components/components.css", "components/blocks.css")
 DataFor = Callable[[str], blocks.Part]
@@ -243,7 +244,9 @@ def render_slot(slot: dict, runner, source: str = "live", resolution: str = "192
     from . import render  # render imports store only; imported here so compose stays importable without it
     parent = store.state_dir() / "preview"
     parent.mkdir(parents=True, exist_ok=True)
-    with _preview_lock:  # one preview at a time in this process: one Chromium beside the engine's
+    if not _preview_lock.acquire(timeout=RENDER_WAIT):  # a queue of renders never holds every worker thread
+        raise render.RenderError("another render is running")
+    try:  # one preview at a time in this process: one Chromium beside the engine's
         for stale in parent.iterdir():  # a preview killed mid-render left its folder: gone after an hour
             try:
                 if stale.is_dir() and time.time() - stale.stat().st_mtime > 3600:
@@ -257,6 +260,8 @@ def render_slot(slot: dict, runner, source: str = "live", resolution: str = "192
             return file.read_bytes()
         finally:  # a preview keeps nothing: its page holds family data
             shutil.rmtree(state, ignore_errors=True)
+    finally:
+        _preview_lock.release()
 
 
 def main(argv: list[str] | None = None) -> int:

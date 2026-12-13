@@ -1487,7 +1487,7 @@
         "summary": "Render Display"
       },
       "post": {
-        "description": "The picture a draft plan (the body) would show on the display at `at`; the draft goes through the plan\ncheck first (422) and is never stored.",
+        "description": "The picture a draft plan (the body) would show on the display at `at`; the draft goes through the plan\ncheck first (422) and is never stored. The body is at most 256 KiB (413).",
         "operationId": "render_draft_api_v1_displays__tv_id__render_post",
         "parameters": [
           {

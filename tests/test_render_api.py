@@ -11,6 +11,7 @@ from wandbild.app import app
 ADMIN = {"Authorization": "Bearer test-token"}
 AT = "2026-12-09T06:10:00"  # a Wednesday morning: School day, slot Early
 JPEG = b"\xff\xd8\xff fake"
+REAL_RENDER_SLOT = compose.render_slot
 
 
 def sample() -> dict:
@@ -69,9 +70,10 @@ def test_a_family_caller_may_read_but_a_display_may_not(client):
     family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
     assert client.get(f"/api/v1/displays/{made['id']}/render", headers=family).status_code == 200
     token = client.post(f"/api/v1/displays/{made['id']}/token", headers=ADMIN)
-    shown = {"Authorization": f"Bearer {token.json()['token']}"} if token.status_code in (200, 201) else None
-    if shown:
-        assert client.get(f"/api/v1/displays/{made['id']}/render", headers=shown).status_code == 403
+    assert token.status_code in (200, 201), token.text
+    shown = {"Authorization": f"Bearer {token.json()['token']}"}
+    assert client.get(f"/api/v1/displays/{made['id']}/render", headers=shown).status_code == 403
+    assert client.post(f"/api/v1/displays/{made['id']}/render", json=sample(), headers=shown).status_code == 403
     assert client.get(f"/api/v1/displays/{made['id']}/render").status_code == 401
 
 
@@ -101,6 +103,32 @@ def test_a_draft_the_plan_check_refuses_is_422_and_renders_nothing(client, seen)
     outside = sample()
     outside["screens"]["school-morning"]["html"] = "design/../README.md"
     assert client.post(f"/api/v1/displays/{made['id']}/render", json=outside, headers=ADMIN).status_code == 422
+    for key, value in (("layout", "../../etc/hosts"), ("template", "../../x")):
+        sneaky = sample()
+        sneaky["screens"]["school-morning"] = {"kind": "screen", "title": "x", "sources": [], "picture": None,
+                                               key: value}
+        assert client.post(f"/api/v1/displays/{made['id']}/render", json=sneaky, headers=ADMIN).status_code == 422
+    assert not seen
+
+
+def test_an_unknown_display_is_404_before_the_draft_is_checked(client):
+    assert client.post("/api/v1/displays/999/render", json={"nope": 1}, headers=ADMIN).status_code == 404
+
+
+def test_a_big_draft_is_413(client):
+    made = display(client)
+    big = sample()
+    big["note"] = "x" * (300 * 1024)
+    assert client.post(f"/api/v1/displays/{made['id']}/render", json=big, headers=ADMIN).status_code == 413
+
+
+def test_a_render_waiting_too_long_is_503(client, monkeypatch):
+    made = display(client)
+    monkeypatch.setattr(compose, "render_slot", REAL_RENDER_SLOT)  # the real one, with the lock taken
+    monkeypatch.setattr(compose, "RENDER_WAIT", 0.05)
+    with compose._preview_lock:
+        busy = client.get(f"/api/v1/displays/{made['id']}/render", params={"at": AT}, headers=ADMIN)
+    assert busy.status_code == 503
 
 
 def test_unknown_retired_or_planless_display(client):
@@ -116,9 +144,10 @@ def test_unknown_retired_or_planless_display(client):
 def test_art_mode_and_off_have_no_picture_of_ours(client):
     made = display(client)
     draft = sample()
-    draft["playlist"]["School day"]["Early"] = "art-mode"
-    shown = client.post(f"/api/v1/displays/{made['id']}/render", params={"at": AT}, json=draft, headers=ADMIN)
-    assert shown.status_code == 409 and "art-mode" in shown.json()["detail"]
+    for word in ("art-mode", "off"):
+        draft["playlist"]["School day"]["Early"] = word
+        shown = client.post(f"/api/v1/displays/{made['id']}/render", params={"at": AT}, json=draft, headers=ADMIN)
+        assert shown.status_code == 409 and word in shown.json()["detail"]
 
 
 def test_a_render_that_fails_is_503_without_the_reason(client, monkeypatch):
