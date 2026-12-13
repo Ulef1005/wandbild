@@ -8,6 +8,14 @@ Every route is under `/api/v1`. The routes of the first versions (`/health`, `/t
 
 `Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. A display token may also be sent as `?token=` on that display's own screen routes only. Caller names and tokens are never logged together. Static shell assets are public.
 
+## People
+
+- `GET /api/v1/people` and `GET /api/v1/people/{id}` (any signed-in caller): a person is `{id, name, kind, colour, birthday, created_at, role}`. `kind` is `child`, `adult` or `guest`; `colour` is `#rrggbb` or null; `birthday` is `YYYY-MM-DD` (1900 until today) or null; `role` is `none`, `family` or `admin`, read from the person's live caller. Never a token.
+- `POST /api/v1/people` (admin) with `{name, kind, colour?, birthday?, role?}`: 201. With `role` `family` or `admin` it also makes the person's caller, named like the person, and the answer holds its `token`, shown once. 409 when a live caller already has that name (nothing is written).
+- `PUT /api/v1/people/{id}` (admin): changes what is sent. A different `role` revokes the person's live caller and, for `family` or `admin`, makes a new one; its `token` is in this answer only. The same role changes nothing. Renaming the person does not rename an existing caller.
+- `DELETE /api/v1/people/{id}` (admin): revokes the person's callers, clears their `person_id` and removes the person.
+- The last live Admin can be neither demoted, nor given `none`, nor removed: 409. A family caller gets 403 on every write. 422 for a bad field or an unknown key; 404 for an unknown or huge id.
+
 ## Callers: API access
 
 Admin only. These routes manage the admin and family callers; a display's token is managed under its display (`POST /api/v1/displays/{id}/token`), so a display caller is not listed here and `DELETE` on its id is 404.

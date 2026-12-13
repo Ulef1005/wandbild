@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, playlist, plugins, render, setuplink, store
+from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -280,6 +280,74 @@ def revoke_caller(caller_id: int) -> JSONResponse:
     if found is None:
         raise HTTPException(status_code=404, detail="No such live caller")
     return JSONResponse(found, headers=NO_STORE)
+
+
+
+class NewPerson(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    kind: str
+    colour: str | None = None
+    birthday: str | None = None
+    role: str = "none"
+
+
+class PersonChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = None
+    kind: str | None = None
+    colour: str | None = None
+    birthday: str | None = None
+    role: str | None = None
+
+
+def _people(call, *args):
+    try:
+        return call(*args)
+    except people.PersonError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except OverflowError:  # an id too large for the store
+        raise HTTPException(status_code=404, detail="no such person") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read or written") from None
+
+
+def _person_answer(person: dict, token: str | None, status: int = 200) -> JSONResponse:
+    return JSONResponse({**person, **({"token": token} if token else {})}, status_code=status, headers=NO_STORE)
+
+
+@app.get("/api/v1/people", dependencies=[Depends(caller)])
+def list_people() -> JSONResponse:
+    """The household's people with their `role` (none, family or admin), for any signed-in caller."""
+    return JSONResponse({"people": _people(people.listing)}, headers=NO_STORE)
+
+
+@app.get("/api/v1/people/{person_id}", dependencies=[Depends(caller)])
+def get_person(person_id: int) -> JSONResponse:
+    found = _people(people.get, person_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="no such person")
+    return JSONResponse(found, headers=NO_STORE)
+
+
+@app.post("/api/v1/people", status_code=201, dependencies=[Depends(require_role("admin"))])
+def create_person(body: NewPerson) -> JSONResponse:
+    """Add a person. `role` family or admin also makes their caller; its `token` is in this answer only."""
+    return _person_answer(*_people(people.create, body.model_dump()), status=201)
+
+
+@app.put("/api/v1/people/{person_id}", dependencies=[Depends(require_role("admin"))])
+def change_person(person_id: int, body: PersonChange) -> JSONResponse:
+    """Change what is sent. A new `role` revokes the person's caller and, for family or admin, makes a new one whose
+    `token` is in this answer only. 409 for the last Admin or a caller name already live."""
+    return _person_answer(*_people(people.update, person_id, body.model_dump(exclude_unset=True)))
+
+
+@app.delete("/api/v1/people/{person_id}", dependencies=[Depends(require_role("admin"))])
+def remove_person(person_id: int) -> JSONResponse:
+    """Remove a person: their callers are revoked and lose their `person_id`. 409 for the last Admin."""
+    _people(people.remove, person_id)
+    return JSONResponse({"removed": person_id}, headers=NO_STORE)
 
 
 @app.get("/api/v1/display-types", dependencies=[Depends(caller)])
