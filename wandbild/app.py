@@ -893,6 +893,8 @@ def preview(hours: int = 12, at: datetime | None = None):
         for entry in timeline:
             entry.pop("html", None)  # the renderer's page, not part of the preview (docs/contract.md)
             entry.pop("layout", None)  # likewise the layout file a screen is composed from
+            for key in ("template", "blocks", "word"):  # and the template, cell blocks and art word of one (#14)
+                entry.pop(key, None)
     except OverflowError:  # a time at the very edge of the calendar
         raise HTTPException(status_code=422, detail="at is out of range") from None
     return {

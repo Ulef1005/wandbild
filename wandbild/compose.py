@@ -35,8 +35,24 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     "<style>.tpl{display:flex;gap:36px;box-sizing:border-box}.tpl.side-right{flex-direction:row-reverse}"
     ".tpl .art{flex:0 0 calc(var(--art) - 36px);display:flex;align-items:center;justify-content:center;min-width:0}"
     ".tpl.art-all .art{flex-basis:100%}.tpl .art img{width:100%;height:100%;object-fit:contain}"
-    ".tpl .data{flex:1 1 0;display:flex;gap:36px;min-width:0}.tpl .col{flex:1 1 0;display:flex;flex-direction:column;"
-    "gap:36px;min-width:0}</style>")
+    ".tpl .data{flex:1 1 0;display:flex;align-items:center;justify-content:center;min-width:0}"
+    ".tpl .cols{display:flex;gap:36px;flex:none}.tpl .col{display:flex;flex-direction:column;gap:36px;flex:none}</style>")
+GAP, CONTENT_W, CONTENT_H = 36, 1848, 1008  # the wall's gap and the room inside its padding (design/components/blocks.css)
+BLOCK_W, WIDE_W, BLOCK_H = 592, 1220, 486  # a block's own size there: the blocks are drawn at it and never reflow
+
+
+def fit(share: str, columns: list) -> tuple[list[int], float]:
+    """The width of each data column at the blocks' own size, and the zoom that makes the columns fit the room the
+    art leaves: a wide block needs its two cells, and the blocks stack at 486 px each."""
+    from fractions import Fraction
+    if not columns or not all(columns):
+        raise templates.TemplateError("template: a data column needs at least one block")
+    widths = [WIDE_W if any(layouts.BLOCKS[entry["block"]]["wide"] for entry in column) else BLOCK_W
+              for column in columns]
+    natural_w = sum(widths) + GAP * (len(widths) - 1)
+    natural_h = max(BLOCK_H * len(column) + GAP * (len(column) - 1) for column in columns)
+    room = float(CONTENT_W * (1 - Fraction(share)))  # the art's slot is its share less one gap, and the gap is the rest
+    return widths, min(1.0, room / natural_w, CONTENT_H / natural_h)
 
 
 def runner_data(runner, source: str = "live") -> DataFor:
@@ -96,6 +112,7 @@ class Composer:
         data = ""
         if columns:
             parts = []
+            widths, zoom = fit(share, columns)
             for number, column in enumerate(columns, 1):
                 sections = []
                 for index, entry in enumerate(column, 1):
@@ -104,8 +121,8 @@ class Composer:
                         cache[plugin] = self.data_for(plugin)
                     sections.append(blocks.render(entry, cache[plugin], day, self._picture(day),
                                                   f"{key}/{number}.{index}", self._art(day)))
-                parts.append(f'<div class="col">{"".join(sections)}</div>')
-            data = f'<div class="data">{"".join(parts)}</div>'
+                parts.append(f'<div class="col" style="width:{widths[number - 1]}px">{"".join(sections)}</div>')
+            data = f'<div class="data"><div class="cols" style="zoom:{zoom:.4f}">{"".join(parts)}</div></div>'
         classes = ["wall", f"wall-{template.get('wall', 'day')}", "tpl", f"art-{share.replace('/', '-')}"]
         classes.append("art-all" if share == "1" else f"side-{template['side']}")
         classes.append(f"cols-{len(columns)}")
@@ -141,7 +158,15 @@ class Composer:
 
     def page(self, layout_id: str | list[str], screen: str, day: date) -> Path:
         """Writes the composed page to APP_STATE/pages/ and returns it."""
-        text = self.html(layout_id, day).encode("utf-8")
+        return self._write(self.html(layout_id, day), screen)
+
+    def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date) -> Path:
+        """The page of a template screen (#14), written to APP_STATE/pages/ like a layout's. The template is the
+        file `wandbild/templates/<template_id>.json`; `columns` and `word` are the cell's."""
+        return self._write(self.template_html(templates.load(template_id), columns, word, day, screen), screen)
+
+    def _write(self, html: str, screen: str) -> Path:
+        text = html.encode("utf-8")
         folder = (self.state or store.state_dir()) / "pages"
         folder.mkdir(parents=True, exist_ok=True)
         name = "".join(c if c.isalnum() or c == "-" else "_" for c in screen)[:40]

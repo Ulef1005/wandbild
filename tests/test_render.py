@@ -259,3 +259,47 @@ def test_a_picture_a_row_names_stays_and_an_old_part_goes(tmp_path, monkeypatch)
     monkeypatch.setattr(render.store, "picture_files", lambda: {str(named)})
     render.Renderer._tidy(folder, "s", folder / f"s-{'c' * 32}.jpg")
     assert named.exists() and not part.exists()
+
+
+TEMPLATE_SLOT = {"screen": "tomorrow-cell", "template": "art-1-2-right-2col", "start": "2026-12-09T18:00:00+01:00",
+                 "blocks": [[{"block": "tomorrow"}], [{"block": "bin"}, {"block": "birthday"}]], "word": "sun"}
+
+
+def template_composer(tmp_path):
+    import json
+    from wandbild import blocks, compose
+    sample = json.loads((ROOT / "wandbild" / "plugins" / "hallway" / "sample.json").read_text())
+    return compose.Composer(lambda name: blocks.Part(sample), state=tmp_path, folder=tmp_path / "none", remember=False)
+
+
+def test_a_template_screen_is_composed_then_rendered(tmp_path, child):
+    from wandbild import store
+    store.migrate()
+    out = Renderer(tmp_path, composer=template_composer(tmp_path))(TEMPLATE_SLOT, TV)
+    page = Path(child[0][3])
+    assert page.parent == tmp_path / "pages" and page.name.startswith("tomorrow-cell-")
+    assert "--art:50%" in page.read_text() and out.parent == tmp_path / "pictures"
+
+
+def test_a_template_screen_without_a_composer_or_with_a_bad_cell_is_a_render_error(tmp_path, child):
+    from wandbild import store
+    store.migrate()
+    with pytest.raises(RenderError, match="no composer"):
+        Renderer(tmp_path)(TEMPLATE_SLOT, TV)
+    with pytest.raises(RenderError, match="template not composed"):
+        Renderer(tmp_path, composer=template_composer(tmp_path))(dict(TEMPLATE_SLOT, blocks=[[]]), TV)
+    with pytest.raises(RenderError, match="template not composed"):
+        Renderer(tmp_path, composer=template_composer(tmp_path))(dict(TEMPLATE_SLOT, template="nothing"), TV)
+    assert child == []
+
+
+@pytest.mark.skipif(not chromium_runs(), reason="needs Playwright and its Chromium (CI has no browser)")
+@pytest.mark.parametrize("name", ["art-3-4-left", "art-2-3-left", "art-1-2-left", "art-1-2-right-2col", "art-1-3-right-2col"])
+def test_each_template_shape_renders_to_a_4k_jpeg(tmp_path, name):
+    from wandbild import store, templates
+    store.migrate()
+    shape = templates.load(name)
+    cell = [[{"block": "tomorrow"}, {"block": "bin"}] for _ in range(shape["columns"])]
+    data = Renderer(tmp_path, composer=template_composer(tmp_path))(
+        dict(TEMPLATE_SLOT, template=name, blocks=cell), TV).read_bytes()
+    assert data[:2] == b"\xff\xd8" and jpeg_size(data) == (3840, 2160)

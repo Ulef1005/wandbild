@@ -26,6 +26,7 @@ from . import layouts
 FOLDER = Path(__file__).resolve().parent / "templates"
 FRACTIONS = ("1", "3/4", "2/3", "1/2", "1/3")
 SIDES = ("left", "right")
+MAX_BLOCKS = 3  # in one column: the blocks keep their size, so more would be drawn too small to read
 TWO_COLUMNS_AT = ("1/2", "1/3")  # a second data column needs the art at half the screen or less
 AREA = re.compile(r"[a-z][a-z0-9_]*")  # a plug-in's id, as in its plugin.json (wandbild/manifest.py)
 
@@ -81,6 +82,8 @@ def check_blocks(template: dict, blocks, name: str = "cell") -> list:
     for number, column in enumerate(blocks, 1):
         if not column:
             raise TemplateError(f"{name}: column {number} has no block")
+        if len(column) > MAX_BLOCKS:
+            raise TemplateError(f"{name}: column {number} has {len(column)} blocks, at most {MAX_BLOCKS}")
         for entry in column:
             if not isinstance(entry, dict):
                 raise TemplateError(f"{name}: column {number}: a block is not an object")

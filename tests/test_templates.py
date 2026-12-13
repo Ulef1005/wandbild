@@ -96,6 +96,13 @@ def test_blocks_that_do_not_fit_the_template_are_refused(blocks, message):
         templates.check_blocks({"art": "1/2", "side": "left", "columns": 2}, blocks, "cell")
 
 
+def test_a_column_holds_at_most_three_blocks():
+    column = [{"block": "bin"}] * templates.MAX_BLOCKS
+    assert templates.check_blocks({"art": "2/3", "side": "left", "columns": 1}, [column])
+    with pytest.raises(templates.TemplateError, match="4 blocks, at most 3"):
+        templates.check_blocks({"art": "2/3", "side": "left", "columns": 1}, [column + [{"block": "bin"}]])
+
+
 def test_art_only_and_area_templates_take_no_blocks():
     assert templates.check_blocks({"art": "1"}, []) == []
     assert templates.check_blocks({"area": "calendar"}, None) == []

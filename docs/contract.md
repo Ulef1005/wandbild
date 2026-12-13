@@ -194,6 +194,10 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 A plan has no weekday table: `weekdays` is neither required nor read (a stored plan that still has it is accepted). A day no calendar covers resolves by the rules alone (with the default rules, an uncovered Saturday or Sunday is a Free day and any other uncovered day is a School day for a child). In `GET /daytypes`, `source` is `calendar` or `rules` (it was `weekdays`).
 
+### 2026-12-13 (#14 slice 3)
+
+A screen of a stored plan may be a template: `template` (a file in `wandbild/templates/`), `blocks` (one list of at most three blocks per data column) and `word` (the art's vault word), in place of `html` or `layout`. A screen has exactly one of the three. `GET /preview` entries never carry `template`, `blocks` or `word`, as they never carry `html` or `layout`.
+
 ### 2026-12-13 (#12 slice 1)
 
 A plan reads the five day-type words. `playlist` may have a column for each; a day type without one shows the Free day's column, so `Free day` is required. A map for the Evening names the next day's type and needs a `Free day` key; a next day with no key uses it. `slots` is still one list for every type, or an object with one list per day type, each in ascending order with `Free day` required; a type without a list uses the Free day's. A day's last slot ends at the first start of the next day's type, so Sunday's Night ends at Monday's School day start. `day_type` in `GET /preview` and in the engine's checks is now any of the five words, where it was `School day` or `Free day`.
