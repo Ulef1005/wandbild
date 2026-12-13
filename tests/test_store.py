@@ -1,9 +1,10 @@
+import json
 import sqlite3
 from datetime import datetime
 
 import pytest
 
-from wandbild import store
+from wandbild import playlist, store
 
 
 def test_fresh_database(isolated_db):
@@ -314,7 +315,7 @@ def test_a_screen_of_ours_needs_its_page():
     body = json.loads(json.dumps(playlist_module.load_sample()))
     for key in ("template", "blocks", "word"):
         body["screens"]["tomorrow"].pop(key)
-    with pytest.raises(ValueError, match="tomorrow needs exactly one of html, layout and template"):
+    with pytest.raises(ValueError, match="tomorrow needs exactly one of html and template"):
         store.check_playlist(body)
     body["screens"]["tomorrow"]["html"] = "design/screens/09-evening/light-1920-evening.html"
     store.check_playlist(body)
@@ -326,7 +327,7 @@ def test_a_page_the_renderer_cannot_open_is_refused(page):
     import json
     from wandbild import playlist as playlist_module
     body = json.loads(json.dumps(playlist_module.load_sample()))
-    for key in ("template", "blocks", "word"):  # else "exactly one of html, layout and template" refuses it first
+    for key in ("template", "blocks", "word"):  # else "exactly one of html and template" refuses it first
         body["screens"]["tomorrow"].pop(key)
     body["screens"]["tomorrow"]["html"] = page
     with pytest.raises(ValueError, match="tomorrow") as refused:
@@ -536,7 +537,7 @@ def test_a_template_screen_is_stored_with_its_blocks_and_word(isolated_db):
 
 
 @pytest.mark.parametrize("change, message", [
-    ({"html": "design/screens/02-school-morning/light-1920.html"}, "exactly one of html, layout and template"),
+    ({"html": "design/screens/02-school-morning/light-1920.html"}, "exactly one of html and template"),
     ({"template": "nothing"}, "no such template"),
     ({"template": "art-1-2-right-2col"}, "blocks must be 2"),
     ({"blocks": [[{"block": "nope"}]]}, "unknown block"),
@@ -546,3 +547,11 @@ def test_a_template_screen_is_stored_with_its_blocks_and_word(isolated_db):
 def test_a_template_screen_that_cannot_be_composed_is_refused(isolated_db, change, message):
     with pytest.raises(ValueError, match=message):
         store.check_playlist(_template_plan(**change))
+
+
+@pytest.mark.parametrize("layout", ["school-morning", None])
+def test_a_screen_with_a_layout_is_refused_as_retired(layout):
+    body = json.loads(json.dumps(playlist.load_sample()))
+    body["screens"]["school-morning"]["layout"] = layout
+    with pytest.raises(ValueError, match="layout files are retired"):
+        store.check_playlist(body)

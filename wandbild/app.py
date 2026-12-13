@@ -7,7 +7,7 @@ import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
+from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -35,7 +35,7 @@ def start_engine(app: FastAPI) -> engine.Engine | None:
         return None
     factory = getattr(app.state, "tv_factory", None) or displays.factory
     if os.environ.get("APP_PLUGINS") != "1":
-        log.warning("APP_PLUGINS is not 1: nothing fetches data, so every block of a layout screen says it has none")
+        log.warning("APP_PLUGINS is not 1: nothing fetches data, so every block of a template screen says it has none")
     composer = compose.Composer(compose.runner_data(getattr(app.state, "plugins", None)))
     renderer = getattr(app.state, "render", None) or render.Renderer(composer=composer)
     machine = engine.Engine(factory, renderer)
@@ -813,36 +813,6 @@ def preview_gallery() -> HTMLResponse:
     return HTMLResponse(page)
 
 
-@app.get("/api/v1/preview/layouts/{layout_id}", dependencies=[Depends(caller)])
-def layout_picture(layout_id: str, source: Literal["sample", "live"] = "live", day: date | None = None):
-    """A layout composed from the plug-ins' sample or last good data and rendered at 1920 x 1080. It is a
-    preview: it never changes which vault picture a block keeps (remember=False), and its files are not kept."""
-    try:
-        layouts.load(layout_id)
-    except layouts.LayoutError as error:
-        if "no such layout file" in str(error):
-            raise HTTPException(status_code=404, detail="No such layout") from None
-        raise HTTPException(status_code=422, detail=str(error)) from None
-    return _layout_preview(layout_id, source, day)
-
-
-@app.get("/api/v1/preview/sheet", dependencies=[Depends(caller)])
-def preview_sheet(source: Literal["sample", "live"] = "live", day: date | None = None):
-    """Every block once on three walls, 1920 x 3240, for the maintainer's one approval of the blocks."""
-    return _layout_preview(list(compose.SHEET), source, day)
-
-
-def _layout_preview(layout_id, source: str, day: date | None) -> Response:
-    when = day or datetime.now(playlist.TZ).date()
-    try:
-        data = compose.preview(layout_id, getattr(app.state, "plugins", None), source, when)
-    except (render.RenderError, sqlite3.Error, OSError, TypeError, KeyError, ValueError, IndexError,
-            AttributeError) as error:
-        log.warning("layout preview %s not rendered: %s", layout_id, type(error).__name__)
-        raise HTTPException(status_code=503, detail="The layout could not be rendered") from None
-    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
-
-
 def _render_screen(tv_id: int, plan: dict | None, at: datetime | None) -> Response:
     """The JPEG of the screen `plan` shows on display `tv_id` at `at`; nothing is stored."""
     try:
@@ -1043,7 +1013,6 @@ def preview(hours: int = 12, at: datetime | None = None, display: int | None = N
             timeline = playlist.timeline(SAMPLE, at, hours, calendars.load())
         for entry in timeline:
             entry.pop("html", None)  # the renderer's page, not part of the preview (docs/contract.md)
-            entry.pop("layout", None)  # likewise the layout file a screen is composed from
             for key in ("template", "blocks", "word"):  # and the template, cell blocks and art word of one (#14)
                 entry.pop(key, None)
     except store.NoSuchDisplay:

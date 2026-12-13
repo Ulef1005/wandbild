@@ -1,7 +1,7 @@
-"""The composer: a layout and the plug-ins' data to one page the renderer opens.
+"""The composer: a template, a cell's blocks and the plug-ins' data to one page the renderer opens.
 
-The page uses the design's stylesheets by absolute file:// URL, places each block in its cell of the 3 x 2 wall, and
-takes each block's picture from the vault by word (`vault.pick`, with the place of the block's frame). It is written to
+The page uses the design's stylesheets by absolute file:// URL, puts the art on its side and each block in its
+data column, and takes each block's picture from the vault by word (`vault.pick`, with the place of the block's frame). It is written to
 `APP_STATE/pages/`, never under `design/`: a composed page holds family data, and `design/` is served without a
 token. A page is named by its content, so the renderer's cache keeps working and an unchanged page is not rewritten.
 """
@@ -21,14 +21,13 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
-from . import blocks, layouts, playlist, store, templates, vault
+from . import blocks, playlist, store, templates, vault
 
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 KEEP_PAGES = 24 * 3600  # seconds a screen's older composed page is kept
 _preview_lock = threading.Lock()
 RENDER_WAIT = 15  # seconds a render waits for the one before it
-SHEET = ("sheet-1", "sheet-2", "school-morning")  # every block once, for the maintainer's one approval
 STYLES = ("tokens/tokens.css", "tokens/wandbild-tokens.css", "components/components.css", "components/blocks.css")
 DataFor = Callable[[str], blocks.Part]
 ART_SHARE = {"1": "100%", "3/4": "75%", "2/3": "66.667%", "1/2": "50%", "1/3": "33.333%"}  # the template's --art
@@ -48,7 +47,7 @@ def fit(share: str, columns: list) -> tuple[list[int], float]:
     from fractions import Fraction
     if not columns or not all(columns):
         raise templates.TemplateError("template: a data column needs at least one block")
-    widths = [WIDE_W if any(layouts.BLOCKS[entry["block"]]["wide"] for entry in column) else BLOCK_W
+    widths = [WIDE_W if any(blocks.SPECS[entry["block"]]["wide"] for entry in column) else BLOCK_W
               for column in columns]
     natural_w = sum(widths) + GAP * (len(widths) - 1)
     natural_h = max(BLOCK_H * len(column) + GAP * (len(column) - 1) for column in columns)
@@ -78,18 +77,6 @@ class Composer:
         self.data_for, self.state, self.root = data_for, state, Path(root).resolve()
         self.remember, self.folder, self.path = remember, folder, path
         self._used: set[str] = set()  # the cards already on the page being composed
-
-    def html(self, layout_id: str | list[str], day: date) -> str:
-        """One wall, or for a list of layouts their walls stacked (the preview sheet, 1080 px each)."""
-        self._used = set()
-        ids = list(layout_id) if isinstance(layout_id, (list, tuple)) else [layout_id]
-        design = self.root / store.PAGES
-        head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
-        cache: dict[str, blocks.Part] = {}
-        walls = "".join(self._wall(one, day, cache) for one in ids)
-        return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
-                f'<meta name="frame-size" content="1920 {1080 * len(ids)}">{head}</head><body class="wb">'
-                f'{walls}</body></html>\n')
 
     def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template") -> str:
         """One screen from a template (#14): the art on its side at its share, the cell's blocks in the data columns.
@@ -140,29 +127,8 @@ class Composer:
         return (f'<div class="art"><img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="'
                 f'{blocks.e(found["sha256"])}"></div>')
 
-    def _wall(self, layout_id: str, day: date, cache: dict) -> str:
-        layout = layouts.load(layout_id)
-        sections = []
-        for entry in sorted(layout["blocks"], key=lambda item: item["at"]):
-            plugin = blocks.BLOCKS[entry["block"]][0]
-            if plugin not in cache:
-                cache[plugin] = self.data_for(plugin)
-            block_id = f"{layout_id}/{entry['at']}"
-            markup = blocks.render(entry, cache[plugin], day, self._picture(day), block_id, self._art(day))
-            row, column = divmod(entry["at"] - 1, layouts.COLUMNS)
-            span = " / span 2" if layouts.BLOCKS[entry["block"]]["wide"] else ""
-            markup = markup.replace('<section class="block ', f'<section style="grid-row:{row + 1};grid-column:'
-                                                             f'{column + 1}{span}" class="block ', 1)
-            sections.append(markup)
-        return f'<main class="wall wall-{layout["wall"]}">{"".join(sections)}</main>'
-
-
-    def page(self, layout_id: str | list[str], screen: str, day: date) -> Path:
-        """Writes the composed page to APP_STATE/pages/ and returns it."""
-        return self._write(self.html(layout_id, day), screen)
-
     def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date) -> Path:
-        """The page of a template screen (#14), written to APP_STATE/pages/ like a layout's. The template is the
+        """The page of a template screen (#14), written to APP_STATE/pages/. The template is the
         file `wandbild/templates/<template_id>.json`; `columns` and `word` are the cell's."""
         return self._write(self.template_html(templates.load(template_id), columns, word, day, screen), screen)
 
@@ -230,15 +196,8 @@ class Composer:
         return picture
 
 
-def preview(layout_id: str | list[str], runner, source: str, day: date, resolution: str = "1920x1080") -> bytes:
-    """A layout (or the sheet's walls) rendered from live or sample data for a person to look at: it never changes
-    which vault picture a block keeps, and its files are not kept. Raises render.RenderError."""
-    name = "sheet" if isinstance(layout_id, (list, tuple)) else "preview"  # never from the request: its own folder
-    return render_slot({"screen": name, "layout": layout_id, "start": day.isoformat()}, runner, source, resolution)
-
-
 def render_slot(slot: dict, runner, source: str = "live", resolution: str = "1920x1080") -> bytes:
-    """One slot's screen (an html page of design/, a layout or a template) rendered for a person to look at, from
+    """One slot's screen (an html page of design/ or a template) rendered for a person to look at, from
     live or sample data. Nothing is stored: no vault picture is remembered and no file is kept. One at a time in
     this process: one Chromium beside the engine's. Raises render.RenderError."""
     from . import render  # render imports store only; imported here so compose stays importable without it
@@ -262,28 +221,3 @@ def render_slot(slot: dict, runner, source: str = "live", resolution: str = "192
             shutil.rmtree(state, ignore_errors=True)
     finally:
         _preview_lock.release()
-
-
-def main(argv: list[str] | None = None) -> int:
-    """`python -m wandbild.compose sheet <out.jpg> [--sample] [--day YYYY-MM-DD]`: the preview sheet with every block,
-    from the store's last good plug-in data, at 3840 x 6480, owner-only (for the maintainer's one approval)."""
-    import argparse
-    from . import plugins
-    parser = argparse.ArgumentParser(prog="python -m wandbild.compose")
-    parser.add_argument("what", choices=["sheet"])
-    parser.add_argument("out", type=Path)
-    parser.add_argument("--sample", action="store_true", help="the plug-ins' invented samples instead of live data")
-    parser.add_argument("--day", type=date.fromisoformat, default=None)
-    args = parser.parse_args(argv)
-    store.migrate()
-    runner = plugins.Runner(plugins.discover())
-    data = preview(list(SHEET), runner, "sample" if args.sample else "live", args.day or datetime.now(playlist.TZ).date(), "3840x2160")
-    fd = os.open(args.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # family data
-    with os.fdopen(fd, "wb") as file:
-        file.write(data)
-    print(f"{args.out}: {len(data)} bytes")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -14,11 +14,15 @@ MOVED = {  # old path -> new path
     "/preview": "/api/v1/preview",
     "/preview/plugins/shown": "/api/v1/preview/plugins/shown",
     "/preview/gallery": "/api/v1/preview/gallery",
-    "/preview/layouts/evening-test": "/api/v1/preview/layouts/evening-test",
-    "/preview/sheet": "/api/v1/preview/sheet",
     "/daytypes": "/api/v1/daytypes",
     "/tv/1/picture": "/api/v1/displays/1/picture",
 }
+
+
+def test_the_retired_layout_routes_are_gone():
+    with TestClient(app) as client:
+        for path in ("/api/v1/preview/layouts/tomorrow", "/api/v1/preview/" + "sheet"):
+            assert client.get(path, headers=AUTH).status_code == 404
 
 
 @pytest.mark.parametrize("old", MOVED)

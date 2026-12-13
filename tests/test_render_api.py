@@ -103,7 +103,7 @@ def test_a_draft_the_plan_check_refuses_is_422_and_renders_nothing(client, seen)
     outside = sample()
     outside["screens"]["school-morning"]["html"] = "design/../README.md"
     assert client.post(f"/api/v1/displays/{made['id']}/render", json=outside, headers=ADMIN).status_code == 422
-    for key, value in (("layout", "../../etc/hosts"), ("template", "../../x")):
+    for key, value in (("layout", "tomorrow"), ("template", "../../x")):
         sneaky = sample()
         sneaky["screens"]["school-morning"] = {"kind": "screen", "title": "x", "sources": [], "picture": None,
                                                key: value}

@@ -105,10 +105,6 @@ Read-only, from the store alone: it never talks to a TV. Query: `at` (as for `/p
 
 Read-only. Query: `source`, `live` (default) or `sample`. 200 JSON: `{"name", "source", "data", "fetched_at", "old"}`; `data` is the plug-in's invented sample, or its last good data (null when it was never fetched) with the time of that data and whether it is old (more than twice the plug-in's interval). An unknown name is 404.
 
-## GET /api/v1/preview/layouts/{id}
-
-Read-only. Query: `source`, `live` (default) or `sample`; `day`, `YYYY-MM-DD` (default today), the day the layout shows. 200 `image/jpeg`, 1920 × 1080: the layout composed from the plug-ins' data and rendered. It never changes which vault picture a block keeps, and neither its page nor its picture is kept. One preview renders at a time. A block whose data says "today" and "tomorrow" shows "Keine aktuellen Daten" when the data was written on another day than `day`. An unknown layout is 404, a malformed id or layout file 422, a failed render 503.
-
 ## GET /api/v1/display-types
 
 Read-only. 200 JSON: `{"display_types": [{"id", "name", "capabilities": {"sizes", "power", "read", "delivery"}, "pairing"}]}`, one per display folder under `wandbild/displays/` that loads, sorted by `id`; `pairing` is true when the display has a pairing step. 401 without a token, 403 for a display token.
@@ -148,10 +144,6 @@ Both need the admin role. Only a display whose module has a `pair` (today the Fr
 
 Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.
 
-## GET /api/v1/preview/sheet
-
-Read-only. Query: `source` and `day` as above. 200 `image/jpeg`, 1920 × 3240: every block once on three walls (`wandbild/layouts/sheet-1.json`, `sheet-2.json` and `school-morning.json`), for the one approval of the blocks. `python -m wandbild.compose sheet <out.jpg>` writes the same sheet at 3840 × 6480.
-
 ## GET /api/v1/displays/{id}/picture
 
 Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the TV is never asked for a thumbnail.
@@ -168,12 +160,12 @@ Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the 
 
 ## Render: GET and POST /api/v1/displays/{id}/render
 
-A picture of what a display shows, for the editor to look at; stored nowhere (no row, no file, no vault pick). Query `at` (ISO date and time, default now). `GET` (admin, family) renders the screen the display's plan shows at `at`, from live data. `POST` (admin only) takes a draft plan as the body, runs the plan check first (422 with the reason, nothing rendered) and renders the screen the draft would show on that display. 200 `image/jpeg`, `Cache-Control: no-store`, at the display's resolution. 404 for an unknown or retired display; 409 when the display has no plan or the plan shows art mode or off at `at` (no screen of ours); 413 for a draft over 256 KiB (by its declared length); 422 for an unreadable `at`; 503 when the screen cannot be rendered or another render has run for 15 seconds, without the reason. A display's own token is 403, no token 401. One render runs at a time in the process, the same one as the layout previews.
+A picture of what a display shows, for the editor to look at; stored nowhere (no row, no file, no vault pick). Query `at` (ISO date and time, default now). `GET` (admin, family) renders the screen the display's plan shows at `at`, from live data. `POST` (admin only) takes a draft plan as the body, runs the plan check first (422 with the reason, nothing rendered) and renders the screen the draft would show on that display. 200 `image/jpeg`, `Cache-Control: no-store`, at the display's resolution. 404 for an unknown or retired display; 409 when the display has no plan or the plan shows art mode or off at `at` (no screen of ours); 413 for a draft over 256 KiB (by its declared length); 422 for an unreadable `at`; 503 when the screen cannot be rendered or another render has run for 15 seconds, without the reason. A display's own token is 403, no token 401. One render runs at a time in the process; a render waits up to 15 seconds for the one before it.
 
 ## Plans: GET and PUT /api/v1/plans/{name}, POST /api/v1/displays/{id}/plan/own
 
 - `GET /api/v1/plans/{name}` (admin, family): the stored plan as the playlist file reads it (`slots`, `screens`, `playlist`, `note`); 404 for an unknown name. `Cache-Control: no-store`.
-- `PUT /api/v1/plans/{name}` (admin) with the plan as the body: creates or replaces it and answers with it. The plan is checked as a stored plan always is (every slot of every day type resolves to a screen, each template and layout loads, an `html` page is a file under `design/`); a body the check refuses is 422 with the reason and nothing is stored. A display that uses the plan shows the new one at its next check. A name is 1 to 80 characters with no slash, no control character and no space at either end (422).
+- `PUT /api/v1/plans/{name}` (admin) with the plan as the body: creates or replaces it and answers with it. The plan is checked as a stored plan always is (every slot of every day type resolves to a screen, each template loads, an `html` page is a file under `design/`); a body the check refuses is 422 with the reason and nothing is stored. A display that uses the plan shows the new one at its next check. A name is 1 to 80 characters with no slash, no control character and no space at either end (422).
 - `POST /api/v1/displays/{id}/plan/own` (admin): copies the plan the display shows to `"<display name> plan"` and makes the display use the copy, so changing it leaves the other displays alone. 201 with the display for a new copy; a repeat finds the display already on its copy and answers 200 with the same display and changes nothing. 409 for a retired display, a display with no plan, a display name that cannot be a plan name (a slash, over 75 characters), or when another plan already has that name (nothing is overwritten; no route deletes or renames a plan, so rename the display); 404 for an unknown display. A screen's `kind` is `screen`, `art-mode` or `off`: any other is 422 on a `PUT` and in the seed.
 - Family gets 403 on both writes.
 
@@ -205,6 +197,10 @@ Returns the caller behind the token: `{"name", "role", "person_id"}`. 401 for a 
 Under `/api/v1` a change only adds: a new route, a new optional field, a new allowed value. A rename, a removal or a stricter rule needs `/api/v2` or, before the first public release, a dated addendum in this file and a line in `CHANGELOG.md`. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
+
+### 2026-12-13 (#14 slice 6)
+
+The layout model is retired, with Ulf's yes (Hard Rule 13). Removed: the layout preview route and the sheet preview route (both under `/api/v1/preview`; they answer 404 now), the `layout` field of a screen, and the layout files. A plan check refuses a screen with a `layout` (422 on `PUT /api/v1/plans/{name}` and in the seed); a screen has exactly one of `html` and `template`. The blocks and their parameters stay: a template's cell names them. No stored plan on the live instance used a layout. `GET /api/v1/displays/{id}/render` shows any screen of a plan.
 
 ### 2026-12-13 (#12 slice 2)
 
@@ -240,7 +236,7 @@ New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holid
 
 ### 2026-12-10 (layouts and sheet)
 
-New read-only `GET /preview/layouts/{id}` and `GET /preview/sheet`: a layout, or every block on one sheet, rendered from the plug-ins' data. `/preview` entries never carry a screen's `layout`.
+New read-only layout preview and sheet preview routes under `/preview`: a layout, or every block on one sheet, rendered from the plug-ins' data. `/preview` entries never carry a screen's `layout`. Both routes are retired, see 2026-12-13 (#14 slice 6).
 
 ### 2026-12-09 (plug-in data)
 

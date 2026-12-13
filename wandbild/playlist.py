@@ -80,7 +80,7 @@ def _screen(sample: dict, slot: str, day: date, lookup: daytype.Lookup | None = 
         screen_id = screen_id[following] if following in screen_id else screen_id[daytype.FREE_DAY]
     screen = sample["screens"][screen_id]
     return {"screen": screen_id, "kind": screen["kind"], "title": screen["title"], "sources": screen["sources"],
-            "picture": screen["picture"], "html": screen.get("html"), "layout": screen.get("layout"),
+            "picture": screen["picture"], "html": screen.get("html"),
             "template": screen.get("template"), "blocks": screen.get("blocks"), "word": screen.get("word"), "day_type": kind_of_day, "children": lookup(day)}
 
 

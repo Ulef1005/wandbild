@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The layout model is retired (#14): the layout preview and sheet preview routes, `python -m wandbild.compose sheet`, a screen's `layout` field and the layout files are gone; a plan with a `layout` is refused. Use a template. Dated addendum in `docs/contract.md`.
+
 - A screen's `kind` must be `screen`, `art-mode` or `off`; the plan check refuses any other (#12). See the dated addendum in `docs/contract.md`.
 
 - Render route: `GET /api/v1/displays/{id}/render?at=` (admin, family) and `POST` with a draft plan (admin) return a JPEG of what the display shows, stored nowhere (#14).
