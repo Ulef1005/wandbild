@@ -28,12 +28,13 @@ def slots_of(sample: dict, kind: str) -> list[dict]:
     """The slots of a day type. `slots` is one list for every type, or an object with a list per type; a type
     without a list uses the Free day's (#12)."""
     slots = sample["slots"]
-    return slots if isinstance(slots, list) else (slots.get(kind) or slots[daytype.FREE_DAY])
+    return slots if isinstance(slots, list) else (slots[kind] if kind in slots else slots[daytype.FREE_DAY])
 
 
 def column_of(sample: dict, kind: str) -> dict:
     """The playlist column of a day type; a type without one shows the Free day's."""
-    return sample["playlist"].get(kind) or sample["playlist"][daytype.FREE_DAY]
+    columns = sample["playlist"]
+    return columns[kind] if kind in columns else columns[daytype.FREE_DAY]
 
 
 def _starts(sample: dict, day: date, kind: str) -> list[tuple[str, datetime]]:
@@ -76,7 +77,7 @@ def _screen(sample: dict, slot: str, day: date, lookup: daytype.Lookup | None = 
     screen_id = column_of(sample, kind_of_day)[slot]
     if isinstance(screen_id, dict):
         following = day_type(sample, day + timedelta(days=1), lookup)
-        screen_id = screen_id.get(following) or screen_id[daytype.FREE_DAY]
+        screen_id = screen_id[following] if following in screen_id else screen_id[daytype.FREE_DAY]
     screen = sample["screens"][screen_id]
     return {"screen": screen_id, "kind": screen["kind"], "title": screen["title"], "sources": screen["sources"],
             "picture": screen["picture"], "html": screen.get("html"), "layout": screen.get("layout"), "day_type": kind_of_day, "children": lookup(day)}

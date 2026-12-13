@@ -77,9 +77,8 @@ def day_types(day: date, feiertage: list[dict], familie: list[dict]) -> dict:
     return {child: DAY_OFF if child in off else SCHOOL for child in CHILDREN}
 
 
-# The house's (the TV's) day type, the words of GET /daytypes (#11). The plan's cells are still keyed School day and
-# Free day until the slot plan reads all five (#12). "School day"
-# and "Free day" keep their meaning from the D1 playlist, so the #42 measure is unchanged.
+# The house's (the TV's) day type, the words of GET /daytypes (#11); the plan's columns, slot lists and Evening maps
+# are keyed by them too (#12). A type a plan has no entry for uses Free day.
 SCHOOL_DAY, PUBLIC_HOLIDAY_DAY, SCHOOL_HOLIDAYS_DAY, DAY_OFF_DAY, FREE_DAY = (
     "School day", "Public holiday", "School holidays", "Day off", "Free day")
 HOUSE_TYPES = (SCHOOL_DAY, PUBLIC_HOLIDAY_DAY, SCHOOL_HOLIDAYS_DAY, DAY_OFF_DAY, FREE_DAY)

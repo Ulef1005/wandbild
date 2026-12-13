@@ -511,3 +511,10 @@ def test_a_column_or_map_without_free_day_is_refused():
     plan["playlist"]["School day"]["Evening"] = {"School day": "tomorrow"}
     with pytest.raises(ValueError, match="needs Free day"):
         store.check_playlist(plan)
+
+
+def test_a_screen_without_the_keys_the_plan_reads_is_refused():
+    plan = json.loads(json.dumps(playlist.load_sample()))
+    del plan["screens"]["tomorrow"]["picture"]
+    with pytest.raises(ValueError, match="picture"):
+        store.check_playlist(plan)

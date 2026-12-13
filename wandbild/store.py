@@ -288,10 +288,12 @@ def check_playlist(body: dict) -> None:
             for slot in playlist.slots_of(body, kind):
                 column = playlist.column_of(body, kind)[slot["slot"]]
                 if isinstance(column, dict) and daytype.FREE_DAY not in column:
-                    raise ValueError(f"slot {slot['slot']} of {kind}: the next-day map needs Free day")
+                    raise ValueError(f"slot {slot['slot']} (column {kind}): the next-day map needs Free day")
                 for following in (column.values() if isinstance(column, dict) else [column]):
                     if following not in body["screens"]:
                         raise ValueError(f"slot {slot['slot']} of {kind} names no screen {following}")
+                    for key in ("kind", "title", "sources", "picture"):  # what playlist._screen reads
+                        body["screens"][following][key]
         # `calendars`, `rules` and `children` in a stored plan are tolerated and not read: they live house-wide (#11)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError) as error:
         raise ValueError(f"playlist does not resolve: {error}") from None
