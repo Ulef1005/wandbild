@@ -675,6 +675,23 @@
       "built": false
     },
     {
+      "id": "AD31",
+      "folder": "44-admin-day-types-test",
+      "screen": "Admin app: Day types",
+      "state": "calendar test results: entries found, none found, an error",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": null,
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",
