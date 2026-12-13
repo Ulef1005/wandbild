@@ -1,0 +1,162 @@
+"""GET and PUT /api/v1/plans/{name} and POST /api/v1/displays/{id}/plan/own (#12 slice 2)."""
+import json
+from contextlib import closing
+
+import pytest
+from fastapi.testclient import TestClient
+
+from wandbild import callers, displaysetup, playlist, store
+from wandbild.app import app
+
+ADMIN = {"Authorization": "Bearer test-token"}
+WEB = {"name": "Flur", "adapter": "web", "resolution": "1920x1080"}
+
+
+def sample() -> dict:
+    return json.loads(json.dumps(playlist.load_sample()))
+
+
+@pytest.fixture
+def client():
+    store.migrate()
+    store.seed({"playlists": {"main": sample()}})
+    with TestClient(app) as test:
+        yield test
+
+
+def display(client, plan="main", **extra):
+    made = client.post("/api/v1/displays", json={**WEB, "plan": plan, **extra}, headers=ADMIN)
+    assert made.status_code == 201, made.text
+    return made.json()
+
+
+def plans() -> dict:
+    with closing(store.connect()) as db:
+        return {name: json.loads(body) for name, body in db.execute("SELECT name, body FROM playlists")}
+
+
+def test_a_plan_is_read_by_name_and_an_unknown_one_is_404(client):
+    assert client.get("/api/v1/plans/main", headers=ADMIN).json() == sample()
+    assert client.get("/api/v1/plans/nobody", headers=ADMIN).status_code == 404
+
+
+def test_a_put_creates_and_replaces_a_plan(client):
+    body = sample()
+    body["note"] = "mine"
+    created = client.put("/api/v1/plans/Flur%20plan", json=body, headers=ADMIN)
+    assert created.status_code == 200 and created.json() == body
+    assert client.get("/api/v1/plans/Flur%20plan", headers=ADMIN).json()["note"] == "mine"
+    body["note"] = "again"
+    client.put("/api/v1/plans/Flur%20plan", json=body, headers=ADMIN)
+    assert client.get("/api/v1/plans/Flur%20plan", headers=ADMIN).json()["note"] == "again"
+    assert set(plans()) == {"main", "Flur plan"}
+
+
+def test_a_put_on_a_plan_a_display_uses_changes_what_it_shows(client):
+    made = display(client)
+    body = sample()
+    body["screens"]["art-mode"]["title"] = "Changed"
+    assert client.put("/api/v1/plans/main", json=body, headers=ADMIN).status_code == 200
+    assert client.get(f"/api/v1/displays/{made['id']}", headers=ADMIN).json()["plan"] == "main"
+    assert store.get_plan("main")["screens"]["art-mode"]["title"] == "Changed"
+
+
+@pytest.mark.parametrize("change", [
+    lambda body: body.pop("slots"),
+    lambda body: body["screens"]["tomorrow"].update(html="design/../etc/hosts", layout=None, template=None),
+    lambda body: body["screens"].update({"x": {"kind": "screen", "title": "X", "sources": [], "picture": None,
+                                                "html": "/etc/hosts"}}),
+    lambda body: body["playlist"]["School day"].update(Early="no-such-screen")])
+def test_a_plan_the_check_refuses_is_422_and_nothing_is_stored(client, change):
+    body = sample()
+    change(body)
+    refused = client.put("/api/v1/plans/main", json=body, headers=ADMIN)
+    assert refused.status_code == 422, refused.text
+    assert store.get_plan("main") == sample()
+
+
+def test_an_html_path_outside_design_is_422(client):
+    body = sample()
+    body["screens"]["school-morning"]["html"] = "wandbild/app.py"
+    assert client.put("/api/v1/plans/new", json=body, headers=ADMIN).status_code == 422
+    assert store.get_plan("new") is None
+
+
+@pytest.mark.parametrize("name", [" x", "x ", "a" * 81, "a%0Ab"])
+def test_a_bad_plan_name_is_422(client, name):
+    assert client.put(f"/api/v1/plans/{name}", json=sample(), headers=ADMIN).status_code == 422
+    assert client.get(f"/api/v1/plans/{name}", headers=ADMIN).status_code == 422
+
+
+def test_a_body_that_is_not_an_object_is_422(client):
+    for body in ([], "x", 3, None):
+        assert client.put("/api/v1/plans/main", json=body, headers=ADMIN).status_code == 422
+
+
+def test_family_reads_and_cannot_write_and_a_display_token_is_refused(client):
+    family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
+    made = client.post("/api/v1/displays", json={**WEB, "plan": "main"}, headers=ADMIN).json()
+    shown = {"Authorization": f"Bearer {made['token']}"}
+    assert client.get("/api/v1/plans/main", headers=family).status_code == 200
+    assert client.put("/api/v1/plans/main", json=sample(), headers=family).status_code == 403
+    assert client.post(f"/api/v1/displays/{made['id']}/plan/own", headers=family).status_code == 403
+    for headers in (shown, {}):
+        assert client.get("/api/v1/plans/main", headers=headers).status_code in (401, 403)
+        assert client.put("/api/v1/plans/main", json=sample(), headers=headers).status_code in (401, 403)
+        assert client.post(f"/api/v1/displays/{made['id']}/plan/own", headers=headers).status_code in (401, 403)
+
+
+def test_an_own_copy_is_made_shown_and_a_repeat_returns_the_same_copy(client):
+    first, second = display(client), display(client, name="Kueche")
+    made = client.post(f"/api/v1/displays/{first['id']}/plan/own", headers=ADMIN)
+    assert made.status_code == 201 and made.json()["plan"] == "Flur plan"
+    assert store.get_plan("Flur plan") == sample() and store.get_plan("main") == sample()
+    again = client.post(f"/api/v1/displays/{first['id']}/plan/own", headers=ADMIN)
+    assert again.status_code == 200 and again.json() == made.json()
+    assert set(plans()) == {"main", "Flur plan"}
+    assert client.get(f"/api/v1/displays/{second['id']}", headers=ADMIN).json()["plan"] == "main"
+    changed = sample()
+    changed["note"] = "only Flur"
+    client.put("/api/v1/plans/Flur%20plan", json=changed, headers=ADMIN)
+    assert store.get_plan("main")["note"] == sample()["note"]  # the other display's plan is untouched
+
+
+def test_an_own_copy_never_overwrites_another_plan_of_that_name(client):
+    made = display(client)
+    other = sample()
+    other["note"] = "not yours"
+    store.put_plan("Flur plan", other)
+    refused = client.post(f"/api/v1/displays/{made['id']}/plan/own", headers=ADMIN)
+    assert refused.status_code == 409 and "Flur plan" in refused.json()["detail"]
+    assert store.get_plan("Flur plan")["note"] == "not yours"
+    assert client.get(f"/api/v1/displays/{made['id']}", headers=ADMIN).json()["plan"] == "main"
+
+
+def test_nan_in_a_plan_is_422_and_nothing_is_stored(client):
+    raw = json.dumps(sample()).replace('"note"', '"x": NaN, "note"', 1)
+    refused = client.put("/api/v1/plans/main", content=raw, headers={**ADMIN, "Content-Type": "application/json"})
+    assert refused.status_code == 422 and store.get_plan("main") == sample()
+
+
+def test_a_screen_kind_that_is_not_ours_is_422(client):
+    body = sample()
+    body["screens"]["art-mode"]["kind"] = "Screen"
+    assert client.put("/api/v1/plans/main", json=body, headers=ADMIN).status_code == 422
+    assert store.get_plan("main") == sample()
+
+
+def test_a_display_name_that_cannot_be_a_plan_name_is_409(client):
+    made = display(client, name="Kids/TV")
+    refused = client.post(f"/api/v1/displays/{made['id']}/plan/own", headers=ADMIN)
+    assert refused.status_code == 409 and "rename the display" in refused.json()["detail"]
+    assert set(plans()) == {"main"}
+
+
+def test_a_display_without_a_plan_or_retired_or_missing(client):
+    bare = client.post("/api/v1/displays", json=WEB, headers=ADMIN).json()
+    assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", headers=ADMIN).status_code == 409
+    gone = display(client, name="Weg")
+    client.delete(f"/api/v1/displays/{gone['id']}", headers=ADMIN)
+    assert client.post(f"/api/v1/displays/{gone['id']}/plan/own", headers=ADMIN).status_code == 409
+    assert client.post("/api/v1/displays/999/plan/own", headers=ADMIN).status_code == 404
+    assert set(plans()) == {"main"}

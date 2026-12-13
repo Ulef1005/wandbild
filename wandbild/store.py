@@ -237,6 +237,7 @@ TV_FIELDS = ("address", "model", "adapter", "resolution")
 REPO = Path(__file__).resolve().parent.parent
 PAGES = "design"  # every page a screen names lives here, and is served without a token: never real family data
 SCREEN_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
+SCREEN_KINDS = ("screen", "art-mode", "off")  # the engine renders any other kind as a screen of ours (and fails)
 STATUS_WORDS = frozenset({"off", "tv", "art", "unknown", "no-answer", "never"})  # never a screen of ours
 
 
@@ -244,8 +245,11 @@ def page_in_repo(page: str) -> Path | None:
     """The file a screen's `html` names, when it is a file in the repo's design/ folder (the renderer opens only
     those); else None."""
     try:
-        path = (REPO / page).resolve()
-        return path if path.is_relative_to(REPO / PAGES) and path.is_file() else None
+        pages = os.path.realpath(REPO / PAGES)
+        full = os.path.realpath(os.path.join(REPO, page))  # an absolute page replaces the repo: outside design/ below
+        if not full.startswith(pages + os.sep) or not os.path.isfile(full):
+            return None
+        return Path(full)
     except (OSError, RuntimeError, ValueError, TypeError):  # a name too long, a symlink loop, a NUL byte
         return None
 
@@ -270,6 +274,8 @@ def check_playlist(body: dict) -> None:
         for screen_id, screen in body["screens"].items():
             if not SCREEN_ID.fullmatch(screen_id):
                 raise ValueError(f"screen id {screen_id!r}: lower-case letters, digits and hyphens only")  # the renderer needs the page of each screen of ours
+            if screen["kind"] not in SCREEN_KINDS:
+                raise ValueError(f"screen {screen_id}: kind must be one of {', '.join(SCREEN_KINDS)}")
             if screen["kind"] == "screen":
                 if screen_id in STATUS_WORDS:
                     raise ValueError(f"screen id {screen_id!r} is a word of the TV status")
@@ -338,6 +344,33 @@ def seed(data: dict, path: Path | None = None) -> None:
                    adapter=excluded.adapter, resolution=excluded.resolution, playlist_id=excluded.playlist_id,
                    retired_at=NULL""",
                 (tv["name"], *(tv[field] for field in TV_FIELDS), row[0]))
+
+
+def check_plan_name(name: object) -> str:
+    """A plan's name: 1 to 80 characters, no control character, no slash (it is a URL segment). ValueError otherwise."""
+    if not isinstance(name, str) or name != name.strip() or not 1 <= len(name) <= 80 \
+            or any(ord(char) < 32 or char in "/\\" for char in name):
+        raise ValueError("plan name: 1 to 80 characters, no slash, no control character, no space at either end")
+    return name
+
+
+def get_plan(name: str, path: Path | None = None) -> dict | None:
+    """A stored plan's body by name; None when there is none."""
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT body FROM playlists WHERE name=?", (name,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def put_plan(name: str, body: dict, path: Path | None = None) -> None:
+    """Create or replace the plan `name` after the plan check, which refuses a body playlist.py cannot read
+    (ValueError). A display that uses the plan shows the new body at its next check."""
+    check_plan_name(name)
+    check_playlist(body)
+    text = json.dumps(body, ensure_ascii=False, allow_nan=False)  # NaN or Infinity would be stored and never read back
+    with closing(connect(path)) as connection, connection:
+        connection.execute(
+            "INSERT INTO playlists(name, body) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
+            (name, text))
 
 
 def preview_playlist(path: Path | None = None) -> dict | None:

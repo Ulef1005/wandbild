@@ -1371,6 +1371,55 @@
         "summary": "Display Picture"
       }
     },
+    "/api/v1/displays/{tv_id}/plan/own": {
+      "post": {
+        "description": "Copy the plan this display shows to \"<display> plan\" and show the copy, so a change to it leaves the other\ndisplays alone. 201 for a new copy; a repeat answers 200 with the same copy and changes nothing.",
+        "operationId": "own_display_plan_api_v1_displays__tv_id__plan_own_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "201": {
+            "description": "a new copy was made"
+          },
+          "409": {
+            "description": "retired, no plan, or the name is taken"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Own Display Plan"
+      }
+    },
     "/api/v1/displays/{tv_id}/restore": {
       "post": {
         "description": "Bring a retired display back; a pull display gets a new token, shown once.",
@@ -1737,6 +1786,102 @@
           }
         ],
         "summary": "Change Person"
+      }
+    },
+    "/api/v1/plans/{name}": {
+      "get": {
+        "description": "A stored plan as the playlist file reads it: slots, screens, the playlist.",
+        "operationId": "get_plan_api_v1_plans__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Plan"
+      },
+      "put": {
+        "description": "Create or replace a plan. The body is checked as a stored plan is (every slot of every day type resolves to\na screen; a page is under design/): 422 with the reason, and nothing is stored. A display that uses the plan\nshows the new one at its next check.",
+        "operationId": "put_plan_api_v1_plans__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Plan"
       }
     },
     "/api/v1/preview": {

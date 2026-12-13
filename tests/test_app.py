@@ -97,6 +97,7 @@ def test_api_is_read_only():
               "/api/v1/callers": {"POST"}, "/api/v1/callers/{caller_id}": {"DELETE"},
               "/api/v1/people": {"POST"}, "/api/v1/people/{person_id}": {"PUT", "DELETE"},
               "/api/v1/secrets/{name}": {"PUT", "DELETE"}, "/api/v1/daytypes/rules": {"PUT"},
+              "/api/v1/plans/{name}": {"PUT"}, "/api/v1/displays/{tv_id}/plan/own": {"POST"},
               "/api/v1/connections/ha": {"PUT"}, "/api/v1/connections/ha/test": {"POST"},
               "/api/v1/connections/ai": {"PUT"}, "/api/v1/connections/ai/test": {"POST"}}
     for route in app.routes:

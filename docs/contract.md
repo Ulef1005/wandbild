@@ -166,6 +166,13 @@ Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the 
 
 200 `text/html`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. The web screen's page: a static shell that holds no token and no display id and needs no login. Its script reads the display token from its own address, the fragment (`#token=…` or `#…`) or, for a device that cannot set one, `?token=`, takes the id from the path, and fetches `/api/v1/displays/{id}/picture` every 30 s with `Authorization: Bearer` and `If-None-Match`, so an unchanged picture costs a 304. It shows the picture full screen on black, and one line of text when the token is not valid, there is no picture yet, or the connection fails. The fragment is never sent to a server; a `?token=` is, but is kept out of the log.
 
+## Plans: GET and PUT /api/v1/plans/{name}, POST /api/v1/displays/{id}/plan/own
+
+- `GET /api/v1/plans/{name}` (admin, family): the stored plan as the playlist file reads it (`slots`, `screens`, `playlist`, `note`); 404 for an unknown name. `Cache-Control: no-store`.
+- `PUT /api/v1/plans/{name}` (admin) with the plan as the body: creates or replaces it and answers with it. The plan is checked as a stored plan always is (every slot of every day type resolves to a screen, each template and layout loads, an `html` page is a file under `design/`); a body the check refuses is 422 with the reason and nothing is stored. A display that uses the plan shows the new one at its next check. A name is 1 to 80 characters with no slash, no control character and no space at either end (422).
+- `POST /api/v1/displays/{id}/plan/own` (admin): copies the plan the display shows to `"<display name> plan"` and makes the display use the copy, so changing it leaves the other displays alone. 201 with the display for a new copy; a repeat finds the display already on its copy and answers 200 with the same display and changes nothing. 409 for a retired display, a display with no plan, a display name that cannot be a plan name (a slash, over 75 characters), or when another plan already has that name (nothing is overwritten; no route deletes or renames a plan, so rename the display); 404 for an unknown display. A screen's `kind` is `screen`, `art-mode` or `off`: any other is 422 on a `PUT` and in the seed.
+- Family gets 403 on both writes.
+
 ## GET and PUT /api/v1/daytypes/rules
 
 - `GET` (admin, family): `{calendars: [...], rules: [...], saved}`. The calendars and rules of the whole house, with the defaults filled in for a key that was never saved; `saved` is true once a `PUT` stored them. `Cache-Control: no-store`.
