@@ -79,7 +79,8 @@ def test_api_is_read_only():
     writes = {"/api/v1/displays": {"POST"}, "/api/v1/displays/{tv_id}": {"PUT", "DELETE"},
               "/api/v1/displays/{tv_id}/token": {"POST"}, "/api/v1/displays/{tv_id}/restore": {"POST"},
               "/api/v1/displays/{tv_id}/check": {"POST"},
-              "/api/v1/displays/{tv_id}/pair": {"POST"}}
+              "/api/v1/displays/{tv_id}/pair": {"POST"},
+              "/api/v1/setup-link": {"POST"}}
     for route in app.routes:
         if isinstance(route, APIRoute) and route.path not in generated:
             assert route.methods <= {"GET", "HEAD"} | writes.get(route.path, set()), route.path

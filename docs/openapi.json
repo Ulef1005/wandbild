@@ -1257,6 +1257,45 @@
         ],
         "summary": "Preview Sheet"
       }
+    },
+    "/api/v1/setup-link": {
+      "post": {
+        "description": "Redeem the one-time setup link (#5): `{\"secret\"}` from the link's `#setup=` fragment. No bearer token. 200 with\n`{token, name, role}`, an Admin caller made on the spot; the token is shown once. 410 for a link that is used,\nexpired or unknown (one answer for all three). The body is read by hand so that no validation error ever echoes\nthe secret.",
+        "operationId": "redeem_setup_link_api_v1_setup_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "secret": {
+                    "maxLength": 256,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "secret"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "410": {
+            "description": "used, expired or unknown"
+          }
+        },
+        "summary": "Redeem Setup Link"
+      }
     }
   }
 }

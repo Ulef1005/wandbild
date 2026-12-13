@@ -8,6 +8,14 @@ Every route is under `/api/v1`. The routes of the first versions (`/health`, `/t
 
 `Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. A display token may also be sent as `?token=` on that display's own screen routes only. Caller names and tokens are never logged together. Static shell assets are public.
 
+## POST /api/v1/setup-link
+
+The one-time setup link (#5): how the first person of an install becomes Admin on a device, without a password.
+
+- On the server, as the service's user with the service's environment: `python -m wandbild.store caller link [--name admin]`. It prints one line, `<APP_URL>/#setup=<secret>`, valid 15 minutes and good once; a new link removes the older ones. Without `APP_URL` it exits non-zero and names the variable. It also works when an Admin exists (a lost device) but needs shell access to the server. The service itself never makes a link, so no secret reaches its journal.
+- `POST /api/v1/setup-link` with `{"secret": "<the part after #setup=>"}`, no bearer token. 200 with `{token, name, role}` and `Cache-Control: no-store`: an Admin caller made on the spot (a taken name gets `-2`, `-3`), its token shown once. 410 for a link that is used, expired or unknown (one answer, naming the command). 422 for a body that is not `{"secret": "..."}`; it never repeats what was sent. The write log names the new caller, never the secret or the token. `GET` is 405.
+- The server keeps only `APP_STATE/setup-<sha256 of the secret>.json` (0600, `{name, expires_at}`), claimed by renaming it, so of two requests at once one wins. A crash right after the claim burns the link: make another.
+
 ## GET /api/v1/health
 
 200 JSON: `{"status":"ok","version":"0.1.0","store":<schema version>}`. The version comes from wandbild.__version__; store is the database schema version (`PRAGMA user_version`), which equals the number of migrations. The app migrates the database at start, creating it if it is missing, so a fresh empty database also reports the newest version. A database that cannot be read, or one replaced by an older version while the app runs, surfaces as a server error. Clients must not cache this endpoint.

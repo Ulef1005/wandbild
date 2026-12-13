@@ -153,6 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     revoke_command = commands.add_parser("revoke", help="revoke the live caller of this name")
     revoke_command.add_argument("name")
     commands.add_parser("list", help="list every caller, never a token")
+    link_command = commands.add_parser("link", help="print a one-time setup link (15 minutes, works once) that makes "
+                                                    "an Admin on a device; needs APP_URL")
+    link_command.add_argument("--name", default="admin", help="the Admin's caller name (default admin)")
     args = parser.parse_args(argv)
     try:
         store.migrate()
@@ -164,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
                 revoke(args.name)
                 print(f"the token could not be written; caller {args.name!r} revoked, add it again", file=sys.stderr)
                 return 1
+        elif args.action == "link":
+            from . import setuplink  # imports this module
+            print(setuplink.mint(args.name), flush=True)
         elif args.action == "revoke":
             if not revoke(args.name):
                 print(f"no live caller named {args.name!r}", file=sys.stderr)
@@ -173,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             for row in listing():
                 state = "revoked" if row["revoked_at"] else "live"
                 print(f"{row['id']}\t{row['name']}\t{row['role']}\t{state}\tlast used {row['last_used_at'] or 'never'}")
-    except (ValueError, RuntimeError, sqlite3.Error) as error:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error) as error:
         print(f"caller {args.action} failed: {error}", file=sys.stderr)
         return 1
     return 0

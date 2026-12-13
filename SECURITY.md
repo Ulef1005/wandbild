@@ -17,5 +17,6 @@ Wandbild is a self-hosted app meant for a home network or a VPN. Reports are wel
 Before exposing an install:
 
 - Every caller gets its own token (`APP_TOKEN_<CALLER>`), resolved from the environment or a secret store; never commit a resolved token.
+- The first Admin signs in with a one-time setup link printed by `python -m wandbild.store caller link` (15 minutes, works once; only its hash is kept on the server). Treat the printed line like a password until it is used, and open it only on your own device.
 - Keep the app behind a VPN or a reverse proxy that terminates HTTPS.
 - Fill in any further setting a deployment must get right.
