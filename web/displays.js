@@ -89,6 +89,7 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
   const [next, setNext] = useState(null);
   const [whole, setWhole] = useState(false);
   const [note, setNote] = useState('');
+  const [saved, setSaved] = useState(false);  // the form's Save went through; it lives here because a saved name remounts the form
   const [problem, setProblem] = useState('');
   const asked = useRef(0);
   const later = useRef(null);  // the refresh after Try now
@@ -101,7 +102,7 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
       if (mine === asked.current) { setNow(state); setRows(log.rows); setNext(log.next); setProblem(''); }
     } catch (failure) { if (mine === asked.current) setProblem(say(failure)); }
   }
-  useEffect(() => { look(); return () => { asked.current += 1; clearTimeout(later.current); }; }, [token, tv.id]);
+  useEffect(() => { setSaved(false); look(); return () => { asked.current += 1; clearTimeout(later.current); }; }, [token, tv.id]);
 
   async function more() {
     try {
@@ -138,7 +139,7 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
       <td style="width:72px">${when(row.at)}</td><td>${row.reason || row.help || entry(row)}</td></tr>`)}</tbody></table>`}
     ${(!whole || next) && rows && rows.length > 0 && (whole ? next : true) && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" onClick=${more}>${whole ? 'Show more' : 'Show the whole log'}</button></div>`}
     ${canEdit && tv.detailFailed && html`<p class="error" role="alert">The connection could not be read. <button class="btn sm" onClick=${reload}>Try again</button></p>`}
-    ${canEdit && tv.detail ? html`<h2>Connection</h2><${Connection} key=${JSON.stringify(tv.detail)} token=${token} types=${types} current=${tv.detail} onChange=${async () => { await reload(); }} onGone=${onGone} onSecret=${onSecret} />`
+    ${canEdit && tv.detail ? html`<h2>Connection</h2><${Connection} key=${JSON.stringify(tv.detail)} token=${token} types=${types} current=${tv.detail} saved=${saved} onSaved=${setSaved} onChange=${async () => { await reload(); }} onGone=${onGone} onSecret=${onSecret} />`
       : !canEdit && html`<p class="muted" style="margin-top:var(--tw-s-3)">You can see the displays and press Try now. An Admin changes them.</p>`}`;
 }
 
@@ -146,7 +147,7 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
 const entry = row => ({ check: 'Checked the TV', upload: 'Uploaded a picture', show: 'Showed a picture', power: 'Switched the TV' }[row.action] || row.action || 'Event');
 
 // The Admin's form: name, kind, size, address and pairing. A new display is added here; an existing one is changed or removed.
-function Connection({ token, types, current, onChange, onGone, onSecret, onCancel }) {
+function Connection({ token, types, current, saved, onSaved, onChange, onGone, onSecret, onCancel }) {
   const [name, setName] = useState(current ? current.name : '');
   const [adapter, setAdapter] = useState(current ? current.adapter : '');
   const [size, setSize] = useState(current ? current.resolution : '');
@@ -164,8 +165,9 @@ function Connection({ token, types, current, onChange, onGone, onSecret, onCance
     event.preventDefault();
     if (busy || !name.trim()) return;
     setBusy(true);
+    if (onSaved) onSaved(false);
     try {
-      if (current) { await api(token, `/displays/${current.id}`, { method: 'PUT', body: { name: name.trim(), resolution: size } }); await onChange(current); }
+      if (current) { await api(token, `/displays/${current.id}`, { method: 'PUT', body: { name: name.trim(), resolution: size } }); await onChange(current); if (onSaved) onSaved(true); }
       else {
         const made = await api(token, '/displays', { method: 'POST', body: { name: name.trim(), adapter, resolution: size, ...(pull ? {} : { address: where.trim() }) } });
         if (made.token) onSecret(made, made.token);
@@ -204,6 +206,7 @@ function Connection({ token, types, current, onChange, onGone, onSecret, onCance
         : kind && kind.pairing && current ? html`<${Pairing} token=${token} id=${current.id} reload=${onChange} />`
         : kind && kind.pairing ? html`<p class="muted" style="margin-top:var(--tw-s-4)">Pairing takes three steps and the TV remote. Add the display first, then press Pair.</p>` : null}</div></div>
     <div class="foot"><button class="btn pri" type="submit" disabled=${busy || !ready}>${current ? 'Save' : 'Add'}</button>
+      ${current && saved && name.trim() === current.name && size === current.resolution && html`<span class="muted" role="status">Saved.</span>`}
       <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); } else onCancel(); }}>Cancel</button>
       ${current && !removing && html`<button class="btn del" type="button" onClick=${() => setRemoving(true)}>Remove this display</button>`}
       ${current && removing && html`<span role="status">Remove ${current.name}? Its pictures and log stay.

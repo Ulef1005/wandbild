@@ -80,7 +80,7 @@ class Api:
     """Stubbed /api/v1/displays."""
     def __init__(self, data):
         self.data, self.seen, self.refuse, self.pair = data, [], None, ["idle"]
-        self.refuse_delete = self.fail = False
+        self.refuse_delete = self.fail = self.fail_put = False
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -107,6 +107,8 @@ class Api:
         id, part = int(match.group(1)), match.group(2)
         if part is None and method == "GET":
             return self.reply(route, self.data["detail"][id])
+        if part is None and method == "PUT" and self.fail_put:
+            return self.reply(route, {"detail": "A display has that name."}, 409)
         if part is None and method == "PUT":
             self.data["detail"][id].update(sent)
             self.data["status"][id - 1]["name"] = sent["name"]
@@ -296,3 +298,29 @@ def test_a_refused_add_shows_the_servers_sentence(show):
     page.click("button[type=submit]")
     page.wait_for_selector(".error")
     assert "retired display has that name" in page.inner_text(".error")
+
+
+def test_saving_a_display_says_saved_until_the_next_edit_and_the_new_name_keeps_it(show):
+    page, api = show()
+    page.click(".dl:has-text('Kitchen tablet')")
+    page.wait_for_selector("#dn")
+    assert page.locator("text=Saved.").count() == 0
+    page.fill("#dn", "Kitchen tablet 2")
+    page.click("button[type=submit]")
+    page.wait_for_selector("[role=status]:has-text('Saved.')")
+    assert ("PUT", "/displays/3", {"name": "Kitchen tablet 2", "resolution": "1920x1080"}) in api.seen
+    page.fill("#dn", "Kitchen tablet 3")
+    assert page.locator("text=Saved.").count() == 0
+    page.fill("#dn", "Kitchen tablet 2")
+    page.click("button[type=submit]")
+    page.wait_for_selector("[role=status]:has-text('Saved.')")  # the same name again: nothing changed, it still says so
+
+
+def test_a_refused_save_shows_the_servers_sentence_and_no_saved(show):
+    page, api = show()
+    api.fail_put = True
+    page.click(".dl:has-text('Kitchen tablet')")
+    page.fill("#dn", "Hallway")
+    page.click("button[type=submit]")
+    page.wait_for_selector("[role=alert]:has-text('A display has that name.')")
+    assert page.locator("text=Saved.").count() == 0
