@@ -605,6 +605,74 @@
       ],
       "approved": "2026-12-13",
       "built": false
+    },
+    {
+      "id": "AD26",
+      "folder": "38-admin-day-types",
+      "screen": "Admin app: Day types",
+      "state": "normal",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD27",
+      "folder": "39-admin-day-types-rule",
+      "screen": "Admin app: Day types",
+      "state": "rule editor",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD28",
+      "folder": "40-admin-day-types-error",
+      "screen": "Admin app: Day types",
+      "state": "Home Assistant does not answer",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD29",
+      "folder": "41-admin-day-types-empty",
+      "screen": "Admin app: Day types",
+      "state": "empty",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
     }
   ]
 }
