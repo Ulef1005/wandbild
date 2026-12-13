@@ -22,9 +22,13 @@ def _count(sql: str, path: Path | None) -> int:
 
 
 def _tested(result: dict | None) -> tuple[bool, str | None]:
-    if not result:
+    if not isinstance(result, dict):
         return False, "not tested yet"
-    return (True, None) if result.get("ok") else (False, f"the last test failed: {result.get('error')}")
+    if result.get("ok") is True:
+        return True, None
+    error = result.get("error")
+    kind = error if isinstance(error, str) and error.isalnum() and len(error) <= 30 else "unknown"
+    return False, f"the last test failed: {kind}"
 
 
 def _display_ready(tv: dict, used: set[int]) -> bool:
@@ -58,7 +62,8 @@ def steps(runner, now: datetime, path: Path | None = None) -> list[dict]:
     tvs = store.tvs(path)
     with closing(store.connect(path)) as connection:
         used = {row[0] for row in connection.execute(
-            "SELECT tv_id FROM callers WHERE role='display' AND revoked_at IS NULL AND last_used_at IS NOT NULL")}
+            "SELECT tv_id FROM callers WHERE role='display' AND last_used_at IS NOT NULL")}
+    cards = _count("SELECT COUNT(*) FROM vault_cards WHERE retired_at IS NULL", path)
     ready = [tv for tv in tvs if _display_ready(tv, used)]
     planned = [tv for tv in tvs if _plan_ok(tv)]
     calendars = plugins.get("calendars")
@@ -66,7 +71,8 @@ def steps(runner, now: datetime, path: Path | None = None) -> list[dict]:
     if calendars is not None and runner is not None:
         try:
             entry = runner.status_of(calendars, now)
-            fresh = entry["configured"] and entry["fetched_at"] is not None and not entry["old"] and not entry["failing"]
+            fresh = entry["configured"] and entry["fetched_at"] is not None and not entry["old"] \
+                and not any(part.get("old") for part in entry["failing"] if isinstance(part, dict))
         except Exception as error:  # noqa: BLE001
             log.warning("calendars status not read: %s", type(error).__name__)
     day_open = ("no calendar was read lately" if not fresh else
@@ -79,9 +85,9 @@ def steps(runner, now: datetime, path: Path | None = None) -> list[dict]:
         {"id": "display", "title": "A display is ready", "done": bool(ready),
          "detail": None if ready else "no display" if not tvs else "no display is paired or in use yet"},
         {"id": "people", "title": "At least one person", "done": _count("SELECT COUNT(*) FROM people", path) > 0,
-         "detail": None},
+         "detail": "no person yet" if not _count("SELECT COUNT(*) FROM people", path) else None},
         {"id": "pictures", "title": "At least one picture card",
-         "done": _count("SELECT COUNT(*) FROM vault_cards WHERE retired_at IS NULL", path) > 0, "detail": None},
+         "done": cards > 0, "detail": None if cards else "no picture card yet"},
         {"id": "day-types", "title": "Day types and a plan", "done": day_open is None, "detail": day_open},
     ]
 

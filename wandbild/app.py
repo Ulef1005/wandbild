@@ -471,7 +471,7 @@ def setup_steps() -> JSONResponse:
     try:
         return JSONResponse(setupstatus.overview(getattr(app.state, "plugins", None), datetime.now().astimezone()),
                             headers=NO_STORE)
-    except sqlite3.Error:
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):  # a damaged row or text: no answer, not a 500
         raise HTTPException(status_code=503, detail="The store could not be read") from None
 
 
