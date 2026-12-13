@@ -2,6 +2,7 @@
 import asyncio
 import functools
 import ipaddress
+import json
 import logging
 import os
 import sqlite3
@@ -18,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, playlist, plugins, render, store
+from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, playlist, plugins, render, setuplink, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -260,6 +261,46 @@ def displays_status(at: datetime | None = None):
         status.pop("result", None)  # the notice's, not part of the contract
         result.append({"id": tv["id"], "name": tv["name"], **status, "picture": picture_url(tv["id"], picture)})
     return {"displays": result}
+
+
+SETUP_BODY = {"requestBody": {"required": True, "content": {"application/json": {"schema": {
+    "type": "object", "required": ["secret"], "properties": {"secret": {"type": "string", "maxLength": 256}}}}}}}
+
+
+@app.get("/api/v1/setup-link", include_in_schema=False)
+def setup_link_is_post_only() -> None:
+    """The static shell is mounted at `/`: without this a GET here would read as a missing file (404)."""
+    raise HTTPException(status_code=405, detail="Redeem a link with POST", headers={"Allow": "POST"})
+
+
+@app.post("/api/v1/setup-link", openapi_extra=SETUP_BODY, responses={410: {"description": "used, expired or unknown"}})
+async def redeem_setup_link(request: Request) -> JSONResponse:
+    """Redeem the one-time setup link (#5): `{"secret"}` from the link's `#setup=` fragment. No bearer token. 200 with
+    `{token, name, role}`, an Admin caller made on the spot; the token is shown once. 410 for a link that is used,
+    expired or unknown (one answer for all three). The body is read by hand (at most 4 KiB, only the key `secret`)
+    so that no validation error ever echoes it."""
+    raw = b""
+    async for chunk in request.stream():  # at most 4 KiB: this route has no token to protect it from a big body
+        raw += chunk
+        if len(raw) > 4096:
+            raise HTTPException(status_code=413, detail="The body is too large")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = None
+    secret = body.get("secret") if isinstance(body, dict) and set(body) == {"secret"} else None
+    if not isinstance(secret, str) or len(secret) > setuplink.MAX_SECRET:
+        raise HTTPException(status_code=422, detail="the body is {\"secret\": \"...\"}")
+    try:
+        token, name, role = await asyncio.to_thread(setuplink.redeem, secret)
+    except setuplink.SetupLinkError:
+        raise HTTPException(status_code=410, detail=f"This link is used, expired or unknown. Ask an Admin, or on the "
+                                                    f"server run: {setuplink.COMMAND}") from None
+    except (sqlite3.Error, OSError) as error:
+        log.warning("setup link could not be redeemed: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="The caller store cannot be written") from None
+    request.state.caller_name = name  # the write log names the new caller, never the secret or the token
+    return JSONResponse({"token": token, "name": name, "role": role}, headers=NO_STORE)
 
 
 def _live_display(tv_id: int) -> dict:

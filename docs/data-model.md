@@ -90,7 +90,7 @@ Writer: the vault import (`python -m wandbild.vault import [folder]`). Every car
 
 ### callers (migration 4)
 
-Who calls the API (ADR 0011). Writer: `python -m wandbild.store caller add|revoke|list` and the first use of an `APP_TOKEN_<NAME>` value (#3); later the admin app's People, API access and Displays screens (#5 to #9). The token itself is never stored, only its hash.
+Who calls the API (ADR 0011). Writer: `python -m wandbild.store caller add|revoke|list|link` (`link` writes no row itself: it leaves a file in `APP_STATE`, and `POST /api/v1/setup-link` makes the Admin row, #5) and the first use of an `APP_TOKEN_<NAME>` value (#3); later the admin app's People, API access and Displays screens (#5 to #9). The token itself is never stored, only its hash.
 
 - `id`: INTEGER PRIMARY KEY.
 - `name`: TEXT NOT NULL, not empty, compared without regard to case (`Ha` and `ha` are one name). Unique among live callers only (`callers_live_name`, a partial index on `revoked_at IS NULL`), so a revoked name can be used again and an environment caller that was revoked stays revoked.
