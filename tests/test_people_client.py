@@ -79,26 +79,28 @@ class Api:
         if request.method == "DELETE":
             self.rows.remove(found)
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(found))
+        before = found["role"]
         found.update(json.loads(request.post_data))
-        return route.fulfill(status=200, content_type="application/json", body=json.dumps(found))
+        minted = {"token": "wb_TEST-NOT-A-TOKEN"} if found["role"] not in (before, "none") else {}
+        return route.fulfill(status=200, content_type="application/json", body=json.dumps({**found, **minted}))
 
 
 @pytest.fixture
 def show(browser, server):
     pages = []
 
-    def make(rows, can_edit=True):
+    def make(rows, can_edit=True, self_id=None):
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         pages.append(page)
         api = Api(rows)
         page.route(re.compile(r".*/api/v1/people.*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
-        page.evaluate("""async (canEdit) => {
+        page.evaluate("""async ([canEdit, selfId]) => {
             document.body.innerHTML = '<div id="root"></div>';
             const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
             const {People} = await import('/people.js');
-            render(html`<${People} token="tok" canEdit=${canEdit} />`, document.getElementById('root'));
-        }""", can_edit)
+            render(html`<${People} token="tok" canEdit=${canEdit} selfId=${selfId} />`, document.getElementById('root'));
+        }""", [can_edit, self_id])
         page.wait_for_selector("h1")
         return page, api
     yield make
@@ -125,6 +127,7 @@ def test_an_admin_saves_changes_and_a_new_role_shows_the_token_once(show):
     page.click("button:text-is('Family')")  # the Sign-in range, not the roles table
     page.click("button[type=submit]")
     page.wait_for_function("document.querySelector('h2.first').innerText === 'Mia K'")
+    page.wait_for_selector(".note.once")  # Mia now signs in: her token is shown once
     assert api.seen[-2][0] == "PUT" and api.seen[-2][2]["colour"] == "#7A3B57" and api.seen[-2][2]["role"] == "family"
 
 
@@ -181,3 +184,32 @@ def test_no_people_shows_the_empty_panel(show):
     assert page.inner_text("h2.first") == "New person"
     page.click("text=Cancel")
     assert "No people yet" in page.inner_text(".panel.empty")
+
+
+def test_a_later_save_keeps_the_token_note(show):
+    page, _ = show(ROWS())
+    page.click("text=Mia")
+    page.click("[aria-labelledby=lSign-in] >> text=Family")
+    page.click("button[type=submit]")
+    page.wait_for_selector(".note.once")
+    page.fill("#pn", "Mia K")
+    page.click("button[type=submit]")  # no new token comes back: the note stays
+    page.wait_for_function("document.querySelector('h2.first').innerText === 'Mia K'")
+    assert "wb_TEST-NOT-A-TOKEN" in page.inner_text(".note.once")
+
+
+def test_you_cannot_remove_or_demote_yourself(show):
+    page, _ = show(ROWS(), self_id=1)
+    assert page.locator("text=Remove Alex").count() == 0
+    assert page.locator("[aria-labelledby=lSign-in] button:disabled").count() == 3
+    assert "This is you" in page.inner_text(".ad-main")
+    page.click("text=Sam")
+    assert page.locator("text=Remove Sam").count() == 1
+
+
+def test_cancel_closes_the_removal_question(show):
+    page, _ = show(ROWS())
+    page.click("text=Remove Alex")
+    assert page.locator("text=Yes, remove").count() == 1
+    page.click("text=Cancel")
+    assert page.locator("text=Yes, remove").count() == 0
