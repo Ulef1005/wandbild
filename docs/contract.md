@@ -169,7 +169,7 @@ Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the 
 ## GET and PUT /api/v1/daytypes/rules
 
 - `GET` (admin, family): `{calendars: [...], rules: [...], saved}`. The calendars and rules of the whole house, with the defaults filled in for a key that was never saved; `saved` is true once a `PUT` stored them. `Cache-Control: no-store`.
-- `PUT` (admin) with `{calendars?, rules?}` (at least one; any other key is 422): replaces them and answers like `GET`. A calendar is `{name, kind: "ha", entity: "calendar.<id>"}`, or `{name, kind: "ical"|"caldav", url_env, ...}` where `url_env`, `user_env` and `password_env` name environment variables starting `WANDBILD_CAL_`. A raw URL, a password or any other key is 422, and so is a rule the resolver cannot read; the message names the calendar or the rule. Family gets 403.
+- `PUT` (admin) with `{calendars?, rules?}` (at least one; any other key is 422): replaces them and answers like `GET`. A calendar is `{name, kind: "ha", entity: "calendar.<id>"}`, or `{name, kind: "ical"|"caldav", url_env, ...}` where `url_env`, `user_env` and `password_env` name environment variables starting `WANDBILD_CAL_`. A raw URL, a password or any other key is 422, and so is a rule the resolver cannot read; the message names the calendar or the rule. An empty list is 422 (leave the key out for the stored value or the defaults). A key left out stays as stored, or the defaults when nothing was saved, and the whole is checked together: the rules may name only calendars that exist after the change, so a new calendar name needs the rules in the same `PUT`. Family gets 403.
 
 ## GET /api/v1/daytypes
 

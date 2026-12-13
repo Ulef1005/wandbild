@@ -743,7 +743,7 @@
         "summary": "Get Daytype Rules"
       },
       "put": {
-        "description": "Replace the house's calendars and rules. A calendar names where it is read, never a URL: a Home Assistant\nentity, or the name of an environment variable (WANDBILD_CAL_*) that holds the address. 422 for anything\nthe calendars plug-in cannot read, a raw URL included.",
+        "description": "Replace the house's calendars and rules. A calendar names where it is read, never a URL: a Home Assistant\nentity, or the name of an environment variable (WANDBILD_CAL_*) that holds the address. 422 for anything\nthe calendars plug-in cannot read, a raw URL included. A key left out stays as stored (the defaults when\nnone are); the rules must name only calendars that exist after the change.",
         "operationId": "put_daytype_rules_api_v1_daytypes_rules_put",
         "requestBody": {
           "content": {

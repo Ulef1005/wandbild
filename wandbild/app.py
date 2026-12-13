@@ -898,9 +898,13 @@ def get_daytype_rules() -> JSONResponse:
 def put_daytype_rules(body: DaytypeRules) -> JSONResponse:
     """Replace the house's calendars and rules. A calendar names where it is read, never a URL: a Home Assistant
     entity, or the name of an environment variable (WANDBILD_CAL_*) that holds the address. 422 for anything
-    the calendars plug-in cannot read, a raw URL included."""
+    the calendars plug-in cannot read, a raw URL included. A key left out stays as stored (the defaults when
+    none are); the rules must name only calendars that exist after the change."""
+    given = body.model_dump(exclude_none=True)
     try:
-        store.put_house_rules(body.model_dump(exclude_none=True))
+        if empty := [key for key, value in given.items() if value == []]:  # an empty list would read as the defaults
+            raise ValueError(f"{empty[0]}: at least one entry, or leave the key out for the defaults")
+        store.put_house_rules({**store.house_rules(), **given})  # a key left out stays as stored
         return JSONResponse(_daytype_rules(), headers=NO_STORE)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None

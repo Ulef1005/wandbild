@@ -2,7 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from wandbild import calendars, callers, daytype, store
+from wandbild import calendars, callers, daytype, displaysetup, store
 from wandbild.app import app
 
 ADMIN = {"Authorization": "Bearer test-token"}
@@ -76,7 +76,31 @@ def test_family_reads_but_cannot_write():
     assert store.house_rules() == {}
 
 
-def test_no_token_is_401_and_a_display_cannot_read(tmp_path):
+def test_no_token_is_401_and_a_display_token_is_403():
     with TestClient(app) as client:
         assert client.get(URL).status_code == 401
         assert client.put(URL, json={"calendars": [ICAL]}).status_code == 401
+        _, token = displaysetup.create("Flur", "web", "1920x1080")
+        display = {"Authorization": f"Bearer {token}"}
+        assert client.get(URL, headers=display).status_code == 403
+        assert client.put(URL, headers=display, json={"calendars": [ICAL]}).status_code == 403
+
+
+def test_a_refusal_never_echoes_the_url_or_the_secret():
+    secret = "https://example.org/private-feed-9f3a.ics"
+    with TestClient(app) as client:
+        for calendar in ({**ICAL, "url": secret}, {**ICAL, "url_env": secret}, {**ICAL, "password": secret}):
+            refused = client.put(URL, headers=ADMIN, json={"calendars": [calendar]})
+            assert refused.status_code == 422 and "private-feed-9f3a" not in refused.text
+
+
+def test_a_key_left_out_stays_as_stored_and_both_are_checked_together():
+    weekend = [{"type": daytype.WEEKEND, "weekdays": [6, 7]}]
+    with TestClient(app) as client:
+        assert client.put(URL, headers=ADMIN, json={"calendars": [ICAL], "rules": weekend}).status_code == 200
+        rules = [{"type": daytype.DAY_OFF, "calendar": "school", "words": ["frei"], "child": True}, *weekend]
+        assert client.put(URL, headers=ADMIN, json={"rules": rules}).json()["calendars"] == [ICAL]  # the stored calendars
+        refused = client.put(URL, headers=ADMIN, json={"calendars": [{**ICAL, "name": "other"}]})
+        assert refused.status_code == 422 and "school" in refused.text  # the stored rules still name "school"
+        assert client.get(URL, headers=ADMIN).json()["calendars"] == [ICAL]
+        assert client.put(URL, headers=ADMIN, json={"calendars": [], "rules": rules}).status_code == 422
