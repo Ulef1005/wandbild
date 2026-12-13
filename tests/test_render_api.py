@@ -68,11 +68,11 @@ def test_get_renders_the_screen_the_plan_shows_at_that_time(client, seen):
 def test_a_family_caller_may_read_but_a_display_may_not(client):
     made = display(client)
     family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
-    assert client.get(f"/api/v1/displays/{made['id']}/render", headers=family).status_code == 200
+    assert client.get(f"/api/v1/displays/{made['id']}/render", params={"at": AT}, headers=family).status_code == 200  # a fixed time: after 22:00 the plan has no slot (409)
     token = client.post(f"/api/v1/displays/{made['id']}/token", headers=ADMIN)
     assert token.status_code in (200, 201), token.text
     shown = {"Authorization": f"Bearer {token.json()['token']}"}
-    assert client.get(f"/api/v1/displays/{made['id']}/render", headers=shown).status_code == 403
+    assert client.get(f"/api/v1/displays/{made['id']}/render", params={"at": AT}, headers=shown).status_code == 403
     assert client.post(f"/api/v1/displays/{made['id']}/render", json=sample(), headers=shown).status_code == 403
     assert client.get(f"/api/v1/displays/{made['id']}/render").status_code == 401
 
