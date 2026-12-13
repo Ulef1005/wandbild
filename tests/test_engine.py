@@ -492,3 +492,8 @@ def test_normal_tv_seen_only_at_the_check_is_a_skip_row(world):
     tv.shown = "MY_F0001"
     tick(world, EARLY + timedelta(minutes=1))
     assert [row["reason"] for row in rows("skip")] == [store.NORMAL_TV]
+
+
+def test_a_template_screen_is_expected_by_its_own_id():
+    assert engine.expected({"kind": "screen", "screen": "tomorrow-cell", "template": "art-2-3-left"}) == "tomorrow-cell"
+    assert engine.expected({"kind": "art-mode", "screen": "art-mode"}) == "art"

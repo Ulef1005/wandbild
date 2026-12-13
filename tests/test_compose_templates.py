@@ -54,13 +54,13 @@ def test_each_fraction_sets_the_art_width_the_side_and_the_columns(tmp_path, fra
     assert ("art-all" in main) == (fraction == "1")
     assert (f"side-{side}" in main) == (side is not None)
     assert f"cols-{columns}" in main
-    assert html.count('<div class="col">') == columns
+    assert html.count('<div class="col"') == columns
     assert html.count('<div class="art">') == 1
 
 
 def test_each_block_of_the_cell_is_a_section_in_its_column(tmp_path):
     html = composer(tmp_path).template_html(shape("1/2", "left", 2), TWO, "sunny", DAY, "t")
-    columns = re.findall(r'<div class="col">(.*?)</div>(?=<div class="col">|</div></main>)', html, re.S)
+    columns = re.findall(r'<div class="col" style="width:\d+px">(.*?)</div>(?=<div class="col"|</div></div></main>)', html, re.S)
     assert len(columns) == 2
     assert [len(re.findall(r"<section", column)) for column in columns] == [1, 2]
     assert "wide tomorrow" in columns[0] and "side" in columns[1]
@@ -119,3 +119,22 @@ def test_a_fraction_the_composer_has_no_width_for_is_refused_by_name(tmp_path, m
 def test_a_template_or_cell_that_does_not_fit_is_refused(tmp_path, template, cell, message):
     with pytest.raises(templates.TemplateError, match=message):
         composer(tmp_path).template_html(template, cell, "sunny", DAY, "t")
+
+
+@pytest.mark.parametrize("fraction, art, columns, widths, natural", [
+    ("3/4", 0.75, ONE, [1220], 1220),  # a wide block needs two cells
+    ("2/3", 2 / 3, [[{"block": "bin"}]], [592], 592),
+    ("1/2", 0.5, TWO, [1220, 592], 1220 + 36 + 592),
+    ("1/3", 1 / 3, [[{"block": "bin"}], [{"block": "birthday"}]], [592, 592], 592 + 36 + 592)])
+def test_the_data_area_is_zoomed_to_fit_the_room_the_art_leaves(fraction, art, columns, widths, natural):
+    got_widths, got_zoom = compose.fit(fraction, columns)
+    room = 1848 * (1 - art) - 36  # the wall's content width, less the art and one gap
+    assert got_widths == widths
+    assert got_zoom == pytest.approx(min(1.0, room / natural, 1008 / (486 * max(len(c) for c in columns)
+                                                                       + 36 * (max(len(c) for c in columns) - 1))))
+    assert got_zoom * natural <= room + 0.01
+
+
+def test_a_small_cell_is_never_enlarged(tmp_path):
+    widths, zoom = compose.fit("1/3", [[{"block": "bin"}]])
+    assert widths == [592] and zoom == 1.0

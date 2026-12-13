@@ -1,7 +1,7 @@
 """The renderer: a screen's HTML to the JPEG the engine uploads (ADR 0007).
 
-Playwright's Chromium opens the screen's `html` file by its file:// URL (a screen with a `layout` is first composed
-into APP_STATE/pages/ by wandbild.compose), so its stylesheets, fonts and pictures
+Playwright's Chromium opens the screen's `html` file by its file:// URL (a screen with a `layout` or a `template` is
+first composed into APP_STATE/pages/ by wandbild.compose), so its stylesheets, fonts and pictures
 load from the repo. The page is 1920 x 1080; the device scale is the TV's width / 1920, so a 3840 x 2160 TV gets
 a 3840 x 2160 picture. JPEG quality is APP_JPEG_QUALITY (90).
 
@@ -84,6 +84,14 @@ class Renderer:
                 html = str(self.composer.page(slot["layout"], str(slot.get("screen")), slot_day(slot)))
             except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as error:  # a layout error is a ValueError
                 raise RenderError(f"screen {slot.get('screen')!r}: layout not composed: {error}"[:300]) from None
+        elif slot.get("template"):
+            if self.composer is None:
+                raise RenderError(f"screen {slot.get('screen')!r} has a template and no composer")
+            try:
+                html = str(self.composer.template_page(slot["template"], slot.get("blocks"), slot.get("word"),
+                                                       str(slot.get("screen")), slot_day(slot)))
+            except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as error:  # a TemplateError is a ValueError
+                raise RenderError(f"screen {slot.get('screen')!r}: template not composed: {error}"[:300]) from None
         if not html:
             raise RenderError(f"screen {slot.get('screen')!r} has no html")
         try:

@@ -62,7 +62,7 @@ def test_a_playlist_screen_names_exactly_one_of_html_and_layout(tmp_path, monkey
     body = _body()
     body["screens"]["tomorrow"]["layout"] = "evening"
     body["screens"]["tomorrow"]["html"] = "design/screens/09-evening/light-1920-evening.html"
-    with pytest.raises(ValueError, match="exactly one of html and layout"):
+    with pytest.raises(ValueError, match="exactly one of html, layout and template"):
         store.check_playlist(body)
     body["screens"]["tomorrow"].pop("html")
     store.check_playlist(body)

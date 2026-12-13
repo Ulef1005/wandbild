@@ -19,7 +19,7 @@ Writer: the seed command (later the playlist editor, D2).
 
 - `id`: INTEGER PRIMARY KEY.
 - `name`: TEXT NOT NULL UNIQUE; the seed's key.
-- `body`: TEXT NOT NULL; JSON in the shape of `wandbild/sample_playlist.json` (slots with start times, one list or one list per day type, screens with their kind, the screen per day type and slot, with Free day as the column a type without one uses). A screen of kind `screen` names exactly one of `html`, a page under `design/` that the renderer opens, or `layout`, the name of a layout file in `wandbild/layouts/` (the layout files); the seed refuses a screen with both, neither, or a layout that fails its check, which `playlist.py` reads. The day types are the five house words; `Free day` is required and is the column a type without one uses. The calendars and rules pick the day (#11).
+- `body`: TEXT NOT NULL; JSON in the shape of `wandbild/sample_playlist.json` (slots with start times, one list or one list per day type, screens with their kind, the screen per day type and slot, with Free day as the column a type without one uses). A screen of kind `screen` names exactly one of `html`, a page under `design/` that the renderer opens, `layout`, the name of a layout file in `wandbild/layouts/`, or `template`, the name of a template file in `wandbild/templates/` with `blocks` (one list of blocks per data column) and `word` (the art's vault word); the seed refuses a screen with two or none of them, or a layout or template that fails its check, which `playlist.py` reads. The day types are the five house words; `Free day` is required and is the column a type without one uses. The calendars and rules pick the day (#11).
 
 ### tvs (migration 2)
 

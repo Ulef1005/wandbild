@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime
 
 import pytest
 
@@ -312,7 +313,7 @@ def test_a_screen_of_ours_needs_its_page():
     from wandbild import playlist as playlist_module
     body = json.loads(json.dumps(playlist_module.load_sample()))
     del body["screens"]["tomorrow"]["layout"]
-    with pytest.raises(ValueError, match="tomorrow needs exactly one of html and layout"):
+    with pytest.raises(ValueError, match="tomorrow needs exactly one of html, layout and template"):
         store.check_playlist(body)
     body["screens"]["tomorrow"]["html"] = "design/screens/09-evening/light-1920-evening.html"
     body["screens"]["art-mode"].pop("html")  # art mode and off have no page
@@ -325,7 +326,7 @@ def test_a_page_the_renderer_cannot_open_is_refused(page):
     import json
     from wandbild import playlist as playlist_module
     body = json.loads(json.dumps(playlist_module.load_sample()))
-    body["screens"]["tomorrow"].pop("layout")  # else "exactly one of html and layout" refuses it first
+    body["screens"]["tomorrow"].pop("layout")  # else "exactly one of html, layout and template" refuses it first
     body["screens"]["tomorrow"]["html"] = page
     with pytest.raises(ValueError, match="tomorrow") as refused:
         store.check_playlist(body)
@@ -518,3 +519,29 @@ def test_a_screen_without_the_keys_the_plan_reads_is_refused():
     del plan["screens"]["tomorrow"]["picture"]
     with pytest.raises(ValueError, match="picture"):
         store.check_playlist(plan)
+
+
+def _template_plan(**screen):
+    plan = json.loads(json.dumps(playlist.load_sample()))
+    plan["screens"]["tomorrow"] = {"kind": "screen", "title": "Tomorrow", "sources": [], "picture": None,
+                                   "template": "art-2-3-left", "blocks": [[{"block": "tomorrow"}]], "word": "sun", **screen}
+    return plan
+
+
+def test_a_template_screen_is_stored_with_its_blocks_and_word(isolated_db):
+    store.check_playlist(_template_plan())
+    shown = playlist.showing(_template_plan(), datetime(2026, 12, 9, 19, 0))
+    assert (shown["template"], shown["word"], shown["blocks"]) == ("art-2-3-left", "sun", [[{"block": "tomorrow"}]])
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"html": "design/screens/02-school-morning/light-1920.html"}, "exactly one of html, layout and template"),
+    ({"template": "nothing"}, "no such template"),
+    ({"template": "art-1-2-right-2col"}, "blocks must be 2"),
+    ({"blocks": [[{"block": "nope"}]]}, "unknown block"),
+    ({"word": "Sun!"}, "one lower-case vault word"),
+    ({"word": None}, "one lower-case vault word"),
+])
+def test_a_template_screen_that_cannot_be_composed_is_refused(isolated_db, change, message):
+    with pytest.raises(ValueError, match=message):
+        store.check_playlist(_template_plan(**change))
