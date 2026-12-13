@@ -13,10 +13,10 @@ DESIGN = Path(__file__).resolve().parent.parent / "design" / "components"
 SAMPLE = json.loads((Path(blocks.__file__).parent / "plugins" / "hallway" / "sample.json").read_text())
 DAY = date(2026, 12, 9)
 TWO = {**SAMPLE, "timetable_tomorrow": [
-    {"name": "Kind A", "until": "12:15", "lessons": [{"n": "Deutsch", "t": "8:00", "s": ""},
+    {"name": "Mia", "until": "12:15", "lessons": [{"n": "Deutsch", "t": "8:00", "s": ""},
                                                      {"n": "Musik", "t": "8:55", "s": "c"},
                                                      {"n": "Sport", "t": "9:50", "s": ""}], "gear": [], "changes": 1},
-    {"name": "Kind B", "until": "11:45", "lessons": [{"n": "Werken", "t": "", "s": ""}], "gear": [], "changes": 0}],
+    {"name": "Jonas", "until": "11:45", "lessons": [{"n": "Werken", "t": "", "s": ""}], "gear": [], "changes": 0}],
     "family_tomorrow": ["7:15 Ausflug", "15:00 Zahnarzt", "16:00 Klavier", "17:30 Training", "19:00 Elternabend",
                         "20:00 Probe", "bis 12:00 Elternsprechtag"]}
 
@@ -33,11 +33,11 @@ def make(entry, data=SAMPLE, **part):
 @pytest.mark.parametrize("entry, contains", [
     ({"block": "weather"}, ["block wide three", "Mittwoch", "−1° bis 5°", "Bewölkt", "1,2 mm", "Donnerstag",
                             "trocken", 'data-word="clouds"', 'data-word="sun"', 'data-word="snow"']),
-    ({"block": "timetable", "child": 0}, ["block plan", "Kind A", "aus um <b>12:50</b>", "<time>7:45</time><span>Deutsch",
+    ({"block": "timetable", "child": 0}, ["block plan", "Mia", "aus um <b>12:50</b>", "<time>7:45</time><span>Deutsch",
                                           '<li class="new"><time>8:40</time><span>Mathematik</span><em>anders</em>',
                                           '<li class="off"><time>10:40</time><span>Sport</span><em>entfällt</em>',
                                           '<p class="bring">Turnsachen</p>']),
-    ({"block": "timetable", "child": 1}, ["block none plan two", "Kind B", "Schulfrei"]),
+    ({"block": "timetable", "child": 1}, ["block none plan two", "Jonas", "Schulfrei"]),
     ({"block": "timetable", "child": 2}, ["block none plan", "Schulfrei"]),
     ({"block": "tomorrow"}, ["block wide tomorrow", "Morgen", "Donnerstag, 10. Dezember",
                              "<time></time><span>bis 12:00 Elternsprechtag", 'data-word="sun"']),

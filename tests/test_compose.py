@@ -15,9 +15,9 @@ PICS = ROOT / "design" / "sources" / "blocks" / "pics"
 EVENING = ROOT / "design" / "screens" / "09-evening" / "light-1920-evening.html"
 SAMPLE = json.loads((ROOT / "wandbild" / "plugins" / "hallway" / "sample.json").read_text())
 TWO = {**SAMPLE, "timetable_tomorrow": [
-    {"name": "Kind A", "until": "12:15", "lessons": [{"n": "Deutsch", "t": "8:00", "s": ""},
+    {"name": "Mia", "until": "12:15", "lessons": [{"n": "Deutsch", "t": "8:00", "s": ""},
                                                      {"n": "Musik", "t": "8:55", "s": ""}], "gear": [], "changes": 0},
-    {"name": "Kind B", "until": "11:45", "lessons": [{"n": "Werken", "t": "8:00", "s": ""}], "gear": [], "changes": 0}]}
+    {"name": "Jonas", "until": "11:45", "lessons": [{"n": "Werken", "t": "8:00", "s": ""}], "gear": [], "changes": 0}]}
 LAYOUT = {"wall": "evening", "blocks": [
     {"block": "tomorrow", "at": 1}, {"block": "bin", "at": 3},
     {"block": "timetable", "at": 4, "child": 0, "day": "tomorrow"},

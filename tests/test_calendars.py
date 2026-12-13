@@ -15,10 +15,10 @@ NOW = datetime(2026, 12, 9, 5, 0, tzinfo=daytype.TZ)
 EVENTS = {
     "calendar.feiertage": [{"summary": "Mariä Empfängnis", "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-09"}}],
     "calendar.familie": [
-        {"summary": "Schulfrei (Ben)", "start": {"date": "2026-12-10"}, "end": {"date": "2026-12-11"}},
+        {"summary": "Schulfrei (Jonas)", "start": {"date": "2026-12-10"}, "end": {"date": "2026-12-11"}},
         {"summary": "Weihnachtsferien", "start": {"date": "2026-12-24"}, "end": {"date": "2027-01-07"}},
         {"summary": "Elternabend", "start": {"date": "2026-12-14"}, "end": {"date": "2026-12-15"}},
-        {"summary": "Schulfrei (Ada)", "start": {"dateTime": "2026-12-11T08:00:00+01:00"},
+        {"summary": "Schulfrei (Mia)", "start": {"dateTime": "2026-12-11T08:00:00+01:00"},
          "end": {"dateTime": "2026-12-11T12:00:00+01:00"}},
     ],
 }
@@ -71,9 +71,9 @@ def test_a_good_read_stores_one_row_with_only_what_the_rule_needs(ha):
     data, fetched_at = store.plugin(calendars.PLUGIN)
     assert fetched_at == NOW
     assert (data["from"], data["until"]) == ("2026-12-08", "2027-02-11")  # up to and with today + 63 days
-    assert [e["summary"] for e in data["familie"]] == ["Schulfrei (Ben)", "Weihnachtsferien"]
-    assert types(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": DAY_OFF}
-    assert types(date(2026, 12, 28)) == {"Ada": SCHOOL_HOLIDAYS, "Ben": SCHOOL_HOLIDAYS}
+    assert [e["summary"] for e in data["familie"]] == ["Schulfrei (Jonas)", "Weihnachtsferien"]
+    assert types(date(2026, 12, 10)) == {"Mia": SCHOOL, "Jonas": DAY_OFF}
+    assert types(date(2026, 12, 28)) == {"Mia": SCHOOL_HOLIDAYS, "Jonas": SCHOOL_HOLIDAYS}
     start = ha.calls[0][1]
     assert start == datetime(2026, 12, 8, tzinfo=daytype.TZ)  # from yesterday, for the night slot
 
@@ -89,8 +89,8 @@ def test_one_calendar_down_keeps_its_last_events_and_is_named_failing(ha, caplog
     assert fetched_at == later and data["failing"] == ["familie"]
     assert data["sources"]["familie"] == {"fetched_at": NOW.isoformat(), "error": "OSError", "from": "2026-12-08", "until": "2027-02-11"}
     assert data["sources"]["feiertage"] == {"fetched_at": later.isoformat(), "error": None, "from": data["from"], "until": data["until"]}
-    assert [e["summary"] for e in data["familie"]] == ["Schulfrei (Ben)", "Weihnachtsferien"]
-    assert types(date(2026, 12, 10))["Ben"] == DAY_OFF
+    assert [e["summary"] for e in data["familie"]] == ["Schulfrei (Jonas)", "Weihnachtsferien"]
+    assert types(date(2026, 12, 10))["Jonas"] == DAY_OFF
 
 
 def test_ha_down_keeps_the_last_good_data_and_logs(ha, caplog):
@@ -101,19 +101,19 @@ def test_ha_down_keeps_the_last_good_data_and_logs(ha, caplog):
         types = calendars.load(later)
     assert "calendar read failed" in caplog.text
     assert store.plugin(calendars.PLUGIN)[1] == NOW  # the old row stays
-    assert types(date(2026, 12, 10))["Ben"] == DAY_OFF
+    assert types(date(2026, 12, 10))["Jonas"] == DAY_OFF
 
 
 def test_a_row_from_before_109_dates_a_failing_calendar_by_its_own_time(ha):
     old = {"from": "2026-12-08", "until": "2027-02-10", "feiertage": [], "familie": [
-        {"summary": "Schulfrei (Ben)", "start": {"date": "2026-12-10"}, "end": {"date": "2026-12-11"}}]}
+        {"summary": "Schulfrei (Jonas)", "start": {"date": "2026-12-10"}, "end": {"date": "2026-12-11"}}]}
     store.save_plugin(calendars.PLUGIN, old, NOW - timedelta(hours=7))
     ha.down = {"calendar.familie"}
     types = calendars.load(NOW)
     data = store.plugin(calendars.PLUGIN)[0]
     assert data["sources"]["familie"] == {"fetched_at": (NOW - timedelta(hours=7)).isoformat(), "error": "OSError",
                                          "from": "2026-12-08", "until": "2027-02-10"}
-    assert types(date(2026, 12, 10))["Ben"] == DAY_OFF
+    assert types(date(2026, 12, 10))["Jonas"] == DAY_OFF
 
 
 def test_never_read_and_ha_down_falls_back_to_the_rules_alone(ha, caplog):
@@ -123,15 +123,15 @@ def test_never_read_and_ha_down_falls_back_to_the_rules_alone(ha, caplog):
     assert "calendar read failed" in caplog.text
     data = store.plugin(calendars.PLUGIN)[0]  # the failing calendars are named, no events: the rules alone
     assert data["failing"] == ["feiertage", "familie"] and "familie" not in data
-    assert types(date(2026, 12, 8)) == {"Ada": SCHOOL, "Ben": SCHOOL}
-    assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}
+    assert types(date(2026, 12, 8)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
+    assert types(date(2026, 12, 12)) == {"Mia": WEEKEND, "Jonas": WEEKEND}
 
 
 def test_no_env_means_no_read(ha, monkeypatch):
     monkeypatch.delenv("HA_URL")
     types = calendars.load(NOW)
     assert ha.calls == [] and store.plugin(calendars.PLUGIN) is None
-    assert types(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": SCHOOL}
+    assert types(date(2026, 12, 10)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
 
 
 def test_fresh_data_is_not_read_again(ha):
@@ -154,7 +154,7 @@ def test_a_failed_read_waits_ten_minutes(ha):
 
 def test_a_date_outside_the_window_uses_the_rules_alone(ha):
     types = calendars.load(NOW)
-    assert types(date(2027, 3, 1)) == {"Ada": SCHOOL, "Ben": SCHOOL}
+    assert types(date(2027, 3, 1)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
 
 
 def test_an_unreadable_date_fails_the_read(ha, monkeypatch):
@@ -217,7 +217,7 @@ def test_a_store_failure_is_logged_and_waits_ten_minutes(ha, monkeypatch, caplog
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         types = calendars.load(NOW)
     assert "disk full" in caplog.text
-    assert types(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": SCHOOL}
+    assert types(date(2026, 12, 10)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
     calendars.load(NOW + timedelta(minutes=5))
     assert len(ha.calls) == 2  # no second read inside 10 minutes
 
@@ -230,14 +230,14 @@ def test_an_unreadable_row_falls_back_and_logs(ha, monkeypatch, caplog):
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         types = calendars.load(NOW)
     assert "cannot be read" in caplog.text
-    assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}
+    assert types(date(2026, 12, 12)) == {"Mia": WEEKEND, "Jonas": WEEKEND}
 
 
 @pytest.mark.parametrize("data", [{"from": "2026-12-08"}, ["not", "a", "row"], {"from": 1, "until": 2, "feiertage": [], "familie": []}])
 def test_a_row_of_another_shape_is_ignored(ha, monkeypatch, data):
     monkeypatch.delenv("HA_URL")
     monkeypatch.setattr(store, "plugin", lambda plugin: (data, NOW))
-    assert calendars.load(NOW)(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": SCHOOL}
+    assert calendars.load(NOW)(date(2026, 12, 10)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
 
 
 def test_a_naive_time_is_local(ha):
@@ -263,10 +263,10 @@ def test_the_token_does_not_follow_a_redirect():
 
 def test_a_stored_event_the_rule_cannot_read_falls_back(ha, monkeypatch, caplog):
     monkeypatch.delenv("HA_URL")
-    data = {"from": "2026-12-08", "until": "2027-02-09", "feiertage": ["x"], "familie": [{"summary": "Schulfrei (Ben)"}]}
+    data = {"from": "2026-12-08", "until": "2027-02-09", "feiertage": ["x"], "familie": [{"summary": "Schulfrei (Jonas)"}]}
     store.save_plugin(calendars.PLUGIN, data, NOW)
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
-        assert calendars.load(NOW)(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": SCHOOL}
+        assert calendars.load(NOW)(date(2026, 12, 10)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
     assert "cannot be used" in caplog.text
 
 
@@ -305,18 +305,18 @@ def test_an_event_without_a_title_is_kept_readable(ha, monkeypatch):
                                                   *EVENTS["calendar.familie"]]})
     monkeypatch.setattr(calendars, "read_calendar", lambda entity, start, end: events[entity])
     types = calendars.load(NOW)
-    assert types(date(2026, 12, 28)) == {"Ada": SCHOOL_HOLIDAYS, "Ben": SCHOOL_HOLIDAYS}  # from Weihnachtsferien
+    assert types(date(2026, 12, 28)) == {"Mia": SCHOOL_HOLIDAYS, "Jonas": SCHOOL_HOLIDAYS}  # from Weihnachtsferien
 
 
 def test_an_extreme_stored_time_falls_back(ha, monkeypatch, caplog):
     monkeypatch.delenv("HA_URL")
     far = {"start": {"dateTime": "9999-12-31T23:30:00+00:00"}, "end": {"dateTime": "9999-12-31T23:45:00+00:00"},
-           "summary": "Schulfrei (Ben)"}
+           "summary": "Schulfrei (Jonas)"}
     plan = {"rules": [{"type": "day-off", "calendar": "familie", "words": ["schulfrei"], "all_day": False}, {"type": "weekend", "weekdays": [6, 7]}]}
     use_house(monkeypatch, plan)
     store.save_plugin(calendars.PLUGIN, {"from": "2026-12-08", "until": "2027-02-10", "feiertage": [], "familie": [far]}, NOW)
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
-        assert calendars.load(NOW)(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": SCHOOL}
+        assert calendars.load(NOW)(date(2026, 12, 10)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
     assert "OverflowError" in caplog.text
 
 
@@ -332,7 +332,7 @@ def test_a_read_error_after_a_good_refresh_keeps_the_row(ha, monkeypatch):
         return real(plugin)
     monkeypatch.setattr(store, "plugin", flaky)
     types = calendars.load(NOW + timedelta(hours=7))
-    assert len(calls) == 3 and types(date(2026, 12, 10))["Ben"] == DAY_OFF
+    assert len(calls) == 3 and types(date(2026, 12, 10))["Jonas"] == DAY_OFF
 
 
 def test_a_request_never_waits_for_home_assistant(ha, monkeypatch):
@@ -348,7 +348,7 @@ def test_a_request_never_waits_for_home_assistant(ha, monkeypatch):
     try:
         types = calendars.load(NOW)  # returns at once, with the rules alone
         assert started.wait(5)
-        assert types(date(2026, 12, 24)) == {"Ada": SCHOOL, "Ben": SCHOOL}
+        assert types(date(2026, 12, 24)) == {"Mia": SCHOOL, "Jonas": SCHOOL}
         calendars.load(NOW)  # a read is running: no second one
     finally:
         release.set()
@@ -368,7 +368,7 @@ def test_a_thread_that_cannot_start_frees_the_read(ha, monkeypatch):
     def refuse(self):
         raise RuntimeError("can't start new thread")
     monkeypatch.setattr(threading.Thread, "start", refuse)
-    assert calendars.load(NOW)(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # still answers
+    assert calendars.load(NOW)(date(2026, 12, 10)) == {"Mia": SCHOOL, "Jonas": SCHOOL}  # still answers
     assert calendars._reading.acquire(blocking=False)
     calendars._reading.release()
     calendars.load(NOW + timedelta(minutes=5))  # the 10-minute wait applies
@@ -445,7 +445,7 @@ def test_only_titles_a_rule_reads_are_stored(ha):
     calendars.load(NOW)
     data = store.plugin(calendars.PLUGIN)[0]
     stored = [e["summary"] for e in data["familie"]]
-    assert "Elternabend" not in stored and stored == ["Schulfrei (Ben)", "Weihnachtsferien"]
+    assert "Elternabend" not in stored and stored == ["Schulfrei (Jonas)", "Weihnachtsferien"]
     assert [e["summary"] for e in data["feiertage"]] == ["Mariä Empfängnis"]  # a rule without words keeps all
 
 
@@ -455,7 +455,7 @@ def test_a_rule_without_all_day_keeps_timed_events_of_its_calendar():
     assert calendars.keep("feiertage", [timed]) == []  # DEFAULT_RULES: all-day only, as the first version stored them
     loose = [{"type": "public-holiday", "calendar": "feiertage", "all_day": False}]
     assert calendars.keep("feiertage", [timed], loose) == [timed]
-    assert calendars.keep("familie", [dict(timed, summary="Schulfrei (Ada)")]) == []
+    assert calendars.keep("familie", [dict(timed, summary="Schulfrei (Mia)")]) == []
     assert calendars.keep("urlaub", [timed]) == []  # no rule reads it: nothing is stored
 
 
@@ -470,11 +470,11 @@ def test_the_plan_names_the_calendars_rules_and_children(ha, monkeypatch):
     plan = {"calendars": [{"name": "ferien", "kind": "ha", "entity": "calendar.familie"}],
             "rules": [{"type": "day-off", "calendar": "ferien", "words": ["schulfrei"], "child": True},
                       {"type": "weekend", "weekdays": [6, 7]}],
-            "children": ["Ben"]}
+            "children": ["Jonas"]}
     use_house(monkeypatch, plan)
     types = calendars.load(NOW)
-    assert types(date(2026, 12, 10)) == {"Ben": DAY_OFF}
-    assert types(date(2026, 12, 12)) == {"Ben": WEEKEND}
+    assert types(date(2026, 12, 10)) == {"Jonas": DAY_OFF}
+    assert types(date(2026, 12, 12)) == {"Jonas": WEEKEND}
     assert [call[0] for call in ha.calls] == ["calendar.familie"]
 
 
@@ -665,7 +665,7 @@ def test_a_malformed_plan_is_refused_and_never_stops_the_runner(plan, monkeypatc
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         configured = calendars.configured()
         types = calendars.lookup(None)(date(2026, 12, 12))
-    assert types == {"Ada": WEEKEND, "Ben": WEEKEND}
+    assert types == {"Mia": WEEKEND, "Jonas": WEEKEND}
     assert configured is False
 
 
@@ -698,9 +698,9 @@ def test_a_calendar_that_never_answered_gives_the_rules_alone_not_no_holidays(ha
     types = calendars.load(NOW)
     data = store.plugin(calendars.PLUGIN)[0]
     assert data["failing"] == ["familie"] and "familie" not in data and data["feiertage"]
-    assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # the weekend rule, not "no holidays"
-    assert types(date(2026, 12, 8)) == {"Ada": daytype.PUBLIC_HOLIDAY, "Ben": daytype.PUBLIC_HOLIDAY}  # feiertage holds
-    assert types(date(2026, 12, 9)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # no rule matched: a school day
+    assert types(date(2026, 12, 12)) == {"Mia": WEEKEND, "Jonas": WEEKEND}  # the weekend rule, not "no holidays"
+    assert types(date(2026, 12, 8)) == {"Mia": daytype.PUBLIC_HOLIDAY, "Jonas": daytype.PUBLIC_HOLIDAY}  # feiertage holds
+    assert types(date(2026, 12, 9)) == {"Mia": SCHOOL, "Jonas": SCHOOL}  # no rule matched: a school day
     assert calendars.covers(data, date(2026, 12, 8), calendars.DEFAULT_SOURCES)
 
 
@@ -711,8 +711,8 @@ def test_a_failing_calendar_s_old_events_cover_only_their_own_window(ha):
     types = calendars.load(later)
     data = store.plugin(calendars.PLUGIN)[0]
     assert data["sources"]["familie"]["until"] == "2027-02-11" and data["until"] == "2027-02-14"
-    assert types(date(2027, 2, 12)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # past familie's window: the rules alone
-    assert types(date(2027, 2, 13)) == {"Ada": WEEKEND, "Ben": WEEKEND}
+    assert types(date(2027, 2, 12)) == {"Mia": SCHOOL, "Jonas": SCHOOL}  # past familie's window: the rules alone
+    assert types(date(2027, 2, 13)) == {"Mia": WEEKEND, "Jonas": WEEKEND}
 
 
 def test_a_rule_change_reads_a_fresh_row_again(ha, monkeypatch):
@@ -804,7 +804,7 @@ def test_a_calendar_no_rule_reads_never_changes_a_day_type(ha, monkeypatch):
     use_house(monkeypatch, plan)
     ha.down = {"calendar.urlaub"}
     types = calendars.load(NOW)
-    assert types(date(2026, 12, 11)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # a covered Friday, no rule matched
+    assert types(date(2026, 12, 11)) == {"Mia": SCHOOL, "Jonas": SCHOOL}  # a covered Friday, no rule matched
 
 
 def test_an_entry_with_a_time_start_and_a_date_end_is_left_out_too():

@@ -168,18 +168,18 @@ def test_saturday_has_no_picture_of_ours():
 def lookup_with(off: dict):
     """Fixed day types: the given dates map to {child: type}, other dates are school days."""
     from wandbild.daytype import SCHOOL
-    return lambda day: off.get(day.isoformat(), {"Ada": SCHOOL, "Ben": SCHOOL})
+    return lambda day: off.get(day.isoformat(), {"Mia": SCHOOL, "Jonas": SCHOOL})
 
 
 def test_one_child_at_school_keeps_the_school_morning():
-    types = lookup_with({"2026-12-09": {"Ada": "school", "Ben": "day-off"}})
+    types = lookup_with({"2026-12-09": {"Mia": "school", "Jonas": "day-off"}})
     got = playlist.showing(SAMPLE, at(6, 30), types)
     assert (got["screen"], got["day_type"]) == ("school-morning", "School day")
-    assert got["children"] == {"Ada": "school", "Ben": "day-off"}
+    assert got["children"] == {"Mia": "school", "Jonas": "day-off"}
 
 
 def test_both_children_off_is_a_day_off_and_shows_the_free_day_cell():
-    types = lookup_with({"2026-12-09": {"Ada": "day-off", "Ben": "day-off"}})
+    types = lookup_with({"2026-12-09": {"Mia": "day-off", "Jonas": "day-off"}})
     assert "Day off" not in SAMPLE["playlist"]  # the sample has no column for it
     got = playlist.showing(SAMPLE, at(6, 30), types)
     assert (got["screen"], got["kind"], got["day_type"]) == ("art-mode", "art-mode", "Day off")
@@ -196,15 +196,15 @@ def test_a_plan_with_its_own_slot_times_per_day_type():
 
 
 def test_the_evening_before_a_day_both_are_off_is_art_mode():
-    types = lookup_with({"2026-12-10": {"Ada": "public-holiday", "Ben": "public-holiday"}})
+    types = lookup_with({"2026-12-10": {"Mia": "public-holiday", "Jonas": "public-holiday"}})
     assert playlist.showing(SAMPLE, at(19), types)["screen"] == "art-mode"
     assert playlist.showing(SAMPLE, at(19))["screen"] == "tomorrow"  # without calendars: the rules alone
 
 
 def test_timeline_carries_the_children():
-    types = lookup_with({"2026-12-10": {"Ada": "school", "Ben": "day-off"}})
+    types = lookup_with({"2026-12-10": {"Mia": "school", "Jonas": "day-off"}})
     entries = playlist.timeline(SAMPLE, at(18, 30), 24, types)
-    assert entries[-1]["date"] == "2026-12-10" and entries[-1]["children"]["Ben"] == "day-off"
+    assert entries[-1]["date"] == "2026-12-10" and entries[-1]["children"]["Jonas"] == "day-off"
 
 
 def test_a_plan_that_still_has_a_weekday_table_is_not_read():

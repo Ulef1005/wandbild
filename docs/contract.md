@@ -77,11 +77,11 @@ Changes no data of its own, apart from the caller's last-used time; it may start
                "end": "2026-12-09T08:00:00+01:00", "screen": "school-morning", "kind": "screen",
                "title": "School morning", "sources": ["School morning", "Art Archive"],
                "picture": "/design/screens/02-school-morning/light-1920.png", "day_type": "School day",
-               "children": {"Ada": "school", "Ben": "day-off"}, "now": true},
+               "children": {"Mia": "school", "Jonas": "day-off"}, "now": true},
               {"slot": "Day", "date": "2026-12-09", "start": "2026-12-09T08:00:00+01:00",
                "end": "2026-12-09T13:00:00+01:00", "screen": "art-mode", "kind": "art-mode",
                "title": "Art Mode", "sources": [], "picture": null, "day_type": "School day",
-               "children": {"Ada": "school", "Ben": "day-off"}, "now": false}]}
+               "children": {"Mia": "school", "Jonas": "day-off"}, "now": false}]}
 ```
 
 `timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (one of the five house words, the TV's day type of `GET /daytypes`; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by the rules alone when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of the draft playlist with its approved pictures (`"sample": true`).
@@ -172,7 +172,7 @@ Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first d
 
 ```json
 {"at": "2026-12-08T07:00:00+01:00",
- "days": [{"date": "2026-12-08", "children": {"Ada": "public-holiday", "Ben": "public-holiday"},
+ "days": [{"date": "2026-12-08", "children": {"Mia": "public-holiday", "Jonas": "public-holiday"},
            "house": "Public holiday", "source": "calendar"}],
  "calendars": [{"name": "familie", "kind": "ha", "ready": true, "fetched_at": "2026-12-07T05:00:00+01:00",
                 "error": "OSError", "failing": true}]}
