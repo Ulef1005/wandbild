@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from wandbild import blocks, layouts, playlist
+from wandbild import blocks, playlist
 
 DESIGN = Path(__file__).resolve().parent.parent / "design" / "components"
 SAMPLE = json.loads((Path(blocks.__file__).parent / "plugins" / "hallway" / "sample.json").read_text())
@@ -88,8 +88,8 @@ def test_a_long_joke_and_a_dense_plan_use_the_design_states():
     assert "plan dense" in make({"block": "timetable", "child": 0}, many)
 
 
-def test_the_blocks_are_the_layout_blocks():
-    assert set(blocks.BLOCKS) == set(layouts.BLOCKS)
+def test_the_blocks_have_a_spec_each():
+    assert set(blocks.BLOCKS) == set(blocks.SPECS)
 
 
 def test_every_class_a_block_uses_is_in_the_design():
@@ -171,7 +171,7 @@ def test_a_very_wide_picture_stays_inside_the_place():
     assert '<div class="box" style="width:836px;height:221px">' in markup  # 820 wide at most
 
 
-def test_the_picture_word_comes_from_the_weather_when_the_layout_names_none():
+def test_the_picture_word_comes_from_the_weather_when_the_cell_names_none():
     _, asked = picture_block(None)
     assert asked and asked[0][0] == blocks.weather_word(SAMPLE["weather"]["cond"])
 

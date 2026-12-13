@@ -7,7 +7,7 @@ A template is one small JSON file in `wandbild/templates/`:
 `art` is the share of the screen the picture takes: `1` (all of it, no data), `3/4`, `2/3`, `1/2` or `1/3`. `side`
 is the side the art hangs on, `left` or `right`; `columns` is the number of data columns beside it, one or two, and
 two only when the art takes `1/2` or less. Instead of art and columns, `{"area": "<plug-in>"}` gives the screen to
-a plug-in's own design area. `wall` is an optional wall colour (the ones of layouts.py). A template names no block:
+a plug-in's own design area. `wall` is an optional wall colour (the ones of blocks.py). A template names no block:
 the plan's cell does, one list of blocks per column, and `check_blocks` refuses a list that does not fit.
 `check` refuses a wrong file with a message that names the file and the field, so a wrong template never becomes a
 broken screen. A plug-in's area is checked for its shape only: that the plug-in exists is the engine's to find out.
@@ -21,7 +21,7 @@ import os
 import re
 from pathlib import Path
 
-from . import layouts
+from . import blocks as block_files
 
 FOLDER = Path(__file__).resolve().parent / "templates"
 FRACTIONS = ("1", "3/4", "2/3", "1/2", "1/3")
@@ -42,8 +42,8 @@ def check(template, name: str = "template") -> dict:
     extra = sorted(set(template) - {"art", "side", "columns", "area", "wall"})
     if extra:
         raise TemplateError(f"{name}: unknown key {extra[0]!r} (art, side, columns, area and wall)")
-    if "wall" in template and template["wall"] not in layouts.WALLS:
-        raise TemplateError(f"{name}: wall must be one of {', '.join(layouts.WALLS)}")
+    if "wall" in template and template["wall"] not in block_files.WALLS:
+        raise TemplateError(f"{name}: wall must be one of {', '.join(block_files.WALLS)}")
     if "area" in template:
         if set(template) - {"area", "wall"}:
             raise TemplateError(f"{name}: a plug-in's area has no art, side or columns")
@@ -68,7 +68,7 @@ def check(template, name: str = "template") -> dict:
 
 
 def check_blocks(template: dict, blocks, name: str = "cell") -> list:
-    """The blocks of a cell for this template: one list of blocks per data column, each block as in a layout file
+    """The blocks of a cell for this template: one list of blocks per data column, each block as in the plan's cell
     but with no cell number (`{"block": "weather"}`, `{"block": "timetable", "child": 0}`). The art is the
     template's, so there is no picture block."""
     check(template, f"{name}: template")
@@ -88,15 +88,15 @@ def check_blocks(template: dict, blocks, name: str = "cell") -> list:
             if not isinstance(entry, dict):
                 raise TemplateError(f"{name}: column {number}: a block is not an object")
             kind = entry.get("block")
-            spec = layouts.BLOCKS.get(kind) if isinstance(kind, str) else None
+            spec = block_files.SPECS.get(kind) if isinstance(kind, str) else None
             if spec is None or kind == "picture":
                 raise TemplateError(f"{name}: column {number}: unknown block {kind!r} (one of "
-                                    f"{', '.join(sorted(set(layouts.BLOCKS) - {'picture'}))})")
+                                    f"{', '.join(sorted(set(block_files.SPECS) - {'picture'}))})")
             label = f"{name}: column {number} ({kind})"
             for key in sorted(set(entry) - {"block"}):
                 if key not in spec["params"]:
                     raise TemplateError(f"{label}: unknown field {key!r}")
-                problem = layouts._value(spec["params"][key][0], entry[key])
+                problem = block_files.problem(spec["params"][key][0], entry[key])
                 if problem:
                     raise TemplateError(f"{label}: {key} {problem}")
             for key, (_, required) in spec["params"].items():

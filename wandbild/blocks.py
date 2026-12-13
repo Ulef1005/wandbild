@@ -25,9 +25,21 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Callable
 
-from . import layouts
-
 log = logging.getLogger(__name__)
+WALLS = ("early", "day", "afternoon", "evening", "night")  # the wall colours of design/components/components.css
+DAYS = ("today", "tomorrow")
+WORD = re.compile(r"[a-z][a-z-]{0,29}")  # a vault word, as in vault-words.json
+# The blocks a template's cell may name: whether each is wide, and its parameters (kind, required).
+SPECS: dict[str, dict] = {
+    "weather": {"wide": True, "params": {}},
+    "timetable": {"wide": False, "params": {"child": ("child", True), "day": ("day", False)}},
+    "tomorrow": {"wide": True, "params": {}},
+    "birthday": {"wide": False, "params": {"day": ("day", False)}},
+    "bin": {"wide": False, "params": {"day": ("day", False)}},
+    "joke": {"wide": True, "params": {}},
+    "today": {"wide": True, "params": {}},
+    "picture": {"wide": True, "params": {"word": ("word", False)}},
+}
 WEEKDAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 SHORT = {name[:2]: name for name in WEEKDAYS}
 MONTHS = ("Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
@@ -242,7 +254,19 @@ BLOCKS = {
     "today": ("hallway", "Heute", "wide today", today, "j"),
     "picture": ("hallway", "Bild", "wide picture", artwork, "f"),  # the full cut: an artwork is never cropped
 }
-assert set(BLOCKS) == set(layouts.BLOCKS), "blocks.py and layouts.py name different blocks"
+assert set(BLOCKS) == set(SPECS), "BLOCKS and SPECS name different blocks"
+
+
+def problem(kind: str, value) -> str | None:
+    """Why `value` is not a valid parameter of that kind, or None."""
+    if kind == "child":
+        return None if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 3 \
+            else "must be a child's number, 0 to 3"
+    if kind == "day":
+        return None if value in DAYS else f"must be one of {', '.join(DAYS)}"
+    if kind == "word":
+        return None if isinstance(value, str) and WORD.fullmatch(value) else "must be one lower-case word"
+    return f"has an unknown kind {kind}"
 
 
 def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, art: Art | None = None) -> str:

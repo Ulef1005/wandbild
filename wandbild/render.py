@@ -1,6 +1,6 @@
 """The renderer: a screen's HTML to the JPEG the engine uploads (ADR 0007).
 
-Playwright's Chromium opens the screen's `html` file by its file:// URL (a screen with a `layout` or a `template` is
+Playwright's Chromium opens the screen's `html` file by its file:// URL (a screen with a `template` is
 first composed into APP_STATE/pages/ by wandbild.compose), so its stylesheets, fonts and pictures
 load from the repo. The page is 1920 x 1080; the device scale is the TV's width / 1920, so a 3840 x 2160 TV gets
 a 3840 x 2160 picture. JPEG quality is APP_JPEG_QUALITY (90).
@@ -75,16 +75,7 @@ class Renderer:
     def __call__(self, slot: dict, tv: dict) -> Path:
         html = slot.get("html")
         pages = (self.state or store.state_dir()) / "pages"
-        walls = 1
-        if slot.get("layout"):
-            if self.composer is None:
-                raise RenderError(f"screen {slot.get('screen')!r} has a layout and no composer")
-            walls = len(slot["layout"]) if isinstance(slot["layout"], (list, tuple)) else 1  # the preview sheet
-            try:
-                html = str(self.composer.page(slot["layout"], str(slot.get("screen")), slot_day(slot)))
-            except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as error:  # a layout error is a ValueError
-                raise RenderError(f"screen {slot.get('screen')!r}: layout not composed: {error}"[:300]) from None
-        elif slot.get("template"):
+        if slot.get("template"):
             if self.composer is None:
                 raise RenderError(f"screen {slot.get('screen')!r} has a template and no composer")
             try:
@@ -105,7 +96,7 @@ class Renderer:
         source = Path(source_path)
         name = "".join(c if c.isalnum() or c == "-" else "_" for c in str(slot.get("screen")))[:40]
         factor, jpeg = scale(tv.get("resolution")), quality()
-        key = hashlib.sha256(source.read_bytes() + f"|{factor}|{jpeg}|{walls}|{self._assets(source)}".encode()
+        key = hashlib.sha256(source.read_bytes() + f"|{factor}|{jpeg}|{self._assets(source)}".encode()
                              ).hexdigest()[:32]
         with self._guard:
             known = self._done.get(key)
@@ -121,7 +112,7 @@ class Renderer:
             out = Path(out_path)
             part = out.with_suffix(".part.jpg")
             command = [sys.executable, "-m", "wandbild.render", str(source), str(part), str(factor), str(jpeg),
-                       str(HEIGHT * walls)]
+                       str(HEIGHT)]
             child_process = subprocess.Popen(command, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                              text=True, start_new_session=True)
             finished = False

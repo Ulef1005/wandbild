@@ -279,20 +279,19 @@ def check_playlist(body: dict) -> None:
             if screen["kind"] == "screen":
                 if screen_id in STATUS_WORDS:
                     raise ValueError(f"screen id {screen_id!r} is a word of the TV status")
-                page, layout, template = screen.get("html"), screen.get("layout"), screen.get("template")
-                if [page, layout, template].count(None) != 2:
-                    raise ValueError(f"screen {screen_id} needs exactly one of html, layout and template")
+                page, template = screen.get("html"), screen.get("template")
+                if screen.get("layout") is not None:
+                    raise ValueError(f"screen {screen_id}: layout files are retired; use a template")
+                if [page, template].count(None) != 1:
+                    raise ValueError(f"screen {screen_id} needs exactly one of html and template")
                 if template is not None:
-                    from . import layouts, templates
+                    from . import blocks, templates
                     shape = templates.load(template)  # a wrong template refuses the playlist, never a broken screen
                     if "area" in shape:
                         raise ValueError(f"screen {screen_id}: template {template} is a plug-in's own area, not composed yet")
                     templates.check_blocks(shape, screen.get("blocks"), f"screen {screen_id}")
-                    if not (isinstance(screen.get("word"), str) and layouts.WORD.fullmatch(screen["word"])):
+                    if not (isinstance(screen.get("word"), str) and blocks.WORD.fullmatch(screen["word"])):
                         raise ValueError(f"screen {screen_id}: word must be one lower-case vault word for the art")
-                elif layout is not None:
-                    from . import layouts
-                    layouts.load(layout)  # a wrong layout refuses the playlist, never a broken screen
                 else:
                     if not (isinstance(page, str) and page.strip()):
                         raise ValueError(f"screen {screen_id} has no html")

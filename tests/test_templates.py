@@ -69,7 +69,7 @@ def test_every_shipped_template_is_valid_and_the_five_fractions_are_all_used():
     assert "art" in ids
 
 
-@pytest.mark.parametrize("name", ["", "../layouts/tomorrow", "Art", "art/x", "nothing", None, 3])
+@pytest.mark.parametrize("name", ["", "../templates/art", "Art", "art/x", "nothing", None, 3])
 def test_a_template_id_that_is_no_file_is_refused(name):
     with pytest.raises(templates.TemplateError):
         templates.load(name)

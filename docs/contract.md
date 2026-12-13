@@ -105,10 +105,6 @@ Read-only, from the store alone: it never talks to a TV. Query: `at` (as for `/p
 
 Read-only. Query: `source`, `live` (default) or `sample`. 200 JSON: `{"name", "source", "data", "fetched_at", "old"}`; `data` is the plug-in's invented sample, or its last good data (null when it was never fetched) with the time of that data and whether it is old (more than twice the plug-in's interval). An unknown name is 404.
 
-## GET /api/v1/preview/layouts/{id}
-
-Read-only. Query: `source`, `live` (default) or `sample`; `day`, `YYYY-MM-DD` (default today), the day the layout shows. 200 `image/jpeg`, 1920 × 1080: the layout composed from the plug-ins' data and rendered. It never changes which vault picture a block keeps, and neither its page nor its picture is kept. One preview renders at a time. A block whose data says "today" and "tomorrow" shows "Keine aktuellen Daten" when the data was written on another day than `day`. An unknown layout is 404, a malformed id or layout file 422, a failed render 503.
-
 ## GET /api/v1/display-types
 
 Read-only. 200 JSON: `{"display_types": [{"id", "name", "capabilities": {"sizes", "power", "read", "delivery"}, "pairing"}]}`, one per display folder under `wandbild/displays/` that loads, sorted by `id`; `pairing` is true when the display has a pairing step. 401 without a token, 403 for a display token.
@@ -147,10 +143,6 @@ Both need the admin role. Only a display whose module has a `pair` (today the Fr
 ## GET /api/v1/preview/gallery
 
 Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.
-
-## GET /api/v1/preview/sheet
-
-Read-only. Query: `source` and `day` as above. 200 `image/jpeg`, 1920 × 3240: every block once on three walls (`wandbild/layouts/sheet-1.json`, `sheet-2.json` and `school-morning.json`), for the one approval of the blocks. `python -m wandbild.compose sheet <out.jpg>` writes the same sheet at 3840 × 6480.
 
 ## GET /api/v1/displays/{id}/picture
 
@@ -206,6 +198,10 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-13 (#14 slice 6)
+
+The layout model is retired, with Ulf's yes (Hard Rule 13). Removed: the layout preview route and the sheet preview route (both under `/api/v1/preview`; they answer 404 now), the `layout` field of a screen, and the layout files. A plan check refuses a screen with a `layout` (422 on `PUT /api/v1/plans/{name}` and in the seed); a screen has exactly one of `html` and `template`. The blocks and their parameters stay: a template's cell names them. No stored plan on the live instance used a layout. `GET /api/v1/displays/{id}/render` shows any screen of a plan.
+
 ### 2026-12-13 (#12 slice 2)
 
 A screen's `kind` must be `screen`, `art-mode` or `off`. The plan check refuses any other value: 422 on `PUT /api/v1/plans/{name}` and in the seed. Before, a plan with another kind was stored and the engine rendered it as a screen of ours, which failed at the next pass. Every stored and sample plan uses these three.
@@ -216,7 +212,7 @@ A plan has no weekday table: `weekdays` is neither required nor read (a stored p
 
 ### 2026-12-13 (#14 slice 3)
 
-A screen of a stored plan may be a template: `template` (a file in `wandbild/templates/`), `blocks` (one list of at most three blocks per data column) and `word` (the art's vault word), in place of `html` or `layout`. A screen has exactly one of the three. `GET /preview` entries never carry `template`, `blocks` or `word`, as they never carry `html` or `layout`.
+A screen of a stored plan may be a template: `template` (a file in `wandbild/templates/`), `blocks` (one list of at most three blocks per data column) and `word` (the art's vault word), in place of `html`. A screen has exactly one of the two. `GET /preview` entries never carry `template`, `blocks` or `word`, as they never carry `html`.
 
 ### 2026-12-13 (#12 slice 1)
 
@@ -240,7 +236,7 @@ New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holid
 
 ### 2026-12-10 (layouts and sheet)
 
-New read-only `GET /preview/layouts/{id}` and `GET /preview/sheet`: a layout, or every block on one sheet, rendered from the plug-ins' data. `/preview` entries never carry a screen's `layout`.
+New read-only layout preview and sheet preview routes under `/preview`: a layout, or every block on one sheet, rendered from the plug-ins' data. `/preview` entries never carry a screen's `layout`. Both routes are retired, see 2026-12-13 (#14 slice 6).
 
 ### 2026-12-09 (plug-in data)
 
