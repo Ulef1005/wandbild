@@ -1,0 +1,271 @@
+"""Displays in the admin app (#9 slice 5, AD04 and AD11 to AD14): the list with each state and reason, now and the log,
+Try now, adding and pairing, the web screen's address shown once, the family's read-only view. Structure checks run
+everywhere; the browser checks run web/displays.js in Chromium against stubbed routes and are skipped where no browser
+runs (CI)."""
+import functools
+import http.server
+import json
+import re
+import threading
+from pathlib import Path
+
+import pytest
+
+from test_render import chromium_runs
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = (ROOT / "web/displays.js").read_text()
+TYPES = [
+    {"id": "frame-2022", "name": "Samsung The Frame (2022)", "capabilities": {"sizes": ["3840x2160"], "delivery": "push"}, "pairing": True},
+    {"id": "web", "name": "Web screen", "capabilities": {"sizes": ["800x480", "1920x1080"], "delivery": "pull"}, "pairing": False},
+]
+
+
+def status(id, name, **extra):
+    base = {"id": id, "name": name, "shown": "art", "since": "2026-12-01T06:00:00+01:00", "checked_at": "2026-12-01T07:42:00+01:00",
+            "last_answer": "2026-12-01T07:42:00+01:00", "stale": False, "mismatch": False, "screen_expected": "art", "picture": None, "reason": None}
+    return {**base, **extra}
+
+
+def detail(id, name, adapter="frame-2022", address="192.0.2.60", resolution="3840x2160"):
+    return {"id": id, "name": name, "adapter": adapter, "model": adapter, "address": address, "resolution": resolution, "retired_at": None, "plan": None}
+
+
+def rows():
+    return {
+        "status": [status(1, "Hallway"), status(2, "Kitchen", shown="no-answer", since="2026-12-01T07:15:00+01:00", last_answer=None, screen_expected=None),
+                   status(3, "Kitchen tablet", shown="never", since=None, checked_at=None, last_answer=None)],
+        "detail": {1: detail(1, "Hallway"), 2: detail(2, "Kitchen", address="192.0.2.61"), 3: detail(3, "Kitchen tablet", "web", None, "1920x1080")},
+    }
+
+
+def test_the_page_keeps_no_token_and_calls_only_the_display_routes():
+    assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a screen address is shown once, never kept"
+    assert set(re.findall(r"api\(token, [`']([^`'$?]*)", PAGE)) == {"/displays", "/display-types", "/displays/"}
+
+
+def test_the_menu_opens_it_and_the_shell_caches_it():
+    app = (ROOT / "web/app.js").read_text()
+    assert "from './displays.js'" in app and "page.id === 'displays'" in app
+    assert "'/displays.js'" in (ROOT / "web/sw.js").read_text()
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def server():
+    handler = functools.partial(Quiet, directory=str(ROOT / "web"))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    if not chromium_runs():
+        pytest.skip("needs Playwright and its Chromium (CI has no browser)")
+    import os
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("APP_CHROMIUM") or None)
+        yield browser
+        browser.close()
+
+
+class Api:
+    """Stubbed /api/v1/displays."""
+    def __init__(self, data):
+        self.data, self.seen, self.refuse, self.pair = data, [], None, ["idle"]
+
+    def reply(self, route, body, status=200):
+        route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+
+    def handle(self, route):
+        request = route.request
+        tail = request.url.split("/api/v1")[1]
+        method = request.method
+        sent = json.loads(request.post_data) if request.post_data else None
+        self.seen.append((method, tail, sent))
+        if tail == "/display-types":
+            return self.reply(route, {"display_types": TYPES})
+        if tail == "/displays" and method == "GET":
+            return self.reply(route, {"displays": self.data["status"]})
+        if tail == "/displays" and method == "POST":
+            if self.refuse:
+                return self.reply(route, {"detail": "A retired display has that name."}, self.refuse)
+            id = len(self.data["status"]) + 1
+            made = detail(id, sent["name"], sent["adapter"], sent.get("address"), sent["resolution"])
+            self.data["status"].append(status(id, sent["name"], shown="never", since=None, checked_at=None, last_answer=None))
+            self.data["detail"][id] = made
+            return self.reply(route, {**made, **({"token": "wb_TEST-NOT-A-TOKEN"} if sent["adapter"] == "web" else {})}, 201)
+        match = re.match(r"/displays/(\d+)(/\w+)?", tail)
+        id, part = int(match.group(1)), match.group(2)
+        if part is None and method == "GET":
+            return self.reply(route, self.data["detail"][id])
+        if part is None and method == "PUT":
+            self.data["detail"][id].update(sent)
+            self.data["status"][id - 1]["name"] = sent["name"]
+            return self.reply(route, self.data["detail"][id])
+        if part is None and method == "DELETE":
+            self.data["status"] = [row for row in self.data["status"] if row["id"] != id]
+            return self.reply(route, self.data["detail"][id])
+        if part == "/now":
+            return self.reply(route, {**self.data["status"][id - 1], "slot": "Early", "day_type": "School day", "slot_start": "2026-12-01T06:00:00+01:00", "reason": None})
+        if part == "/log":
+            count = 5 if "limit=5" in tail else 7
+            return self.reply(route, {"rows": [{"id": 100 - i, "at": f"2026-12-01T07:{40 - i:02d}:00+01:00", "action": "check", "reason": f"Event {i}", "help": None} for i in range(count)], "next": None})
+        if part == "/check":
+            return self.reply(route, {"queued": True}, 202)
+        if part == "/token":
+            return self.reply(route, {"token": "wb_NEW-NOT-A-TOKEN"})
+        if part == "/pair" and method == "POST":
+            self.pair = ["running", "running", "done"]
+            return self.reply(route, {"state": "running", "step": 0, "steps": 3, "error": None}, 202)
+        if part == "/pair":
+            state = self.pair.pop(0) if len(self.pair) > 1 else self.pair[0]
+            return self.reply(route, {"state": state, "step": 3 if state == "done" else 1, "steps": 3, "error": None})
+        route.fulfill(status=404, body="{}")
+
+
+@pytest.fixture
+def show(browser, server):
+    pages = []
+
+    def make(data=None, can_edit=True, width=1280):
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        pages.append(page)
+        api = Api(data if data is not None else rows())
+        page.route(re.compile(r".*/api/v1/.*"), api.handle)
+        page.goto(f"{server}/vendor/README.md")
+        page.evaluate("""async (canEdit) => {
+            document.body.innerHTML = '<div id="root"></div>';
+            const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+            const {Displays} = await import('/displays.js');
+            render(html`<${Displays} token="tok" canEdit=${canEdit} />`, document.getElementById('root'));
+        }""", can_edit)
+        page.wait_for_selector("h1")
+        return page, api
+    yield make
+    for page in pages:
+        page.close()
+
+
+def test_the_list_gives_each_state_and_the_reason(show):
+    page, _ = show()
+    page.wait_for_selector(".dl")
+    text = page.inner_text("aside")
+    assert "The Frame · Art Mode · answered" in text
+    assert "Not reachable since" in text and "Is the TV on and on the network?" in text
+    assert "Web screen · not checked in yet" in text
+    assert page.locator(".dl[aria-current=true] b").inner_text() == "Hallway"
+    assert "answered" in page.inner_text(".tvstate")
+
+
+def test_a_display_never_checked_says_so_instead_of_an_empty_bar(show):
+    page, _ = show()
+    page.click(".dl:has-text('Kitchen tablet')")
+    page.wait_for_selector("text=Not checked yet")
+
+
+def test_a_display_shows_now_and_its_log_and_the_whole_log_on_request(show):
+    page, api = show()
+    page.wait_for_selector("table.t")
+    assert "Slot Early, School day" in page.inner_text(".tvstate")
+    assert page.locator("table.t tr").count() == 5 and page.locator("h2", has_text="Connection").count() == 1
+    page.click("text=Show the whole log")
+    page.wait_for_function("document.querySelectorAll('table.t tr').length === 7")
+    assert any("limit=100" in seen[1] for seen in api.seen)
+
+
+def test_an_unreachable_display_says_since_when_and_try_now_asks_the_engine(show):
+    page, api = show()
+    page.click(".dl:has-text('Kitchen')")
+    page.wait_for_selector(".note.err")
+    assert "Not reachable since" in page.inner_text(".note.err") and "tries again every minute" in page.inner_text(".note.err")
+    page.click(".note.err >> text=Try now")
+    page.wait_for_selector("text=Asked.")
+    assert ("POST", "/displays/2/check", None) in api.seen
+
+
+def test_the_family_sees_the_displays_and_may_only_try_now(show):
+    page, api = show(can_edit=False)
+    page.click(".dl:has-text('Kitchen')")
+    page.wait_for_selector(".note.err")
+    assert page.locator("text=Add a display").count() == 0 and page.locator("text=Connection").count() == 0
+    assert "An Admin changes them" in page.inner_text(".disp section")
+    assert not [seen for seen in api.seen if re.match(r"/displays/\d+$", seen[1])], "the family does not read the admin's view"
+    page.click(".note.err >> text=Try now")
+    page.wait_for_selector("text=Asked.")
+
+
+def test_no_display_yet_is_a_panel_with_the_one_next_step(show):
+    page, _ = show({"status": [], "detail": {}})
+    page.wait_for_selector(".panel.empty")
+    assert "No display yet" in page.inner_text(".panel") and page.locator(".panel .btn.pri", has_text="Add a display").count() == 1
+    page2, _ = show({"status": [], "detail": {}}, can_edit=False)
+    page2.wait_for_selector(".panel.empty")
+    assert page2.locator("text=Add a display").count() == 0
+
+
+def test_adding_a_tv_needs_an_address_and_then_offers_pairing(show):
+    page, api = show()
+    page.click("text=Add a display")
+    page.fill("#dn", "Bedroom")
+    page.select_option("#dk", "frame-2022")
+    assert page.locator("button[type=submit]").is_disabled(), "a TV needs its address"
+    page.fill("#di", "192.0.2.62")
+    page.click("button[type=submit]")
+    page.wait_for_selector(".steps")
+    assert ("POST", "/displays", {"name": "Bedroom", "adapter": "frame-2022", "resolution": "3840x2160", "address": "192.0.2.62"}) in api.seen
+    assert page.locator(".dl[aria-current=true] b").inner_text() == "Bedroom"
+
+
+def test_pairing_moves_through_the_steps_and_ends_done(show):
+    page, api = show()
+    page.wait_for_selector(".steps")
+    page.click(".steps button")
+    page.wait_for_selector("text=Waiting")
+    assert ("POST", "/displays/1/pair", None) in api.seen
+    page.wait_for_selector("text=Its token is kept as a secret, set by pairing", timeout=15000)
+    assert page.locator(".steps .done").count() == 3
+
+
+def test_a_web_screen_shows_its_address_once_with_its_own_token(show):
+    page, api = show()
+    page.click("text=Add a display")
+    page.fill("#dn", "Tablet two")
+    page.select_option("#dk", "web")
+    assert page.locator("#di").count() == 0, "a web screen has no network address"
+    page.click("button[type=submit]")
+    page.wait_for_selector(".note.once")
+    assert "/api/v1/displays/4/screen?token=wb_TEST-NOT-A-TOKEN" in page.inner_text(".tok code")
+    sent = next(seen for seen in api.seen if seen[0] == "POST" and seen[1] == "/displays")[2]
+    assert "address" not in sent
+    page.click(".dl:has-text('Kitchen tablet')")
+    page.click("text=Make a new address")
+    page.wait_for_selector("text=wb_NEW-NOT-A-TOKEN")
+
+
+def test_removing_is_two_steps_and_a_refusal_is_shown(show):
+    page, api = show()
+    page.wait_for_selector("text=Remove this display")
+    page.click("text=Remove this display")
+    assert not [seen for seen in api.seen if seen[0] == "DELETE"]
+    page.click("text=Yes, remove")
+    page.wait_for_function("document.querySelectorAll('.dl').length === 2")
+    assert ("DELETE", "/displays/1", None) in api.seen
+
+
+def test_a_refused_add_shows_the_servers_sentence(show):
+    page, api = show()
+    api.refuse = 409
+    page.click("text=Add a display")
+    page.fill("#dn", "Hallway old")
+    page.select_option("#dk", "web")
+    page.click("button[type=submit]")
+    page.wait_for_selector(".error")
+    assert "retired display has that name" in page.inner_text(".error")
