@@ -26,7 +26,7 @@ Option 2. Every Wandbild function is one versioned API route. The admin app is o
 - **One token per caller,** each revocable in the admin app's Settings, without editing the server's environment.
 - **A version in the path.** An OpenAPI file is kept in the repo, checked against the routes the server serves, and published with the user docs.
 - **Write calls are logged with the caller's name,** never its token.
-- **Reached on the home network only,** unless the maintainer decides otherwise. On 2026-12-13 the maintainer decided that a Tailscale network counts as home: its range 100.64.0.0/10 is allowed next to the private, loopback and link-local ranges.
+- **Reached on the home network only,** unless the maintainer decides otherwise. On 2026-12-13 the maintainer decided that a Tailscale network counts as home: the shared CGNAT block 100.64.0.0/10, which Tailscale uses for its IPv4 addresses, is allowed next to the private, loopback and link-local ranges. The block is shared space, not private: any other network that uses it (an ISP's carrier-grade NAT, another overlay) is let in too. The home-network rule is a convenience; the token is the control.
 - **`PUT /plan` is the first route under this rule.** It is built with the version prefix, the per-caller token and the caller log from the start.
 - **Rules out** admin-only routes and helpers outside the versioned API. The existing read routes move under the prefix as the work reaches them.
 - **Still open:**
