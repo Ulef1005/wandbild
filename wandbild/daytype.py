@@ -2,7 +2,7 @@
 
 One calendar entry can drive several displays: a public holiday from calendar.feiertage; school
 holidays and school days off from all-day entries in calendar.familie. End dates of all-day events
-are exclusive. The children are the plan's `children`; CHILDREN is the sample household.
+are exclusive. The children come from People; CHILDREN is the sample household.
 This module imports nothing from the app, so playlist.py and the calendars plug-in can both use it.
 """
 import re

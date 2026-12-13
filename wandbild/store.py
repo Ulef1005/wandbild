@@ -159,27 +159,43 @@ def migration_4(connection: MigrationConnection) -> None:
         connection.execute(statement)
 
 
+def check_house_rules(body: object) -> dict:
+    """The house's calendars and rules as the calendars plug-in will read them, or ValueError. Only those two keys."""
+    if not isinstance(body, dict):
+        raise ValueError("the day-type rules are not an object")
+    kept = {key: body[key] for key in ("calendars", "rules") if body.get(key) is not None}
+    if not kept:
+        raise ValueError("the day-type rules need calendars or rules")
+    from .plugins import calendars
+    calendars.check_config(kept)  # the checks of the plug-in
+    return kept
+
+
 def migration_5(connection: MigrationConnection) -> None:
     """The day-type rules and calendars of the house, in one row (#11, ADR 0016). A live deployment keeps what the
     first live display's plan already had under `calendars` and `rules`."""
     connection.execute(
-        """CREATE TABLE daytypes(
+        """CREATE TABLE IF NOT EXISTS daytypes(
             id INTEGER PRIMARY KEY CHECK(id = 1),
             body TEXT NOT NULL,
             updated_at TEXT NOT NULL)""")
     row = connection.execute(
-        """SELECT body FROM playlists ORDER BY
-           (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id AND tvs.retired_at IS NULL) IS NULL,
-           (SELECT MIN(tvs.id) FROM tvs WHERE tvs.playlist_id = playlists.id AND tvs.retired_at IS NULL), id
-           LIMIT 1""").fetchone()
+        """SELECT playlists.body FROM tvs JOIN playlists ON playlists.id = tvs.playlist_id
+           WHERE tvs.retired_at IS NULL ORDER BY tvs.id LIMIT 1""").fetchone()
     if row:
         try:
             plan = json.loads(row[0])
         except ValueError:
             plan = None
         kept = {key: plan[key] for key in ("calendars", "rules") if isinstance(plan, dict) and isinstance(plan.get(key), list)}
+        try:
+            if kept:
+                check_house_rules(kept)
+        except ValueError as error:  # a plan the calendars refuse: the defaults, as for a house with no row
+            print(f"migration 5: the plan's day-type keys were not copied: {error}", file=sys.stderr)
+            kept = {}
         if kept:
-            connection.execute("INSERT INTO daytypes(id, body, updated_at) VALUES (1, ?, ?)",
+            connection.execute("INSERT OR IGNORE INTO daytypes(id, body, updated_at) VALUES (1, ?, ?)",
                                (json.dumps(kept, sort_keys=True), datetime.now(UTC).isoformat()))
 
 
@@ -326,7 +342,9 @@ def house_rules(path: Path | None = None) -> dict:
 
 
 def put_house_rules(body: dict, path: Path | None = None) -> None:
-    """Replace the house's calendars and rules; the keys are checked by the calendars plug-in before this is called."""
+    """Replace the house's calendars and rules. Only those two keys are kept, after the plug-in's own checks;
+    ValueError for a body it refuses."""
+    body = check_house_rules(body)
     with closing(connect(path)) as connection, connection:
         connection.execute(
             """INSERT INTO daytypes(id, body, updated_at) VALUES (1, ?, ?)

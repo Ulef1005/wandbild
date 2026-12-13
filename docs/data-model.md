@@ -90,7 +90,7 @@ Writer: the vault import (`python -m wandbild.vault import [folder]`). Every car
 
 ### daytypes (migration 5)
 
-One row, `id` 1 (a check keeps it single): `body` TEXT NOT NULL, the house's day-type configuration as JSON with `calendars` and `rules` (the shape the calendars plug-in reads, ADR 0016); `updated_at` TEXT NOT NULL. No row means the defaults. Writer: the day-type rules route (#11 slice 3). Migration 5 copies `calendars` and `rules` from the first live display's plan when it has them; the children are not copied, they come from People. Calendar links are never stored, only the `WANDBILD_CAL_*` names.
+One row, `id` 1 (a check keeps it single): `body` TEXT NOT NULL, the house's day-type configuration as JSON with `calendars` and `rules` (the shape the calendars plug-in reads, ADR 0016); `updated_at` TEXT NOT NULL. No row means the defaults. Writer: the day-type rules route (#11 slice 3). Migration 5 copies `calendars` and `rules` from the first live display's plan when it has them; the children are not copied, they come from People. Calendar links are never stored, only the `WANDBILD_CAL_*` names. Migration 5 copies only keys the calendars plug-in accepts, from the plan of the first live display, else nothing.
 
 ### callers (migration 4)
 

@@ -1,9 +1,9 @@
 """Reads the calendars the day-type rules name and keeps the last good data of each (#11).
 
-The calendars, the ordered day-type rules and the children come from the stored plan (`calendars`, `rules`,
-`children`); a plan without them uses the default configuration: calendar.feiertage and calendar.familie from Home
-Assistant, daytype.DEFAULT_RULES, daytype.CHILDREN. A calendar is Home Assistant (`entity`), an iCal link or
-CalDAV (`url_env`, an env name starting WANDBILD_CAL_: the link is a secret and never stored in the plan).
+The calendars and the ordered day-type rules come from the house's `daytypes` row (`calendars`, `rules`); without
+one the plug-in uses the default configuration: calendar.feiertage and calendar.familie from Home Assistant and
+daytype.DEFAULT_RULES. The children are the people of kind child. A calendar is Home Assistant (`entity`), an iCal link or
+CalDAV (`url_env`, an env name starting WANDBILD_CAL_: the link is a secret and never stored in the row).
 
 One plugin_data row, `calendars`, holds per calendar the events the rules read (only those: a title no rule
 matches is never stored), from yesterday to 63 days ahead (the Evening rule looks one day past the last day
@@ -105,34 +105,36 @@ def children() -> tuple:
     return tuple(names)
 
 
+def check_config(house: object) -> tuple[tuple, tuple]:
+    """(calendars, rules) of a house row, each checked; the defaults for a key it does not have. ValueError for one
+    the plug-in cannot read."""
+    if not isinstance(house, dict):
+        raise ValueError("the day-type rules are not an object")
+    for key in ("calendars", "rules"):
+        if house.get(key) is not None and not isinstance(house[key], list):
+            raise ValueError(f"{key}: a list is required")
+    sources = tuple(house.get("calendars") or DEFAULT_SOURCES)
+    rules = tuple(house.get("rules") or daytype.DEFAULT_RULES)
+    check_sources(sources)
+    daytype.check_rules(rules, {source["name"] for source in sources})
+    return sources, rules
+
+
 def config(house: dict | None = None) -> tuple[tuple, tuple, tuple]:
     """(calendars, rules, children), each checked. The calendars and rules are the house's, from the store (one row,
-    the defaults for a key it does not have); the children come from People. A key `children` in `house` is for tests."""
+    the defaults for a key it does not have); the children come from People."""
     if house is None:
         try:
             house = store.house_rules()
         except Exception as error:  # noqa: BLE001 - no row readable: the default configuration
             log.warning("day-type rules not read, defaults used: %s", type(error).__name__)
             house = {}
-    if not isinstance(house, dict):
-        raise ValueError("the day-type rules are not an object")
-    for key in ("calendars", "rules", "children"):
-        if house.get(key) is not None and not isinstance(house[key], list):
-            raise ValueError(f"{key}: a list is required")
-    sources = tuple(house.get("calendars") or DEFAULT_SOURCES)
-    rules = tuple(house.get("rules") or daytype.DEFAULT_RULES)
-    if house.get("children") is not None:
-        kids = tuple(house["children"])
-    else:
-        try:
-            kids = children()
-        except Exception as error:  # noqa: BLE001 - People unreadable: no child has a type, the rules still check
-            log.warning("people not read, no children: %s", type(error).__name__)
-            kids = ()
-    check_sources(sources)
-    daytype.check_rules(rules, {source["name"] for source in sources})
-    if not all(isinstance(child, str) and child.strip() for child in kids) or len(set(kids)) != len(kids):
-        raise ValueError("children: a list of different names is required")
+    sources, rules = check_config(house)
+    try:
+        kids = children()
+    except Exception as error:  # noqa: BLE001 - People unreadable: no child has a type, the rules still check
+        log.warning("people not read, no children: %s", type(error).__name__)
+        kids = ()
     return sources, rules, kids
 
 
