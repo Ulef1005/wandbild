@@ -752,9 +752,12 @@ def log_rows(tv_id: int, *, limit: int = 100, before: int | None = None, path: P
 
 
 def tv_names(path: Path | None = None) -> list[dict]:
-    """Every live TV's id and name, without its playlist (a broken playlist body never hides the status bar)."""
+    """Every live TV's id, name and plan name (None without one), without the playlist body (a broken playlist body
+    never hides the status bar)."""
     with closing(connect(path)) as connection:
-        return [{"id": row[0], "name": row[1]} for row in connection.execute("SELECT id, name FROM tvs WHERE retired_at IS NULL ORDER BY id")]
+        return [{"id": row[0], "name": row[1], "plan": row[2]} for row in connection.execute(
+            """SELECT tvs.id, tvs.name, playlists.name FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
+               WHERE tvs.retired_at IS NULL ORDER BY tvs.id""")]
 
 
 def picture_files(path: Path | None = None) -> set[str]:

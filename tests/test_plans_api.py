@@ -160,3 +160,15 @@ def test_a_display_without_a_plan_or_retired_or_missing(client):
     assert client.post(f"/api/v1/displays/{gone['id']}/plan/own", headers=ADMIN).status_code == 409
     assert client.post("/api/v1/displays/999/plan/own", headers=ADMIN).status_code == 404
     assert set(plans()) == {"main"}
+
+
+def test_templates_are_listed_with_their_shape_and_a_display_row_names_its_plan(client):
+    found = client.get("/api/v1/templates", headers=ADMIN)
+    assert found.status_code == 200 and found.headers["cache-control"] == "no-store"
+    shapes = {item["id"]: item for item in found.json()["templates"]}
+    assert shapes["art-1-3-right-2col"] == {"id": "art-1-3-right-2col", "art": "1/3", "side": "right", "columns": 2}
+    assert shapes["art"]["art"] == "1" and shapes["art"]["columns"] == 0
+    assert client.get("/api/v1/templates").status_code == 401
+    first = display(client)
+    rows = client.get("/api/v1/displays", headers=ADMIN).json()["displays"]
+    assert [(row["id"], row["plan"]) for row in rows] == [(first["id"], "main")]

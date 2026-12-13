@@ -86,18 +86,22 @@ Changes no data of its own, apart from the caller's last-used time; it may start
 
 `timeline` holds every slot that overlaps `at` to `at + hours`, each with its own start and end; the first entry is the slot showing now (`now: true`). A window that reaches the first or last day of the calendar returns 422. Each entry carries its `day_type` (one of the five house words, the TV's day type of `GET /daytypes`; a slot belongs to the day it starts on, so Monday 02:00 is Sunday's Night) its `children` (each child's day: `school`, `weekend`, `public-holiday`, `school-holidays` or `day-off`, from the calendars, or by the rules alone when there is no calendar data) and its screen's `kind`: `screen` (one of ours), `art-mode` (the TV's own art, no picture) or `off` (TV off: `screen: "off"`, title "TV off", no picture). `picture` is null for every screen without a picture of ours. The playlist is the first TV's stored playlist, else the first one stored (`"sample": false`). While none is stored, or when the database cannot be read, it is the sample of the draft playlist with its approved pictures (`"sample": true`).
 
+## GET /api/v1/templates
+
+Admin and family. 200 `{"templates": [{"id", "art", "side", "columns"}]}`, one per template file that passes its check, sorted by `id`: `art` is the art's share of the screen (`1`, `3/4`, `2/3`, `1/2` or `1/3`), `side` is `left` or `right` (`null` for a whole-screen art), `columns` is the number of data columns beside it (0 to 2). `Cache-Control: no-store`. The slot plan editor lists these (#12 slice 4).
+
 ## GET /api/v1/displays
 
 Read-only, from the store alone: it never talks to a TV. Query: `at` (as for `/preview`, default now; a time outside the years 2000 to 2100 is 422). `at` is only the clock for `stale`: the status is always the newest check. 200 JSON, one entry per TV:
 
 ```json
-{"displays": [{"id": 1, "name": "living room", "shown": "school-morning", "since": "2026-12-14T06:01:00+01:00",
+{"displays": [{"id": 1, "name": "living room", "plan": "living room plan", "shown": "school-morning", "since": "2026-12-14T06:01:00+01:00",
           "checked_at": "2026-12-14T06:03:00+01:00", "last_answer": "2026-12-14T06:03:00+01:00",
           "stale": false, "mismatch": false, "screen_expected": "school-morning",
           "picture": "/api/v1/displays/1/picture?content_id=MY_F0001", "reason": null}]}
 ```
 
-`reason` is the engine's own free text for its newest check (for example why a skip happened or an error's name and message): it is for a person to read, not a fixed vocabulary, and it can name an address.
+`plan` is the name of the plan the display shows (`null` without one), so a client finds the displays that share a plan (added 2026-12-13, #12 slice 4). `reason` is the engine's own free text for its newest check (for example why a skip happened or an error's name and message): it is for a person to read, not a fixed vocabulary, and it can name an address.
 
 `shown` is what the engine's newest check found: `off`, `tv` (normal TV), `art` (Art Mode with other art), a screen id of ours, `unknown` (the TV's state could not be read: unpaired, a timeout or a state the adapter does not know), `no-answer` (the check failed: the read, or an earlier step of that pass) or `never` (no check yet). These words are never a screen id of ours: a playlist naming a screen so is refused. `since` is the first of the unbroken checks that showed the same, reading at most 10,000 checks back (about a week at 60 s), `last_answer` the newest check the TV answered with off, Art Mode or normal TV. Check rows whose time cannot be read are skipped. `stale` is true when the newest check is older than three check intervals (at least 3 minutes): the engine is not checking, so nothing is current. `mismatch` says the newest check did not show what the playlist wants (`screen_expected`); normal TV is never a mismatch. `picture` is set only for a screen of ours while not stale; other art never gets one.
 

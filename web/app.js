@@ -2,6 +2,7 @@ import { html, render, useState, useEffect, useRef } from './vendor/htm-preact-3
 import { PreviewPane } from './preview-pane.js';
 import { ApiAccess } from './api-access.js';
 import { Displays } from './displays.js';
+import { SlotPlan } from './plan-editor.js';
 import { Start } from './start.js';
 import { People } from './people.js';
 import { Settings } from './settings.js';
@@ -48,6 +49,7 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
       </select></section><//>`;
   }
+  if (group.id === 'plan' && page.id === 'slot-plan') return html`<${SlotPlan} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'setup' && page.id === 'people') return html`<${People} token=${token} canEdit=${role === 'admin'} selfId=${personId} />`;
   if (group.id === 'setup' && page.id === 'start') return html`<${Start} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'setup' && page.id === 'displays') return html`<${Displays} token=${token} canEdit=${role === 'admin'} />`;

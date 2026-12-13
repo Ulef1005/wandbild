@@ -1,0 +1,299 @@
+"""The slot plan in the admin app (#12 slice 4, AD01 and AD23 to AD25): the model functions run in Node (skipped where
+there is none), the page runs in Chromium against stubbed routes (skipped where no browser runs, as in CI)."""
+import copy
+import functools
+import http.server
+import json
+import re
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+import pytest
+
+from test_render import chromium_runs
+
+ROOT = Path(__file__).resolve().parent.parent
+SAMPLE = json.loads((ROOT / "wandbild/sample_playlist.json").read_text())
+SHAPES = [{"id": "art-1-3-right-2col", "art": "1/3", "side": "right", "columns": 2},
+          {"id": "art-2-3-left", "art": "2/3", "side": "left", "columns": 1},
+          {"id": "art", "art": "1", "side": None, "columns": 0}]
+
+
+def plan():
+    found = copy.deepcopy(SAMPLE)
+    for key in ("sample", "note"):
+        found.pop(key, None)
+    return found
+
+
+def node(script):
+    result = subprocess.run(["node", "--input-type=module", "-e",
+                             f"import * as m from '{(ROOT / 'web/plan-model.js').as_uri()}'; const plan = {json.dumps(plan())};\n{script}"],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+
+
+@needs_node
+def test_a_slot_added_copies_the_cell_before_it_and_keeps_the_order():
+    out = node("const p = m.addSlot(plan, 'Lunch', '12:00'); console.log(JSON.stringify({slots: m.slotsOf(p, 'School day').map(s => s.slot), cell: p.playlist['School day'].Lunch, same: p.playlist['School day'].Day}));")
+    assert out["slots"] == ["Early", "Day", "Lunch", "Afternoon", "Evening", "Night"]
+    assert out["cell"] == out["same"]
+
+
+@needs_node
+def test_removing_a_slot_takes_its_cells_in_every_day_type():
+    out = node("const p = m.removeSlot(plan, 'Day'); console.log(JSON.stringify({a: p.playlist['School day'], b: p.playlist['Free day'], slots: p.slots}));")
+    assert "Day" not in out["a"] and "Day" not in out["b"] and all(s["slot"] != "Day" for s in out["slots"])
+
+
+@needs_node
+def test_own_times_make_a_list_per_day_type_and_none_makes_one_list_again():
+    out = node("""const p = m.withStart(plan, 'Free day', 'Early', '07:30');
+      const q = m.withStart(p, 'Free day', 'Early', '06:00');
+      console.log(JSON.stringify({own: m.ownTimes(p), kind: Array.isArray(p.slots), free: m.slotsOf(p, 'Free day')[0].start, school: m.slotsOf(p, 'School day')[0].start, back: Array.isArray(q.slots)}));""")
+    assert out == {"own": {"School day": False, "Free day": True}, "kind": False, "free": "07:30", "school": "06:00", "back": True}
+
+
+@needs_node
+def test_the_first_column_moves_the_day_types_that_follow_it_but_not_those_with_own_times():
+    out = node("""let p = m.withStart(plan, 'Free day', 'Early', '07:30');
+      p = m.withStart(p, null, 'Early', '05:45', ['Free day']);
+      console.log(JSON.stringify({school: m.slotsOf(p, 'School day')[0].start, free: m.slotsOf(p, 'Free day')[0].start}));""")
+    assert out == {"school": "05:45", "free": "07:30"}
+
+
+@needs_node
+def test_a_day_type_added_starts_as_a_copy_of_free_day_and_free_day_stays():
+    out = node("""const p = m.withType(plan, 'Day off', true); const q = m.withType(p, 'Free day', false);
+      console.log(JSON.stringify({types: m.typesOf(p), same: JSON.stringify(p.playlist['Day off']) === JSON.stringify(p.playlist['Free day']), kept: m.typesOf(q)}));""")
+    assert out["types"] == ["School day", "Free day", "Day off"] and out["same"] and "Free day" in out["kept"]
+
+
+@needs_node
+def test_a_template_screen_is_built_from_the_items_and_their_columns():
+    out = node("""const shape = %s[0];
+      const draft = {mode: 'info', template: shape.id, area: {weather: 1, today: 1, bin: 2}, word: 'sun'};
+      const p = m.withCell(plan, 'School day', 'Early', null, draft, shape, 2);
+      const id = p.playlist['School day'].Early;
+      console.log(JSON.stringify({id, screen: p.screens[id], cell: p.playlist['Free day'].Early}));""" % json.dumps(SHAPES))
+    screen = out["screen"]
+    assert screen["kind"] == "screen" and screen["template"] == "art-1-3-right-2col" and "layout" not in screen
+    assert screen["blocks"] == [[{"block": "weather"}, {"block": "today"}], [{"block": "bin"}]]
+    assert out["cell"] == "art-mode"  # the other day type's cell is untouched
+
+
+@needs_node
+def test_an_evening_cell_is_changed_for_one_tomorrow_only():
+    out = node("""const draft = {mode: 'art', template: '', area: {}};
+      const p = m.withCell(plan, 'School day', 'Evening', 'Free day', draft, null, 1);
+      console.log(JSON.stringify(p.playlist['School day'].Evening));""")
+    assert out == {"School day": "tomorrow", "Free day": "art-mode"}
+
+
+@needs_node
+def test_more_than_three_blocks_in_a_column_or_an_empty_column_is_named_not_built():
+    out = node("""const shape = %s[0];
+      const full = m.blocksOf({area: {weather: 1, today: 1, bin: 1, birthdays: 1}}, SHAPEJSON[1], 1);
+      const empty = m.blocksOf({area: {weather: 1}}, shape, 1);
+      const wrong = m.blocksOf({area: {weather: 3}}, shape, 1);
+      console.log(JSON.stringify({full, empty, wrong}));""".replace("SHAPEJSON", json.dumps(SHAPES)).replace("%s", json.dumps(SHAPES)))
+    assert "more than 3" in out["full"]["problem"] and out["empty"]["problem"] == "Data 2 has no information" and "does not have" in out["wrong"]["problem"]
+
+
+@needs_node
+def test_a_list_of_slots_that_cannot_be_saved_says_why():
+    out = node("""const bad = JSON.parse(JSON.stringify(plan)); bad.slots[1].start = '05:00';
+      const dup = JSON.parse(JSON.stringify(plan)); dup.slots[1].slot = 'Early';
+      console.log(JSON.stringify([m.problemWith(plan), m.problemWith(bad), m.problemWith(dup)]));""")
+    assert out[0] == "" and "must start after" in out[1] and "Two slots" in out[2]
+
+
+# ---- the page ---------------------------------------------------------------------------------------------------
+
+PNG = bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffd9")
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def server():
+    handler = functools.partial(Quiet, directory=str(ROOT / "web"))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    if not chromium_runs():
+        pytest.skip("needs Playwright and its Chromium (CI has no browser)")
+    import os
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("APP_CHROMIUM") or None)
+        yield browser
+        browser.close()
+
+
+class Api:
+    def __init__(self, shared=False, render=200):
+        self.plans = {"Hallway plan": plan(), "Family plan": plan()}
+        self.displays = [{"id": 1, "name": "Hallway", "plan": "Family plan" if shared else "Hallway plan"},
+                         {"id": 2, "name": "Living room", "plan": "Family plan"}]
+        self.seen, self.render, self.fail_put = [], render, None
+
+    def reply(self, route, body, status=200):
+        route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+
+    def handle(self, route):
+        request = route.request
+        tail = request.url.split("/api/v1")[1]
+        sent = json.loads(request.post_data) if request.post_data else None
+        self.seen.append((request.method, tail, sent))
+        if tail == "/displays":
+            return self.reply(route, {"displays": self.displays})
+        if tail == "/templates":
+            return self.reply(route, {"templates": SHAPES})
+        if tail == "/people":
+            return self.reply(route, {"people": [{"id": 1, "name": "Mia", "kind": "child"}, {"id": 2, "name": "Jonas", "kind": "child"}]})
+        if tail.startswith("/daytypes"):
+            return self.reply(route, {"days": [{"date": "2026-12-14", "house": "School day"}, {"date": "2026-12-19", "house": "Free day"}]})
+        match = re.match(r"/plans/([^?]+)", tail)
+        if match:
+            name = match.group(1).replace("%20", " ")
+            if request.method == "PUT":
+                if self.fail_put:
+                    return self.reply(route, {"detail": self.fail_put}, 422)
+                self.plans[name] = sent
+            return self.reply(route, self.plans[name])
+        if tail.endswith("/plan/own"):
+            self.displays[0]["plan"] = "Hallway plan"
+            return self.reply(route, {"plan": "Hallway plan"}, 201)
+        if "/render" in tail:
+            if self.render != 200:
+                return self.reply(route, {"detail": "The rule Weihnachten needs Family friendly pictures; 0 are left."}, self.render)
+            return route.fulfill(status=200, content_type="image/jpeg", body=PNG)
+        route.fulfill(status=404, body="{}")
+
+
+@pytest.fixture
+def show(browser, server):
+    pages = []
+
+    def make(can_edit=True, **options):
+        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        pages.append(page)
+        api = Api(**options)
+        page.route(re.compile(r".*/api/v1/.*"), api.handle)
+        page.goto(f"{server}/vendor/README.md")
+        page.evaluate("""async (canEdit) => {
+            document.body.innerHTML = '<div id="root"></div>';
+            const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+            const {SlotPlan} = await import('/plan-editor.js');
+            render(html`<${SlotPlan} token="tok" canEdit=${canEdit} />`, document.getElementById('root'));
+        }""", can_edit)
+        page.wait_for_selector("table.sp")
+        return page, api
+    yield make
+    for page in pages:
+        page.close()
+
+
+def test_the_table_has_a_row_per_slot_and_a_column_per_day_type(show):
+    page, _ = show()
+    assert page.locator("table.sp tbody tr").count() == 5
+    assert [t.strip().split("\n")[0] for t in page.locator("table.sp thead th").all_inner_texts()] == ["Slot and start", "School day", "Free day Own times"]
+    assert "own plan, Hallway plan" in page.inner_text("section[aria-label='Slot plan']")
+    assert page.locator(".week div").count() == 2 and page.locator(".timeline span").count() == 5
+
+
+def test_a_shared_plan_says_so_and_an_own_copy_is_one_click(show):
+    page, api = show(shared=True)
+    assert "Hallway and Living room share the plan Family plan" in page.inner_text(".note")
+    page.click("text=Make an own copy for Hallway")
+    page.wait_for_selector("text=has its own plan, Hallway plan")
+    assert ("POST", "/displays/1/plan/own", None) in api.seen
+
+
+def test_family_reads_but_cannot_change_or_copy(show):
+    page, _ = show(can_edit=False, shared=True)
+    assert page.locator("text=Make an own copy").count() == 0 and page.locator("text=Add a slot").count() == 0
+    assert page.locator("input[aria-label='Slot name']").first.get_attribute("readonly") is not None
+
+
+def test_a_changed_start_is_saved_in_the_plan(show):
+    page, api = show()
+    page.fill("input[aria-label='Start of Early']", "06:30")
+    page.keyboard.press("Tab")
+    page.click("text=Save plan")
+    page.wait_for_selector("text=Saved.")
+    saved = [sent for method, tail, sent in api.seen if method == "PUT"][0]
+    assert saved["slots"][0] == {"slot": "Early", "start": "06:30"}
+
+
+def test_a_slot_with_a_wrong_order_cannot_be_saved(show):
+    page, _ = show()
+    page.fill("input[aria-label='Start of Day']", "05:00")
+    page.keyboard.press("Tab")
+    assert "must start after" in page.inner_text("[role=alert]")
+    assert page.locator("text=Save plan").is_disabled()
+
+
+def test_editing_a_slot_shows_a_preview_of_the_draft_before_saving(show):
+    page, api = show()
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("section.ed")
+    page.select_option("#template", "art-1-3-right-2col")
+    page.check("label:has-text('Weather') input")
+    page.check("label:has-text('Bin') input")
+    page.select_option("select[aria-label='Area for Bin']", "2")
+    posts = []
+    for _ in range(50):  # the preview follows the last change: wait for the render that holds the finished draft
+        posts = [sent for method, tail, sent in api.seen if method == "POST" and "/render" in tail and "school-day-early" in json.dumps(sent)]
+        if posts and posts[-1]["screens"]["school-day-early"]["blocks"] == [[{"block": "weather"}], [{"block": "bin"}]]:
+            break
+        page.wait_for_timeout(100)
+    assert posts[-1]["screens"]["school-day-early"]["blocks"] == [[{"block": "weather"}], [{"block": "bin"}]]
+    assert not any(method == "PUT" for method, _, _ in api.seen)  # nothing is stored by looking
+    page.click("text=Apply")
+    page.click("text=Save plan")
+    page.wait_for_selector("text=Saved.")
+    stored = api.plans["Hallway plan"]
+    assert stored["playlist"]["School day"]["Early"] == "school-day-early" and "layout" not in json.dumps(stored)
+
+
+def test_an_empty_data_column_stops_apply_and_says_which(show):
+    page, _ = show()
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.select_option("#template", "art-1-3-right-2col")
+    page.check("label:has-text('Weather') input")
+    assert "Data 2 has no information" in page.inner_text("section.ed")
+    assert page.locator("text=Apply").is_disabled()
+
+
+def test_a_preview_that_finds_no_picture_names_the_rule_and_offers_art_selection(show):
+    page, _ = show(render=409)
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector(".note.err")
+    assert "Weihnachten" in page.inner_text(".note.err")
+    assert page.locator(".note.err a", has_text="Open Art selection").get_attribute("href") == "#/art/selection"
+
+
+def test_a_server_refusal_on_save_is_shown_and_the_draft_stays(show):
+    page, api = show()
+    api.fail_put = "Early: the screen is not in the plan"
+    page.fill("input[aria-label='Start of Early']", "06:30")
+    page.keyboard.press("Tab")
+    page.click("text=Save plan")
+    page.wait_for_selector("text=the screen is not in the plan")
+    assert page.input_value("input[aria-label='Start of Early']") == "06:30"

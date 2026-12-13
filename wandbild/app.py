@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
+from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -317,6 +317,26 @@ def _person_answer(person: dict, token: str | None, status: int = 200) -> JSONRe
     return JSONResponse({**person, **({"token": token} if token else {})}, status_code=status, headers=NO_STORE)
 
 
+@app.get("/api/v1/templates", dependencies=[Depends(require_role("admin", "family"))])
+def list_templates() -> JSONResponse:
+    """The template files a screen may use (#14), each as `{id, art, side, columns}`: the art's share of the screen
+    (`1`, `3/4`, `2/3`, `1/2`, `1/3`), the side it hangs on and the number of data columns beside it. A file that
+    fails its check is left out."""
+    found = []
+    try:
+        names = templates.listing()
+    except templates.TemplateError:
+        raise HTTPException(status_code=503, detail="The templates could not be read") from None
+    for name in names:
+        try:
+            shape = templates.load(name)
+        except templates.TemplateError:
+            continue
+        if "area" not in shape:
+            found.append({"id": name, "art": shape["art"], "side": shape.get("side"), "columns": shape.get("columns", 0)})
+    return JSONResponse({"templates": found}, headers=NO_STORE)
+
+
 @app.get("/api/v1/people", dependencies=[Depends(caller)])
 def list_people() -> JSONResponse:
     """The household's people with their `role` (none, family or admin), for any signed-in caller."""
@@ -513,7 +533,7 @@ def displays_status(at: datetime | None = None):
         status = store.tv_status(tv["id"], now, stale_after)
         picture = status.pop("picture")
         status.pop("result", None)  # the notice's, not part of the contract
-        result.append({"id": tv["id"], "name": tv["name"], **status, "picture": picture_url(tv["id"], picture)})
+        result.append({"id": tv["id"], "name": tv["name"], "plan": tv["plan"], **status, "picture": picture_url(tv["id"], picture)})
     return {"displays": result}
 
 
