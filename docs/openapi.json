@@ -31,6 +31,20 @@
         "title": "AiConnection",
         "type": "object"
       },
+      "CalendarTest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CalendarTest",
+        "type": "object"
+      },
       "DaytypeRules": {
         "additionalProperties": false,
         "properties": {
@@ -387,6 +401,48 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/calendars/test": {
+      "post": {
+        "description": "Read one calendar of the house now (#11) and say how many entries it holds and their date range:\n`{at, ok, entries, from, to, error}`. Writes nothing. A failed read is 200 with `ok: false` and an error kind;\n404 for a name the house has not.",
+        "operationId": "test_calendar_api_v1_calendars_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Test Calendar"
+      }
+    },
     "/api/v1/callers": {
       "get": {
         "description": "The admin and family callers (a display's token is managed under its display), revoked ones included with\n`revoked_at`. Never a token.",

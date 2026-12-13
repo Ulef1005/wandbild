@@ -322,14 +322,49 @@ class CalendarsDown(Exception):
         self.old = old  # the row holds the last good events: store it with their time, not now
 
 
+def window(now: datetime) -> tuple[datetime, datetime]:
+    """What a read asks for: yesterday to today + 63 (a day of margin past the Evening rule)."""
+    start = datetime.combine(now.astimezone(daytype.TZ).date() - timedelta(days=1), time(0), daytype.TZ)
+    return start, start + timedelta(days=DAYS + 5)
+
+
+def _test_error(error: Exception) -> str:
+    """The kind of a failed test read, never its text (a link may be a secret)."""
+    if isinstance(error, LookupError):
+        return "NotSet"
+    if isinstance(error, http.FetchError):
+        return type(error).__name__
+    if isinstance(error, ValueError) and "must start https" in str(error):
+        return "NotHttps"
+    return "BadAnswer"
+
+
+def test(name: str, now: datetime | None = None) -> dict:
+    """Reads one calendar of the house now and counts what it holds in the read window, before any rule filter:
+    `{at, ok, entries, from, to, error}`, from and to the first and last entry's start date (null at none), never a
+    title. Writes nothing: no plug-in row, no retry timer, no setting. KeyError for a name the house has not."""
+    now = local(now)
+    source = next((item for item in config()[0] if item["name"] == name), None)
+    if source is None:
+        raise KeyError(name)
+    answer = {"at": now.isoformat(), "ok": False, "entries": 0, "from": None, "to": None, "error": None}
+    try:
+        events = read(source, *window(now))
+        days = sorted(daytype.day_of(event, "start") for event in events)
+    except Exception as error:  # noqa: BLE001 - every failure is an answer of its own kind
+        log.warning("calendar %s test read failed: %s", name, _test_error(error))
+        return {**answer, "error": _test_error(error)}
+    return {**answer, "ok": True, "entries": len(events), "from": days[0].isoformat() if days else None,
+            "to": days[-1].isoformat() if days else None}
+
+
 def collect(now: datetime, previous: dict | None = None, house: dict | None = None) -> dict:
     """Every calendar, in the row's shape. A failing calendar keeps its events from `previous` and is listed in
     `failing`; raises when every calendar fails."""
     sources, rules, _ = config(house)
     previous = previous if usable(previous) else {}
     known = previous.get("sources") if isinstance(previous.get("sources"), dict) else {}
-    start = datetime.combine(now.astimezone(daytype.TZ).date() - timedelta(days=1), time(0), daytype.TZ)
-    end = start + timedelta(days=DAYS + 5)  # yesterday to today + 63: a day of margin past the Evening rule
+    start, end = window(now)
     row = {"from": start.date().isoformat(), "until": end.date().isoformat(), "sources": {}, "failing": [],
            "plan": fingerprint(sources, rules)}
     errors = []
