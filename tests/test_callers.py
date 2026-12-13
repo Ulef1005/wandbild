@@ -195,7 +195,7 @@ def test_a_store_that_cannot_be_written_still_authenticates(isolated_db, monkeyp
 
 
 def test_a_store_that_cannot_be_read_answers_503_not_500(isolated_db, monkeypatch):
-    def broken(token, path=None):
+    def broken(token, path=None, display_only=False):
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr(callers, "authenticate", broken)
