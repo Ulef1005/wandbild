@@ -104,7 +104,7 @@ Admin only. Body `{name, body}` as for POST. A refused body or a taken name is 4
 
 ## DELETE /api/v1/templates/{id}
 
-Admin only. Deletes a saved template. A shipped template is 409; an unknown id is 404. In one transaction every screen of every plan whose `template` is this id gets `template: "art"` (the whole-screen art) with its `blocks` removed and its `word` kept, each rewritten plan is checked with the plan check, and the row is deleted. If a rewritten plan fails the check nothing changes and the answer is 409 `{"detail": {"message", "used_by"}}`. 200 `{"id", "used_by"}`: the screens that changed, in the shape `GET /api/v1/templates/{id}` gives (plan, screen, slots, displays). The number of a deleted template is never given again.
+Admin only. Deletes a saved template. A shipped template is 409; an unknown id is 404. In one transaction every screen of every plan whose `template` is this id gets `template: "art"` (the whole-screen art) with its `blocks` removed and its `word` kept, each plan that resolved before is checked with the plan check after the rewrite, and the row is deleted. If such a plan would fail the check, or a plan's text names the id and cannot be read, nothing changes and the answer is 409 `{"detail": {"message", "used_by"}}`. A plan that was already broken for another reason is rewritten all the same and does not stop the delete. 200 `{"id", "used_by"}`: the screens that changed, in the shape `GET /api/v1/templates/{id}` gives (plan, screen, slots, displays). The number of a deleted template is never given again.
 
 ## GET /api/v1/displays
 

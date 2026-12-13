@@ -121,3 +121,41 @@ def test_a_deleted_number_is_not_given_again(client):
     first = make(client)
     client.delete(f"/api/v1/templates/{first}", headers=ADMIN)
     assert make(client) != first
+
+
+def test_a_plan_with_an_extra_key_in_its_playlist_is_still_found_and_rewritten(client):
+    template_id = make(client)
+    body = plan_using(template_id)
+    body["playlist"]["Notes"] = "keep the tree up"
+    store.put_plan("Hall", body)
+    deleted = client.delete(f"/api/v1/templates/{template_id}", headers=ADMIN).json()
+    assert [use["plan"] for use in deleted["used_by"]] == ["Hall"]
+    assert stored("Hall")["screens"]["mine-screen"]["template"] == "art"
+
+
+def test_a_plan_that_was_already_broken_does_not_stop_the_delete_but_is_rewritten(client):
+    template_id = make(client)
+    store.put_plan("Hall", plan_using(template_id))
+    with closing(store.connect()) as db, db:
+        body = stored("Hall")
+        body["screens"]["other"] = {"kind": "screen", "title": "Gone", "sources": [], "picture": None,
+                                    "template": "no-such-template", "word": "sun", "blocks": []}
+        db.execute("UPDATE playlists SET body = ? WHERE name = 'Hall'", (json.dumps(body),))
+    assert client.delete(f"/api/v1/templates/{template_id}", headers=ADMIN).status_code == 200
+    assert stored("Hall")["screens"]["mine-screen"]["template"] == "art"
+
+
+def test_a_plan_that_names_the_id_and_cannot_be_read_stops_the_delete(client):
+    template_id = make(client)
+    with closing(store.connect()) as db, db:
+        db.execute("INSERT INTO playlists(name, body) VALUES ('Torn', ?)", (f'{{"screens": {{"a": {{"template": "{template_id}"',))
+    refused = client.delete(f"/api/v1/templates/{template_id}", headers=ADMIN)
+    assert refused.status_code == 409 and refused.json()["detail"]["used_by"][0]["plan"] == "Torn"
+    assert client.get(f"/api/v1/templates/{template_id}", headers=ADMIN).status_code == 200
+
+
+def test_a_template_with_a_damaged_body_can_still_be_deleted(client):
+    template_id = make(client)
+    with closing(store.connect()) as db, db:
+        db.execute("UPDATE templates SET body = 'not json' WHERE id = ?", (int(template_id[3:]),))
+    assert client.delete(f"/api/v1/templates/{template_id}", headers=ADMIN).status_code == 200
