@@ -88,7 +88,19 @@ Changes no data of its own, apart from the caller's last-used time; it may start
 
 ## GET /api/v1/templates
 
-Admin and family. 200 `{"templates": [{"id", "art", "side", "columns"}]}`, one per template file that passes its check and is not an area template (`area`), sorted by `id`: `art` is the art's share of the screen (`1`, `3/4`, `2/3`, `1/2` or `1/3`), `side` is `left` or `right` (`null` for a whole-screen art), `columns` is the number of data columns beside it (0 to 2). `Cache-Control: no-store`. The slot plan editor lists these (#12 slice 4).
+Admin and family. 200 `{"templates": [{"id", "name", "shipped", "art", "side", "columns"}]}`: the template files that pass their check, sorted by `id` (`name` is the id, `shipped` is true), then the saved templates, oldest first (`id` is `my-<n>`, `shipped` is false). An area template (`area`) is left out. `art` is the art's share of the screen (`1`, `3/4`, `2/3`, `1/2` or `1/3`), `side` is `left` or `right` (`null` for a whole-screen art), `columns` is the number of data columns beside it (0 to 2). `Cache-Control: no-store`. The slot plan editor lists these (#12 slice 4).
+
+## POST /api/v1/templates
+
+Admin only. Body `{name, body}` and nothing else (422): `name` is 1 to 60 characters and unique whatever its case (a duplicate is 422), `body` has the keys of a template file (`art`, `side`, `columns`, `wall`) and passes the template check; a body with an `area` is 422. 201 with the template as `GET /api/v1/templates/{id}` shows it. The server mints the id `my-<n>`; the number of a deleted template is never given again.
+
+## GET /api/v1/templates/{id}
+
+Admin and family. A shipped or a saved template: `{id, name, shipped, body, used_by}`, a saved one also `created_at` and `updated_at`. `used_by` is one entry per screen that names the template: `{plan, screen, slots: [{day_type, slot}], displays: [name]}`: the plan, the screen, the slots of the plan's columns that show the screen (the next-day map of an Evening counts) and the live displays that show the plan. A plan no display shows is listed with no displays. An unknown id is 404.
+
+## PUT /api/v1/templates/{id}
+
+Admin only. Body `{name, body}` as for POST. A shipped template cannot be changed (409); an unknown id is 404; a refused body or a taken name is 422. In one transaction the row is replaced and every plan that uses the template is checked against the new body: if a plan that resolved before would not now (for example two columns to one), nothing changes and the answer is 409 `{"detail": {"message", "used_by"}}` with the entries of the plans that would break. A plan that was already broken for another reason is not counted. 200 with the template as GET shows it. A screen's picture is made from the composed page's bytes, so the next render shows the change.
 
 ## GET /api/v1/displays
 
@@ -205,6 +217,10 @@ Returns the caller behind the token: `{"name", "role", "person_id"}`. 401 for a 
 Under `/api/v1` a change only adds: a new route, a new optional field, a new allowed value. A rename, a removal or a stricter rule needs `/api/v2` or, before the first public release, a dated addendum in this file and a line in `CHANGELOG.md`. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
+
+### 2026-12-13 (#13 slice 2)
+
+Templates can be saved. Added: `POST /api/v1/templates`, `GET` and `PUT /api/v1/templates/{id}`, and the fields `name` and `shipped` on each entry of `GET /api/v1/templates`, which also lists the saved templates after the shipped ones. A screen's `template` may be a saved id `my-<n>`.
 
 ### 2026-12-13 (#14 slice 6)
 

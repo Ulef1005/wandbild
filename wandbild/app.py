@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import sqlite3
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from typing import Literal
 
@@ -317,24 +317,115 @@ def _person_answer(person: dict, token: str | None, status: int = 200) -> JSONRe
     return JSONResponse({**person, **({"token": token} if token else {})}, status_code=status, headers=NO_STORE)
 
 
+class TemplateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=60)
+    body: dict
+
+
+def _template_answer(template_id: str, name: str, body: dict, shipped: bool, used_by: list, extra: dict | None = None) -> dict:
+    return {"id": template_id, "name": name, "shipped": shipped, "body": body, "used_by": used_by, **(extra or {})}
+
+
 @app.get("/api/v1/templates", dependencies=[Depends(require_role("admin", "family"))])
 def list_templates() -> JSONResponse:
-    """The template files a screen may use (#14), each as `{id, art, side, columns}`: the art's share of the screen
-    (`1`, `3/4`, `2/3`, `1/2`, `1/3`), the side it hangs on and the number of data columns beside it. A file that
-    fails its check is left out, and so is an area template (one with an `area`), which a plan's screen cannot use."""
+    """The templates a screen may use (#14, #13), each as `{id, name, shipped, art, side, columns}`: the shipped files
+    first, sorted by id (`name` is the id), then the saved ones, oldest first. `art` is the share of the screen
+    (`1`, `3/4`, `2/3`, `1/2`, `1/3`), `side` the side it hangs on and `columns` the number of data columns beside
+    it. A file or row that fails its check is left out, and so is an area template (one with an `area`), which a plan's
+    screen cannot use."""
     found = []
     try:
         names = templates.listing()
+        saved = store.saved_templates()
     except templates.TemplateError:
         raise HTTPException(status_code=503, detail="The templates could not be read") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
     for name in names:
         try:
             shape = templates.load(name)
         except templates.TemplateError:
             continue
         if "area" not in shape:
-            found.append({"id": name, "art": shape["art"], "side": shape.get("side"), "columns": shape.get("columns", 0)})
+            found.append({"id": name, "name": name, "shipped": True, "art": shape["art"], "side": shape.get("side"),
+                          "columns": shape.get("columns", 0)})
+    for row in saved:
+        try:
+            shape = templates.check(row["body"], row["id"])
+        except templates.TemplateError:
+            continue
+        if "area" not in shape:
+            found.append({"id": row["id"], "name": row["name"], "shipped": False, "art": shape["art"],
+                          "side": shape.get("side"), "columns": shape.get("columns", 0)})
     return JSONResponse({"templates": found}, headers=NO_STORE)
+
+
+def _template_store(call, *args):
+    try:
+        return call(*args)
+    except store.TemplateBreaksPlans as error:
+        raise HTTPException(status_code=409, detail={"message": str(error), "used_by": error.used_by}) from None
+    except KeyError:
+        raise HTTPException(status_code=404, detail="no such template") from None
+    except ValueError as error:  # a body the template check refuses, an area, a name that is taken
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read or written") from None
+
+
+def _read_template(template_id: str) -> dict:
+    """One template with its `used_by`, shipped or saved; 404 for an id that is neither."""
+    try:
+        shipped = template_id in templates.listing()
+        if shipped:
+            body = templates.load(template_id)
+            row = None
+        else:
+            row = store.saved_template(template_id)
+            if row is None:
+                raise HTTPException(status_code=404, detail="no such template")
+            body = row["body"]
+        with closing(store.connect()) as connection:
+            used = store.template_use(template_id, connection)
+    except templates.TemplateError:
+        raise HTTPException(status_code=503, detail="The template could not be read") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    return _template_answer(template_id, template_id if shipped else row["name"], body, shipped, used,
+                            {} if shipped else {"created_at": row["created_at"], "updated_at": row["updated_at"]})
+
+
+@app.post("/api/v1/templates", status_code=201, dependencies=[Depends(require_role("admin"))],
+          responses={422: {"description": "a body the template check refuses, an area, or a name that is taken"}})
+def create_template(body: TemplateIn) -> JSONResponse:
+    """Save a template: `{name, body}` with the body's keys as in a template file (`art`, `side`, `columns`, `wall`).
+    The server mints the id `my-<n>`; a shipped id is never given."""
+    row = _template_store(store.add_template, body.name, body.body)
+    return JSONResponse(_read_template(row["id"]), status_code=201, headers=NO_STORE)
+
+
+@app.get("/api/v1/templates/{template_id}", dependencies=[Depends(require_role("admin", "family"))])
+def read_template(template_id: str) -> JSONResponse:
+    """One template, shipped or saved: `{id, name, shipped, body, used_by}` (a saved one also `created_at` and
+    `updated_at`). `used_by` lists where the template is used: one entry per screen with its plan, the slots that show
+    it (`{day_type, slot}`) and the displays that show the plan."""
+    return JSONResponse(_read_template(template_id), headers=NO_STORE)
+
+
+@app.put("/api/v1/templates/{template_id}", dependencies=[Depends(require_role("admin"))],
+         responses={409: {"description": "a shipped template, or a plan that uses this one would no longer resolve"}})
+def change_template(template_id: str, body: TemplateIn) -> JSONResponse:
+    """Replace a saved template's name and body. A shipped template cannot be changed (409). Every plan that uses the
+    template is checked against the new body in the same step: if one that worked before would not (for example 2
+    columns to 1), nothing changes and the answer is 409 with `used_by`."""
+    try:
+        if template_id in templates.listing():
+            raise HTTPException(status_code=409, detail="a shipped template cannot be changed")
+    except templates.TemplateError:
+        raise HTTPException(status_code=503, detail="The templates could not be read") from None
+    _template_store(store.change_template, template_id, body.name, body.body)
+    return JSONResponse(_read_template(template_id), headers=NO_STORE)
 
 
 @app.get("/api/v1/people", dependencies=[Depends(caller)])

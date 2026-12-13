@@ -434,6 +434,99 @@ def template_use(template_id: str, connection: sqlite3.Connection) -> list[dict]
     return uses
 
 
+class TemplateBreaksPlans(Exception):
+    """A change to a saved template that a plan using it would not survive; `used_by` is `template_use`'s list."""
+
+    def __init__(self, used_by: list[dict]):
+        super().__init__("a plan that uses this template would no longer resolve")
+        self.used_by = used_by
+
+
+def _saved_row(number: int, connection: sqlite3.Connection) -> dict | None:
+    row = connection.execute("SELECT id, name, body, created_at, updated_at FROM templates WHERE id = ?",
+                             (number,)).fetchone()
+    if row is None:
+        return None
+    return {"id": f"my-{row[0]}", "name": row[1], "body": json.loads(row[2]), "created_at": row[3], "updated_at": row[4]}
+
+
+def saved_template(template_id: str, path: Path | None = None) -> dict | None:
+    """One saved template as `saved_templates` lists it, or None for an id that is no saved template."""
+    from . import templates
+    if not templates.SAVED.fullmatch(template_id):
+        return None
+    with closing(connect(path)) as connection:
+        try:
+            return _saved_row(int(template_id[3:]), connection)
+        except ValueError:  # a body that is no JSON
+            return None
+
+
+def add_template(name: str, body: dict, path: Path | None = None) -> dict:
+    """Save a template under a new `my-<n>` id. ValueError for a body `templates.check` refuses, an area template, a
+    blank name or a name another saved template has (whatever its case)."""
+    from . import templates
+    name = _template_name(name)
+    templates.check(body, "template")
+    if "area" in body:
+        raise ValueError("a plug-in's own area cannot be saved as a template")
+    now = datetime.now(UTC).isoformat()
+    with closing(connect(path)) as connection, connection:
+        try:
+            cursor = connection.execute(
+                "INSERT INTO templates(name, body, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (name, json.dumps(body, sort_keys=True), now, now))
+        except sqlite3.IntegrityError:
+            raise ValueError(f"a template named {name!r} already exists") from None
+        return _saved_row(cursor.lastrowid, connection)
+
+
+def change_template(template_id: str, name: str, body: dict, path: Path | None = None) -> dict:
+    """Replace a saved template's name and body. KeyError for an id that is no saved template; ValueError as for
+    `add_template`; TemplateBreaksPlans, with the row left as it was, when a plan that resolved before would not
+    resolve now. A plan that was already broken for another reason is not counted."""
+    from . import templates
+    name = _template_name(name)
+    templates.check(body, "template")
+    if "area" in body:
+        raise ValueError("a plug-in's own area cannot be saved as a template")
+    if not templates.SAVED.fullmatch(template_id):
+        raise KeyError(template_id)
+    number = int(template_id[3:])
+    with closing(connect(path)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if _saved_row(number, connection) is None:
+            raise KeyError(template_id)
+        uses = template_use(template_id, connection)
+        plans = {}
+        for plan in {use["plan"] for use in uses}:
+            plans[plan] = json.loads(connection.execute("SELECT body FROM playlists WHERE name = ?", (plan,)).fetchone()[0])
+        before = {plan for plan, plan_body in plans.items() if _resolves(plan_body, connection)}
+        try:
+            connection.execute("UPDATE templates SET name = ?, body = ?, updated_at = ? WHERE id = ?",
+                               (name, json.dumps(body, sort_keys=True), datetime.now(UTC).isoformat(), number))
+        except sqlite3.IntegrityError:
+            raise ValueError(f"a template named {name!r} already exists") from None
+        broken = [plan for plan in before if not _resolves(plans[plan], connection)]
+        if broken:
+            raise TemplateBreaksPlans([use for use in uses if use["plan"] in broken])  # the with-block rolls back
+        return _saved_row(number, connection)
+
+
+def _resolves(plan_body: dict, connection: sqlite3.Connection) -> bool:
+    try:
+        check_playlist(plan_body, connection)
+    except ValueError:
+        return False
+    return True
+
+
+def _template_name(name: object) -> str:
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
+        raise ValueError("a template's name is 1 to 60 characters")
+    return name.strip()
+
+
 class NoSuchDisplay(Exception):
     """A display id that is not a live display."""
 
