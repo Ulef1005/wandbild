@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from . import playlist, store
+from . import config_store, playlist, store
 
 NO_ANSWER = timedelta(minutes=15)
 NO_CHECKS = timedelta(minutes=15)
@@ -315,7 +315,7 @@ def telegram_sender(token: str, chat_id: str, opener=None) -> Callable[[str], No
 
 def from_env(runner=None) -> Notifier | None:
     """TV problems only with APP_ENGINE=1, plug-in problems only with APP_PLUGINS=1: what this process runs."""
-    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    token, chat = config_store.get("TELEGRAM_BOT_TOKEN"), config_store.get("TELEGRAM_CHAT_ID")
     if not (token and chat):
         return None
     from . import engine

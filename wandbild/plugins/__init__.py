@@ -22,7 +22,6 @@ from __future__ import annotations
 import importlib
 import json
 import logging
-import os
 import pkgutil
 import threading
 from dataclasses import dataclass, field
@@ -30,7 +29,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 
-from .. import manifest, store
+from .. import config_store, manifest, store
 
 log = logging.getLogger(__name__)
 
@@ -61,8 +60,8 @@ class Plugin:
         return bool(own()) if callable(own) else True
 
     def values(self) -> dict[str, str]:
-        """Each setting's value by key: its env name's value, else its default."""
-        return {setting.key: os.environ.get(self.manifest.env_name(setting)) or setting.default
+        """Each setting's value by key: from the settings or secrets saved in the app, else its env name's value, else its default (config_store)."""
+        return {setting.key: config_store.get(self.manifest.env_name(setting)) or setting.default
                 for setting in self.manifest.settings}
 
     def secrets(self) -> list[str]:
