@@ -244,7 +244,7 @@ class Engine:
         self._unsupported = None
         self._guarded = False  # this pass's skip "normal TV" is written
         try:  # every pass ends in a check row, also when the playlist, the TV, the renderer or the store fails
-            slot = playlist.showing(body, now, self.lookup(now, weekdays=body["weekdays"]))
+            slot = playlist.showing(body, now, self.lookup(now))
             row.update(slot=slot["slot"], slot_start=slot["start"], day_type=slot["day_type"],
                        screen_expected=expected(slot))
             adapter = self.factory(tv)

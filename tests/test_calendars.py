@@ -116,7 +116,7 @@ def test_a_row_from_before_109_dates_a_failing_calendar_by_its_own_time(ha):
     assert types(date(2026, 12, 10))["Ben"] == DAY_OFF
 
 
-def test_never_read_and_ha_down_falls_back_to_the_weekday_rule(ha, caplog):
+def test_never_read_and_ha_down_falls_back_to_the_rules_alone(ha, caplog):
     ha.down = {"calendar.feiertage", "calendar.familie"}
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         types = calendars.load(NOW)
@@ -152,7 +152,7 @@ def test_a_failed_read_waits_ten_minutes(ha):
     assert store.plugin(calendars.PLUGIN)[1] == NOW + timedelta(minutes=10)
 
 
-def test_a_date_outside_the_window_uses_the_weekday_rule(ha):
+def test_a_date_outside_the_window_uses_the_rules_alone(ha):
     types = calendars.load(NOW)
     assert types(date(2027, 3, 1)) == {"Ada": SCHOOL, "Ben": SCHOOL}
 
@@ -648,7 +648,7 @@ def test_a_secret_link_never_reaches_the_log_when_every_calendar_fails(monkeypat
     assert "secret-pass" not in caplog.text and "secret-pass" not in str(failure.value)
 
 
-def test_custom_children_get_the_weekday_rule_under_their_own_names(ha, monkeypatch):
+def test_custom_children_get_the_rules_under_their_own_names(ha, monkeypatch):
     use_house(monkeypatch, {"children": ["Clara", "Max"]})
     types = calendars.load(NOW)
     assert set(types(date(2027, 6, 1))) == {"Clara", "Max"}  # outside the window: the weekday rule
@@ -664,7 +664,7 @@ def test_a_malformed_plan_is_refused_and_never_stops_the_runner(plan, monkeypatc
         calendars.config()
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         configured = calendars.configured()
-        types = calendars.lookup(None, calendars.DEFAULT_WEEKDAYS)(date(2026, 12, 12))
+        types = calendars.lookup(None)(date(2026, 12, 12))
     assert types == {"Ada": WEEKEND, "Ben": WEEKEND}
     assert configured is False
 
@@ -693,15 +693,14 @@ def test_a_plan_calendar_missing_from_the_row_is_read_again(ha, monkeypatch):
 # --- #11 review round 2 --------------------------------------------------------------------------------------
 
 
-def test_a_calendar_that_never_answered_gives_the_weekday_rule_not_no_holidays(ha):
+def test_a_calendar_that_never_answered_gives_the_rules_alone_not_no_holidays(ha):
     ha.down = {"calendar.familie"}
-    weekdays = ["School day"] * 4 + ["Free day"] * 3  # Friday free in the playlist's table
-    types = calendars.load(NOW, weekdays=weekdays)
+    types = calendars.load(NOW)
     data = store.plugin(calendars.PLUGIN)[0]
     assert data["failing"] == ["familie"] and "familie" not in data and data["feiertage"]
-    assert types(date(2026, 12, 11)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # the table, not "no holidays"
+    assert types(date(2026, 12, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # the weekend rule, not "no holidays"
     assert types(date(2026, 12, 8)) == {"Ada": daytype.PUBLIC_HOLIDAY, "Ben": daytype.PUBLIC_HOLIDAY}  # feiertage holds
-    assert types(date(2026, 12, 9)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # the table's School day
+    assert types(date(2026, 12, 9)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # no rule matched: a school day
     assert calendars.covers(data, date(2026, 12, 8), calendars.DEFAULT_SOURCES)
 
 
@@ -709,10 +708,10 @@ def test_a_failing_calendar_s_old_events_cover_only_their_own_window(ha):
     calendars.load(NOW)
     ha.down = {"calendar.familie"}
     later = NOW + timedelta(days=3)
-    types = calendars.load(later, weekdays=["School day"] * 4 + ["Free day"] * 3)
+    types = calendars.load(later)
     data = store.plugin(calendars.PLUGIN)[0]
     assert data["sources"]["familie"]["until"] == "2027-02-11" and data["until"] == "2027-02-14"
-    assert types(date(2027, 2, 12)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # past familie's window: the table
+    assert types(date(2027, 2, 13)) == {"Ada": WEEKEND, "Ben": WEEKEND}  # past familie's window: the rules alone
 
 
 def test_a_rule_change_reads_a_fresh_row_again(ha, monkeypatch):
@@ -803,7 +802,7 @@ def test_a_calendar_no_rule_reads_never_changes_a_day_type(ha, monkeypatch):
     plan = {"calendars": [*calendars.DEFAULT_SOURCES, {"name": "urlaub", "kind": "ha", "entity": "calendar.urlaub"}]}
     use_house(monkeypatch, plan)
     ha.down = {"calendar.urlaub"}
-    types = calendars.load(NOW, weekdays=["School day"] * 4 + ["Free day"] * 3)
+    types = calendars.load(NOW)
     assert types(date(2026, 12, 11)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # a covered Friday, no rule matched
 
 

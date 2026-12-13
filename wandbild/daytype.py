@@ -186,10 +186,11 @@ def house(types: dict) -> str:
     return FREE_DAY
 
 
-def weekday_lookup(weekdays: list[str], school_day_name: str = "School day", children=CHILDREN) -> Lookup:
-    """The fallback with no calendar data: the playlist's weekday rule for every child."""
+def rules_lookup(rules=DEFAULT_RULES, children=CHILDREN) -> Lookup:
+    """The fallback with no calendar data: the rules alone, so the rules without a calendar (the weekend) hold and
+    every other day is a school day (#11)."""
     def types(day: date) -> dict:
-        return dict.fromkeys(children, SCHOOL if weekdays[day.weekday()] == school_day_name else WEEKEND)
+        return resolve(day, {}, rules, children)
     return types
 
 

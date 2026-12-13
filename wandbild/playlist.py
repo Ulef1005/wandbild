@@ -49,8 +49,8 @@ SCHOOL_DAY, FREE_DAY = "School day", "Free day"
 
 
 def _lookup(sample: dict, lookup: daytype.Lookup | None) -> daytype.Lookup:
-    """The children's day types: from the calendars when given, else the playlist's weekday rule."""
-    return lookup or daytype.weekday_lookup(sample["weekdays"], SCHOOL_DAY)
+    """The children's day types: from the calendars when given, else the default rules alone."""
+    return lookup or daytype.rules_lookup()
 
 
 def day_type(sample: dict, day: date, lookup: daytype.Lookup | None = None) -> str:

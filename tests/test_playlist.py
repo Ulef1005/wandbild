@@ -108,15 +108,15 @@ def test_other_hours_are_refused():
 def test_sample_holds_both_day_types_with_five_slots():
     slots = [s["slot"] for s in SAMPLE["slots"]]
     assert slots == ["Early", "Day", "Afternoon", "Evening", "Night"]
-    assert SAMPLE["weekdays"] == ["School day"] * 5 + ["Free day"] * 2
-    assert set(SAMPLE["playlist"]) == set(SAMPLE["weekdays"])
+    day_types = {"School day", "Free day"}
+    assert set(SAMPLE["playlist"]) == day_types
     used = set()
     for row in SAMPLE["playlist"].values():
         assert list(row) == slots
         for value in row.values():
             ids = value.values() if isinstance(value, dict) else [value]
             if isinstance(value, dict):
-                assert set(value) == set(SAMPLE["weekdays"])
+                assert set(value) == day_types
             for screen_id in ids:
                 assert screen_id in SAMPLE["screens"]
                 used.add(screen_id)
@@ -187,7 +187,7 @@ def test_both_children_off_is_a_free_day():
 def test_the_evening_before_a_day_both_are_off_is_art_mode():
     types = lookup_with({"2026-12-10": {"Ada": "public-holiday", "Ben": "public-holiday"}})
     assert playlist.showing(SAMPLE, at(19), types)["screen"] == "art-mode"
-    assert playlist.showing(SAMPLE, at(19))["screen"] == "tomorrow"  # without calendars: the weekday rule
+    assert playlist.showing(SAMPLE, at(19))["screen"] == "tomorrow"  # without calendars: the rules alone
 
 
 def test_timeline_carries_the_children():

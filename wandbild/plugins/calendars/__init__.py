@@ -11,7 +11,7 @@ shown, and a row may be used up to 6 hours after midnight), plus `sources` (each
 error) and `failing` (the calendars whose last read failed). A failing calendar keeps its last good events; when
 every calendar fails nothing is written, so a failed read never replaces good data with nothing. Data older
 than 6 hours is read again on use; after a failure the next try waits 10 minutes. When no calendar is set up
-nothing is read, and days without data fall back to the playlist's weekday rule.
+nothing is read, and days without data fall back to the rules alone.
 
 It is also a plug-in: with APP_PLUGINS=1 the runner reads it every 6 hours as well, through fetch(), and its
 data counts as old after 12. `wandbild.calendars` is this module under its old name.
@@ -48,7 +48,6 @@ RETRY = timedelta(minutes=10)
 DAYS = 60
 READ_TIMEOUT = 30  # seconds per calendar, the whole answer; the family calendar took 7.5 to 10 s live (2026-12-09)
 WAIT = False  # the read runs beside the request; tests set True to read in the call
-DEFAULT_WEEKDAYS = ["School day"] * 5 + ["Free day"] * 2
 
 # The plug-in: the runner's reads, beside the reads on use below. plugin.json holds the interval (FRESH) and the
 # timeout, which is READ_ALL (a test keeps them equal).
@@ -346,7 +345,7 @@ def collect(now: datetime, previous: dict | None = None, house: dict | None = No
             old = previous.get(name)
             had = had or isinstance(old, list)
             if isinstance(old, list):
-                row[name] = old  # a calendar that never answered has no key: lookup() then uses the weekday rule
+                row[name] = old  # a calendar that never answered has no key: lookup() then uses the rules alone
             before = known.get(name) if isinstance(known.get(name), dict) else {}
             fetched = before.get("fetched_at") if before else (previous.get("fetched_at") if old is not None else None)
             row["sources"][name] = {"fetched_at": fetched, "error": _kind(error)}
@@ -410,7 +409,7 @@ def refresh(now: datetime) -> bool:
 
 def _record(failure: CalendarsDown, before, now: datetime) -> None:
     """Store the failing calendars: the last good events with their own time, or, with none, a row without events,
-    which lookup() reads as the weekday rule."""
+    which lookup() reads as the rules alone."""
     try:
         store.save_plugin(PLUGIN, failure.row, before[1] if failure.old and before else now)
     except Exception as error:  # noqa: BLE001
@@ -457,22 +456,22 @@ def present(data, sources, day: date, read: set | None = None) -> tuple[dict, bo
 
 
 def covers(data, day: date, sources) -> bool:
-    """Whether lookup() reads this day from the calendars rather than the weekday rule (/daytypes' source)."""
+    """Whether lookup() reads this day from the calendars rather than the rules alone (/daytypes' source)."""
     return usable(data) and data["from"] <= day.isoformat() < data["until"] and bool(present(data, sources, day)[0])
 
 
-def lookup(data: dict | None, weekdays: list[str], house: dict | None = None) -> daytype.Lookup:
+def lookup(data: dict | None, house: dict | None = None) -> daytype.Lookup:
     try:
         sources, rules, kids = config(house)
         data = data if usable(data) else None
-    except Exception as error:  # noqa: BLE001 - a bad plan: the weekday rule, never a failed preview
-        log.warning("calendar rules not usable, weekday rule used: %s: %s", type(error).__name__, error)
-        data = None
+    except Exception as error:  # noqa: BLE001 - bad rules: the default rules, never a failed preview
+        log.warning("calendar rules not usable, the default rules used: %s: %s", type(error).__name__, error)
+        data, sources, rules = None, (), daytype.DEFAULT_RULES
         try:
             kids = children()
         except Exception:  # noqa: BLE001 - People unreadable too: no child has a type
             kids = ()
-    fallback = daytype.weekday_lookup(weekdays, children=kids)
+    fallback = daytype.rules_lookup(rules, kids)
 
     def types(day: date) -> dict:
         if data and data["from"] <= day.isoformat() < data["until"]:
@@ -480,7 +479,7 @@ def lookup(data: dict | None, weekdays: list[str], house: dict | None = None) ->
                 found, missing = present(data, sources, day, {rule["calendar"] for rule in rules if "calendar" in rule})
                 if not missing:
                     return daytype.resolve(day, found, rules, kids)
-                # a calendar without events for this day: what the others say holds, the rest is the weekday table
+                # a calendar without events for this day: what the others say holds, the rest is the rules alone
                 table = fallback(day)
                 return {child: kind or table[child]
                         for child, kind in daytype.resolve(day, found, rules, kids, default=None).items()}
@@ -490,7 +489,7 @@ def lookup(data: dict | None, weekdays: list[str], house: dict | None = None) ->
     return types
 
 
-def load(now: datetime | None = None, weekdays: list[str] | None = None) -> daytype.Lookup:
+def load(now: datetime | None = None) -> daytype.Lookup:
     """The day types for any date from the stored calendars. When they are older than 6 hours they are read
     again in a thread of their own, so a request never waits for Home Assistant: it gets the data there is,
     and the next request gets the new data."""
@@ -510,7 +509,7 @@ def load(now: datetime | None = None, weekdays: list[str] | None = None) -> dayt
                 _last_failure = now
                 _reading.release()
                 log.warning("calendar read not started, last good data kept: %s: %s", type(error).__name__, error)
-    return lookup(row[0] if row else None, weekdays or DEFAULT_WEEKDAYS)
+    return lookup(row[0] if row else None)
 
 
 def _incomplete(data) -> bool:
@@ -546,6 +545,6 @@ def stored() -> tuple[dict, datetime] | None:
     """The stored row; a row that cannot be read counts as none, and says so in the log."""
     try:
         return store.plugin(PLUGIN)
-    except Exception as error:  # noqa: BLE001 - the preview still answers, with the weekday rule
+    except Exception as error:  # noqa: BLE001 - the preview still answers, with the rules alone
         log.warning("calendar data cannot be read: %s: %s", type(error).__name__, error)
         return None

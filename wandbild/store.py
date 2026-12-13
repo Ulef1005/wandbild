@@ -230,7 +230,7 @@ def health() -> int:
 
 # --- TVs and playlists -------------------------------------------------------------------------------------------
 
-PLAYLIST_KEYS = ("weekdays", "slots", "screens", "playlist")
+PLAYLIST_KEYS = ("slots", "screens", "playlist")  # a stored plan may still carry `weekdays`: tolerated, not read
 TV_FIELDS = ("address", "model", "adapter", "resolution")
 
 
@@ -259,8 +259,6 @@ def check_playlist(body: dict) -> None:
         raise ValueError(f"playlist lacks {', '.join(missing)}")
     monday = date(2026, 1, 5)
     try:
-        if len(body["weekdays"]) != 7:
-            raise ValueError("playlist needs seven weekdays")
         starts = [start for _, start in playlist._starts(body, monday)]
         if not starts or starts != sorted(set(starts)):
             raise ValueError("slots need distinct start times in ascending order")

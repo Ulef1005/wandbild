@@ -178,7 +178,7 @@ Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first d
                 "error": "OSError", "failing": true}]}
 ```
 
-A child's type is one of `school`, `weekend`, `public-holiday`, `school-holidays`, `day-off`. `house` is the TV's: `School day` when one child has school, else the first of `Public holiday`, `School holidays`, `Day off` that any child has, else `Free day`. `source` is `weekdays` for a day the stored calendars do not cover (the playlist's weekday rule). Per calendar: `ready` (its env is set), its own `fetched_at`, the kind of its last `error` and whether it is `failing` (it keeps its last good events).
+A child's type is one of `school`, `weekend`, `public-holiday`, `school-holidays`, `day-off`. `house` is the TV's: `School day` when one child has school, else the first of `Public holiday`, `School holidays`, `Day off` that any child has, else `Free day`. `source` is `rules` for a day the stored calendars do not cover (the rules alone). Per calendar: `ready` (its env is set), its own `fetched_at`, the kind of its last `error` and whether it is `failing` (it keeps its last good events).
 
 ## GET /api/v1/me
 
@@ -189,6 +189,10 @@ Returns the caller behind the token: `{"name", "role", "person_id"}`. 401 for a 
 Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
+
+### 2026-12-13 (#11 slice 4)
+
+A plan has no weekday table: `weekdays` is neither required nor read (a stored plan that still has it is accepted). A day no calendar covers resolves by the rules alone, so an uncovered Saturday or Sunday is a Free day and any other uncovered day is a School day for a child. In `GET /daytypes`, `source` is `calendar` or `rules` (it was `weekdays`).
 
 ### 2026-12-13 (#11 slice 2)
 
