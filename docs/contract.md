@@ -77,7 +77,13 @@ Read-only. Query: `source` and `day` as above. 200 `image/jpeg`, 1920 × 3240: e
 
 ## GET /api/v1/displays/{id}/picture
 
-Query: `content_id` (required for now; #52 makes it optional, and without it the route returns the selected picture). Our rendered JPEG for that content id, from APP_STATE/pictures; any other id, or a file outside that folder, is 404. The TV is never asked for a thumbnail.
+Query: `content_id` (optional). Our rendered JPEG, from APP_STATE/pictures; the TV is never asked for a thumbnail.
+
+- With `content_id`, for a user caller: that picture (the bar's thumbnail); any other id, or a file outside that folder, is 404.
+- Without it, or with a display token: the picture the display shows now, the newest successful `select` row of its log; 404 before the first one. The answer has an `ETag` (the picture's sha256, quoted), `Cache-Control: no-cache, private` and `Referrer-Policy: no-referrer`. A request whose `If-None-Match` names that ETag gets 304 with an empty body.
+- Who: any user caller's bearer token, or the display token of exactly this display, as a bearer or as `?token=` (for a screen that cannot send a header). This is the only route that takes `?token=`, and only a display token counts there; on every other route a query token is ignored, so the call is 401. A display token of another display is 403; no valid token is 401, also for a request that would be 304.
+- A fetch with a display token is the screen's check-in: the display's state reads from it (`unknown` after 60 s without one). A user caller's fetch is not.
+- Log lines never hold a query string (a filter on `uvicorn.access` and `wandbild.access`).
 
 ## GET /api/v1/daytypes
 

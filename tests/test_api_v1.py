@@ -44,9 +44,9 @@ def test_a_display_caller_gets_403_on_the_read_routes(isolated_db):
             connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('Living', 'a', 'm', 'x', 'r')")
         token = callers.add("living", "display", tv_id=1)
         header = {"Authorization": f"Bearer {token}"}
-        for path in ("/api/v1/displays", "/api/v1/preview", "/api/v1/daytypes", "/api/v1/health",
-                     "/api/v1/displays/1/picture?content_id=X"):
+        for path in ("/api/v1/displays", "/api/v1/preview", "/api/v1/daytypes", "/api/v1/health"):
             assert client.get(path, headers=header).status_code == 403, path
+        assert client.get("/api/v1/displays/2/picture", headers=header).status_code == 403  # another display's picture
 
 
 def test_displays_carry_the_reason_and_build_the_picture_url_in_one_place(isolated_db):

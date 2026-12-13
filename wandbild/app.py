@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, notice, playlist, plugins, render, store
+from . import __version__, calendars, callers, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, playlist, plugins, render, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -152,14 +152,15 @@ async def home_network_only(request: Request, call_next):
     return await call_next(request)
 
 
-def _authenticate(token: str) -> callers.Caller | None:
+def _authenticate(token: str, display_only: bool = False) -> callers.Caller | None:
     try:
-        return callers.authenticate(token)
+        return callers.authenticate(token, display_only=display_only)
     except sqlite3.Error as error:  # a locked, read-only or unmigrated store: no answer is better than a wrong one
         log.warning("callers cannot be read: %s", type(error).__name__)
         raise HTTPException(status_code=503, detail="The caller store cannot be read") from None
 
 
+logfilter.install()  # no query string in any log line
 access = logging.getLogger("wandbild.access")
 access.setLevel(logging.INFO)  # the root logger is not configured: a write line needs its own level (run.py gives it a handler)  # one line per write: who, what, the answer; never a token or a query
 
@@ -260,13 +261,60 @@ def displays_status(at: datetime | None = None):
     return {"displays": result}
 
 
-@app.get("/api/v1/displays/{tv_id}/picture", dependencies=[Depends(caller)])
-def display_picture(tv_id: int, content_id: str):
-    """Our rendered picture with this content id, as the bar's thumbnail; never asks the TV for one."""
-    file = store.picture_file(tv_id, content_id)
-    if file is None:
-        raise HTTPException(status_code=404, detail="no such picture of ours")
-    return FileResponse(file, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+def picture_access(tv_id: int, request: Request, token: str | None = None,
+                   credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> callers.Caller:
+    """Who may fetch a display's picture: any bearer token of a user caller, or a display token of exactly this
+    display. This is the one route that also takes `?token=` (a screen that cannot send a header), and there only
+    a display token counts. A display token of another display is 403, no valid token 401."""
+    if credentials:
+        found = _authenticate(credentials.credentials)
+    else:
+        found = _authenticate(token, display_only=True) if token else None  # a user's token in an address would end
+        #                                                                    up in histories and logs: never accepted
+    request.state.caller_name = found.name if found else None
+    if found is None:
+        raise HTTPException(status_code=401, detail="Invalid bearer token", headers={"WWW-Authenticate": "Bearer"})
+    if found.role == "display" and found.tv_id != tv_id:
+        raise HTTPException(status_code=403, detail="A display token reaches only its own screen")
+    return found
+
+
+def _etag(sha: str) -> str:
+    return f'"{sha}"'
+
+
+def _matches(headers: list[str], etag: str) -> bool:
+    return any(part.strip().removeprefix("W/") in (etag, "*") for header in headers for part in header.split(","))
+
+
+@app.get("/api/v1/displays/{tv_id}/picture")
+def display_picture(tv_id: int, request: Request, content_id: str | None = None,
+                    found: callers.Caller = Depends(picture_access)):
+    """A picture of ours. With `content_id` (a user caller): that one, as the bar's thumbnail. Without it, or from
+    a display's own token: the picture the display shows now, the newest successful select, with an ETag (its
+    sha256) and 304 for a screen that already holds it. A display token's fetch is the screen's check-in. The TV is
+    never asked for a picture."""
+    headers = {"Referrer-Policy": "no-referrer"}
+    screen = found.role == "display"
+    if content_id is not None and not screen:
+        file = store.picture_file(tv_id, content_id)
+        if file is None:
+            raise HTTPException(status_code=404, detail="no such picture of ours")
+        return FileResponse(file, media_type="image/jpeg", headers={**headers, "Cache-Control": "private, max-age=3600"})
+    current = (store.selected(tv_id) or [None])[0]
+    file = store.picture_file(tv_id, current) if current else None
+    sha = store.picture_sha(tv_id, current) if file else None
+    if screen:  # every display fetch is a check-in, also one that finds nothing to show (the screen holds nothing)
+        kind = displays.known().get(store.display_adapter(tv_id) or "")
+        check_in = getattr(kind.module, "check_in", None) if kind else None
+        if check_in:
+            check_in(tv_id, current if file and sha else None)
+    if file is None or not sha:  # never cached: the screen polls this address until the first picture exists
+        raise HTTPException(status_code=404, detail="no picture selected yet", headers={"Cache-Control": "no-store"})
+    headers |= {"Cache-Control": "no-cache, private", "ETag": _etag(sha)}
+    if _matches(request.headers.getlist("if-none-match"), headers["ETag"]):
+        return Response(status_code=304, headers=headers)
+    return FileResponse(file, media_type="image/jpeg", headers=headers)
 
 
 class NewDisplay(BaseModel):

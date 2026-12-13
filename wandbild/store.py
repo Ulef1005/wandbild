@@ -356,6 +356,20 @@ def selected(tv_id: int, count: int = 1, path: Path | None = None) -> list[str]:
     return found
 
 
+def display_adapter(tv_id: int, path: Path | None = None) -> str | None:
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT adapter FROM tvs WHERE id=?", (tv_id,)).fetchone()
+    return row[0] if row else None
+
+
+def picture_sha(tv_id: int, content_id: str, path: Path | None = None) -> str | None:
+    """The sha256 of the bytes of one of our pictures: the ETag of a pull display's picture."""
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT sha256 FROM pictures WHERE tv_id=? AND content_id=? ORDER BY id DESC",
+                                 (tv_id, content_id)).fetchone()
+    return row[0] if row else None
+
+
 def screen_of(tv_id: int, content_id: str | None, path: Path | None = None) -> str | None:
     """The screen id of one of our pictures (deleted or not), or None for an id we never uploaded."""
     if not content_id:
