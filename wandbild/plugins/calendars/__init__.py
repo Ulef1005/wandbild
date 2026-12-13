@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, time, timedelta
 
-from ... import config_store, daytype, store
+from ... import config_store, daytype, people, store
 from .. import http
 
 log = logging.getLogger("wandbild.calendars")
@@ -95,27 +95,45 @@ def check_sources(sources) -> None:
             raise ValueError(f"calendar {name}: user_env and password_env go together")
 
 
-def config(plan: dict | None = None) -> tuple[tuple, tuple, tuple]:
-    """(calendars, rules, children) from the stored plan, each checked; the default for a key the plan does not have."""
-    if plan is None:
+def children() -> tuple:
+    """The children of the household: the people of kind child, in the order they were added (#11). With none, no
+    child has a day type and every day is a free day."""
+    names = []
+    for person in people.listing():
+        if person["kind"] == "child" and person["name"] not in names:
+            names.append(person["name"])
+    return tuple(names)
+
+
+def config(house: dict | None = None) -> tuple[tuple, tuple, tuple]:
+    """(calendars, rules, children), each checked. The calendars and rules are the house's, from the store (one row,
+    the defaults for a key it does not have); the children come from People. A key `children` in `house` is for tests."""
+    if house is None:
         try:
-            plan = store.preview_playlist() or {}
-        except Exception as error:  # noqa: BLE001 - no plan readable: the default configuration
-            log.warning("plan not read, default calendars used: %s", type(error).__name__)
-            plan = {}
-    if not isinstance(plan, dict):
-        raise ValueError("the plan is not an object")
+            house = store.house_rules()
+        except Exception as error:  # noqa: BLE001 - no row readable: the default configuration
+            log.warning("day-type rules not read, defaults used: %s", type(error).__name__)
+            house = {}
+    if not isinstance(house, dict):
+        raise ValueError("the day-type rules are not an object")
     for key in ("calendars", "rules", "children"):
-        if plan.get(key) is not None and not isinstance(plan[key], list):
+        if house.get(key) is not None and not isinstance(house[key], list):
             raise ValueError(f"{key}: a list is required")
-    sources = tuple(plan.get("calendars") or DEFAULT_SOURCES)
-    rules = tuple(plan.get("rules") or daytype.DEFAULT_RULES)
-    children = tuple(plan.get("children") or daytype.CHILDREN)
+    sources = tuple(house.get("calendars") or DEFAULT_SOURCES)
+    rules = tuple(house.get("rules") or daytype.DEFAULT_RULES)
+    if house.get("children") is not None:
+        kids = tuple(house["children"])
+    else:
+        try:
+            kids = children()
+        except Exception as error:  # noqa: BLE001 - People unreadable: no child has a type, the rules still check
+            log.warning("people not read, no children: %s", type(error).__name__)
+            kids = ()
     check_sources(sources)
     daytype.check_rules(rules, {source["name"] for source in sources})
-    if not all(isinstance(child, str) and child.strip() for child in children) or len(set(children)) != len(children):
+    if not all(isinstance(child, str) and child.strip() for child in kids) or len(set(kids)) != len(kids):
         raise ValueError("children: a list of different names is required")
-    return sources, rules, children
+    return sources, rules, kids
 
 
 def ready(source: dict) -> bool:
@@ -303,10 +321,10 @@ class CalendarsDown(Exception):
         self.old = old  # the row holds the last good events: store it with their time, not now
 
 
-def collect(now: datetime, previous: dict | None = None, plan: dict | None = None) -> dict:
+def collect(now: datetime, previous: dict | None = None, house: dict | None = None) -> dict:
     """Every calendar, in the row's shape. A failing calendar keeps its events from `previous` and is listed in
     `failing`; raises when every calendar fails."""
-    sources, rules, _ = config(plan)
+    sources, rules, _ = config(house)
     previous = previous if usable(previous) else {}
     known = previous.get("sources") if isinstance(previous.get("sources"), dict) else {}
     start = datetime.combine(now.astimezone(daytype.TZ).date() - timedelta(days=1), time(0), daytype.TZ)
@@ -441,25 +459,29 @@ def covers(data, day: date, sources) -> bool:
     return usable(data) and data["from"] <= day.isoformat() < data["until"] and bool(present(data, sources, day)[0])
 
 
-def lookup(data: dict | None, weekdays: list[str], plan: dict | None = None) -> daytype.Lookup:
+def lookup(data: dict | None, weekdays: list[str], house: dict | None = None) -> daytype.Lookup:
     try:
-        sources, rules, children = config(plan)
+        sources, rules, kids = config(house)
         data = data if usable(data) else None
     except Exception as error:  # noqa: BLE001 - a bad plan: the weekday rule, never a failed preview
         log.warning("calendar rules not usable, weekday rule used: %s: %s", type(error).__name__, error)
-        data, children = None, daytype.CHILDREN
-    fallback = daytype.weekday_lookup(weekdays, children=children)
+        data = None
+        try:
+            kids = children()
+        except Exception:  # noqa: BLE001 - People unreadable too: no child has a type
+            kids = ()
+    fallback = daytype.weekday_lookup(weekdays, children=kids)
 
     def types(day: date) -> dict:
         if data and data["from"] <= day.isoformat() < data["until"]:
             try:
                 found, missing = present(data, sources, day, {rule["calendar"] for rule in rules if "calendar" in rule})
                 if not missing:
-                    return daytype.resolve(day, found, rules, children)
+                    return daytype.resolve(day, found, rules, kids)
                 # a calendar without events for this day: what the others say holds, the rest is the weekday table
                 table = fallback(day)
                 return {child: kind or table[child]
-                        for child, kind in daytype.resolve(day, found, rules, children, default=None).items()}
+                        for child, kind in daytype.resolve(day, found, rules, kids, default=None).items()}
             except Exception as error:  # noqa: BLE001 - a stored event the rule cannot read
                 log.warning("stored calendar data cannot be used: %s: %s", type(error).__name__, error)
         return fallback(day)

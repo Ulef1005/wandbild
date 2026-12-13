@@ -24,6 +24,12 @@ EVENTS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def household(monkeypatch):
+    """The sample household: two children in People, unless a test sets its own."""
+    monkeypatch.setattr(calendars, "children", lambda: daytype.CHILDREN)
+
+
 @pytest.fixture
 def ha(monkeypatch):
     """Home Assistant configured, the fetch stubbed; `ha.down` makes one calendar fail."""
@@ -296,7 +302,7 @@ def test_an_extreme_stored_time_falls_back(ha, monkeypatch, caplog):
     far = {"start": {"dateTime": "9999-12-31T23:30:00+00:00"}, "end": {"dateTime": "9999-12-31T23:45:00+00:00"},
            "summary": "Schulfrei (Ben)"}
     plan = {"rules": [{"type": "day-off", "calendar": "familie", "words": ["schulfrei"], "all_day": False}, {"type": "weekend", "weekdays": [6, 7]}]}
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     store.save_plugin(calendars.PLUGIN, {"from": "2026-12-08", "until": "2027-02-10", "feiertage": [], "familie": [far]}, NOW)
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         assert calendars.load(NOW)(date(2026, 12, 10)) == {"Ada": SCHOOL, "Ben": SCHOOL}
@@ -389,7 +395,7 @@ ICAL_PLAN = {"calendars": [{"name": "schule", "kind": "ical", "url_env": "WANDBI
 def test_an_ical_only_plan_counts_as_configured(monkeypatch):
     monkeypatch.delenv("HA_URL", raising=False)
     monkeypatch.delenv("HA_LONG_LIVED_TOKEN", raising=False)
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: ICAL_PLAN)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: ICAL_PLAN)
     assert not calendars.configured()
     monkeypatch.setenv("WANDBILD_CAL_SCHULE", "https://example.invalid/school.ics")
     assert calendars.configured()
@@ -417,7 +423,7 @@ def test_a_calendar_the_plugin_cannot_read_is_refused(source, message):
 
 def test_a_plan_with_a_bad_calendar_is_not_configured_and_says_why(monkeypatch, caplog):
     bad = dict(ICAL_PLAN, calendars=[{"name": "schule", "kind": "ical", "url_env": "HA_URL"}])
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: bad)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: bad)
     monkeypatch.setenv("HA_URL", "http://ha.invalid")
     with caplog.at_level(logging.WARNING, logger="wandbild.calendars"):
         assert not calendars.configured()
@@ -454,7 +460,7 @@ def test_the_plan_names_the_calendars_rules_and_children(ha, monkeypatch):
             "rules": [{"type": "day-off", "calendar": "ferien", "words": ["schulfrei"], "child": True},
                       {"type": "weekend", "weekdays": [6, 7]}],
             "children": ["Ben"]}
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     types = calendars.load(NOW)
     assert types(date(2026, 12, 10)) == {"Ben": DAY_OFF}
     assert types(date(2026, 12, 12)) == {"Ben": WEEKEND}
@@ -503,7 +509,7 @@ def test_an_ical_plan_reads_the_link_and_resolves_its_children(monkeypatch):
     plan = {"calendars": [{"name": "schule", "kind": "ical", "url_env": "WANDBILD_CAL_SCHULE"}],
             "rules": [{"type": "day-off", "calendar": "schule", "words": ["schulfrei"], "child": True}, {"type": "weekend", "weekdays": [6, 7]}],
             "children": ["Clara", "Max"]}
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     monkeypatch.setenv("WANDBILD_CAL_SCHULE", "https://calendar.invalid/secret-token/basic.ics")
     seen = []
     monkeypatch.setattr(calendars.OPENER, "open", lambda request, timeout: seen.append(request) or Answer(ICS.encode()))
@@ -520,7 +526,7 @@ def test_an_http_link_is_refused_and_its_url_is_never_logged(monkeypatch, caplog
     monkeypatch.setattr(calendars, "_last_failure", None)
     monkeypatch.setattr(calendars, "WAIT", True)
     plan = {"calendars": [*calendars.DEFAULT_SOURCES, {"name": "schule", "kind": "ical", "url_env": "WANDBILD_CAL_SCHULE"}]}
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     monkeypatch.setenv("WANDBILD_CAL_SCHULE", "http://calendar.invalid/secret-token.ics")
     monkeypatch.delenv("HA_URL", raising=False)
     monkeypatch.setattr(calendars.OPENER, "open", lambda request, timeout: pytest.fail("no request in clear"))
@@ -618,7 +624,7 @@ def test_a_secret_link_never_reaches_the_log_when_every_calendar_fails(monkeypat
     monkeypatch.setattr(calendars, "WAIT", True)
     plan = {"calendars": [{"name": "schule", "kind": "ical", "url_env": "WANDBILD_CAL_SCHULE"}],
             "rules": [{"type": "day-off", "calendar": "schule"}, {"type": "weekend", "weekdays": [6, 7]}]}
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     monkeypatch.setenv("WANDBILD_CAL_SCHULE", "https://user:secret-pass@calendar.invalid/x.ics")
 
     def leaky(request, timeout):
@@ -632,7 +638,7 @@ def test_a_secret_link_never_reaches_the_log_when_every_calendar_fails(monkeypat
 
 
 def test_custom_children_get_the_weekday_rule_under_their_own_names(ha, monkeypatch):
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: {"children": ["Clara", "Max"]})
+    monkeypatch.setattr(store, "house_rules", lambda path=None: {"children": ["Clara", "Max"]})
     types = calendars.load(NOW)
     assert set(types(date(2027, 6, 1))) == {"Clara", "Max"}  # outside the window: the weekday rule
     assert set(types(date(2026, 12, 10))) == {"Clara", "Max"}
@@ -641,7 +647,7 @@ def test_custom_children_get_the_weekday_rule_under_their_own_names(ha, monkeypa
 @pytest.mark.parametrize("plan", [{"children": "Clara"}, {"children": 2}, {"rules": True}, {"calendars": {}},
                                   {"children": ["Clara", "Clara"]}])
 def test_a_malformed_plan_is_refused_and_never_stops_the_runner(plan, monkeypatch, caplog):
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     monkeypatch.setenv("HA_URL", "http://ha.invalid")
     monkeypatch.setenv("HA_LONG_LIVED_TOKEN", "x")
     with pytest.raises(ValueError):
@@ -665,7 +671,7 @@ def test_a_minutely_entry_fails_the_calendar_not_the_app(monkeypatch):
 def test_a_plan_calendar_missing_from_the_row_is_read_again(ha, monkeypatch):
     calendars.load(NOW)
     plan = {"calendars": [*calendars.DEFAULT_SOURCES, {"name": "schule", "kind": "ha", "entity": "calendar.schule"}]}
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     EVENTS["calendar.schule"] = []
     try:
         calendars.load(NOW + timedelta(minutes=1))
@@ -706,7 +712,7 @@ def test_a_rule_change_reads_a_fresh_row_again(ha, monkeypatch):
     assert len(ha.calls) == calls  # fresh and the same plan: no read
     rules = [dict(rule) for rule in daytype.DEFAULT_RULES]
     rules[1]["words"] = ["ferien", "urlaub"]
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: {"rules": rules})
+    monkeypatch.setattr(store, "house_rules", lambda path=None: {"rules": rules})
     calendars.load(NOW + timedelta(minutes=2))
     assert len(ha.calls) == calls + 2
 
@@ -785,7 +791,7 @@ def test_an_answer_that_is_no_calendar_fails_instead_of_storing_nothing(monkeypa
 
 def test_a_calendar_no_rule_reads_never_changes_a_day_type(ha, monkeypatch):
     plan = {"calendars": [*calendars.DEFAULT_SOURCES, {"name": "urlaub", "kind": "ha", "entity": "calendar.urlaub"}]}
-    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    monkeypatch.setattr(store, "house_rules", lambda path=None: plan)
     ha.down = {"calendar.urlaub"}
     types = calendars.load(NOW, weekdays=["School day"] * 4 + ["Free day"] * 3)
     assert types(date(2026, 12, 11)) == {"Ada": SCHOOL, "Ben": SCHOOL}  # a covered Friday, no rule matched
@@ -794,3 +800,16 @@ def test_a_calendar_no_rule_reads_never_changes_a_day_type(ha, monkeypatch):
 def test_an_entry_with_a_time_start_and_a_date_end_is_left_out_too():
     mixed = {"summary": "x", "start": {"date": "2026-12-10"}, "end": {"dateTime": "2026-12-11T08:00:00+01:00"}}
     assert calendars.keep("feiertage", [mixed]) == []
+
+
+def test_the_children_are_the_people_of_kind_child_and_none_means_free_days(monkeypatch, tmp_path):
+    from wandbild import people
+    monkeypatch.undo()  # the sample household of the other tests is not wanted here
+    monkeypatch.setenv("APP_DB", str(tmp_path / "w.db"))
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "state"))
+    store.migrate()
+    assert calendars.children() == () and calendars.config()[2] == ()
+    for name, kind in (("Clara", "child"), ("Mama", "adult"), ("Max", "child"), ("Clara", "child")):
+        people.create({"name": name, "kind": kind})
+    assert calendars.children() == ("Clara", "Max")  # adults are not children; a repeated name counts once
+    assert calendars.lookup(None, ["School day"] * 7)(date(2026, 12, 9)) == {"Clara": SCHOOL, "Max": SCHOOL}
