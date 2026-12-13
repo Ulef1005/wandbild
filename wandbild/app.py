@@ -439,6 +439,19 @@ def change_template(template_id: str, body: TemplateIn) -> JSONResponse:
     return JSONResponse(_saved_answer(row), headers=NO_STORE)
 
 
+@app.delete("/api/v1/templates/{template_id}", dependencies=[Depends(require_role("admin"))],
+            responses={409: {"description": "a shipped template, or a plan the rewrite would break"}})
+def delete_template(template_id: str) -> JSONResponse:
+    """Delete a saved template. Every screen that named it shows the whole-screen art instead (`template: "art"`, no
+    blocks, the same `word`). 200 `{"id", "used_by"}`: the screens that changed, as `GET /templates/{id}` lists them.
+    A shipped template is 409, an unknown id 404; if a rewritten plan would fail its check nothing changes (409 with
+    `used_by`)."""
+    if _is_shipped(template_id):
+        raise HTTPException(status_code=409, detail="a shipped template cannot be deleted")
+    changed = _template_store(store.delete_template, template_id)
+    return JSONResponse({"id": template_id, "used_by": changed}, headers=NO_STORE)
+
+
 @app.get("/api/v1/people", dependencies=[Depends(caller)])
 def list_people() -> JSONResponse:
     """The household's people with their `role` (none, family or admin), for any signed-in caller."""

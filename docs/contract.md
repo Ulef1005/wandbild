@@ -102,6 +102,10 @@ Admin and family. A shipped or a saved template: `{id, name, shipped, body, used
 
 Admin only. Body `{name, body}` as for POST. A refused body or a taken name is 422, also on a shipped id; then a shipped template cannot be changed (409); an unknown id is 404; a saved template whose stored body is damaged is 503. In one transaction the row is replaced and every plan that uses the template is checked against the new body: if a plan that resolved before would not now (for example two columns to one), nothing changes and the answer is 409 `{"detail": {"message", "used_by"}}` with the entries of the plans that would break. A plan that was already broken for another reason is not counted. 200 with the template as GET shows it. A screen's picture is made from the composed page's bytes, so the next render shows the change.
 
+## DELETE /api/v1/templates/{id}
+
+Admin only. Deletes a saved template. A shipped template is 409; an unknown id is 404. In one transaction every screen of every plan whose `template` is this id gets `template: "art"` (the whole-screen art) with its `blocks` removed and its `word` kept, each rewritten plan is checked with the plan check, and the row is deleted. If a rewritten plan fails the check nothing changes and the answer is 409 `{"detail": {"message", "used_by"}}`. 200 `{"id", "used_by"}`: the screens that changed, in the shape `GET /api/v1/templates/{id}` gives (plan, screen, slots, displays). The number of a deleted template is never given again.
+
 ## GET /api/v1/displays
 
 Read-only, from the store alone: it never talks to a TV. Query: `at` (as for `/preview`, default now; a time outside the years 2000 to 2100 is 422). `at` is only the clock for `stale`: the status is always the newest check. 200 JSON, one entry per TV:
@@ -220,7 +224,7 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ### 2026-12-13 (#13 slice 2)
 
-Templates can be saved. Added: `POST /api/v1/templates`, `GET` and `PUT /api/v1/templates/{id}`, and the fields `name` and `shipped` on each entry of `GET /api/v1/templates`, which also lists the saved templates after the shipped ones. A screen's `template` may be a saved id `my-<n>`.
+Templates can be saved. Added: `POST /api/v1/templates`, `GET`, `PUT` and `DELETE /api/v1/templates/{id}`, and the fields `name` and `shipped` on each entry of `GET /api/v1/templates`, which also lists the saved templates after the shipped ones. A screen's `template` may be a saved id `my-<n>`.
 
 ### 2026-12-13 (#14 slice 6)
 

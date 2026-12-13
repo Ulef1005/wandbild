@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Delete a saved template (#13): `DELETE /api/v1/templates/{id}` gives every screen that used it the whole-screen art and answers with the screens it changed; a shipped template is 409.
 - Template routes (#13): `POST /api/v1/templates` saves a template, `GET /api/v1/templates/{id}` reads one with where it is used, `PUT /api/v1/templates/{id}` changes a saved one and answers 409 with `used_by` when a plan that uses it would no longer resolve. `GET /api/v1/templates` also lists the saved ones and gains `name` and `shipped` (additive).
 - Saved templates in the store (#13, migration 6): a `templates` table (`my-<n>` ids, never reused); `templates.load(id, connection=None)` reads the shipped file first, then the row; a plan may name a saved template; `store.saved_templates()` lists the rows and `store.template_use(id, connection)` finds the screens, slots and displays that use one. `put_plan` now checks the plan inside one transaction. No route yet.
 - Test fetch on the day types screen (#227): the button (Admin) asks `POST /api/v1/calendars/test` and shows the result in that calendar's Last read cell: "38 entries, 8 Dec to 14 Feb", "0 entries in the next 60 days" or the error sentence; a refused test (for example one already running) says why there. Family sees no button.

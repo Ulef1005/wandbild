@@ -525,6 +525,40 @@ def change_template(template_id: str, name: str, body: dict, path: Path | None =
         return {**_saved_row(number, connection), "used_by": uses}
 
 
+def delete_template(template_id: str, path: Path | None = None) -> list[dict]:
+    """Delete a saved template and give every screen that named it the whole-screen art (`template: "art"`, no
+    blocks, the same `word`), all in one transaction. Returns what changed, as `template_use` lists it (plan,
+    screen, slots, displays). KeyError for an id that is no saved template; TemplateBreaksPlans, with nothing
+    changed, when a rewritten plan fails the plan check."""
+    from . import templates
+    if not templates.SAVED.fullmatch(template_id):
+        raise KeyError(template_id)
+    number = int(template_id[3:])
+    with closing(connect(path)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if _saved_row(number, connection) is None:
+            raise KeyError(template_id)
+        uses = template_use(template_id, connection)
+        connection.execute("DELETE FROM templates WHERE id = ?", (number,))
+        failed = []
+        for plan in sorted({use["plan"] for use in uses}):
+            body = json.loads(connection.execute("SELECT body FROM playlists WHERE name = ?", (plan,)).fetchone()[0])
+            for screen in body["screens"].values():
+                if isinstance(screen, dict) and screen.get("template") == template_id:
+                    screen["template"] = "art"
+                    screen.pop("blocks", None)
+            try:
+                check_playlist(body, connection)
+            except ValueError:
+                failed += [use for use in uses if use["plan"] == plan]
+                continue
+            connection.execute("UPDATE playlists SET body = ? WHERE name = ?",
+                               (json.dumps(body, ensure_ascii=False, allow_nan=False), plan))
+        if failed:
+            raise TemplateBreaksPlans(failed)  # the with-block rolls the delete and every rewrite back
+        return uses
+
+
 def _resolves(plan_body: dict, connection: sqlite3.Connection) -> bool:
     try:
         check_playlist(plan_body, connection)
