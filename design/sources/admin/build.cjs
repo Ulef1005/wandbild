@@ -96,6 +96,35 @@ ${SLOTS.map(([s, t, w]) => `<section class="panel slotcard"><div class="wall-${w
 <div class="foot"><button class="btn">${ic('add')}Add a slot</button></div></div>
 <p class="muted" style="margin-top:var(--tw-s-4)">Evening follows tomorrow's day type. Night runs until the first slot of the next day, so on Sunday it ends when Monday's School day starts, at 06:00.</p></main>`; };
 
+
+// ---------- AD26 Day types (#11): calendars, ordered rules, the next 14 days
+const CALS = [['Public holidays', 'Home Assistant', 'calendar.feiertage', '38 entries, 8 Dec to 14 Feb'], ['Family', 'Home Assistant', 'calendar.familie', '12 entries, 8 Dec to 14 Feb'], ['School', 'iCal link', 'WANDBILD_CAL_SCHOOL', '21 entries, 8 Dec to 6 Jan']];
+const RULES = [['Public holiday', 'Any entry in Public holidays'], ['School holidays', 'An all-day School entry containing Ferien'], ['Day off for Mia', 'An all-day Family entry containing Mia schulfrei'], ['Day off for Jonas', 'An all-day Family entry containing Jonas schulfrei'], ['Free day', 'Saturday and Sunday'], ['School day', 'Every other day']];
+const NEXT = [['Sun 13.', 'Free day', 'Free day', 'Free day'], ['Mon 14.', 'School day', 'School day', 'School day'], ['Tue 15.', 'School day', 'School day', 'School day'], ['Wed 16.', 'School day', 'Day off', 'School day'], ['Thu 17.', 'School day', 'School day', 'School day'], ['Fri 18.', 'School day', 'School day', 'School day'], ['Sat 19.', 'Free day', 'Free day', 'Free day'], ['Sun 20.', 'Free day', 'Free day', 'Free day'],
+  ['Mon 21.', 'School day', 'School day', 'School day'], ['Tue 22.', 'School day', 'School day', 'School day'], ['Wed 23.', 'School day', 'School day', 'School day'], ['Thu 24.', 'School holidays', 'School holidays', 'School holidays'], ['Fri 25.', 'Public holiday', 'Public holiday', 'Public holiday'], ['Sat 26.', 'Public holiday', 'Public holiday', 'Public holiday']];
+const calRow = ([n, k, ref, res], bad) => `<tr><td data-l="Name"><b>${n}</b></td><td data-l="Source">${k}</td><td data-l="Where" style="overflow-wrap:anywhere">${ref}${k === 'iCal link' ? '<span class="src">A secret. Set 4 Dec in Settings.</span>' : ''}</td><td data-l="Last test">${bad && k === 'Home Assistant' ? '<span class="errt">No answer</span>' : '<span class="muted">' + res + '</span>'}</td><td><button class="btn sm">Test fetch</button></td></tr>`;
+const ruleRow = ([t, d], i, on) => `<li class="rule${on === i ? ' sel' : ''}"><button class="icbtn" aria-label="Drag ${t}" title="Drag to reorder">${ic('drag')}</button><span class="rn">${i + 1}</span><div><b>${t}</b><span class="muted">${d}</span></div><div class="row tight"><button class="btn sm">Edit</button><button class="btn sm del">Delete</button></div></li>`;
+const ruleEd = `<section class="panel ed" aria-label="Edit a rule"><h2 class="first">Rule 3: Day off for Mia</h2>
+<label class="f" for="rt">Day type</label><select id="rt"><option>Day off</option><option>School day</option><option>Free day</option><option>School holidays</option><option>Public holiday</option></select>
+<label class="f" for="rp">For</label><select id="rp"><option>Mia</option><option>Jonas</option><option>Everyone</option></select><p class="muted">The people come from People. A day off for one child leaves the others alone.</p>
+<label class="f" for="rc">When this calendar has an entry</label><select id="rc"><option>Family</option><option>Public holidays</option><option>School</option></select>
+<label class="f" for="rx">that contains</label><input type="text" id="rx" value="Mia schulfrei">
+<label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox" checked> Only all-day entries</label>
+<p class="muted">Wandbild keeps an entry's title only when a rule or a block reads it.</p>
+<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button></div></section>`;
+const dayTypes = (v = 'normal') => {
+  if (v === 'empty') return `${menu('Day types')}<main class="ad-main"><div class="ad-h"><h1>Day types</h1></div><div class="panel empty"><h2 class="first">No calendar and no child yet</h2><p>Every day is a Free day until Wandbild knows the week. Add a child in People, then a calendar here. A calendar can be Home Assistant, an iCal link or CalDAV.</p><div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">Add a child</button><button class="btn">Add a calendar</button></div></div></main>`;
+  const bad = v === 'error';
+  return `${menu('Day types')}<main class="ad-main"><div class="ad-h"><h1>Day types</h1></div>
+${bad ? `<div class="note err" style="margin-bottom:var(--tw-s-4)"><p><b>Home Assistant does not answer</b></p><p class="muted">Calendars, the dashboard and sensors wait. Until it answers, day types follow the Free day rules.</p><div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Test the connection</button></div></div>` : ''}
+<div class="note" style="margin-bottom:var(--tw-s-4)"><p><b>Today, Sun 13 Dec: Free day</b>Rule 5: Saturday and Sunday.</p></div>
+<h2 class="first">Calendars</h2><table class="t cals"><thead><tr><td><b>Name</b></td><td><b>Source</b></td><td><b>Where</b></td><td><b>Last test</b></td><td></td></tr></thead><tbody>${CALS.map(c => calRow(c, bad)).join('')}</tbody></table>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">${ic('add')}Add a calendar</button><span class="muted">Up to 4. An iCal or CalDAV link is a secret: Wandbild asks for its name, and the link itself is set in Settings and never shown.</span></div>
+<div class="${v === 'rule' ? 'two' : ''}" style="margin-top:var(--tw-s-5)"><section><h2 class="first">Rules</h2><ol class="rules">${RULES.map((r, i) => ruleRow(r, i, v === 'rule' ? 2 : -1)).join('')}</ol>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">${ic('add')}Add a rule</button><span class="muted">The first rule that matches wins. Drag to change the order.</span></div></section>${v === 'rule' ? ruleEd : ''}</div>
+<h2>Next 14 days</h2><table class="t"><thead><tr><td><b>Day</b></td><td><b>Mia</b></td><td><b>Jonas</b></td><td><b>On the TV</b></td></tr></thead><tbody>${NEXT.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>
+<p class="muted" style="margin-top:var(--tw-s-2)">When people differ, the TV uses the school day if one of them has school.</p></main>`; };
+
 // ---------- AD02 Vault
 const KINDS = [['Artwork', 96], ['Poster', 152], ['Photo', 0], ['Drawing', 0]];
 const FILTERS = [['Seasons', [['Spring', 31], ['Summer', 44], ['Autumn', 28], ['Winter', 52]]], ['Weather', [['Sun', 22], ['Clouds', 18], ['Rain', 14], ['Snow', 39], ['Storm', 6], ['Fog', 4]]],
@@ -290,7 +319,7 @@ const api = () => `${menu('API access')}<main class="ad-main"><div class="ad-h">
 <label class="f">Role</label>${rng('Role', ['Family', 'Admin'], 'Family')}
 <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">Create</button></div></section></div></main>`;
 
-const SCREENS = [['13-admin-slot-plan', 'Slot plan', slotPlan], ['35-admin-slot-plan-shared', 'Slot plan', () => slotPlan('shared')], ['36-admin-slot-plan-day-off', 'Slot plan', () => slotPlan('dayoff')], ['37-admin-slot-plan-no-picture', 'Slot plan', () => slotPlan('nomatch')], ['14-admin-vault', 'Vault', vault], ['15-admin-picture', 'Picture', picture], ['16-admin-displays', 'Displays', displays], ['17-admin-templates', 'Templates', templates], ['18-admin-plugins', 'Plug-ins', plugins],
+const SCREENS = [['13-admin-slot-plan', 'Slot plan', slotPlan], ['35-admin-slot-plan-shared', 'Slot plan', () => slotPlan('shared')], ['36-admin-slot-plan-day-off', 'Slot plan', () => slotPlan('dayoff')], ['37-admin-slot-plan-no-picture', 'Slot plan', () => slotPlan('nomatch')], ['38-admin-day-types', 'Day types', dayTypes], ['39-admin-day-types-rule', 'Day types', () => dayTypes('rule')], ['40-admin-day-types-error', 'Day types', () => dayTypes('error')], ['41-admin-day-types-empty', 'Day types', () => dayTypes('empty')], ['14-admin-vault', 'Vault', vault], ['15-admin-picture', 'Picture', picture], ['16-admin-displays', 'Displays', displays], ['17-admin-templates', 'Templates', templates], ['18-admin-plugins', 'Plug-ins', plugins],
   ['19-admin-sign-in', 'Sign in', signIn], ['20-admin-not-signed-in', 'Not signed in', notSignedIn], ['21-admin-offline', 'Wandbild can\'t be reached', offline], ['22-admin-start', 'Getting started', start(0)], ['33-admin-start-family', 'Getting started', start(1)],
   ['23-admin-displays-pairing', 'Displays', pairing], ['24-admin-displays-web', 'Displays', webScreen], ['25-admin-displays-family', 'Displays', displaysFamily], ['26-admin-displays-empty', 'Displays', displaysEmpty],
   ['27-admin-people', 'People', people], ['28-admin-people-family', 'People', peopleFamily], ['29-admin-people-empty', 'People', peopleEmpty],
