@@ -8,6 +8,18 @@ Every route is under `/api/v1`. The routes of the first versions (`/health`, `/t
 
 `Authorization: Bearer <token>`. Each caller has its own token, kept only as a hash (ADR 0014). A caller has a role: `admin`, `family` or `display`. Missing, malformed, unknown or revoked tokens return 401 with WWW-Authenticate: Bearer. A route that needs another role returns 403. A `display` token belongs to one display and gets 403 on every other route. A nonempty `APP_TOKEN_<CALLER>` value still works: the first time it is used it becomes an admin caller of that name, unless a caller of that name exists, so a revoked one stays revoked. Callers are managed with `python -m wandbild.store caller add|revoke|list`. A display token may also be sent as `?token=` on that display's own screen routes only. Caller names and tokens are never logged together. Static shell assets are public.
 
+## Setup
+
+`GET /api/v1/setup` (admin, family): `{steps, done, total}`. Each step is `{id, title, done, detail}`; `detail` says in a few words what is open, never a value. Nothing is stored for it: every call works the steps out again. The steps, in order:
+
+1. `plugins`: every plug-in is configured; `detail` names those waiting for a setting.
+2. `home-assistant`: the last Home Assistant test was ok.
+3. `ai`: the last AI test was ok.
+4. `display`: a live display is ready: a push display is paired, a pull display's token was used.
+5. `people`: at least one person.
+6. `pictures`: at least one picture card that is not retired.
+7. `day-types`: the calendars were read lately with no failing calendar, and a live display has a plan the app accepts.
+
 ## Secrets
 
 A secret is kept encrypted (ADR 0015) and read through one resolver: a value saved in the app, else the environment. No route returns a value.

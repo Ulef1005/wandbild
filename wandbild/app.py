@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from . import __version__, calendars, callers, config_store, connections, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
+from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, layouts, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -463,6 +463,16 @@ def _connection(call, *args):
         raise HTTPException(status_code=422, detail=str(error)) from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read or written") from None
+
+
+@app.get("/api/v1/setup", dependencies=[Depends(require_role("admin", "family"))])
+def setup_steps() -> JSONResponse:
+    """Seven setup steps, each `{id, title, done, detail}`, and how many are done; read-only, no values."""
+    try:
+        return JSONResponse(setupstatus.overview(getattr(app.state, "plugins", None), datetime.now().astimezone()),
+                            headers=NO_STORE)
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):  # a damaged row or text: no answer, not a 500
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
 
 
 @app.get("/api/v1/display-types", dependencies=[Depends(caller)])

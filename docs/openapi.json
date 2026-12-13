@@ -2039,6 +2039,28 @@
         "summary": "Put Secret"
       }
     },
+    "/api/v1/setup": {
+      "get": {
+        "description": "Seven setup steps, each `{id, title, done, detail}`, and how many are done; read-only, no values.",
+        "operationId": "setup_steps_api_v1_setup_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Setup Steps"
+      }
+    },
     "/api/v1/setup-link": {
       "post": {
         "description": "Redeem the one-time setup link (#5): `{\"secret\"}` from the link's `#setup=` fragment. No bearer token. 200 with\n`{token, name, role}`, an Admin caller made on the spot; the token is shown once. 410 for a link that is used,\nexpired or unknown (one answer for all three). The body is read by hand (at most 4 KiB, only the key `secret`)\nso that no validation error ever echoes it.",
