@@ -47,6 +47,8 @@ function App() {
   const [role, setRole] = useState('');
   const [name, setName] = useState('');
   const [hash, setHash] = useState(location.hash);
+  const [menuError, setMenuError] = useState('');
+  const [menuTry, setMenuTry] = useState(0);
   const [theme, setTheme] = useState(() => read(themeKey, 'system'));
   const [state, setState] = useState('offline');
   const [version, setVersion] = useState('—');
@@ -86,12 +88,18 @@ function App() {
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
-  useEffect(() => { loadMenu().then(setGroups).catch(() => setError('The menu could not be loaded.')); }, []);
   useEffect(() => {
+    loadMenu().then(found => { setGroups(found); setMenuError(''); })
+      .catch(() => setMenuError('The menu could not be loaded.'));
+  }, [menuTry]);
+  useEffect(() => {
+    setRole(''); setName('');
     if (!token) return;
+    let current = true;  // an answer for an earlier token must not set the role of this one
     fetch('/api/v1/me', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
-      .then(me => { if (me) { setRole(me.role); setName(me.name); } }).catch(() => {});
+      .then(me => { if (me && current) { setRole(me.role); setName(me.name); } }).catch(() => {});
+    return () => { current = false; };
   }, [token]);
 
   function enter(event) {
@@ -113,6 +121,8 @@ function App() {
   return html`<main>
     <h1>Wandbild</h1>
     ${error && html`<p class="error" role="alert">${error}</p>`}
+    ${menuError && token && html`<p class="error" role="alert">${menuError} <button onClick=${() => setMenuTry(n => n + 1)}>Try again</button>
+      <button onClick=${() => { save(tokenKey, ''); setToken(''); setVersion('—'); }}>Sign out</button></p>`}
     ${notice && html`<p class="notice" role="status">${notice}</p>`}
     ${!token ? html`<form onSubmit=${enter}>
       <label for="token">Bearer token</label>

@@ -52,6 +52,7 @@ def test_the_sections_are_the_designs_sections_in_order():
 
 def test_the_designs_open_section_lists_the_same_pages():
     navs = design_navs()
+    assert set(navs) > {"Sections"}, "the preview shows an open section's pages"
     for label, buttons in navs.items():
         if label != "Sections":
             assert labels(next(group for group in MENU if group["label"] == label)) == buttons
@@ -81,7 +82,7 @@ def test_only_api_access_is_admin_only():
 
 def test_every_route_has_a_screen_or_the_placeholder():
     shell = (ROOT / "web/app.js").read_text()
-    assert "Not built yet." in shell  # the fallback for any page without a screen
+    assert re.search(r"return html`[^`]*Not built yet\.[^`]*`;\s*}", shell)  # the last return of Page: the fallback
     for named in re.findall(r"group\.id === '([a-z-]+)' && page\.id === '([a-z-]+)'", shell):
         assert any(group["id"] == named[0] and any(p["id"] == named[1] for p in group["pages"]) for group in MENU), named
 
@@ -90,3 +91,19 @@ def test_the_shell_precaches_the_menu_and_its_styles():
     worker = (ROOT / "web/sw.js").read_text()
     for path in ("/menu.js", "/menu.json", "/design/components/admin.css"):
         assert f"'{path}'" in worker
+
+
+def test_the_menu_falls_back_to_the_preview_and_hides_empty_groups():
+    menu = (ROOT / "web/menu.js").read_text()
+    assert "'preview'" in menu and ".filter(group => group.pages.length)" in menu
+    assert "Array.isArray(groups)" in menu
+
+
+def test_the_shell_files_the_service_worker_installs_are_served():
+    from fastapi.testclient import TestClient
+
+    from wandbild.app import app
+    with TestClient(app) as client:
+        for path in ("/menu.js", "/menu.json", "/design/components/admin.css", "/design/logo/lockup.svg",
+                     "/design/logo/lockup-on-dark.svg"):
+            assert client.get(path).status_code == 200, path
