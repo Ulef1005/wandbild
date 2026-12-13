@@ -263,7 +263,7 @@
         "light",
         "dark"
       ],
-      "approved": "2026-12-10",
+      "approved": "2026-12-13",
       "built": false
     },
     {
@@ -662,6 +662,23 @@
       "folder": "41-admin-day-types-empty",
       "screen": "Admin app: Day types",
       "state": "empty",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD30",
+      "folder": "42-admin-templates-remove",
+      "screen": "Admin app: Templates",
+      "state": "remove a template that slots use: asks first, the slots change to Art only",
       "surface": "web",
       "sizes": [
         390,
