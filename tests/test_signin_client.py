@@ -121,11 +121,13 @@ def test_a_setup_link_signs_in_and_the_secret_is_gone_before_it_is_sent(open_app
     page, api = open_app("/#setup=" + SECRET)
     page.wait_for_selector(".ad-top")
     assert stored(page) == TOKEN
-    assert SECRET not in page.url and "setup" not in page.url
+    assert page.url.endswith("#/setup/start"), "a redeemed link opens Getting started"
+    assert page.get_attribute(".ad-sub [aria-current=page]", "aria-current") == "page" and page.inner_text(".ad-sub [aria-current=page]") == "Start"
+    assert SECRET not in page.url and "setup=" not in page.url
     posts = [seen for seen in api.seen if seen[1] == "/setup-link"]
     assert len(posts) == 1 and posts[0][2] is None and SECRET not in posts[0][3], "the address was already clean when the link was redeemed"
     assert SECRET not in page.content()
-    assert page.evaluate("history.length") >= 1 and "setup" not in page.evaluate("document.referrer + location.href")
+    assert "setup=" not in page.evaluate("document.referrer + location.href")
 
 
 def test_a_used_link_says_so_and_names_the_command(open_app):
@@ -223,3 +225,4 @@ def test_a_used_link_on_a_signed_in_device_keeps_it_signed_in_and_says_why(open_
     page, _ = open_app("/#setup=" + SECRET, stored=TOKEN, link=410)
     page.wait_for_selector(".ad-top")
     assert "used or has expired" in page.inner_text(".notice") and stored(page) == TOKEN
+    assert not page.url.endswith("#/setup/start"), "only a redeemed link moves the device to Getting started"
