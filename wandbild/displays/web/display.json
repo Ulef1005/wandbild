@@ -1,0 +1,20 @@
+{
+  "id": "web",
+  "name": "Web screen",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "description": "A web page that shows the display's current picture; any device with a browser fetches it. Wandbild prepares the picture and the screen pulls it.",
+  "settings": [],
+  "capabilities": {
+    "sizes": [
+      "800x480",
+      "1280x720",
+      "1920x1080",
+      "2560x1440",
+      "3840x2160"
+    ],
+    "power": false,
+    "read": true,
+    "delivery": "pull"
+  }
+}

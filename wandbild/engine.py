@@ -18,13 +18,14 @@ that returns no id is a failed upload: the engine never claims an id by comparin
 import hashlib
 import logging
 import os
+import shutil
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
 from . import calendars, playlist, store
-from .tv import Factory, Reading, TvError, TvState
+from .tv import BLACK_ID, BLACK_SCREEN, Factory, Reading, TvError, TvState, implements, is_local
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +34,9 @@ STOP_WAIT = 60  # seconds stop() waits for the step in progress
 STATE_UNKNOWN = "state unknown"
 NO_ART_BEFORE = "no art before"
 WOKE_INTO_TV = "woke into normal TV"
+NO_POWER = "not supported by this display: no power"
+NOT_SUPPORTED = "not supported by this display"
+BLACK = Path(__file__).with_name("black.jpg")  # a 1x1 black JPEG; a screen page stretches it over the display
 BLOCKED = object()  # a TV call the guard did not start
 
 
@@ -97,6 +101,7 @@ class Engine:
         self.interval = interval()
         self._checked = False  # this pass's check row is written
         self._guarded = False  # this pass's skip "normal TV" is written
+        self._unsupported: str | None = None  # this pass's slot asks for what the display cannot do: why
         self._result: str | None = None  # this pass's check result
         limit = setting("APP_RETRY_LIMIT", RETRY_LIMIT, 0, 10)
         if not limit.is_integer():
@@ -209,8 +214,8 @@ class Engine:
         row = {"tv_id": tv["id"], "slot": "unknown", "slot_start": now, "day_type": "unknown"}
         if not body:
             return None, row
-        row = {"tv_id": tv["id"], "slot": "unknown", "slot_start": now, "day_type": "unknown"}
         self._checked = False
+        self._unsupported = None
         self._guarded = False  # this pass's skip "normal TV" is written
         try:  # every pass ends in a check row, also when the playlist, the TV, the renderer or the store fails
             slot = playlist.showing(body, now, self.lookup(now, weekdays=body["weekdays"]))
@@ -218,7 +223,10 @@ class Engine:
                        screen_expected=expected(slot))
             adapter = self.factory(tv)
             with adapter.session():
-                self._pass(adapter, tv, slot, row, adapter.read())
+                if implements(adapter, "push"):
+                    self._pass(adapter, tv, slot, row, adapter.read())
+                else:  # a pull display: no adapter command is ever sent; the screen fetches what is prepared
+                    self._prepare(tv, slot, row)
                 if not self._stopping.is_set():
                     self._check(adapter, tv, row)
         except Exception as error:  # noqa: BLE001 - logged as a failed check; the next pass tries again
@@ -273,12 +281,18 @@ class Engine:
             return
         kind = slot["kind"]
         if kind == "off":
+            if not implements(adapter, "power"):  # nothing to switch: the check is skipped, never a failure
+                self._unsupported = NO_POWER
+                return
             if reading.state is TvState.ART and self._send(adapter, row, adapter.screen_off) is not BLOCKED:
                 self._log(row, "power", "ok", reason="screen off")
             return
         if self._no_retry.get(tv["id"]) == slot["start"]:
             return
         if reading.state is TvState.OFF:
+            if not implements(adapter, "power"):
+                self._unsupported = NO_POWER
+                return
             if self._send(adapter, row, adapter.screen_on) is BLOCKED:
                 return
             self._log(row, "power", "ok", reason="screen on")
@@ -295,6 +309,48 @@ class Engine:
             self._art(adapter, tv, row, reading)
         else:
             self._screen(adapter, tv, slot, row, reading)
+
+    def _prepare(self, tv: dict, slot: dict, row: dict) -> None:
+        """A pull display (#52): the picture its screen fetches is the newest successful select row. Off slot: one
+        black picture. Art Mode slot: the last picture stays and the check is skipped. A screen slot: render and
+        record the picture, and write a select row only when it changes; the current and the previous picture are
+        kept, older rows are marked deleted."""
+        if slot["kind"] == "art-mode":
+            self._unsupported = NOT_SUPPORTED
+            return
+        if self._stopping.is_set():
+            return
+        if slot["kind"] == "off":
+            content_id = self._black(tv, slot)
+        else:
+            file = self.render(slot, tv)
+            if self._stopping.is_set():  # the render can take long: no write after stop()
+                return
+            digest = sha256(file)
+            content_id = store.picture_by_hash(tv["id"], digest, self.path)
+            if content_id is None:
+                content_id = f"web-{digest[:16]}"
+                store.record_picture(tv["id"], content_id, slot["screen"], slot["slot"], slot["start"], digest,
+                                     str(file), self.clock().isoformat(), self.path)
+        if store.selected(tv["id"], 1, self.path) != [content_id]:
+            self._log(row, "select", "ok", tv_content_id=content_id)
+        keep = store.selected(tv["id"], 2, self.path)
+        old = [other for other in store.own_ids(tv["id"], self.path) if other not in keep]
+        if old:
+            store.mark_deleted(tv["id"], old, self.clock().isoformat(), self.path)
+
+    def _black(self, tv: dict, slot: dict) -> str:
+        folder = store.state_dir() / "pictures"
+        folder.mkdir(parents=True, exist_ok=True)
+        file = folder / "black.jpg"
+        if not file.is_file():
+            part = file.with_suffix(".part")
+            shutil.copyfile(BLACK, part)
+            part.replace(file)  # whole or not there at all
+        if store.screen_of(tv["id"], BLACK_ID, self.path) is None or BLACK_ID not in store.own_ids(tv["id"], self.path):
+            store.record_picture(tv["id"], BLACK_ID, BLACK_SCREEN, slot["slot"], slot["start"], sha256(file), str(file),
+                                 self.clock().isoformat(), self.path)
+        return BLACK_ID
 
     def _art(self, adapter, tv: dict, row: dict, reading: Reading) -> None:
         back = tv["art_before"]
@@ -334,7 +390,7 @@ class Engine:
             if self._send(adapter, row, adapter.select, content_id) is BLOCKED:
                 return
             self._log(row, "select", "ok", tv_content_id=content_id)
-        older = [old for old in store.own_ids(tv["id"], self.path) if old != content_id]
+        older = [old for old in store.own_ids(tv["id"], self.path) if old != content_id and not is_local(old)]  # local ids never existed on a TV
         for old in older:
             try:
                 if self._send(adapter, row, adapter.delete, old) is BLOCKED:
@@ -348,6 +404,10 @@ class Engine:
             self._log(row, "delete", "ok", tv_content_id=old)
 
     def _check(self, adapter, tv: dict, row: dict) -> None:
+        if self._unsupported:  # the slot asks for what this display cannot do: skipped, no retry, no give-up
+            self._log(row, "check", "skipped", tv_screen="unknown", reason=self._unsupported)
+            self._checked = True
+            return
         try:
             reading = adapter.read()
         except TvError as error:

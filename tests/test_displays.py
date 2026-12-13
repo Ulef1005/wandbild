@@ -24,11 +24,11 @@ def mismatches(adapter: type, says) -> list[str]:
     """Where a manifest's capabilities and the adapter's code disagree. Push means all three of `_upload`, `_select`
     and `_delete`: a push display that cannot delete would fill the TV's art store."""
     problems = []
-    if says.power != (overrides(adapter, "_screen_on") and overrides(adapter, "_screen_off")):
+    if says.power != tv.implements(adapter, "power"):
         problems.append("power")
-    if says.read != overrides(adapter, "_read"):
+    if says.read != tv.implements(adapter, "read"):
         problems.append("read")
-    pushes = [overrides(adapter, name) for name in ("_upload", "_select", "_delete")]
+    pushes = [overrides(adapter, name) for name in tv.CAPABILITIES["push"]]
     if (says.delivery == "push") != all(pushes) or (says.delivery == "pull" and any(pushes)):
         problems.append("delivery")
     return problems

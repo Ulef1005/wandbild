@@ -16,7 +16,7 @@ PLUGIN = {
 DISPLAY = {
     "id": "example-tv", "name": "Example TV", "version": "0.1.0", "wandbild": ">=0.1",
     "description": "An invented screen.",
-    "capabilities": {"sizes": ["1920x1080"], "power": False, "read": False, "delivery": "push"},
+    "capabilities": {"sizes": ["1920x1080"], "power": False, "read": True, "delivery": "push"},
 }
 
 
