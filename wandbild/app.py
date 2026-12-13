@@ -290,15 +290,20 @@ def _setup(call, *args):
         return call(*args)
     except displaysetup.DisplayError as error:
         raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except OverflowError:  # an id too large for the store
+        raise HTTPException(status_code=404, detail="no such display") from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
 
 
+NO_STORE = {"Cache-Control": "no-store"}
+
+
 @app.post("/api/v1/displays", status_code=201, dependencies=[Depends(require_role("admin"))])
-def create_display(body: NewDisplay) -> dict:
+def create_display(body: NewDisplay) -> JSONResponse:
     """Create a display. A pull display (the web screen) also gets its display token, shown once in `token`."""
     created, token = _setup(displaysetup.create, body.name, body.adapter, body.resolution, body.address, body.plan)
-    return {**created, **({"token": token} if token else {})}
+    return JSONResponse({**created, **({"token": token} if token else {})}, status_code=201, headers=NO_STORE)
 
 
 @app.get("/api/v1/displays/{tv_id}", dependencies=[Depends(require_role("admin"))])
@@ -315,9 +320,9 @@ def change_display(tv_id: int, body: DisplayChange) -> dict:
 
 
 @app.post("/api/v1/displays/{tv_id}/token", dependencies=[Depends(require_role("admin"))])
-def new_display_token(tv_id: int) -> dict:
+def new_display_token(tv_id: int) -> JSONResponse:
     """A new token for a pull display, shown once; the old one stops working."""
-    return {"token": _setup(displaysetup.mint_token, tv_id)}
+    return JSONResponse({"token": _setup(displaysetup.mint_token, tv_id)}, headers=NO_STORE)
 
 
 SAMPLE = playlist.load_sample()

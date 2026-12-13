@@ -5,7 +5,7 @@ from contextlib import closing
 import pytest
 from fastapi.testclient import TestClient
 
-from wandbild import callers, playlist, store
+from wandbild import callers, displaysetup, playlist, store
 from wandbild.app import app
 
 ADMIN = {"Authorization": "Bearer test-token"}
@@ -65,6 +65,39 @@ def test_a_pull_display_gets_web_name_and_its_token_once(client):
 
 def test_a_pull_display_takes_no_address(client):
     assert post(client, {**WEB, "address": "192.0.2.5"}).status_code == 422
+    assert post(client, {**WEB, "address": ""}).status_code == 422
+
+
+def test_a_padded_address_is_trimmed_and_an_inner_space_refused(client):
+    assert post(client, {**FRAME, "address": " 192.0.2.10 "}).json()["address"] == "192.0.2.10"
+
+
+def test_a_label_held_after_a_rename_is_not_given_twice(client):
+    first = post(client, WEB).json()
+    client.put(f"/api/v1/displays/{first['id']}", json={"name": "Gang"}, headers=ADMIN)
+    assert post(client, WEB).status_code == 409
+
+
+def test_the_token_answers_are_not_cached(client):
+    created = post(client, WEB)
+    assert created.headers["cache-control"] == "no-store"
+    assert client.post(f"/api/v1/displays/{created.json()['id']}/token", headers=ADMIN).headers["cache-control"] == "no-store"
+
+
+def test_a_huge_id_is_404_not_500(client):
+    big = 10 ** 30
+    assert client.get(f"/api/v1/displays/{big}", headers=ADMIN).status_code == 404
+    assert client.put(f"/api/v1/displays/{big}", json={"name": "x"}, headers=ADMIN).status_code == 404
+    assert client.post(f"/api/v1/displays/{big}/token", headers=ADMIN).status_code == 404
+
+
+def test_a_failed_caller_leaves_no_display(client, monkeypatch):
+    def boom(*args, **kwargs):
+        raise ValueError("no caller")
+    monkeypatch.setattr(callers, "add", boom)
+    with pytest.raises(ValueError):
+        displaysetup.create("Flur", "web", "1920x1080")
+    assert store.tvs() == []
 
 
 def test_a_second_display_of_the_same_name_is_409(client):

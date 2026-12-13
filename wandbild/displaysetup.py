@@ -75,36 +75,37 @@ def get(tv_id: int, path: Path | None = None) -> dict | None:
 
 def create(name: object, adapter: object, resolution: object, address: object = None, plan: object = None,
            path: Path | None = None) -> tuple[dict, str | None]:
-    """The new display and, for a pull display, the token of its display caller (shown once)."""
+    """The new display and, for a pull display, the token of its display caller (shown once). The display and its
+    caller are written in one transaction: either both exist or neither."""
     name, display = _name(name), _display(adapter)
     resolution = _resolution(display, resolution)
     pull = display.manifest.capabilities.delivery == "pull"
     if pull:
-        if address:
+        if address is not None:
             raise DisplayError("a pull display has no network address")
         address = f"{display.manifest.id}:{name}"
-    elif not isinstance(address, str) or not address.strip() or len(address) > 253 or any(c.isspace() for c in address):
+    elif not isinstance(address, str) or not address.strip() or len(address.strip()) > 253 \
+            or any(c.isspace() for c in address.strip()):
         raise DisplayError("address: the screen's network address is required")
     else:
         address = address.strip()
+    token = None
     with closing(store.connect(path)) as connection:
         plan_id = _plan(connection, plan)
+        if pull and connection.execute("SELECT 1 FROM tvs WHERE address=?", (address,)).fetchone():
+            raise DisplayError(f"the label {address!r} is held by another display (renamed earlier); choose another name", 409)
         try:
             with connection:
                 tv_id = connection.execute(
                     "INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id) VALUES (?, ?, ?, ?, ?, ?)",
                     (name, address, display.manifest.name, display.manifest.id, resolution, plan_id)).lastrowid
+                if pull:
+                    token = callers.add(f"display-{tv_id}", "display", tv_id=tv_id, connection=connection)
         except sqlite3.IntegrityError:
-            raise DisplayError(f"a display named {name!r} exists", 409) from None
-    token = None
-    if pull:
-        try:
-            token = callers.add(f"display-{tv_id}", "display", tv_id=tv_id, path=path)
-        except Exception:
-            with closing(store.connect(path)) as connection, connection:  # no half-made display
-                connection.execute("DELETE FROM tvs WHERE id=?", (tv_id,))
-            raise
-    return get(tv_id, path), token
+            if connection.execute("SELECT 1 FROM tvs WHERE name=?", (name,)).fetchone():
+                raise DisplayError(f"a display named {name!r} exists", 409) from None
+            raise DisplayError("the playlist changed while the display was made; try again", 409) from None
+        return _row(connection, tv_id), token
 
 
 def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
@@ -127,8 +128,13 @@ def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
                     connection.execute(f"UPDATE tvs SET {', '.join(f'{key}=?' for key in sets)} WHERE id=?",
                                        (*sets.values(), tv_id))
             except sqlite3.IntegrityError:
-                raise DisplayError(f"a display named {sets.get('name')!r} exists", 409) from None
-        return _row(connection, tv_id)
+                if "name" in sets:
+                    raise DisplayError(f"a display named {sets['name']!r} exists", 409) from None
+                raise DisplayError("the playlist changed; try again", 409) from None
+        found = _row(connection, tv_id)
+        if found is None:
+            raise DisplayError("no such display", 404)
+        return found
 
 
 def mint_token(tv_id: int, path: Path | None = None) -> str:
@@ -139,7 +145,10 @@ def mint_token(tv_id: int, path: Path | None = None) -> str:
     display = _display(current["adapter"])
     if display.manifest.capabilities.delivery != "pull":
         raise DisplayError("only a pull display has a token")
-    with closing(store.connect(path)) as connection, connection:
+    with closing(store.connect(path)) as connection, connection:  # one transaction: never a display without a token
         connection.execute("UPDATE callers SET revoked_at=? WHERE tv_id=? AND revoked_at IS NULL",
                            (callers.now().isoformat(), tv_id))
-    return callers.add(f"display-{tv_id}", "display", tv_id=tv_id, path=path)
+        try:
+            return callers.add(f"display-{tv_id}", "display", tv_id=tv_id, connection=connection)
+        except ValueError as error:  # a concurrent mint won the name
+            raise DisplayError("another token was made at the same moment; try again", 409) from error
