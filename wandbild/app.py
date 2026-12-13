@@ -880,10 +880,10 @@ def put_quiet_hours(body: QuietHoursIn) -> JSONResponse:
             config_store.delete_setting(config_store.QUIET_HOURS)
         else:
             config_store.put_setting(config_store.QUIET_HOURS, body.quiet_hours)
+    except config_store.Unavailable as error:  # first: it is a ConfigError too
+        raise HTTPException(status_code=503, detail=str(error)) from None
     except config_store.ConfigError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
-    except config_store.Unavailable as error:
-        raise HTTPException(status_code=503, detail=str(error)) from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be written") from None
     return JSONResponse({"quiet_hours": config_store.get(config_store.QUIET_HOURS)}, headers=NO_STORE)

@@ -88,7 +88,7 @@ def isolated_db(tmp_path, monkeypatch):
     monkeypatch.delenv("APP_TRUSTED_PROXIES", raising=False)
     for name in ("APP_PLUGINS", *_plugin_env_names()):  # no test starts the runner or reads real data
         monkeypatch.delenv(name, raising=False)
-    for name in ("HA_URL", "HA_LONG_LIVED_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):  # no test reads HA or sends
+    for name in ("HA_URL", "HA_LONG_LIVED_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "APP_QUIET_HOURS"):  # no test reads HA or sends
         monkeypatch.delenv(name, raising=False)
     return path
 

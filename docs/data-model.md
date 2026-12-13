@@ -34,7 +34,7 @@ Writer: the seed command; `art_before` the engine.
 - `playlist_id`: INTEGER; the TV's playlist.
 - `art_before`: TEXT; the TV's own art content ID last seen in Art Mode, the way back after our screen.
 - `retired_at`: TEXT; set when a display is removed (migration 4, #9); its rows stay for the log.
-- `quiet_hours`: TEXT, nullable (migration 7, #83); the display's own quiet-hours window `HH:MM-HH:MM`, Europe/Vienna; null means the house window applies. Reader: the engine, which uses it instead of the house window. Writer: none yet; the route comes with #83 slice 3.
+- `quiet_hours`: TEXT, nullable (migration 7, #83); the display's own quiet-hours window `HH:MM-HH:MM`, Europe/Vienna; null means the house window applies. Reader: the engine, which uses it instead of the house window. Writer: `PUT /api/v1/displays/{id}` (`displaysetup.update`), which refuses text that is no window.
 - `hold`: TEXT, nullable (migration 7, #84); the display's hold, read by the hold slice. Writer: none yet.
 - `hold_until`: TEXT, nullable (migration 7, #84); when the hold ends. Writer: none yet.
 
@@ -142,7 +142,7 @@ Writer: the admin app's Settings (#7), and pairing. Values are encrypted with th
 
 ### settings (migration 4)
 
-Writer: the admin app's Settings (#7).
+Writer: the admin app's Settings (#7) and `PUT /api/v1/quiet-hours` (the key `APP_QUIET_HOURS`).
 
 - `key`: TEXT PRIMARY KEY.
 - `value`: TEXT NOT NULL.
