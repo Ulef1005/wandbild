@@ -23,7 +23,7 @@ def test_the_response_holds_no_token_and_no_id():
     token = callers.add("flur", "display", tv_id=1)
     with TestClient(app) as client:
         body = client.get(f"/api/v1/displays/4242/screen?token={token}").text
-    assert token not in body and "4242" not in body
+    assert len(body) > 500 and "location.hash" in body and token not in body and "4242" not in body
 
 
 def test_the_script_reads_the_fragment_and_sends_the_header_and_the_etag():
@@ -37,7 +37,7 @@ def test_the_script_reads_the_fragment_and_sends_the_header_and_the_etag():
 def test_the_page_makes_no_other_request_and_loads_nothing_remote():
     with TestClient(app) as client:
         body = client.get("/api/v1/displays/1/screen").text
-    assert body.count("fetch(") == 1 and "http://" not in body and "https://" not in body
+    assert body.count("fetch(") == 1 and "http://" not in body and "https://" not in body and "//" not in body.replace("// ", "")
     assert "<script src" not in body and "<link" not in body
 
 
