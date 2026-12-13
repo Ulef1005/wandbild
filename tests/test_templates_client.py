@@ -215,3 +215,9 @@ def test_family_reads_and_cannot_change_anything(show):
     page.locator(".tpl").nth(2).get_by_text("Edit").click()
     expect(page.locator("#tn")).to_have_value("Weekend")
     assert page.locator("#tn").is_disabled()
+
+
+def test_the_menu_opens_it_and_the_shell_caches_it():
+    app = (ROOT / "web/app.js").read_text()
+    assert "from './templates.js'" in app
+    assert "'/templates.js'" in (ROOT / "web/sw.js").read_text()

@@ -45,6 +45,7 @@ export function Templates({ token, canEdit }) {
   const [error, setError] = useState('');
   const [picked, setPicked] = useState(null); // an id, 'new' or null (the first one)
   const [form, setForm] = useState(BLANK);
+  const [formFor, setFormFor] = useState(null);  // the template the form was filled for: Save waits until it is the shown one
   const [confirm, setConfirm] = useState(null);  // the id whose remove is being asked
   const [blocked, setBlocked] = useState(null); // the 409 of a save: the slots that would break
   const [busy, setBusy] = useState(false);
@@ -54,6 +55,7 @@ export function Templates({ token, canEdit }) {
     const mine = ++asked.current;  // only the newest answer counts
     try {
       const listed = (await api(token, '/templates')).templates;
+      if (!Array.isArray(listed)) throw Object.assign(new Error('The server answered with something unexpected.'), { status: 200 });
       const full = await Promise.all(listed.map(item => api(token, `/templates/${encodeURIComponent(item.id)}`)));
       if (mine !== asked.current) return false;
       setItems(full); setError('');
@@ -64,7 +66,8 @@ export function Templates({ token, canEdit }) {
 
   const adding = picked === 'new';
   const current = adding ? null : (items || []).find(item => item.id === picked) || (items && items[0]) || null;
-  useEffect(() => { setForm(adding || !current ? BLANK : formOf(current)); setBlocked(null); }, [picked, current && current.id, items]);
+  const shown = adding ? 'new' : current ? current.id : null;
+  useEffect(() => { setForm(adding || !current ? BLANK : formOf(current)); setFormFor(shown); setBlocked(null); }, [picked, current && current.id, items]);
 
   const choose = id => { setPicked(id); setError(''); };
   const readOnly = !canEdit || (current && current.shipped && !adding);
@@ -75,17 +78,18 @@ export function Templates({ token, canEdit }) {
     if (next.columns === 0) next.columns = 1;
     return next;
   });
-  const dirty = adding ? true : !!current && JSON.stringify(form) !== JSON.stringify(formOf(current));
+  const filled = formFor === shown;  // the effect above has run for this template
+  const dirty = filled && (adding ? true : !!current && JSON.stringify(form) !== JSON.stringify(formOf(current)));
 
   async function save() {
-    if (busy || readOnly || !form.name.trim()) return;
+    if (busy || readOnly || !filled || !form.name.trim() || (!adding && !current)) return;
     setBusy(true); setError(''); setBlocked(null);
     try {
       const body = { name: form.name.trim(), body: bodyOf(form, adding ? {} : current.body) };
       const made = adding ? await api(token, '/templates', { method: 'POST', body })
                           : await api(token, `/templates/${current.id}`, { method: 'PUT', body });
-      const found = await load();
-      if (found) setPicked(made.id);
+      if (made && made.id) setPicked(made.id);
+      if (!await load()) setError('Saved. The list could not be reloaded: try again when connected.');
     } catch (failure) {
       if (failure.status === 409 && failure.detail && Array.isArray(failure.detail.used_by)) setBlocked(failure.detail.used_by);
       setError(say(failure));
@@ -98,7 +102,8 @@ export function Templates({ token, canEdit }) {
     try {
       await api(token, `/templates/${current.id}`, { method: 'DELETE' });
       setConfirm(null); setPicked(null);
-      await load();
+      setItems(old => old && old.filter(item => item.id !== current.id));  // gone, whatever the reload answers
+      if (!await load()) setError('Removed. The list could not be reloaded: try again when connected.');
     } catch (failure) { setError(say(failure)); }
     setBusy(false);
   }
@@ -114,7 +119,7 @@ export function Templates({ token, canEdit }) {
       <p><b>Remove ${current.name}?</b></p>
       <p>${count ? `It is used by ${plural(count, 'slot')} in ${usedByPlan(used, ' plan')}. They change to Art only and lose their information blocks. You can add the template again, but the slots stay on Art only.` : 'No slot uses it.'}</p>
       <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn del" disabled=${busy} onClick=${remove}>${count ? `Remove and change ${plural(count, 'slot')}` : 'Remove'}</button>
-        <button class="btn" onClick=${() => setConfirm(null)}>Keep it</button></div></div>`}
+        <button class="btn" ref=${element => element && element.focus()} onClick=${() => setConfirm(null)}>Keep it</button></div></div>`}
     <div class="plan"><section class="panel ed" aria-label="Edit a template"><h2 class="first">${adding ? 'New template' : current ? current.name : 'Templates'}</h2>
       <label class="f" for="tn">Name</label><input type="text" id="tn" value=${form.name} maxlength="60" disabled=${readOnly} onInput=${event => change({ name: event.target.value })} />
       <label class="f">Art and data</label><${Choice} label="Art and data" options=${ARTS} value=${form.art} disabled=${readOnly} onPick=${art => change({ art })} />
