@@ -1,6 +1,36 @@
 {
   "components": {
     "schemas": {
+      "AiConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "AiConnection",
+        "type": "object"
+      },
       "DisplayChange": {
         "additionalProperties": false,
         "properties": {
@@ -423,6 +453,90 @@
           }
         ],
         "summary": "Revoke Caller"
+      }
+    },
+    "/api/v1/connections/ai": {
+      "get": {
+        "description": "The AI provider, model and address, whether its key is set, and the last test; never the key.",
+        "operationId": "get_ai_connection_api_v1_connections_ai_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ai Connection"
+      },
+      "put": {
+        "description": "Save provider (`anthropic`, `openrouter`, `on-device`), model and an optional address; the key goes to\n`/api/v1/secrets/AI_API_KEY`.",
+        "operationId": "put_ai_connection_api_v1_connections_ai_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Ai Connection"
+      }
+    },
+    "/api/v1/connections/ai/test": {
+      "post": {
+        "description": "List the provider's models with the saved key and say whether the chosen model is among them.",
+        "operationId": "test_ai_connection_api_v1_connections_ai_test_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Test Ai Connection"
       }
     },
     "/api/v1/connections/ha": {

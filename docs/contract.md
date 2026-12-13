@@ -19,9 +19,13 @@ A secret is kept encrypted (ADR 0015) and read through one resolver: a value sav
 
 ## Connections
 
-- `GET /api/v1/connections/ha` (admin, family): `{url, token, last_test}`. `url` is the saved Home Assistant address or null; `token` is the state of `HA_LONG_LIVED_TOKEN` (`set`, `missing`, `pairing`); `last_test` is the last test or null. Never the token.
-- `PUT /api/v1/connections/ha` (admin) with `{url}`: saves the address, `http://` or `https://` with a host and no user, query or fragment (422 otherwise). The calendars read it at once. The token is saved with `PUT /api/v1/secrets/HA_LONG_LIVED_TOKEN`.
-- `POST /api/v1/connections/ha/test` (admin): asks Home Assistant for its version, without following a redirect, and keeps and returns `{at, ok, version, error}`. `error` is null, or one of `NotSet` (no address or token), `Offline`, `NotAllowed` (the token was refused), `RateLimited`, `ServerError`, `HTTPFailed`, `BadAnswer` (no version in the answer). Family gets 403 on both writes.
+- `GET /api/v1/connections/ha` (admin, family): `{url, token, last_test}`. `url` is the saved Home Assistant address or null; `token` is the state of `HA_LONG_LIVED_TOKEN` (`set`, `missing`, `pairing`, or `unreadable` when a saved value cannot be decrypted); `last_test` is the last test or null. Never the token.
+- `PUT /api/v1/connections/ha` (admin) with `{url}`: saves the address, `http://` or `https://` with a host and no user, query, fragment or space (422 otherwise); a changed address clears `last_test`, which belongs to the address it asked. The calendars read it at once. The token is saved with `PUT /api/v1/secrets/HA_LONG_LIVED_TOKEN`.
+- `POST /api/v1/connections/ha/test` (admin): asks Home Assistant for its version, without following a redirect, and keeps and returns `{at, ok, version, error}`. `error` is null, or one of `NotSet` (no address or token), `Offline`, `NotAllowed` (the token was refused), `RateLimited`, `ServerError`, `HTTPFailed`, `BadAnswer` (no printable version of up to 100 characters in the answer). 503, with nothing stored, when a saved secret cannot be decrypted. Family gets 403 on both writes.
+
+- `GET /api/v1/connections/ai` (admin, family): `{provider, model, base_url, key, last_test}`; `key` is the state of `AI_API_KEY`. Never the key.
+- `PUT /api/v1/connections/ai` (admin) with `{provider, model, base_url?}`: `provider` is `anthropic`, `openrouter` or `on-device`; `model` is 1 to 100 letters, digits and `. _ : / @ -`; `base_url` is an optional address (a test server, or the on-device server, which needs one). 422 for anything else. The key is saved with `PUT /api/v1/secrets/AI_API_KEY`; its `used_by` is `tagging`.
+- `POST /api/v1/connections/ai/test` (admin): lists the provider's models with the saved key (no redirect) and keeps and returns `{at, ok, model_listed, error}`. `model_listed` says whether the chosen model is in the list, or null when the answer has no list. `error` is null, `NotSet` (hosted providers need a key), `Offline`, `NotAllowed`, `RateLimited`, `ServerError`, `HTTPFailed` or `BadAnswer`. Family gets 403 on both writes.
 
 ## People
 

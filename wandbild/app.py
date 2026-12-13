@@ -427,6 +427,33 @@ def test_ha_connection() -> JSONResponse:
     return JSONResponse(_connection(connections.test_ha), headers=NO_STORE)
 
 
+class AiConnection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: str
+    model: str
+    base_url: str | None = None
+
+
+@app.get("/api/v1/connections/ai", dependencies=[Depends(require_role("admin", "family"))])
+def get_ai_connection() -> JSONResponse:
+    """The AI provider, model and address, whether its key is set, and the last test; never the key."""
+    return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
+
+
+@app.put("/api/v1/connections/ai", dependencies=[Depends(require_role("admin"))])
+def put_ai_connection(body: AiConnection) -> JSONResponse:
+    """Save provider (`anthropic`, `openrouter`, `on-device`), model and an optional address; the key goes to
+    `/api/v1/secrets/AI_API_KEY`."""
+    _connection(connections.save_ai, body.provider, body.model, body.base_url)
+    return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
+
+
+@app.post("/api/v1/connections/ai/test", dependencies=[Depends(require_role("admin"))])
+def test_ai_connection() -> JSONResponse:
+    """List the provider's models with the saved key and say whether the chosen model is among them."""
+    return JSONResponse(_connection(connections.test_ai), headers=NO_STORE)
+
+
 def _connection(call, *args):
     try:
         return call(*args)

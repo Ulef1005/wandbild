@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import sqlite3
+import time
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,6 +73,12 @@ def _make_key(path: Path) -> None:
     """Write the key to a private part file, then link it into place: the key file is never seen half written, and a
     process that loses the race keeps the winner's key (os.link fails when the file exists)."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    for stale in path.parent.glob(f"{path.name}.*.part"):  # left by a killed run
+        try:
+            if time.time() - stale.stat().st_mtime > 3600:
+                stale.unlink()
+        except OSError:
+            pass
     part = path.with_name(f"{path.name}.{secrets.token_hex(8)}.part")  # this call's own name: never another's
     made = False
     try:
@@ -85,11 +92,14 @@ def _make_key(path: Path) -> None:
             os.link(part, path)
         except FileExistsError:
             pass
-        directory = os.open(path.parent, os.O_RDONLY)  # the new name must survive a power cut with the rows
         try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+            directory = os.open(path.parent, os.O_RDONLY)  # the new name must survive a power cut with the rows
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError:
+            pass  # a volume that refuses a directory sync: the key is in place all the same
     except OSError as error:
         raise Unavailable(f"the key file cannot be made: {type(error).__name__}") from None
     finally:
@@ -209,7 +219,7 @@ def delete_setting(key: str, path: Path | None = None) -> bool:
         return connection.execute("DELETE FROM settings WHERE key=?", (check_name(key),)).rowcount > 0
 
 
-FIXED = {"TELEGRAM_BOT_TOKEN": "notice", "TELEGRAM_CHAT_ID": "notice"}
+FIXED = {"TELEGRAM_BOT_TOKEN": "notice", "TELEGRAM_CHAT_ID": "notice", "AI_API_KEY": "tagging"}
 
 
 def known(plugins: dict) -> dict[str, list[str]]:

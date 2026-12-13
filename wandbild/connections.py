@@ -8,6 +8,7 @@ never the address or the token.
 from __future__ import annotations
 
 import json
+import re
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,13 +31,23 @@ def check_url(value: object) -> str:
     except ValueError:
         raise config_store.ConfigError("url: not a valid address") from None
     if parts.scheme not in ("http", "https") or not host or parts.username or parts.password \
-            or parts.query or parts.fragment:
+            or parts.query or parts.fragment or "?" in value or "#" in value or any(char.isspace() for char in value.strip()) \
+            or _port == 0:
         raise config_store.ConfigError("url: http:// or https:// and a host, with no user, query or fragment")
     return value.strip().rstrip("/")
 
 
 def save_ha_url(value: object, path: Path | None = None) -> None:
-    config_store.put_setting(HA_URL, check_url(value), path)
+    """Save the address; a test result belongs to the address it asked, so a new address clears it."""
+    address = check_url(value)
+    if address != config_store.get(HA_URL, path):
+        config_store.delete_setting(HA_RESULT, path)
+    config_store.put_setting(HA_URL, address, path)
+
+
+def _kind(failure: Exception) -> str:
+    name = type(failure).__name__
+    return name if name in http.KINDS else "HTTPFailed"
 
 
 def last_result(path: Path | None = None) -> dict | None:
@@ -47,12 +58,20 @@ def last_result(path: Path | None = None) -> dict | None:
 
 
 def status(path: Path | None = None) -> dict:
-    return {"url": config_store.get(HA_URL, path), "token": config_store.state(HA_TOKEN, path),
-            "last_test": last_result(path)}
+    return {"url": config_store.get(HA_URL, path), "token": _state(HA_TOKEN, path), "last_test": last_result(path)}
+
+
+def _state(name: str, path: Path | None) -> str:
+    """The secret's state; `unreadable` when a saved value cannot be read, so a save that worked still answers 200."""
+    try:
+        return config_store.state(name, path)
+    except config_store.Unreadable:
+        return "unreadable"
 
 
 def test_ha(path: Path | None = None, now=None) -> dict:
     """Ask Home Assistant for its configuration; store and return `{at, ok, version, error}`."""
+    config_store.state(HA_TOKEN, path)  # raises Unreadable (a 503) when a saved value cannot be read: no result is stored
     url, token = config_store.get(HA_URL, path), config_store.get(HA_TOKEN, path)
     version, error = None, None
     if not url or not token:
@@ -63,13 +82,78 @@ def test_ha(path: Path | None = None, now=None) -> dict:
                                 headers={"Authorization": f"Bearer {token}"}, keep=False, limit=200_000)
             found = json.loads(body)
             version = found.get("version") if isinstance(found, dict) else None
-            if not isinstance(version, str) or not version:
-                error, version = "BadAnswer", None
+            if not isinstance(version, str) or not 0 < len(version) <= 100 or not version.isprintable():
+                error, version = "BadAnswer", None  # the answer is the remote's text: it is shown, so it is bounded
         except http.FetchError as failure:
-            error = type(failure).__name__
-        except (ValueError, UnicodeDecodeError):  # not JSON, or larger than the limit
+            error = _kind(failure)
+        except ValueError:  # not JSON, not text, or larger than the limit
             error = "BadAnswer"
     result = {"at": (now or datetime.now(timezone.utc)).isoformat(), "ok": error is None, "version": version,
               "error": error}
     config_store.put_setting(HA_RESULT, json.dumps(result), path)
+    return result
+
+
+# --- the AI connection for tagging (#7 slice 5) --------------------------------------------------------------
+
+AI_PROVIDER, AI_MODEL, AI_BASE_URL, AI_KEY, AI_RESULT = "AI_PROVIDER", "AI_MODEL", "AI_BASE_URL", "AI_API_KEY", "AI_TEST_RESULT"
+PROVIDERS = {"anthropic": "https://api.anthropic.com", "openrouter": "https://openrouter.ai/api", "on-device": None}
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}")
+
+
+def save_ai(provider: object, model: object, base_url: object, path: Path | None = None) -> None:
+    """Provider, model and an optional address (a stub, or the on-device server; required for on-device)."""
+    if provider not in PROVIDERS:
+        raise config_store.ConfigError(f"provider is one of {', '.join(PROVIDERS)}")
+    if not isinstance(model, str) or not MODEL.fullmatch(model):
+        raise config_store.ConfigError("model: 1 to 100 letters, digits and . _ : / @ -")
+    address = check_url(base_url) if base_url else None
+    if provider == "on-device" and not address:
+        raise config_store.ConfigError("on-device needs the address of the local server")
+    config_store.delete_setting(AI_RESULT, path)  # a result belongs to the settings it tested
+    config_store.put_setting(AI_PROVIDER, provider, path)
+    config_store.put_setting(AI_MODEL, model, path)
+    if address:
+        config_store.put_setting(AI_BASE_URL, address, path)
+    else:
+        config_store.delete_setting(AI_BASE_URL, path)
+
+
+def ai_status(path: Path | None = None) -> dict:
+    try:
+        last = json.loads(config_store.get(AI_RESULT, path) or "null")
+    except ValueError:
+        last = None
+    return {"provider": config_store.get(AI_PROVIDER, path), "model": config_store.get(AI_MODEL, path),
+            "base_url": config_store.get(AI_BASE_URL, path), "key": _state(AI_KEY, path),
+            "last_test": last}
+
+
+def test_ai(path: Path | None = None, now=None) -> dict:
+    """List the provider's models with the saved key; store and return `{at, ok, model_listed, error}`.
+    `model_listed` is whether the chosen model is in the answer (null when the answer has no list)."""
+    config_store.state(AI_KEY, path)  # Unreadable (a 503) before anything is stored
+    provider, model = config_store.get(AI_PROVIDER, path), config_store.get(AI_MODEL, path)
+    base = config_store.get(AI_BASE_URL, path) or PROVIDERS.get(provider or "")
+    key = config_store.get(AI_KEY, path)
+    listed, error = None, None
+    if not provider or not model or not base or (provider != "on-device" and not key):
+        error = "NotSet"
+    else:
+        headers = {"x-api-key": key, "anthropic-version": "2023-06-01"} if provider == "anthropic" \
+            else {"Authorization": f"Bearer {key}"} if key else {}
+        path_ = "/v1/models?limit=1000" if provider == "anthropic" else "/v1/models"
+        try:
+            found = json.loads(http.request(f"{base.rstrip('/')}{path_}", label="AI provider", timeout=TIMEOUT,
+                                            retries=0, headers=headers, keep=False, limit=2_000_000))
+            items = found.get("data") if isinstance(found, dict) else None
+            if isinstance(items, list):
+                listed = any(isinstance(item, dict) and item.get("id") == model for item in items)
+        except http.FetchError as failure:
+            error = _kind(failure)
+        except ValueError:
+            error = "BadAnswer"
+    result = {"at": (now or datetime.now(timezone.utc)).isoformat(), "ok": error is None, "model_listed": listed,
+              "error": error}
+    config_store.put_setting(AI_RESULT, json.dumps(result), path)
     return result
