@@ -507,6 +507,46 @@
         "summary": "Display Picture"
       }
     },
+    "/api/v1/displays/{tv_id}/screen": {
+      "get": {
+        "description": "The web screen's page (#52): a static shell that holds no token and no id. It reads the token from its own\naddress (the fragment, or `?token=`) and fetches `/picture` with it, so the shell itself needs no login; the\npicture route is what the token guards.",
+        "operationId": "display_screen_api_v1_displays__tv_id__screen_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Display Screen"
+      }
+    },
     "/api/v1/displays/{tv_id}/token": {
       "post": {
         "description": "A new token for a pull display, shown once; the old one stops working.",

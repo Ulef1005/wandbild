@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Wandbild screen</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  img { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  p { position: fixed; inset: auto 0 1rem 0; margin: 0; text-align: center; color: #888; font: 1rem/1.4 sans-serif; }
+</style>
+</head>
+<body>
+<img id="picture" alt="">
+<p id="note" hidden></p>
+<script>
+// The page holds no token and no display id: both come from the address of this very page. The token is read from
+// the fragment (never sent to a server) or, for a device that cannot set one, from ?token=.
+const REFRESH = 30000;  // milliseconds between fetches; the display's check-in interval (docs/how-to/web-screen.md)
+const parts = location.pathname.split('/');
+const id = parts[parts.indexOf('displays') + 1];
+const fragment = new URLSearchParams(location.hash.replace(/^#/, ''));
+const token = fragment.get('token') || (location.hash.length > 1 && !location.hash.includes('=')
+    ? location.hash.slice(1) : new URLSearchParams(location.search).get('token'));
+const picture = document.getElementById('picture');
+const note = document.getElementById('note');
+let etag = null;
+let shown = null;
+
+function say(text) { note.hidden = !text; note.textContent = text || ''; }
+
+async function refresh() {
+  if (!token) { say('This address has no token. Open it again from Displays in Wandbild.'); return; }
+  try {
+    const headers = { Authorization: 'Bearer ' + token };
+    if (etag) headers['If-None-Match'] = etag;
+    const response = await fetch('/api/v1/displays/' + encodeURIComponent(id) + '/picture',
+                                 { headers, cache: 'no-store', referrerPolicy: 'no-referrer' });
+    if (response.status === 200) {
+      const url = URL.createObjectURL(await response.blob());
+      picture.src = url;
+      if (shown) URL.revokeObjectURL(shown);
+      shown = url;
+      etag = response.headers.get('ETag');
+      say('');
+    } else if (response.status === 401 || response.status === 403) {
+      say('This screen’s token is not valid. Make a new one in Displays.');
+    } else if (response.status === 404) {
+      say('Waiting for the first picture.');
+    } else if (response.status !== 304) {
+      say('The picture could not be loaded; trying again.');
+    } else { say(''); }
+  } catch (_) {
+    say('No connection; trying again.');
+  }
+}
+
+refresh();
+setInterval(refresh, REFRESH);
+</script>
+</body>
+</html>
