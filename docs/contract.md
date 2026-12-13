@@ -173,12 +173,12 @@ Query: `days` (1 to 62, default 14), `at` (default now; it sets only the first d
 ```json
 {"at": "2026-12-08T07:00:00+01:00",
  "days": [{"date": "2026-12-08", "children": {"Ada": "public-holiday", "Ben": "public-holiday"},
-           "house": "Bank holiday", "source": "calendar"}],
+           "house": "Public holiday", "source": "calendar"}],
  "calendars": [{"name": "familie", "kind": "ha", "ready": true, "fetched_at": "2026-12-07T05:00:00+01:00",
                 "error": "OSError", "failing": true}]}
 ```
 
-A child's type is one of `school`, `weekend`, `public-holiday`, `school-holidays`, `day-off`. `house` is the TV's: `School day` when one child has school, else the first of `Bank holiday`, `Holiday`, `Free day`. `source` is `weekdays` for a day the stored calendars do not cover (the playlist's weekday rule). Per calendar: `ready` (its env is set), its own `fetched_at`, the kind of its last `error` and whether it is `failing` (it keeps its last good events).
+A child's type is one of `school`, `weekend`, `public-holiday`, `school-holidays`, `day-off`. `house` is the TV's: `School day` when one child has school, else the first of `Public holiday`, `School holidays`, `Day off` that any child has, else `Free day`. `source` is `weekdays` for a day the stored calendars do not cover (the playlist's weekday rule). Per calendar: `ready` (its env is set), its own `fetched_at`, the kind of its last `error` and whether it is `failing` (it keeps its last good events).
 
 ## GET /api/v1/me
 
@@ -190,13 +190,17 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
 
+### 2026-12-13 (#11 slice 1, [ADR 0016](adr/0016-plan-day-types-and-templates.md))
+
+The house's day-type words are `School day`, `Public holiday`, `School holidays`, `Day off` and `Free day`. `Bank holiday` and `Holiday` are gone; `house` in `GET /daytypes` answers the new words. The plan's cells stay `School day` and `Free day` until the slot plan (#12) reads the five words.
+
 ### 2026-12-12 (#3)
 
 Callers, roles and `GET /api/v1/me`. Every route moved under `/api/v1`: `/tv` is `/api/v1/displays` and answers `{"displays": […]}` with each display's `reason`; `/tv/{id}/picture` is `/api/v1/displays/{id}/picture`. `/api/v1/preview/gallery` is documented. The OpenAPI file, the home-network rule and the write log came with it.
 
 ### 2026-12-10 (#11)
 
-New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holiday` for the TV; `/preview` keeps `School day` and `Free day` until the slot plan (#12) uses the new words.
+New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holiday` for the TV (replaced on 2026-12-13, see above); `/preview` keeps `School day` and `Free day` until the slot plan (#12) uses the new words.
 
 ### 2026-12-10 (layouts and sheet)
 
