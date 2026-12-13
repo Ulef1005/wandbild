@@ -206,6 +206,10 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-13 (#12 slice 2)
+
+A screen's `kind` must be `screen`, `art-mode` or `off`. The plan check refuses any other value: 422 on `PUT /api/v1/plans/{name}` and in the seed. Before, a plan with another kind was stored and the engine rendered it as a screen of ours, which failed at the next pass. Every stored and sample plan uses these three.
+
 ### 2026-12-13 (#11 slice 4)
 
 A plan has no weekday table: `weekdays` is neither required nor read (a stored plan that still has it is accepted). A day no calendar covers resolves by the rules alone (with the default rules, an uncovered Saturday or Sunday is a Free day and any other uncovered day is a School day for a child). In `GET /daytypes`, `source` is `calendar` or `rules` (it was `weekdays`).
