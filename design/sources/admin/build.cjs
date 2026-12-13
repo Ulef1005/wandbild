@@ -65,8 +65,10 @@ const C = { // [template, picture, items, relevant items]
   'School holidays': { Early: ['art', 'mountain', '', 1], Day: ['art', 'winter', '', 1], Afternoon: ['day', 'rain', 'Weather, Countdown', 1], Evening: ['half', 'twilight', 'Tomorrow', 2], Night: ['off'] },
   'Public holiday': { Early: ['art', 'snow', '', 1], Day: ['art', 'clouds', '', 1], Afternoon: ['art', 'flowers', '', 1], Evening: ['half', 'twilight', 'Tomorrow', 1], Night: ['off'] },
 };
+C['Day off'] = { Early: ['art', 'snow'], Day: ['art', 'clouds'], Afternoon: ['art', 'flowers'], Evening: ['half', 'twilight', 'Tomorrow'], Night: ['off'] };
+const noMatch = `<div class="cell"><span class="err"><b>No picture matches Early on Sat 12.</b></span><div class="muted">The rule Weihnachten needs Family friendly › Yes pictures; 0 are left after the last 7 days.</div><button class="btn sm">Open Art selection</button></div>`;
 const TPLN = { day: 'Art and the day', half: 'Half and half', art: 'Art only', off: 'TV off' };
-const cell = c => `<div class="cell">${mini(c[0], c[1])}<b>${TPLN[c[0]]}</b>${c[2] ? `<div class="items">${c[2]}</div>` : ''}${c[0] !== 'off' ? `<div class="muted">Relevant items: ${c[3] ? 'up to ' + c[3] : 'none'}</div>` : '<div class="muted">Nothing enters</div>'}<button class="btn sm">Edit</button></div>`;
+const cell = c => `<div class="cell">${mini(c[0], c[1])}<b>${TPLN[c[0]]}</b>${c[2] ? `<div class="items">${c[2]}</div>` : ''}<button class="btn sm">Edit</button></div>`;
 const DAYS = [['Mon 7.', 'School day'], ['Tue 8.', 'Public holiday'], ['Wed 9.', 'School day'], ['Thu 10.', 'School day'], ['Fri 11.', 'School day'], ['Sat 12.', 'Free day'], ['Sun 13.', 'Free day']];
 const timeline = `<div class="timeline">${[['Night', 6, 'night'], ['Early', 2, 'early'], ['Day', 5, 'day'], ['Afternoon', 5, 'afternoon'], ['Evening', 4, 'evening'], ['', 2, 'night']].map(([n, h, w]) => `<span class="wall-${w}" style="flex:${h}">${n}</span>`).join('')}</div><div class="ticks muted"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>`;
 const editor = `<section class="panel ed" aria-label="Edit a slot"><h2 class="first">School day, Early</h2>
@@ -76,24 +78,23 @@ ${mini('day', 'snow')}
 <label class="f">What the TV does</label><div class="range" role="group" aria-label="What the TV does"><button aria-pressed="true">Info</button><button aria-pressed="false">Art only</button><button aria-pressed="false">TV off</button></div>
 <label class="f">Information, and where it goes</label>
 ${[['Weather', 'Weather card', 1, 'Weather'], ['Today', 'Data 1', 1, 'Calendar'], ['Timetables', 'Data 1', 1, 'Timetables'], ['Appointments', 'Data 1', 0, 'Calendar'], ['Bin', 'Data 1', 0, 'Waste collection'], ['Birthdays', 'Data 1', 0, 'Calendar']].map(([x, a, on, src]) => `<div class="itemrow"><label class="chk"><input type="checkbox"${on ? ' checked' : ''}> <span>${x}<span class="src">from ${src} plug-in</span></span></label><select aria-label="Area for ${x}"><option>${a}</option><option>Data 1</option></select></div>`).join('')}
-<label class="f">Relevant items: how many may enter</label><div class="range" role="group" aria-label="How many"><button aria-pressed="false">None</button><button aria-pressed="false">1</button><button aria-pressed="true">2</button><button aria-pressed="false">3</button></div>
-<label class="f">Which may enter</label><div class="row">${['Football club', 'Bin', 'School', 'Calendar'].map((x, i) => `<label class="chk"><input type="checkbox"${i !== 1 ? ' checked' : ''}> ${x}</label>`).join('')}</div>
-<p class="muted">Relevance sets when an item counts and which one wins.</p>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button></div></section>`;
-const slotPlan = () => `${menu('Slot plan')}<main class="ad-main">
+const slotPlan = (v = 'own') => { const TY = v === 'dayoff' ? [...TYPES, 'Day off'] : TYPES; return `${menu('Slot plan')}<main class="ad-main">
 <div class="note row" style="justify-content:space-between;margin-bottom:var(--tw-s-4)"><p><b>Set-up: 3 of 7 steps done</b>Next: pair a display.</p><button class="btn">Continue set-up</button></div>
 <div class="ad-h"><h1>Slot plan</h1><div class="row"><label for="disp" class="muted">Display</label><select id="disp" style="width:auto"><option>Hallway · The Frame</option><option>Living room · The Frame</option></select></div></div>
+${v === 'shared' ? `<div class="note row" style="justify-content:space-between;margin-bottom:var(--tw-s-4)"><p><b>Hallway and Living room share the plan Family plan</b>A change here changes both displays.</p><button class="btn">Make an own copy for Hallway</button></div>` : `<p class="muted">Hallway has its own plan, Hallway plan.</p>`}
 <div class="week">${DAYS.map(([d, t]) => `<div><b>${d}</b><span class="muted">${t}</span></div>`).join('')}</div>
 <p class="muted">Day types come from the calendar plug-in. Shown in this plan:</p>
-<div class="row">${['School day', 'Free day', 'School holidays', 'Public holiday', 'Day off'].map((t, i) => `<label class="chk"><input type="checkbox"${i < 4 ? ' checked' : ''}> ${t}</label>`).join('')}</div>
+<div class="row">${['School day', 'Free day', 'School holidays', 'Public holiday', 'Day off'].map((t, i) => `<label class="chk"><input type="checkbox"${i < 4 || v === 'dayoff' ? ' checked' : ''}> ${t}</label>`).join('')}</div>
+<p class="muted">A day type without a column uses Free day.</p>
 ${timeline}
-<div class="plan only-d"><div><table class="sp"><thead><tr><th>Slot and start</th>${TYPES.map((t, i) => `<th>${t}${i ? `<label class="chk"><input type="checkbox"${t === 'School holidays' ? ' checked' : ''}> Own times</label>` : '<div class="muted">Times on the left</div>'}</th>`).join('')}</tr></thead>
-<tbody>${SLOTS.map(([s, t, w]) => `<tr><th class="slot wall-${w}"><input type="text" value="${s}" aria-label="Slot name"><div class="row tight"><input class="time" type="text" value="${t}" aria-label="Start of ${s}"><button class="icbtn" aria-label="Remove ${s}" title="Remove">${ic('remove')}</button></div></th>${TYPES.map(d => `<td>${cell(C[d][s])}${d === 'School holidays' && s === 'Early' ? '<div class="muted">From 07:30</div>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>
+<div class="plan only-d"><div><table class="sp"><thead><tr><th>Slot and start</th>${TY.map((t, i) => `<th>${t}${i ? `<label class="chk"><input type="checkbox"${t === 'School holidays' || t === 'Day off' ? ' checked' : ''}> Own times</label>` : '<div class="muted">Times on the left</div>'}</th>`).join('')}</tr></thead>
+<tbody>${SLOTS.map(([s, t, w]) => `<tr><th class="slot wall-${w}"><input type="text" value="${s}" aria-label="Slot name"><div class="row tight"><input class="time" type="text" value="${t}" aria-label="Start of ${s}"><button class="icbtn" aria-label="Remove ${s}" title="Remove">${ic('remove')}</button></div></th>${TY.map(d => `<td>${v === 'nomatch' && d === 'Free day' && s === 'Early' ? noMatch : cell(C[d][s])}${d === 'School holidays' && s === 'Early' ? '<div class="muted">From 07:30</div>' : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>
 <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn sm">${ic('add')}Add a slot</button><span class="muted">Each slot runs until the next one starts.</span></div></div>${editor}</div>
-<div class="only-m" style="margin-top:var(--tw-s-4)"><label class="f" for="dt">Day type</label><select id="dt"><option>School day</option><option>Free day</option><option>School holidays</option><option>Public holiday</option></select>
+<div class="only-m" style="margin-top:var(--tw-s-4)"><label class="f" for="dt">Day type</label><select id="dt">${TY.map(t => `<option>${t}</option>`).join('')}</select>
 ${SLOTS.map(([s, t, w]) => `<section class="panel slotcard"><div class="wall-${w} row tight"><input type="text" value="${s}" aria-label="Slot name"><input class="time" type="text" value="${t}" aria-label="Start of ${s}"></div><div>${cell(C['School day'][s])}</div></section>`).join('')}
 <div class="foot"><button class="btn">${ic('add')}Add a slot</button></div></div>
-<p class="muted" style="margin-top:var(--tw-s-4)">Evening follows tomorrow's day type.</p></main>`;
+<p class="muted" style="margin-top:var(--tw-s-4)">Evening follows tomorrow's day type. Night runs until the first slot of the next day, so on Sunday it ends when Monday's School day starts, at 06:00.</p></main>`; };
 
 // ---------- AD02 Vault
 const KINDS = [['Artwork', 96], ['Poster', 152], ['Photo', 0], ['Drawing', 0]];
@@ -289,7 +290,7 @@ const api = () => `${menu('API access')}<main class="ad-main"><div class="ad-h">
 <label class="f">Role</label>${rng('Role', ['Family', 'Admin'], 'Family')}
 <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">Create</button></div></section></div></main>`;
 
-const SCREENS = [['13-admin-slot-plan', 'Slot plan', slotPlan], ['14-admin-vault', 'Vault', vault], ['15-admin-picture', 'Picture', picture], ['16-admin-displays', 'Displays', displays], ['17-admin-templates', 'Templates', templates], ['18-admin-plugins', 'Plug-ins', plugins],
+const SCREENS = [['13-admin-slot-plan', 'Slot plan', slotPlan], ['35-admin-slot-plan-shared', 'Slot plan', () => slotPlan('shared')], ['36-admin-slot-plan-day-off', 'Slot plan', () => slotPlan('dayoff')], ['37-admin-slot-plan-no-picture', 'Slot plan', () => slotPlan('nomatch')], ['14-admin-vault', 'Vault', vault], ['15-admin-picture', 'Picture', picture], ['16-admin-displays', 'Displays', displays], ['17-admin-templates', 'Templates', templates], ['18-admin-plugins', 'Plug-ins', plugins],
   ['19-admin-sign-in', 'Sign in', signIn], ['20-admin-not-signed-in', 'Not signed in', notSignedIn], ['21-admin-offline', 'Wandbild can\'t be reached', offline], ['22-admin-start', 'Getting started', start(0)], ['33-admin-start-family', 'Getting started', start(1)],
   ['23-admin-displays-pairing', 'Displays', pairing], ['24-admin-displays-web', 'Displays', webScreen], ['25-admin-displays-family', 'Displays', displaysFamily], ['26-admin-displays-empty', 'Displays', displaysEmpty],
   ['27-admin-people', 'People', people], ['28-admin-people-family', 'People', peopleFamily], ['29-admin-people-empty', 'People', peopleEmpty],

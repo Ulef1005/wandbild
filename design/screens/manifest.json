@@ -195,7 +195,7 @@
         "light",
         "dark"
       ],
-      "approved": "2026-12-10",
+      "approved": "2026-12-13",
       "built": false
     },
     {
@@ -553,6 +553,57 @@
         "dark"
       ],
       "approved": "2026-12-11",
+      "built": false
+    },
+    {
+      "id": "AD23",
+      "folder": "35-admin-slot-plan-shared",
+      "screen": "Admin app: Slot plan",
+      "state": "shared plan",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD24",
+      "folder": "36-admin-slot-plan-day-off",
+      "screen": "Admin app: Slot plan",
+      "state": "day off column",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
+      "id": "AD25",
+      "folder": "37-admin-slot-plan-no-picture",
+      "screen": "Admin app: Slot plan",
+      "state": "no picture matches",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
       "built": false
     }
   ]
