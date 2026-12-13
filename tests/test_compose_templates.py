@@ -1,0 +1,121 @@
+"""Composer.template_html: a template and a cell's blocks to the page the renderer opens, without Chromium."""
+import json
+import logging
+import re
+import shutil
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from wandbild import blocks, compose, store, templates, vault
+
+ROOT = Path(__file__).resolve().parent.parent
+PICS = ROOT / "design" / "sources" / "blocks" / "pics"
+SAMPLE = json.loads((ROOT / "wandbild" / "plugins" / "hallway" / "sample.json").read_text())
+DAY = date(2026, 12, 9)
+ONE = [[{"block": "tomorrow"}, {"block": "bin"}]]
+TWO = [[{"block": "tomorrow"}], [{"block": "bin"}, {"block": "birthday"}]]
+SHAPES = [("1", None, 0, "100%"), ("3/4", "left", 1, "75%"), ("2/3", "right", 1, "66.667%"),
+          ("1/2", "left", 2, "50%"), ("1/3", "right", 2, "33.333%")]
+
+
+@pytest.fixture(autouse=True)
+def setup():
+    store.migrate()
+
+
+def composer(tmp_path, **kwargs):
+    kwargs.setdefault("folder", tmp_path / "none")
+    return compose.Composer(lambda name: blocks.Part(SAMPLE), state=tmp_path / "state", **kwargs)
+
+
+def shape(fraction, side, columns):
+    return {"art": fraction} if fraction == "1" else {"art": fraction, "side": side, "columns": columns}
+
+
+def vault_with(tmp_path, words=("sun",), places="f"):
+    folder = tmp_path / "vault"
+    (folder / "pictures").mkdir(parents=True)
+    shutil.copy(PICS / "sun.jpg", folder / "pictures" / "sun.jpg")
+    cards = [{"id": 1, "title": "Invented", "words": list(words), "also": [], "family": "ok", "places": places,
+              "focus": [0.5, 0.3], "trim": [0, 0, 0, 0], "file": "sun.jpg", "private": False, "w": 800, "h": 600}]
+    (folder / "cards.json").write_text(json.dumps({"list": vault.word_list(), "cards": cards}))
+    vault.import_(folder)
+    return folder
+
+
+@pytest.mark.parametrize("fraction, side, columns, css", SHAPES)
+def test_each_fraction_sets_the_art_width_the_side_and_the_columns(tmp_path, fraction, side, columns, css):
+    cell = [] if columns == 0 else (ONE if columns == 1 else TWO)
+    html = composer(tmp_path).template_html(shape(fraction, side, columns), cell, "sunny", DAY, "t")
+    assert f'style="--art:{css}"' in html
+    main = re.search(r'<main class="([^"]*)"', html).group(1).split()
+    assert ("art-all" in main) == (fraction == "1")
+    assert (f"side-{side}" in main) == (side is not None)
+    assert f"cols-{columns}" in main
+    assert html.count('<div class="col">') == columns
+    assert html.count('<div class="art">') == 1
+
+
+def test_each_block_of_the_cell_is_a_section_in_its_column(tmp_path):
+    html = composer(tmp_path).template_html(shape("1/2", "left", 2), TWO, "sunny", DAY, "t")
+    columns = re.findall(r'<div class="col">(.*?)</div>(?=<div class="col">|</div></main>)', html, re.S)
+    assert len(columns) == 2
+    assert [len(re.findall(r"<section", column)) for column in columns] == [1, 2]
+    assert "wide tomorrow" in columns[0] and "side" in columns[1]
+    assert "grid-row" not in html  # no cell numbers: the columns place the blocks
+
+
+def test_the_art_asks_the_vault_for_place_f_whatever_the_share(tmp_path, monkeypatch):
+    asked = []
+
+    def pick(word, place, block, day, **kwargs):
+        asked.append((word, place, block))
+        return None
+
+    monkeypatch.setattr(vault, "pick", pick)
+    for fraction, side, columns, _ in SHAPES:
+        composer(tmp_path).template_html(shape(fraction, side, columns), [] if not columns else
+                                         (ONE if columns == 1 else TWO), "sunny", DAY, "t")
+    arts = [call for call in asked if call[2] == "t/art"]
+    assert arts == [("sunny", "f", "t/art")] * len(SHAPES)
+
+
+def test_the_picture_hangs_whole_in_the_art_area(tmp_path):
+    folder = vault_with(tmp_path)
+    html = composer(tmp_path, folder=folder, remember=False).template_html(
+        shape("2/3", "left", 1), ONE, "sun", DAY, "t")
+    assert re.search(r'<div class="art"><img src="file://[^"]*sun\.jpg"[^>]*data-sha256="[0-9a-f]{64}"', html)
+    assert "object-fit:contain" in html and "object-fit:cover" not in html and "object-position" not in html
+    assert "Kein Bild" not in html
+
+
+def test_without_a_picture_the_art_area_is_empty_and_the_log_names_template_and_word(tmp_path, caplog):
+    with caplog.at_level(logging.WARNING, logger="wandbild.compose"):
+        html = composer(tmp_path).template_html(shape("1/2", "right", 1), ONE, "sunny", DAY, "evening-cell")
+    assert '<div class="art"><div class="nopic">Kein Bild</div></div>' in html
+    assert any("evening-cell" in line and "'sunny'" in line and '"art": "1/2"' in line for line in caplog.messages)
+
+
+def test_a_block_without_data_still_shows_its_calm_state(tmp_path):
+    empty = compose.Composer(lambda name: blocks.Part(None), state=tmp_path / "state", folder=tmp_path / "none")
+    html = empty.template_html(shape("3/4", "left", 1), ONE, "sunny", DAY, "t")
+    assert html.count("Keine Daten") == 2
+
+
+def test_a_fraction_the_composer_has_no_width_for_is_refused_by_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(templates, "FRACTIONS", (*templates.FRACTIONS, "2/5"))
+    with pytest.raises(templates.TemplateError, match="2/5 has no width"):
+        composer(tmp_path).template_html({"art": "2/5", "side": "left", "columns": 1}, ONE, "sun", DAY, "t")
+
+
+@pytest.mark.parametrize("template, cell, message", [
+    ({"art": "2/3", "side": "left", "columns": 2}, [[], []], "two columns need"),
+    ({"area": "calendar"}, [], "own area"),
+    ({"art": "1/2", "side": "left", "columns": 2}, ONE, "blocks must be 2"),
+    ({"art": "1"}, ONE, "no data columns"),
+])
+def test_a_template_or_cell_that_does_not_fit_is_refused(tmp_path, template, cell, message):
+    with pytest.raises(templates.TemplateError, match=message):
+        composer(tmp_path).template_html(template, cell, "sunny", DAY, "t")
