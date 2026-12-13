@@ -190,17 +190,17 @@ Fill in before extending the API. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
 
+### 2026-12-13 (#11 slice 1, [ADR 0016](adr/0016-plan-day-types-and-templates.md))
+
+The house's day-type words are `School day`, `Public holiday`, `School holidays`, `Day off` and `Free day`. `Bank holiday` and `Holiday` are gone; `house` in `GET /daytypes` answers the new words. The plan's cells stay `School day` and `Free day` until the slot plan (#12) reads the five words.
+
 ### 2026-12-12 (#3)
 
 Callers, roles and `GET /api/v1/me`. Every route moved under `/api/v1`: `/tv` is `/api/v1/displays` and answers `{"displays": […]}` with each display's `reason`; `/tv/{id}/picture` is `/api/v1/displays/{id}/picture`. `/api/v1/preview/gallery` is documented. The OpenAPI file, the home-network rule and the write log came with it.
 
 ### 2026-12-10 (#11)
 
-New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holiday` for the TV; `/preview` keeps `School day` and `Free day` until the slot plan (#12) uses the new words.
-
-### 2026-12-13 (#11 slice 1, [ADR 0016](adr/0016-plan-day-types-and-templates.md))
-
-The house's day-type words are `School day`, `Public holiday`, `School holidays`, `Day off` and `Free day`. `Bank holiday` and `Holiday` are gone; `house` in `GET /daytypes` answers the new words. The plan's cells stay `School day` and `Free day` until the slot plan (#12) reads the five words.
+New read-only `GET /daytypes`. The day-type words gain `Bank holiday` and `Holiday` for the TV (replaced on 2026-12-13, see above); `/preview` keeps `School day` and `Free day` until the slot plan (#12) uses the new words.
 
 ### 2026-12-10 (layouts and sheet)
 
