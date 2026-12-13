@@ -9,8 +9,11 @@ export async function api(token, path, { method = 'GET', body } = {}) {
   let data = null;
   try { data = await response.json(); } catch (_) { /* an answer with no body */ }
   if (!response.ok) {
-    const error = new Error(typeof data?.detail === 'string' ? data.detail : `The server answered ${response.status}`);
+    const detail = data?.detail;
+    const text = typeof detail === 'string' ? detail : typeof detail?.message === 'string' ? detail.message : '';
+    const error = new Error(text || `The server answered ${response.status}`);
     error.status = response.status;
+    if (detail && typeof detail === 'object') error.detail = detail;  // a 409 carries `used_by`
     throw error;
   }
   return data;

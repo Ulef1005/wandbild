@@ -40,3 +40,7 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 /* A link that looks like a button (Getting started): the design styles buttons, not anchors */
 .wb a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .wb a.btn.pri{color:var(--tw-on-accent)}
+
+/* The stand-in picture of a template's little screen (AD05): the frames show a photograph, the client has none to show */
+.scr .fr:has(> .pic) { width: 100%; }
+.scr .pic { display: block; flex: 1; height: 100%; background: #B9AE96; }
