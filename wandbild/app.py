@@ -729,6 +729,14 @@ def change_display(tv_id: int, body: DisplayChange) -> dict:
     return _setup(displaysetup.update, tv_id, body.model_dump(exclude_unset=True))
 
 
+@app.post("/api/v1/displays/{tv_id}/plan/own", dependencies=[Depends(require_role("admin"))])
+def own_display_plan(tv_id: int) -> JSONResponse:
+    """Copy the plan this display shows to "<display> plan" and show the copy, so a change to it leaves the other
+    displays alone. 201 for a new copy; a repeat answers 200 with the same copy and changes nothing."""
+    shown, made = _setup(displaysetup.own_plan, tv_id)
+    return JSONResponse(shown, status_code=201 if made else 200, headers=NO_STORE)
+
+
 @app.delete("/api/v1/displays/{tv_id}", dependencies=[Depends(require_role("admin"))])
 def retire_display(tv_id: int) -> dict:
     """Retire a display: it leaves the engine, the lists and the notice, its tokens stop working, and its pictures
@@ -868,6 +876,41 @@ def daytypes(days: int = 14, at: datetime | None = None):
                        "fetched_at": state.get("fetched_at") if states else (row[1].isoformat() if row and data else None),
                        "error": state.get("error"), "failing": source["name"] in failing})
     return {"at": now.isoformat(), "days": result, "calendars": listed}
+
+
+def _plan_name(name: str) -> str:
+    try:
+        return store.check_plan_name(name)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/api/v1/plans/{name}", dependencies=[Depends(require_role("admin", "family"))])
+def get_plan(name: str) -> JSONResponse:
+    """A stored plan as the playlist file reads it: slots, screens, the playlist."""
+    _plan_name(name)
+    try:
+        found = store.get_plan(name)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    if found is None:
+        raise HTTPException(status_code=404, detail="no such plan")
+    return JSONResponse(found, headers=NO_STORE)
+
+
+@app.put("/api/v1/plans/{name}", dependencies=[Depends(require_role("admin"))])
+def put_plan(name: str, body: dict) -> JSONResponse:
+    """Create or replace a plan. The body is checked as a stored plan is (every slot of every day type resolves to
+    a screen; a page is under design/): 422 with the reason, and nothing is stored. A display that uses the plan
+    shows the new one at its next check."""
+    _plan_name(name)
+    try:
+        store.put_plan(name, body)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+    return JSONResponse(body, headers=NO_STORE)
 
 
 class DaytypeRules(BaseModel):

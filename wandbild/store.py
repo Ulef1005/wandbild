@@ -340,6 +340,32 @@ def seed(data: dict, path: Path | None = None) -> None:
                 (tv["name"], *(tv[field] for field in TV_FIELDS), row[0]))
 
 
+def check_plan_name(name: object) -> str:
+    """A plan's name: 1 to 80 characters, no control character, no slash (it is a URL segment). ValueError otherwise."""
+    if not isinstance(name, str) or name != name.strip() or not 1 <= len(name) <= 80 \
+            or any(ord(char) < 32 or char in "/\\" for char in name):
+        raise ValueError("plan name: 1 to 80 characters, no slash, no control character, no space at either end")
+    return name
+
+
+def get_plan(name: str, path: Path | None = None) -> dict | None:
+    """A stored plan's body by name; None when there is none."""
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT body FROM playlists WHERE name=?", (name,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def put_plan(name: str, body: dict, path: Path | None = None) -> None:
+    """Create or replace the plan `name` after the plan check, which refuses a body playlist.py cannot read
+    (ValueError). A display that uses the plan shows the new body at its next check."""
+    check_plan_name(name)
+    check_playlist(body)
+    with closing(connect(path)) as connection, connection:
+        connection.execute(
+            "INSERT INTO playlists(name, body) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
+            (name, json.dumps(body, ensure_ascii=False)))
+
+
 def preview_playlist(path: Path | None = None) -> dict | None:
     """The playlist the preview shows: the first live TV's, else the first stored one; None when none is stored."""
     with closing(connect(path)) as connection:

@@ -112,6 +112,37 @@ def create(name: object, adapter: object, resolution: object, address: object = 
         return _row(connection, tv_id), token
 
 
+def own_plan(tv_id: int, path: Path | None = None) -> tuple[dict, bool]:
+    """Give the display its own copy of the plan it shows, named "<display> plan", and show that copy. Returns the
+    display and whether a copy was made: a repeat finds the display already on its copy and changes nothing. 409
+    for a retired display, one with no plan, or another plan that already has the name (nothing is overwritten)."""
+    with closing(store.connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute("BEGIN IMMEDIATE")  # the write lock first: two calls cannot both copy
+        current = _row(connection, tv_id)
+        if current is None:
+            raise DisplayError("no such display", 404)
+        if current["retired_at"]:
+            raise DisplayError("this display is retired; restore it first", 409)
+        if current["plan"] is None:
+            raise DisplayError("this display has no plan to copy", 409)
+        own = f"{current['name']} plan"
+        try:
+            store.check_plan_name(own)
+        except ValueError as error:
+            raise DisplayError(str(error)) from None
+        if current["plan"] == own:
+            connection.rollback()
+            return current, False
+        if connection.execute("SELECT 1 FROM playlists WHERE name=?", (own,)).fetchone():
+            raise DisplayError(f"a plan named {own!r} exists already; this display does not use it", 409)
+        body = connection.execute("SELECT body FROM playlists WHERE name=?", (current["plan"],)).fetchone()[0]
+        copy_id = connection.execute("INSERT INTO playlists(name, body) VALUES (?, ?)", (own, body)).lastrowid
+        connection.execute("UPDATE tvs SET playlist_id=? WHERE id=?", (copy_id, tv_id))
+        connection.commit()
+        return _row(connection, tv_id), True
+
+
 def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
     """name, resolution and plan; a key not in `changes` stays as it is, plan None clears the playlist."""
     with closing(store.connect(path)) as connection:
