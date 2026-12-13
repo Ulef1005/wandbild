@@ -240,7 +240,7 @@ const displays = () => `${menu('Displays')}<main class="ad-main"><div class="ad-
 <label class="f" for="ip">Network address</label><input type="text" id="ip" value="192.0.2.60"></div>
 <div><h3 style="margin-top:var(--tw-s-4)">Pairing</h3>${pairSteps(3)}<p class="muted" style="margin-top:var(--tw-s-2)">Paired 3 Dec. The TV reports 3840 × 2160 and Art Mode. Its token is kept on the host.</p>
 <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Pair again</button></div></div></div>
-<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove this display</button></div></section></div></main>`;
+<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><span class="muted" role="status">Saved</span><button class="btn del">Remove this display</button></div></section></div></main>`;
 const pairing = () => `${menu('Displays')}<main class="ad-main"><div class="ad-h"><h1>Displays</h1></div>
 <div class="disp">${dlist('', '<button class="dl" aria-current="true"><b>Bedroom</b><span class="muted">The Frame · pairing, step 3 of 3</span></button>')}<section><h2 class="first">Add a display: Bedroom</h2>
 <div class="two"><div><label class="f" for="n">Name</label><input type="text" id="n" value="Bedroom">${kind('Samsung The Frame')}
@@ -253,7 +253,7 @@ ${once('Screen address', `http://192.0.2.5:8080/api/v1/displays/4/screen?token=$
 <p style="margin-top:var(--tw-s-4)"><b>Unknown</b> <span class="muted">· not checked in yet. Once the page is open, it shows "showing ours".</span></p>
 <h2>Connection</h2><div class="two"><div><label class="f" for="n">Name</label><input type="text" id="n" value="Kitchen tablet">${kind('Web screen')}</div>
 <div><p class="muted" style="margin-top:var(--tw-s-4)">The page shows this display's picture full screen and changes by itself with the slot. In an off slot it goes black.</p><div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Make a new address</button></div></div></div>
-<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove this display</button></div></section></div></main>`;
+<div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><span class="muted" role="status">Saved</span><button class="btn del">Remove this display</button></div></section></div></main>`;
 const ro = rows => `<dl class="meta ro">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const displaysFamily = () => `${menu('Displays', 1)}<main class="ad-main"><div class="ad-h"><h1>Displays</h1></div>
 <div class="disp">${dlist('Kitchen')}<section><h2 class="first">Kitchen</h2>
