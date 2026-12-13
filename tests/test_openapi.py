@@ -72,6 +72,13 @@ def call(peer, forwarded=None):
     ("127.0.0.1", "not-an-address", 403),
     ("203.0.113.5", "192.168.1.5", 403),  # a documentation address is not a home address, forwarding or not
     ("172.32.0.1", None, 403),  # just outside 172.16.0.0/12
+    ("100.64.0.1", None, 200),  # Tailscale's range, first address
+    ("100.127.255.254", None, 200),  # and its last
+    ("127.0.0.1", "100.101.102.103", 200),  # a tailnet client behind the trusted proxy
+    ("100.128.0.1", None, 403),  # just outside 100.64.0.0/10
+    ("100.63.255.255", None, 403),  # and just below it
+    ("127.0.0.1", "100.128.0.1", 403),
+    ("8.8.8.8", "100.101.102.103", 403),  # an outside peer still cannot vouch for itself
 ])
 def test_only_the_home_network_is_answered(home_only, peer, forwarded, expected):
     assert call(peer, forwarded) == expected

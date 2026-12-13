@@ -96,7 +96,8 @@ app = FastAPI(title="Wandbild", version=__version__, lifespan=lifespan,
 
 HOME_NETWORKS = tuple(ipaddress.ip_network(net) for net in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",  # private, loopback, link-local
-    "::1/128", "fc00::/7", "fe80::/10"))
+    "::1/128", "fc00::/7", "fe80::/10",
+    "100.64.0.0/10"))  # Tailscale's range (carrier-grade NAT): the maintainer counts a tailnet as home (2026-12-13)
 
 
 def _address(text: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
