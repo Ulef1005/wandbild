@@ -34,3 +34,5 @@ button[aria-current='page'] { color: var(--tw-accent-text); border-color: var(--
 .ad-sub .ad-link { font-size: var(--tw-fs-small); border-bottom-width: 3px; }
 .ad-link[aria-current] { border-bottom-color: var(--tw-accent); }
 .placeholder { color: var(--tw-text-muted); }
+/* A header cell reads like the design's bold td (the frames use td; th gives screen readers the columns) */
+table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-align:left;font-size:var(--tw-fs-small);font-weight:700;vertical-align:middle}

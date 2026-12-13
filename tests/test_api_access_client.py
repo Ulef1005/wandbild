@@ -129,9 +129,11 @@ def test_create_shows_the_token_once_and_keeps_it_nowhere(show):
     page.click("button.pri")
     page.wait_for_selector(".note.once")
     assert "wb_TEST-NOT-A-TOKEN" in page.inner_text(".note.once")
-    assert api.seen[-2][0] == "POST" and page.locator("tbody tr").count() == 2
+    page.wait_for_function("document.querySelectorAll('table.t tbody tr').length === 2")
+    assert [method for method, _, _ in api.seen] == ["GET", "POST", "GET"]
     assert page.input_value("#cn") == ""
-    assert "wb_TEST" not in page.evaluate("JSON.stringify([localStorage, sessionStorage])")
+    page.wait_for_function("document.querySelectorAll('table.t tbody tr').length === 2")
+    assert "wb_TEST" not in page.evaluate("JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])")
     page.click("tbody tr:nth-child(2) button")  # revoking another caller: the list reloads
     page.wait_for_selector("tr.gone")
 
@@ -151,8 +153,50 @@ def test_a_taken_name_and_a_last_admin_say_so(show):
     page.fill("#cn", "Sam")
     page.click("button.pri")
     page.wait_for_selector(".error")
-    assert page.inner_text(".error") == "A caller with this name exists."
+    assert page.inner_text(".error") == "x"  # the server's own sentence
     assert page.locator(".note.once").count() == 0
     api.delete_status = 409
     page.click("tbody tr:nth-child(2) button")
-    page.wait_for_function("document.querySelector('.error').innerText.includes('last Admin')")
+    page.wait_for_function("document.querySelector('.error').innerText === 'x'")
+
+
+def test_the_signed_in_caller_cannot_revoke_itself_and_each_revoke_names_its_caller(browser, server):
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    api = Api([caller(1, "Alex", "admin"), caller(2, "Sam", "admin")])
+    page.route(re.compile(r".*/api/v1/callers.*"), api.handle)
+    page.goto(f"{server}/vendor/README.md")
+    page.evaluate("""async () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        const {ApiAccess} = await import('/api-access.js');
+        render(html`<${ApiAccess} token="tok" me="alex" />`, document.getElementById('root'));
+    }""")
+    page.wait_for_selector("table.t")
+    assert page.get_by_role("button", name="Revoke Alex").is_disabled()
+    assert page.get_by_role("button", name="Revoke Sam").is_enabled()
+    assert "signed in as this caller" in page.inner_text("table.t")
+    page.close()
+
+
+def test_a_failed_first_load_offers_try_again(browser, server):
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    calls = []
+
+    def answer(route):
+        calls.append(1)
+        if len(calls) == 1:
+            return route.abort()
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"callers": [caller(1, "Alex", "admin")]}))
+    page.route(re.compile(r".*/api/v1/callers.*"), answer)
+    page.goto(f"{server}/vendor/README.md")
+    page.evaluate("""async () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        const {ApiAccess} = await import('/api-access.js');
+        render(html`<${ApiAccess} token="tok" />`, document.getElementById('root'));
+    }""")
+    page.wait_for_selector(".error")
+    assert "Cannot reach the server" in page.inner_text(".error")
+    page.click("text=Try again")
+    page.wait_for_selector("table.t")
+    page.close()
