@@ -5,7 +5,7 @@ import { describe } from './tv-status.js';
 // Displays (AD04 and AD11 to AD14): each screen with its state and the reason, what it shows now, its log, pairing.
 // An Admin changes them; Family reads and may press Try now. The server enforces both.
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
-const check = html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+const check = () => html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 const SHORT = { 'frame-2022': 'The Frame', web: 'Web screen' };
 const kindName = (types, id) => (types.find(type => type.id === id) || {}).name || id;
 const shortKind = (types, id) => SHORT[id] || kindName(types, id);
@@ -16,9 +16,10 @@ export function summary(tv, kind) {
   const at = when(tv.last_answer || tv.checked_at);
   const prefix = kind ? `${kind} · ` : '';
   if (tv.shown === 'never') return { text: `${prefix}not checked in yet` };
-  if (state.error) return { problem: `Not reachable since ${when(tv.since)}`, text: ' Is the TV on and on the network?' };
-  const shown = tv.shown === 'art' ? 'Art Mode' : tv.shown === 'off' ? 'TV off' : tv.shown === 'tv' ? 'Normal TV' : 'showing ours';
-  return { text: `${prefix}${shown}${at !== 'never' ? ` · ${tv.pull ? 'checked in' : 'answered'} ${at}` : ''}` };
+  if (state.error) return { problem: tv.since ? `Not reachable since ${when(tv.since)}` : 'Not reachable', text: ' Is the TV on and on the network?' };
+  const shown = tv.shown === 'art' ? 'Art Mode' : tv.shown === 'off' ? 'TV off' : tv.shown === 'tv' ? 'Normal TV' : tv.shown === 'unknown' ? 'something else' : 'showing ours';
+  const mismatch = tv.mismatch ? ' · not as planned' : '';
+  return { text: `${prefix}${shown}${mismatch}${at !== 'never' ? ` · ${tv.pull ? 'checked in' : 'answered'} ${at}` : ''}` };
 }
 
 export function Displays({ token, canEdit }) {
@@ -35,9 +36,10 @@ export function Displays({ token, canEdit }) {
     const mine = ++asked.current;  // only the newest answer counts
     try {
       const [shown, kinds] = await Promise.all([api(token, '/displays'), api(token, '/display-types')]);
+      if (!Array.isArray(shown && shown.displays) || !Array.isArray(kinds && kinds.display_types)) throw new Error('The server answered with something unexpected.');
       const rows = await Promise.all(shown.displays.map(async tv => {
         if (!canEdit) return tv;
-        try { return { ...tv, detail: await api(token, `/displays/${tv.id}`) }; } catch (_) { return tv; }
+        try { return { ...tv, detail: await api(token, `/displays/${tv.id}`) }; } catch (_) { return { ...tv, detailFailed: true }; }
       }));
       if (mine === asked.current) { setTypes(kinds.display_types); setList(rows); setError(''); }
       return mine === asked.current;
@@ -89,19 +91,21 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState('');
   const asked = useRef(0);
+  const later = useRef(null);  // the refresh after Try now
 
   async function look(more = whole) {
     const mine = ++asked.current;
     try {
       const [state, log] = await Promise.all([api(token, `/displays/${tv.id}/now`), api(token, `/displays/${tv.id}/log?limit=${more ? 100 : 5}`)]);
+      if (!Array.isArray(log && log.rows)) throw new Error('The server answered with something unexpected.');
       if (mine === asked.current) { setNow(state); setRows(log.rows); setNext(log.next); setProblem(''); }
     } catch (failure) { if (mine === asked.current) setProblem(say(failure)); }
   }
-  useEffect(() => { look(); return () => { asked.current += 1; }; }, [token, tv.id]);
+  useEffect(() => { look(); return () => { asked.current += 1; clearTimeout(later.current); }; }, [token, tv.id]);
 
   async function more() {
     try {
-      const log = await api(token, `/displays/${tv.id}/log?limit=100${whole && next ? `&before=${next}` : ''}`);
+      const log = await api(token, `/displays/${tv.id}/log?limit=100${whole && next ? `&before=${encodeURIComponent(next)}` : ''}`);
       setRows(whole ? [...rows, ...log.rows] : log.rows); setNext(log.next); setWhole(true); setProblem('');
     } catch (failure) { setProblem(say(failure)); }
   }
@@ -109,7 +113,8 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
     try {
       await api(token, `/displays/${tv.id}/check`, { method: 'POST' });
       setNote('Asked. The answer shows here in a moment.'); setProblem('');
-      setTimeout(() => { look(); reload(); setNote(''); }, 4000);
+      clearTimeout(later.current);
+      later.current = setTimeout(() => { look(); reload(); setNote(''); }, 4000);
     } catch (failure) { setNote(''); setProblem(say(failure)); }
   }
 
@@ -120,17 +125,19 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
   const answered = tv.last_answer ? ` · answered ${when(tv.last_answer)}` : '';
   return html`<h2 class="first">${tv.name}</h2>
     ${problem && html`<p class="error" role="alert">${problem}</p>`}
-    ${state.error ? html`<div class="note err"><p><b>Not reachable since ${when(tv.since)}</b></p>
+    ${state.error ? html`<div class="note err"><p><b>${tv.since ? `Not reachable since ${when(tv.since)}` : 'Not reachable'}</b></p>
         <p class="muted">Is the TV on and on the network? Wandbild tries again every minute.</p>
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" onClick=${tryNow}>Try now</button></div></div>`
       : html`<div class="status"><section class="tvstate" aria-label="Now on this display"><p><b>${state.title}</b><small>${[slot, state.line].filter(Boolean).join(' · ')}${slot ? '' : answered}</small></p>
           ${reason && html`<p class="muted">${reason}</p>`}</section></div>
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" onClick=${tryNow}>Try now</button><span class="muted">Checks the TV and shows the right picture at once.</span></div>`}
+    ${found.mismatch && html`<p class="muted">Not as planned: the playlist says ${now && now.screen_expected || 'another screen'}.</p>`}
     ${note && html`<p class="muted" role="status">${note}</p>`}
     <h2>What happened</h2>
     ${rows === null ? html`<p class="muted">Loading</p>` : rows.length === 0 ? html`<p class="muted">Nothing yet.</p>` : html`<table class="t"><tbody>${rows.map(row => html`<tr key=${row.id}>
       <td style="width:72px">${when(row.at)}</td><td>${row.reason || row.help || entry(row)}</td></tr>`)}</tbody></table>`}
     ${(!whole || next) && rows && rows.length > 0 && (whole ? next : true) && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" onClick=${more}>${whole ? 'Show more' : 'Show the whole log'}</button></div>`}
+    ${canEdit && tv.detailFailed && html`<p class="error" role="alert">The connection could not be read. <button class="btn sm" onClick=${reload}>Try again</button></p>`}
     ${canEdit && tv.detail ? html`<h2>Connection</h2><${Connection} key=${JSON.stringify(tv.detail)} token=${token} types=${types} current=${tv.detail} onChange=${async () => { await reload(); }} onGone=${onGone} onSecret=${onSecret} />`
       : !canEdit && html`<p class="muted" style="margin-top:var(--tw-s-3)">You can see the displays and press Try now. An Admin changes them.</p>`}`;
 }
@@ -148,9 +155,10 @@ function Connection({ token, types, current, onChange, onGone, onSecret, onCance
   const [problem, setProblem] = useState('');
   const [removing, setRemoving] = useState(false);
   const kind = types.find(type => type.id === adapter);
-  const pull = kind && kind.capabilities.delivery === 'pull';
-  const sizes = kind ? kind.capabilities.sizes : [];
-  const pick = id => { const type = types.find(item => item.id === id); setAdapter(id); setSize(type && type.capabilities.sizes.includes(size) ? size : (type ? type.capabilities.sizes[0] : '')); };
+  const caps = (kind && kind.capabilities) || {};
+  const pull = !!kind && caps.delivery === 'pull';
+  const sizes = caps.sizes || [];
+  const pick = id => { const type = types.find(item => item.id === id); setAdapter(id); setSize(type && (type.capabilities.sizes || []).includes(size) ? size : (type && type.capabilities.sizes ? type.capabilities.sizes[0] : '')); };
 
   async function save(event) {
     event.preventDefault();
@@ -174,7 +182,7 @@ function Connection({ token, types, current, onChange, onGone, onSecret, onCance
   }
   async function renew() {
     setBusy(true);
-    try { const made = await api(token, `/displays/${current.id}/token`, { method: 'POST' }); onSecret(current, made.token); setProblem(''); }
+    try { const made = await api(token, `/displays/${current.id}/token`, { method: 'POST' }); if (!made.token) throw new Error('The server sent no new address.'); onSecret(current, made.token); setProblem(''); }
     catch (failure) { setProblem(say(failure)); }
     setBusy(false);
   }
@@ -208,8 +216,9 @@ function Pairing({ token, id, reload }) {
   const [state, setState] = useState({ state: 'idle', step: 0, steps: 3, error: null });
   const [problem, setProblem] = useState('');
   const was = useRef('idle');
+  const polls = useRef(0);
   const read = async () => {
-    try { const found = await api(token, `/displays/${id}/pair`); setState(found); setProblem(''); return found; }
+    try { const found = await api(token, `/displays/${id}/pair`); if (!found || !found.state) throw new Error('The server answered with something unexpected.'); setState(found); setProblem(''); return found; }
     catch (failure) { setProblem(say(failure)); return null; }
   };
   useEffect(() => { read(); }, [token, id]);
@@ -220,7 +229,11 @@ function Pairing({ token, id, reload }) {
       return undefined;
     }
     was.current = 'running';
-    const timer = setInterval(read, 2000);
+    polls.current = 0;
+    const timer = setInterval(() => {
+      if (++polls.current > 45) { clearInterval(timer); setState({ state: 'failed', step: 0, steps: 3, error: 'The TV did not answer in time.' }); return; }
+      read();
+    }, 2000);
     return () => clearInterval(timer);
   }, [state.state, token, id]);
   async function start() {
@@ -235,7 +248,7 @@ function Pairing({ token, id, reload }) {
     ['On the TV, choose Allow with the remote', done ? 'Done' : running ? 'Waiting' : ''],
   ];
   return html`<h3 style="margin-top:var(--tw-s-4)">Pairing</h3><ol class="steps">${marks.map(([text, mark]) => html`<li key=${text}><span>${text}</span>
-      <span class=${mark === 'Done' ? 'muted done' : 'muted'}>${mark === 'Done' && check}${mark}</span></li>`)}</ol>
+      <span class=${mark === 'Done' ? 'muted done' : 'muted'}>${mark === 'Done' && check()}${mark}</span></li>`)}</ol>
     ${state.state === 'failed' && html`<p class="error" role="alert">${state.error || 'Pairing did not finish.'} Check that the TV is on, then press Pair again.</p>`}
     ${problem && html`<p class="error" role="alert">${problem}</p>`}
     ${running ? html`<p class="muted" style="margin-top:var(--tw-s-2)">The TV shows "Allow Wandbild?". If nothing happens in 60 s, check that the TV is on and press Pair again.</p>`

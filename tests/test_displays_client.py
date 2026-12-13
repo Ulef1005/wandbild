@@ -80,6 +80,7 @@ class Api:
     """Stubbed /api/v1/displays."""
     def __init__(self, data):
         self.data, self.seen, self.refuse, self.pair = data, [], None, ["idle"]
+        self.refuse_delete = self.fail = False
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -110,6 +111,8 @@ class Api:
             self.data["detail"][id].update(sent)
             self.data["status"][id - 1]["name"] = sent["name"]
             return self.reply(route, self.data["detail"][id])
+        if part is None and method == "DELETE" and self.refuse_delete:
+            return self.reply(route, {"detail": "That display cannot be removed now."}, 409)
         if part is None and method == "DELETE":
             self.data["status"] = [row for row in self.data["status"] if row["id"] != id]
             return self.reply(route, self.data["detail"][id])
@@ -122,6 +125,10 @@ class Api:
             return self.reply(route, {"queued": True}, 202)
         if part == "/token":
             return self.reply(route, {"token": "wb_NEW-NOT-A-TOKEN"})
+        if part == "/pair" and method == "POST" and self.fail:
+            return self.reply(route, {"state": "running", "step": 0, "steps": 3, "error": None}, 202)
+        if part == "/pair" and self.fail:
+            return self.reply(route, {"state": "failed", "step": 1, "steps": 3, "error": "The TV said no."})
         if part == "/pair" and method == "POST":
             self.pair = ["running", "running", "done"]
             return self.reply(route, {"state": "running", "step": 0, "steps": 3, "error": None}, 202)
@@ -258,6 +265,26 @@ def test_removing_is_two_steps_and_a_refusal_is_shown(show):
     page.click("text=Yes, remove")
     page.wait_for_function("document.querySelectorAll('.dl').length === 2")
     assert ("DELETE", "/displays/1", None) in api.seen
+
+
+def test_a_refused_remove_shows_the_servers_sentence_and_keeps_the_display(show):
+    page, api = show()
+    page.wait_for_selector("text=Remove this display")
+    api.refuse_delete = True
+    page.click("text=Remove this display")
+    page.click("text=Yes, remove")
+    page.wait_for_selector(".error")
+    assert "cannot be removed" in page.inner_text(".error") and page.locator(".dl").count() == 3
+
+
+def test_a_failed_pairing_says_why_and_offers_pairing_again(show):
+    page, api = show()
+    page.wait_for_selector(".steps")
+    api.pair = ["failed"]
+    api.fail = True
+    page.click(".steps button")
+    page.wait_for_selector("text=TV said no", timeout=10000)
+    assert page.locator(".steps button, .row >> text=Pair again").count() >= 1
 
 
 def test_a_refused_add_shows_the_servers_sentence(show):
