@@ -304,16 +304,16 @@ def test_saving_a_display_says_saved_until_the_next_edit_and_the_new_name_keeps_
     page, api = show()
     page.click(".dl:has-text('Kitchen tablet')")
     page.wait_for_selector("#dn")
-    assert page.locator("text=Saved.").count() == 0
+    assert page.locator("text=Saved").count() == 0
     page.fill("#dn", "Kitchen tablet 2")
     page.click("button[type=submit]")
-    page.wait_for_selector("[role=status]:has-text('Saved.')")
+    page.wait_for_selector("[role=status]:has-text('Saved')")
     assert ("PUT", "/displays/3", {"name": "Kitchen tablet 2", "resolution": "1920x1080"}) in api.seen
     page.fill("#dn", "Kitchen tablet 3")
-    assert page.locator("text=Saved.").count() == 0
+    assert page.locator("text=Saved").count() == 0
     page.fill("#dn", "Kitchen tablet 2")
     page.click("button[type=submit]")
-    page.wait_for_selector("[role=status]:has-text('Saved.')")  # the same name again: nothing changed, it still says so
+    page.wait_for_selector("[role=status]:has-text('Saved')")  # the same name again: nothing changed, it still says so
 
 
 def test_a_refused_save_shows_the_servers_sentence_and_no_saved(show):
@@ -323,4 +323,4 @@ def test_a_refused_save_shows_the_servers_sentence_and_no_saved(show):
     page.fill("#dn", "Hallway")
     page.click("button[type=submit]")
     page.wait_for_selector("[role=alert]:has-text('A display has that name.')")
-    assert page.locator("text=Saved.").count() == 0
+    assert page.locator("text=Saved").count() == 0

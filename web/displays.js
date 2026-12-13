@@ -206,8 +206,8 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
         : kind && kind.pairing && current ? html`<${Pairing} token=${token} id=${current.id} reload=${onChange} />`
         : kind && kind.pairing ? html`<p class="muted" style="margin-top:var(--tw-s-4)">Pairing takes three steps and the TV remote. Add the display first, then press Pair.</p>` : null}</div></div>
     <div class="foot"><button class="btn pri" type="submit" disabled=${busy || !ready}>${current ? 'Save' : 'Add'}</button>
-      ${current && saved && name.trim() === current.name && size === current.resolution && html`<span class="muted" role="status">Saved.</span>`}
       <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); } else onCancel(); }}>Cancel</button>
+      ${current && saved && name.trim() === current.name && size === current.resolution && html`<span class="muted" role="status">Saved</span>`}
       ${current && !removing && html`<button class="btn del" type="button" onClick=${() => setRemoving(true)}>Remove this display</button>`}
       ${current && removing && html`<span role="status">Remove ${current.name}? Its pictures and log stay.
         <button class="btn del" type="button" ref=${el => el && el.focus()} disabled=${busy} onClick=${remove}>Yes, remove</button>
