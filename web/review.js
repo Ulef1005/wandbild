@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
 import { Thumb } from './thumb.js';
+import { TagChips } from './tag-chips.js';
 
 // Art review (AD45 and AD46, frames 58 and 59): the pictures the tagging was unsure about, with tabs and counts.
 // An Admin keeps, refuses or brings back one picture or several; Family reads. The server decides (POST /review/decisions).
@@ -32,7 +33,7 @@ export function Review({ token, canEdit }) {
       if (turn !== newest.current) return true;
       if (answer.tab !== which) throw new Error('The server sent a list for another tab.');
       setFound({ ...answer, pictures: answer.pictures.filter(row => row && typeof row === 'object' && typeof row.card_id === 'string')
-        .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [] })) }); setError('');
+        .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [], also: Array.isArray(row.also) ? row.also : [] })) }); setError('');
       const ids = new Set(answer.pictures.map(row => row && row.card_id));
       setChosen(before => before.filter(id => ids.has(id)));
       setMine(before => Object.fromEntries(Object.entries(before).filter(([id]) => ids.has(id))));
@@ -124,7 +125,7 @@ export function Review({ token, canEdit }) {
           <select id=${'dr-' + card.card_id} value=${drawn} disabled=${!canEdit} onChange=${event => pick(card.card_id, { drawn: event.target.value })}>
             <option value="">Choose a person</option>${people.map(person => html`<option key=${person.id} value=${String(person.id)}>${person.name}</option>`)}</select>`}
         ${tab !== 'needs' && card.drawn_by && html`<p class="muted">Drawn by ${name(card.drawn_by) || 'nobody known'}</p>`}
-        <div class="tgs">${card.words.map(word => html`<span class=${'tg ' + shade(colourOf[word])} key=${word}>${word}</span>`)}</div>
+        <${TagChips} card=${card} shade=${shade} colourOf=${colourOf} />
         <div class="row">${canEdit && tab === 'needs' && html`<button class="btn sm" disabled=${busy} onClick=${() => keep(card)}>Keep</button>`}
           ${canEdit && tab !== 'refused' && html`<button class="btn sm" disabled=${busy} onClick=${() => guard(() => decide([card.card_id], 'refuse'))}>Refuse</button>`}
           ${canEdit && tab === 'refused' && html`<button class="btn sm" disabled=${busy} onClick=${() => guard(() => decide([card.card_id], 'bring_back'))}>Bring back</button>`}

@@ -121,13 +121,15 @@ def usage(connection: sqlite3.Connection, word: str) -> dict:
 
 
 def listing(path: Path | None = None) -> list[dict]:
-    """Every topic in its order with its tags (id, name, pictures: how many live pictures carry it, few: under 5)."""
-    counts = {row["tag"]: row["count"] for row in cards.counts(path)}
+    """Every topic in its order with its tags (id, name, pictures: how many live pictures carry it, main: how many carry it as a main tag, few: under 5 pictures)."""
+    found = cards.counts(path)
+    counts, mains = {row["tag"]: row["count"] for row in found}, {row["tag"]: row["main"] for row in found}
     with closing(store.connect(path)) as connection:
         topics = connection.execute("SELECT id, name, colour, position FROM topics ORDER BY position, id").fetchall()
         tags = connection.execute("SELECT id, name, topic_id FROM tags ORDER BY id").fetchall()
     return [{"id": topic_id, "name": name, "colour": colour, "position": position,
-             "tags": [{"id": tag_id, "name": tag, "pictures": counts.get(tag, 0), "few": counts.get(tag, 0) < cards.FEW}
+             "tags": [{"id": tag_id, "name": tag, "pictures": counts.get(tag, 0), "main": mains.get(tag, 0),
+                      "few": counts.get(tag, 0) < cards.FEW}
                       for tag_id, tag, owner in tags if owner == topic_id]}
             for topic_id, name, colour, position in topics]
 

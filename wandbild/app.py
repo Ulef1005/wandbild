@@ -550,7 +550,8 @@ def list_pictures(tag: str | None = None, kind: str | None = None, review: bool 
 
 @app.get("/api/v1/tags/counts", dependencies=[Depends(caller)])
 def tag_counts() -> JSONResponse:
-    """Every tag with its topic and the number of pictures that carry it; `few` is true under 5 pictures."""
+    """Every tag with its topic and the number of pictures that carry it (`count`; `main` of them as a main tag, in
+    `words`); `few` is true under 5 pictures."""
     return JSONResponse({"tags": _cards(cards.counts)}, headers=NO_STORE)
 
 
@@ -712,7 +713,7 @@ _TAG_ERRORS = {404: {"description": "No such topic or tag."}, 409: {"description
 
 @app.get("/api/v1/topics", dependencies=[Depends(caller)])
 def list_topics() -> JSONResponse:
-    """The topics in their order, each with its colour token and its tags (`id`, `name`, `pictures`, `few`)."""
+    """The topics in their order, each with its colour token and its tags (`id`, `name`, `pictures`, `main`, `few`)."""
     return JSONResponse({"topics": _tags(tags.listing)}, headers=NO_STORE)
 
 

@@ -3763,7 +3763,7 @@
     },
     "/api/v1/tags/counts": {
       "get": {
-        "description": "Every tag with its topic and the number of pictures that carry it; `few` is true under 5 pictures.",
+        "description": "Every tag with its topic and the number of pictures that carry it (`count`; `main` of them as a main tag, in\n`words`); `few` is true under 5 pictures.",
         "operationId": "tag_counts_api_v1_tags_counts_get",
         "responses": {
           "200": {
@@ -4156,7 +4156,7 @@
     },
     "/api/v1/topics": {
       "get": {
-        "description": "The topics in their order, each with its colour token and its tags (`id`, `name`, `pictures`, `few`).",
+        "description": "The topics in their order, each with its colour token and its tags (`id`, `name`, `pictures`, `main`, `few`).",
         "operationId": "list_topics_api_v1_topics_get",
         "responses": {
           "200": {

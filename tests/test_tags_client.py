@@ -147,6 +147,12 @@ def test_remove_asks_first_with_the_counts_then_confirms(show):
     assert api.seen.count(("DELETE", "/tags/10", None)) == 2  # asked twice and ("DELETE", "/tags/10?confirm=true", None) in api.seen
 
 
+def test_the_page_says_art_selection_picks_by_main_tags(show):
+    """#365 (frames 62 and 63)."""
+    page, _ = show()
+    assert page.get_by_text("Art selection picks pictures by their main tags.").count() == 1
+
+
 def test_a_tag_a_plan_uses_offers_merge_not_remove(show):
     page, api = show()
     api.answers[("DELETE", "/tags/10")] = (200, {"removed": False, "pictures": 214, "plans": 2})
