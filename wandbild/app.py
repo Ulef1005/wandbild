@@ -1176,10 +1176,11 @@ def _render_slot(tv_id: int, slot: dict, display: dict) -> Response:
 @app.get("/api/v1/preview/picture", dependencies=[Depends(require_role("admin", "family"))],
          responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "no such display or slot"},
                     409: {"description": "no plan, or the slot is not a screen of ours"},
-                    422: {"description": "a date out of range"}, 503: {"description": "the screen could not be rendered"}})
+                    422: {"description": "a date out of range, or a missing or unreadable parameter"},
+                    503: {"description": "the screen could not be rendered"}})
 def preview_picture(display: int, date: date_type, slot: str) -> Response:
     """The picture of one slot of one date for a display (#15): what `GET /api/v1/preview?display=&date=` lists, rendered
-    from live data when asked, as the screen looks to the display. Nothing is stored and no vault picture is
+    from live data when asked: the plan's screen, without a hold or the quiet-hours gate. Nothing is stored and no vault picture is
     remembered. `date` runs from yesterday to 62 days ahead."""
     today = datetime.now(playlist.TZ).date()
     if not today - timedelta(days=1) <= date <= today + timedelta(days=62):
