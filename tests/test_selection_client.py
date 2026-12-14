@@ -402,3 +402,12 @@ def test_going_back_to_the_shared_rules_asks_first_and_deletes_only_after_yes(sh
     page.click("button.pri:text-is('Use the shared rules')")
     page.wait_for_selector("text=Hallway uses the shared rules")
     assert any(sent == {"shared": True} for _, _, sent in api.seen)
+
+
+def test_the_question_closes_when_a_rule_is_opened_and_the_shared_answer_replaces_the_page(show):
+    page, api = show(own=True)
+    page.select_option("#sd", "1")
+    page.wait_for_selector("text=Hallway has its own rules")
+    page.click("button:text-is('Use the shared rules')")
+    page.click("button[aria-label='Edit Christmas']")
+    assert page.locator("text=Use the shared rules for Hallway?").count() == 0

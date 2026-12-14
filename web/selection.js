@@ -111,6 +111,7 @@ export function Selection({ token, canEdit }) {
       if (mine !== newest.current) return null;
       setState(rules); setPins(listed.pins); setTopics(grouped.topics); setCheck(shown); setPictures(Array.isArray(found.pictures) ? found.pictures : []);
       setDisplays(Array.isArray(houses.displays) ? houses.displays : []);
+      if (display && !(houses.displays || []).some(item => String(item.id) === String(display))) { setDisplay(''); return null; }  // the display is gone: back to the shared view
       setError(''); setStale(false);
       const chosen = (houses.displays || []).find(item => String(item.id) === String(display)) || (houses.displays || [])[0];
       if (chosen && chosen.plan) api(token, '/plans/' + encodeURIComponent(chosen.plan)).then(body => { if (mine === newest.current) setPlan(body); }, () => { if (mine === newest.current) setPlan(null); });
@@ -166,7 +167,7 @@ export function Selection({ token, canEdit }) {
   const remove = (list, index) => list === 'rules' ? write(state.rules.filter((_, at) => at !== index).map(strip), state.never.map(strip))
     : write(state.rules.map(strip), state.never.filter((_, at) => at !== index).map(strip));
 
-  const open = (kind, item = null) => { setForm(emptyForm(kind, item)); setAdding(null); setPinForm(null); setError(''); };
+  const open = (kind, item = null) => { setAskShared(false); setForm(emptyForm(kind, item)); setAdding(null); setPinForm(null); setError(''); };
   const close = () => { setForm(null); setAdding(null); setError(''); };
   const patch = changes => setForm(old => ({ ...old, ...changes }));
 
@@ -283,9 +284,11 @@ export function Selection({ token, canEdit }) {
     const shownFor = display;
     setBusy(true);
     try {
-      await api(token, '/selection/rules' + query, { method: 'PUT', body: { shared: true } });
-      setAskShared(false); setForm(null);
-      if (current.current === shownFor) await load();
+      const kept = await api(token, '/selection/rules' + query, { method: 'PUT', body: { shared: true } });
+      if (current.current !== shownFor) return;
+      newest.current += 1;
+      setState(kept); setAskShared(false); setForm(null); setError('');  // the answer holds the shared lists; the own ones are gone
+      await refresh(shownFor);
     } catch (failure) { if (current.current === shownFor) setError(say(failure)); }
     finally { setBusy(false); }
   }
@@ -294,10 +297,10 @@ export function Selection({ token, canEdit }) {
       ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => write(state.rules.map(strip), state.never.map(strip))}>Make own rules for ${shownName}</button></div>`}</div>`
     : askShared ? html`<div class="panel" style="margin-top:var(--tw-s-3)" role="alertdialog" aria-label=${'Use the shared rules for ' + shownName}><h3 class="first">Use the shared rules for ${shownName}?</h3>
       <p>This deletes its ${plural(state.rules.length, 'own rule')} and ${plural(state.never.length, 'own exception')}.</p>
-      <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn pri" disabled=${busy} onClick=${useShared}>Use the shared rules</button><button class="btn" onClick=${() => setAskShared(false)}>Keep its own rules</button></div></div>`
+      <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn pri" disabled=${busy} onClick=${useShared}>Use the shared rules</button><button class="btn" onClick=${() => { setAskShared(false); setError(''); }}>Keep its own rules</button></div></div>`
     : html`<div class="panel" style="margin-top:var(--tw-s-3)"><h3 class="first">${shownName} has its own rules</h3>
       <p class="muted">The shared rules do not count here. Pinned pictures still show.</p>
-      ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => { setAskShared(true); setForm(null); }}>Use the shared rules</button></div>`}</div>`;
+      ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => { setAskShared(true); setForm(null); setPinForm(null); setError(''); }}>Use the shared rules</button></div>`}</div>`;
 
   const dayRow = day => {
     let text;
