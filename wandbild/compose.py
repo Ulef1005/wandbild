@@ -161,10 +161,14 @@ class Composer:
             if framed:
                 return f'<div class="art"><div class="hang empty" style="{MAT}"><div class="nopic">Kein Bild</div></div></div>'
             return '<div class="art"><div class="nopic">Kein Bild</div></div>'
-        image = (f'<img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}">')
+        look = framing.art_style(found, framed) if found.get("framing") else None  # a card's own framing wins (#346)
+        style = f' style="{look["img"]}"' if look else ""
+        image = f'<img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}"{style}>'
+        wrap = f' style="{look["art"]}"' if look else ""
         if not framed:
-            return f'<div class="art">{image}</div>'
-        return f'<div class="art"><div class="hang" style="{MAT}">{image}</div>{self._sign(found)}</div>'
+            return f'<div class="art"{wrap}>{image}</div>'
+        hang = f"{MAT};{look['hang']}" if look else MAT
+        return f'<div class="art"{wrap}><div class="hang" style="{hang}">{image}</div>{self._sign(found)}</div>'
 
     @staticmethod
     def _sign(found: dict) -> str:

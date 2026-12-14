@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Framing in the big art area (#346): a card with `framing` is shown on a template screen with its fit or fill, zoom, focal point, mat width and mat colour; a card without keeps the look it had. The area is a size container (`container-type:size`), so the box is worked out in CSS.
 - Thumbnails of vault pictures (#343): `GET /api/v1/pictures/{card_id}/thumb` answers a JPEG of at most 400 px with no metadata, made in a child process; the Vault grid shows them.
 - Shown count (#276): `vault-shown-count.json` keeps how many days each card was shown and the last day, beside `vault-shown.json`, which keeps only the last day; read with `vault.shown_counts()`.
 - Framing in the screens (#275): a card with `framing` is shown by it (fit or fill, zoom round the focal point, a mat in its colour) in the museum block and the small blocks; a card with only `trim` renders as before.

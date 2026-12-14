@@ -86,3 +86,95 @@ def test_pick_carries_framing_only_for_a_framed_card(tmp_path, monkeypatch):
     framed = vault.pick("rain", "w", "x/1", date(2026, 12, 14), remember=False, avoid={"b"})
     plain = vault.pick("rain", "w", "x/2", date(2026, 12, 14), remember=False, avoid={"a"})
     assert framed["framing"] == FRAME and "framing" not in plain
+
+
+# --- the big art area (#346) ---------------------------------------------------------------------------------------
+import json
+import shutil
+from pathlib import Path
+
+from wandbild import compose, store
+
+ROOT = Path(__file__).resolve().parent.parent
+SAMPLE = json.loads((ROOT / "wandbild" / "plugins" / "hallway" / "sample.json").read_text())
+ONE = [[{"block": "tomorrow"}]]
+DAY = date(2026, 12, 9)
+
+
+def art_page(tmp_path, card_extra, fraction="2/3"):
+    store.migrate()
+    folder = tmp_path / "vault"
+    (folder / "pictures").mkdir(parents=True)
+    shutil.copy(ROOT / "design" / "sources" / "blocks" / "pics" / "sun.jpg", folder / "pictures" / "sun.jpg")
+    card = {"id": 1, "title": "Invented", "words": ["sun"], "also": [], "family": "ok", "places": "f", "focus": [0.5, 0.5],
+            "trim": [0, 0, 0, 0], "file": "sun.jpg", "private": False, "w": 800, "h": 600, **card_extra}
+    (folder / "cards.json").write_text(json.dumps({"list": vault.word_list(), "cards": [card]}))
+    vault.import_(folder)
+    template = {"art": fraction} if fraction == "1" else {"art": fraction, "side": "left", "columns": 1}
+    composer = compose.Composer(lambda name: blocks.Part(SAMPLE), state=tmp_path / "state", folder=folder, remember=False)
+    return composer.template_html(template, [] if fraction == "1" else ONE, "sun", DAY, "t")
+
+
+def test_a_card_without_framing_and_one_with_only_trim_render_the_big_art_as_before(tmp_path):
+    plain = art_page(tmp_path / "a", {})
+    trimmed = art_page(tmp_path / "b", {"trim": [0.1, 0, 0.1, 0]})
+    for html in (plain, trimmed):
+        assert "container-type" not in html and "object-view-box" not in html
+        assert '<div class="hang" style="--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)"><img src=' in html
+    assert plain.count("<img") == 1 and 'alt="" data-sha256="' in plain
+
+
+def test_a_framed_card_on_the_white_wall_hangs_with_its_mat_width_and_colour(tmp_path):
+    html = art_page(tmp_path, {"framing": {"mode": "fit", "zoom": 1.0, "mat": 0.05, "mat_colour": "#112233"}})
+    assert "border:54px solid #112233;--fc:#112233" in html
+    assert '<div class="art" style="container-type:size">' in html and "object-fit:contain" in html
+
+
+def test_fill_zoom_and_the_focal_point_crop_the_big_art_as_the_small_blocks_do(tmp_path):
+    framed = {"mode": "fill", "zoom": 1.5, "mat": 0.0, "mat_colour": "#f4efe6"}
+    html = art_page(tmp_path, {"framing": framed, "focus": [0.2, 0.7]})
+    small = framing.pic_style({"focus": [0.2, 0.7], "framing": framed})
+    for part in small.split(";"):
+        if part.startswith("object-"):
+            assert part in html
+    assert "object-fit:cover" in html
+
+
+def test_at_full_screen_the_mat_is_the_pictures_own_border(tmp_path):
+    html = art_page(tmp_path, {"framing": {"mode": "fit", "zoom": 1.0, "mat": 0.03, "mat_colour": "#abcdef"}}, "1")
+    assert "box-sizing:border-box;border:32px solid #abcdef" in html and 'class="hang' not in html
+
+
+def test_a_stored_mat_colour_that_is_not_a_colour_never_reaches_the_style():
+    card = {**CARD, "framing": {**FRAME, "mat": 0.02, "mat_colour": "red;}</style><x"}}
+    for hung in (True, False):
+        text = ";".join(framing.art_style(card, hung).values())
+        assert "red" not in text and "#f4efe6" in text
+
+
+@pytest.mark.skipif(not __import__("test_render").chromium_runs(), reason="needs Chromium")
+@pytest.mark.parametrize("mode, fraction", [("fit", "2/3"), ("fill", "2/3"), ("fit", "1"), ("fill", "1")])
+def test_the_big_art_fits_its_area_in_a_real_browser(tmp_path, mode, fraction):
+    import os
+
+    from playwright.sync_api import sync_playwright
+    html = art_page(tmp_path, {"framing": {"mode": mode, "zoom": 1.25, "mat": 0.04, "mat_colour": "#223344"}}, fraction)
+    page_file = tmp_path / "page.html"
+    page_file.write_text(html)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("APP_CHROMIUM") or None)
+        page = browser.new_page(viewport={"width": 1920, "height": 1080})
+        page.goto(page_file.as_uri())
+        box = page.evaluate("""() => { const a = document.querySelector('.art').getBoundingClientRect();
+            const i = document.querySelector('.art img').getBoundingClientRect();
+            const h = document.querySelector('.hang'); const hb = h && h.getBoundingClientRect();
+            return {a: [a.width, a.height], i: [i.width, i.height], h: hb && [hb.width, hb.height]}; }""")
+        browser.close()
+    outer = box["h"] or box["i"]  # the framed box, mat included
+    room = [box["a"][0] - (100 if box["h"] else 68), box["a"][1] - (232 if box["h"] else 68)]  # the hang keeps room for its sign; the design's mount has 34 px padding
+    assert outer[0] <= room[0] + 1 and outer[1] <= room[1] + 1
+    if mode == "fill":  # it takes the whole room
+        assert abs(outer[0] - room[0]) < 2 and abs(outer[1] - room[1]) < 2
+    else:  # the whole window, in its own ratio
+        inner = box["i"] if box["h"] else [box["i"][0] - 86, box["i"][1] - 86]
+        assert abs(inner[0] / inner[1] - 800 * 0.8 / (600 * 0.8)) < 0.01

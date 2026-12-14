@@ -54,6 +54,45 @@ def cover(card: dict, width: int, height: int) -> dict:
             "left": -(left * full_w + (window_w * scale - width) * fx), "top": -(top * full_h + (window_h * scale - height) * fy)}
 
 
+def _view(card: dict) -> list[str]:
+    """object-position (the focal point, read inside the zoom window) and, with zoom, the object-view-box."""
+    x, y = card["focus"]
+    framing = card["framing"]
+    parts = []
+    if framing["zoom"] > 1:
+        top, right, bottom, left = window(framing, card["focus"])
+        x = min(max((x - left) / (1 - left - right), 0.0), 1.0)
+        y = min(max((y - top) / (1 - top - bottom), 0.0), 1.0)
+        parts.append(f"object-view-box:inset({top * 100:g}% {right * 100:g}% {bottom * 100:g}% {left * 100:g}%)")
+    return [f"object-position:{x * 100:g}% {y * 100:g}%"] + parts
+
+
+def art_style(card: dict, hung: bool) -> dict[str, str]:
+    """The big art area's look for a card that has `framing`: {"art", "img", "hang"} style text (`hang` only when
+    `hung`). The art area is a size container, so its box is worked out in CSS (cqw, cqh): fit puts the whole zoom window
+    in the area, fill covers it. The mat is the picture's own border, or, on the white wall (`hung`, which keeps room for
+    the frame and the sign: 100 px beside, 232 px below) the hang's border. The picture is never changed."""
+    framing = card["framing"]
+    mat = mat_px(framing)
+    top, right, bottom, left = window(framing, card["focus"])
+    ratio = card["w"] * (1 - left - right) / (card["h"] * (1 - top - bottom))
+    across = f"100cqw - {100 + 2 * mat}px" if hung else f"100cqw - {2 * mat}px"
+    down = f"100cqh - {232 + 2 * mat}px" if hung else f"100cqh - {2 * mat}px"
+    own = "" if hung else f"{2 * mat}px"
+    if framing["mode"] == "fill":
+        width, height, fit = f"calc({across} + {own or '0px'})", f"calc({down} + {own or '0px'})", "cover"
+    else:
+        add = f" + {own}" if own else ""
+        width = f"calc(min({across}, ({down}) * {ratio:.6f}){add})"
+        height = f"calc(min(({across}) / {ratio:.6f}, {down}){add})"
+        fit = "contain"
+    img = [f"width:{width}", f"height:{height}", "max-width:none", "max-height:none", f"object-fit:{fit}", *_view(card)]
+    box = f"{mat}px solid {colour(framing)}"
+    if hung:
+        return {"art": "container-type:size", "img": ";".join(img), "hang": f"border:{box};--fc:{colour(framing)}"}
+    return {"art": "container-type:size", "img": ";".join([*img, "box-sizing:border-box", f"border:{box}"]), "hang": ""}
+
+
 def pic_style(card: dict) -> str:
     """The inline style of a small block's picture (a frame the design sizes, filled with `object-fit: cover`). Without
     `framing` only the focal point. With it: fit shows the whole picture (`contain`), zoom cuts the window out of the
