@@ -27,6 +27,7 @@ def test_an_own_rate_is_sent_alone_with_a_rename_free_save_and_read_back(show):
     page, api = show()
     page.wait_for_selector("[aria-label=Refresh]")
     page.click("[aria-label=Refresh] >> text=Every hour")
+    page.wait_for_selector("text=The house default is once a day")  # the house's rate is read after the form shows
     assert hint(page) == f"Hallway changes the picture every hour, inside a slot. The house default is once a day. {FRAME_HINT}"
     page.click("button.btn.pri")
     page.wait_for_selector("text=Saved")
@@ -65,4 +66,13 @@ def test_a_web_screen_says_it_just_shows_the_new_picture_and_names_the_house_def
     page.wait_for_selector("[aria-label=Refresh]")
     assert hint(page) == f"This display follows the house default, set in Settings. {WEB_HINT}"
     page.click("[aria-label=Refresh] >> text=Every 6 hours")
+    page.wait_for_selector("text=The house default is once a day")
     assert hint(page) == f"Kitchen tablet changes the picture every 6 hours, inside a slot. The house default is once a day. {WEB_HINT}"
+
+
+def test_a_stored_value_that_is_no_rate_shows_the_house_default_and_no_undefined(show):
+    data = rows()
+    data["detail"][1]["refresh"] = 5
+    page, api = show(data)
+    page.wait_for_selector("[aria-label=Refresh]")
+    assert choice(page) == "House default" and "undefined" not in page.inner_text(".disp section")

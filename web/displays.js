@@ -151,6 +151,7 @@ const parts = text => (/^\d\d:\d\d-\d\d:\d\d$/.test(text || '') ? text.split('-'
 // How often a display changes its picture (#60, frames 73 and 74): the hours the routes take, and the words for them.
 const RATES = [[null, 'House default'], [1, 'Every hour'], [3, 'Every 3 hours'], [6, 'Every 6 hours'], [24, 'Once a day']];
 const EVERY = { 1: 'every hour', 3: 'every 3 hours', 6: 'every 6 hours', 24: 'once a day' };
+const known = hours => (Object.hasOwn(EVERY, hours) ? Number(hours) : null);  // anything but the four rates is the house's
 
 // A log row with no reason of its own: what the engine did.
 const entry = row => ({ check: 'Checked the TV', upload: 'Uploaded a picture', show: 'Showed a picture', power: 'Switched the TV' }[row.action] || row.action || 'Event');
@@ -165,7 +166,7 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
   const [from, setFrom] = useState(parts(current && current.quiet_hours)[0]);
   const [to, setTo] = useState(parts(current && current.quiet_hours)[1]);
   const [house, setHouse] = useState(null);  // the house window's text, for the line beside the choice
-  const [rate, setRate] = useState(current && current.refresh ? current.refresh : null);  // hours between pictures; null follows the house
+  const [rate, setRate] = useState(current ? known(current.refresh) : null);  // hours between pictures; null follows the house
   const [houseRate, setHouseRate] = useState(null);  // the house's rate, for the line under the choice
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -174,14 +175,14 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
     if (!current) return undefined;
     let live = true;
     api(token, '/quiet-hours').then(found => { if (live) setHouse((found && found.quiet_hours) || null); }, () => {});  // the line is left out when it cannot be read
-    api(token, '/refresh').then(found => { if (live) setHouseRate((found && found.refresh) || null); }, () => {});
+    api(token, '/refresh').then(found => { if (live) setHouseRate(found ? known(found.refresh) : null); }, () => {});
     return () => { live = false; };
   }, [token, current && current.id]);
   const same = own && !!from && from === to;
   const half = own && !from !== !to;
   const windowText = own && from && to && !same ? `${from}-${to}` : null;
   const dirtyQ = !!current && !same && !half && (own ? windowText : null) !== (current.quiet_hours || null) && !(own && !windowText);
-  const dirtyR = !!current && rate !== (current.refresh || null);
+  const dirtyR = !!current && rate !== known(current.refresh);
   const kind = types.find(type => type.id === adapter);
   const caps = (kind && kind.capabilities) || {};
   const pull = !!kind && caps.delivery === 'pull';
@@ -243,7 +244,7 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
       <p class="muted" style="margin-top:var(--tw-s-1)">${rate === null ? 'This display follows the house default, set in Settings.'
         : `${current.name} changes the picture ${EVERY[rate]}, inside a slot.${houseRate ? ` The house default is ${EVERY[houseRate]}.` : ''}`} ${pull ? 'A web screen just shows the new picture.' : 'A Frame TV gets a new upload with each change.'}</p></div><div></div></div>`}
     <div class="foot"><button class="btn pri" type="submit" disabled=${busy || !ready}>${current ? 'Save' : 'Add'}</button>
-      <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); setOwn(!!current.quiet_hours); setFrom(parts(current.quiet_hours)[0]); setTo(parts(current.quiet_hours)[1]); setRate(current.refresh || null); } else onCancel(); }}>Cancel</button>
+      <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); setOwn(!!current.quiet_hours); setFrom(parts(current.quiet_hours)[0]); setTo(parts(current.quiet_hours)[1]); setRate(known(current.refresh)); } else onCancel(); }}>Cancel</button>
       ${current && saved && name.trim() === current.name && size === current.resolution && !dirtyQ && !dirtyR && own === !!current.quiet_hours && html`<span class="muted" role="status">Saved</span>`}
       ${current && !removing && html`<button class="btn del" type="button" onClick=${() => setRemoving(true)}>Remove this display</button>`}
       ${current && removing && html`<span role="status">Remove ${current.name}? Its pictures and log stay.
