@@ -107,7 +107,7 @@ export function Tags({ token, canEdit }) {
           ${others.map(item => html`<option key=${item.id} value=${item.id}>${item.name} (${item.topic.name})</option>`)}</select>
         <button class="btn sm pri" type="submit" disabled=${busy || !target}>Merge</button><button class="btn sm" type="button" onClick=${close}>Cancel</button></form>`}
       ${tool && tool.kind === 'tag-remove' && asked && asked.rules && html`<div class="note err" role="alert"><p><b>${tag.name} cannot be removed yet</b></p>
-        <p class="muted">${asked.rules === 1 ? '1 rule or exception' : asked.rules + ' rules or exceptions'} in Art selection ${asked.rules === 1 ? 'uses' : 'use'} it. Take it out of ${asked.rules === 1 ? 'it' : 'them'} first, or merge it into another tag: they then use that tag.</p>
+        <p class="muted">${asked.rules === 1 ? '1 rule or exception' : asked.rules + ' rules or exceptions'} in Art selection ${asked.rules === 1 ? 'uses' : 'use'} it. ${asked.rules === 1 ? 'Take the tag out of it first, or merge it into another tag: it then uses that tag.' : 'Take it out of them first, or merge it into another tag: they then use that tag.'}</p>
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy || !others.length} onClick=${() => open('tag-merge')}>Merge into</button>
           <a class="btn sm" href="#/art/selection">Open Art selection</a><button class="btn sm" id="tg-keep" onClick=${close}>Keep it</button></div></div>`}
       ${tool && tool.kind === 'tag-remove' && asked && !asked.rules && html`<div class="note err" role="status"><h3 class="first">Remove ${tag.name}?</h3>

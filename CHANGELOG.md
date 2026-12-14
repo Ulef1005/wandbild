@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art selection: a display gets its own rules on the page (Make own rules, Use the shared rules after a question), a shared view is read-only and says which rule is off; a yearly range with one end is written out; the Tags refusal for one rule has its own wording (#392).
 - Art settings at work (#297, slice 3 of #23): the TV pages apply the wall, the frame colour, the shadow box, the label per kind and the Art 100 % choice; the defaults draw the approved look as before.
 - Art selection page (#291, slice 4 of #22): rules with Up and Down, the rule and exception forms, pins and the next 7 days; `GET /api/v1/selection/matches` counts the pictures a rule would pick from.
 - Slot plan: a template slot has a Picture tag list (the house's tags by topic) that sets the screen's `word`; a plan write whose template screen names a tag that is not there is 422 (#385, frame 13).
