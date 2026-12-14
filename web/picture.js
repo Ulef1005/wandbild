@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
 import { useThumb } from './thumb.js';
+import { ShowCard } from './show-card.js';
 
 // Picture (AD03, frame 15; the delete question is frame 80): one vault picture's card, its framing with a live preview
 // in the shape of the display, and what the wall did with it. An Admin edits; Family reads. The preview is worked out
@@ -174,7 +175,7 @@ export function Picture({ token, id, canEdit }) {
 
   const back = html`<a class="btn sm" href=${`#/art/vault`}>Back to the vault</a>`;
   const head = title => html`<div class="ad-h"><h1>${title}</h1>${back}</div>`;
-  if (gone) return html`<div class="wb"><div class="ad-main">${head('Picture')}<p class="note">This picture is not in the vault any more.</p></div></div>`;
+  if (gone) return html`<div class="wb"><div class="ad-main">${head('Picture')}<p class="note">This picture is no longer in the vault.</p></div></div>`;
   if (!card || !draft) {
     return html`<div class="wb"><div class="ad-main">${head('Picture')}${error ? html`<p class="error" role="alert">${error} <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button></p>` : html`<p class="muted">Loading</p>`}</div></div>`;
   }
@@ -261,6 +262,7 @@ export function Picture({ token, id, canEdit }) {
         </section>
         <h2>On the wall</h2>
         <p class="muted">${card.shown && card.shown.count > 0 ? `Shown on ${card.shown.count} ${card.shown.count === 1 ? 'day' : 'days'} · last ${dayName(card.shown.last)}` : 'Not shown yet.'}</p>
+        ${canEdit && html`<${ShowCard} token=${token} id=${id} unsaved=${dirty} />`}
         <h2>About the file</h2>
         <dl class="meta">
           ${sizeWords(card) && html`<dt>Size</dt><dd>${sizeWords(card)}</dd>`}

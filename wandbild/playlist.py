@@ -197,7 +197,8 @@ HELD_KEYS = ("title", "sources", "picture", "html", "template", "blocks", "word"
 def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> tuple[dict, bool]:
     """The slot to show: the plan's `slot`, or, while the display's hold lasts, the held screen in its place (the slot's
     own name and start stay, so a picture and a check row are recorded as for any screen). The hold is the JSON in
-    `tv["hold"]`, one of `{"screen": <id of the display's plan>}`, `{"inline": {template, blocks, word}}` and
+    `tv["hold"]`, one of `{"screen": <id of the display's plan>}`, `{"inline": {template, blocks, word}}`,
+    `{"card": <vault card id>}` (the slot's own template with that card as the art, #353) and
     `{"upload": <sha256 of a stored picture>}`, and `tv["hold_until"]` its end (ISO-8601 with an offset).
     Returns `(slot, clear)`; `clear` is True when a hold is stored that no longer holds (ended, an off slot, a screen
     the plan no longer has, damaged text) and the caller should remove it. An off slot always wins."""

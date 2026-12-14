@@ -7,7 +7,7 @@ const say = failure => failure.status ? failure.message : 'Cannot reach the serv
 const MAX = 20 * 1024 * 1024;
 const pad = n => String(n).padStart(2, '0');
 // A time that always shows: HH:MM, with the day first when it is not today (a hold can end after midnight).
-const at = iso => {
+export const at = iso => {
   const date = new Date(iso);
   if (!iso || Number.isNaN(date.getTime())) return '';
   const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;

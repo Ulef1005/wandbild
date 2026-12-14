@@ -151,3 +151,16 @@ def test_a_held_card_is_not_counted_as_shown(tmp_path, vault_folder):
     made = compose.Composer(lambda name: blocks.Part(SAMPLE), state=tmp_path / "state", folder=vault_folder)
     made.template_html({"art": "1"}, [], "sun", WHEN.date(), "hold", card="1")
     assert vault.shown_counts().get("1") is None
+
+
+def test_a_slot_whose_screen_has_no_template_shows_the_card_on_the_art_only_template(tmp_path, vault_folder):
+    store.migrate()
+    (vault_folder / "cards.json").write_text(json.dumps({"list": vault.word_list(), "cards": [card(1, ["sun"])]}))
+    vault.import_(vault_folder)
+    slot = {**playlist.showing(playlist.load_sample(), WHEN), "template": None, "blocks": None, "word": None, "html": "x.html"}
+    tv = {"hold": json.dumps({"card": "1"}), "hold_until": (WHEN + timedelta(hours=1)).isoformat()}
+    shown, clear = playlist.effective(slot, tv, WHEN)
+    assert clear is False and shown["template"] == "art" and shown["blocks"] is None and shown["word"] == ""
+    made = compose.Composer(lambda name: blocks.Part(SAMPLE), state=tmp_path / "state", folder=vault_folder)
+    page = made.template_page(shown["template"], shown["blocks"], shown["word"], shown["screen"], WHEN.date(), shown["card"])
+    assert "sun.jpg" in page.read_text()

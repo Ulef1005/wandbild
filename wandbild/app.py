@@ -992,7 +992,7 @@ def display_now(tv_id: int) -> dict:
 
 
 def _hold_now(tv_id: int) -> tuple[dict | None, dict]:
-    """The display's hold while it lasts, `{until, kind}` (kind `picture` for an uploaded picture, else `screen`), and
+    """The display's hold while it lasts, `{until, kind}` (kind `picture` for an uploaded picture or a held vault card, else `screen`), and
     when "until this slot ends" and "until tonight" would end a hold started now (#310): the values `POST /show`
     computes. Nothing is written; what cannot be worked out (no plan, an off slot now, a damaged plan or window) is null."""
     held, options = None, {"slot_end": None, "tonight": None}
@@ -1054,7 +1054,8 @@ class ShowIn(BaseModel):
 
 
 @app.post("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],
-          responses={409: {"description": "no plan, or switched off in this slot"}, 503: {"description": "the engine is off"}})
+          responses={404: {"description": "no such display, or a `card` that is not in the vault or is retired"},
+                      409: {"description": "no plan, or switched off in this slot"}, 503: {"description": "the engine is off"}})
 def show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
     try:
         return _show_now(tv_id, body, request)

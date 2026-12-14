@@ -158,6 +158,7 @@ class Composer:
             found = vault.card(card, folder=self.folder, path=self.path)
             if found is None:
                 raise ValueError(f"card {card} cannot be shown")
+            self._used.add(found["card_id"])  # a block of the same screen picks another card, as for any art
         else:
             found = self._pick(word, f"{key}/art", "f", day)
         if not found:
