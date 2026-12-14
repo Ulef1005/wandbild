@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A picture sent to a display (#84): `wandbild.upload` turns a JPEG or PNG into a safe JPEG in a child process (20 MB, 40 megapixels, no animation, black bars and never cropped, no EXIF, GPS or colour profile), and the renderer shows a hold of `{"upload": sha256}`. Adds Pillow. No route sends one yet.
 - Show now routes (#84): `POST /api/v1/displays/{id}/show` holds a plan screen or an inline template screen on a display for 1 to 1440 minutes, until tonight or until the slot ends; `DELETE` of it ends the hold. Admin only.
 - The hold in the engine (#84): while a display's `hold` lasts, its held screen is shown in place of the plan's (an off slot still switches off and ends it; Try now sends it again). Nothing sets a hold yet.
 - Quiet-hours routes (#83): `GET` and `PUT /api/v1/quiet-hours` for the house window, and an optional `quiet_hours` on `PUT /api/v1/displays/{id}` (`null` clears it); a text that is no `HH:MM-HH:MM` window is 422, also when `APP_QUIET_HOURS` is saved any other way.

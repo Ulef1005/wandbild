@@ -25,7 +25,7 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 
-from . import store
+from . import store, upload
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +73,13 @@ class Renderer:
         self._guard = threading.Lock()
 
     def __call__(self, slot: dict, tv: dict) -> Path:
+        upload.tidy(self.state)  # before the file is chosen: what a hold names is never removed
+        if slot.get("upload"):  # a picture sent to the display (#84): already a safe JPEG, Chromium never opens it
+            try:
+                found = upload.file_for(slot["upload"], self.state)
+            except (ValueError, OSError) as error:
+                raise RenderError(f"screen {slot.get('screen')!r}: {error}") from None
+            return found
         html = slot.get("html")
         pages = (self.state or store.state_dir()) / "pages"
         if slot.get("template"):
