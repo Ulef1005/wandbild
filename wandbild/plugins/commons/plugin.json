@@ -1,0 +1,13 @@
+{
+  "id": "commons",
+  "name": "Wikimedia Commons",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "description": "A source of public-domain pictures: search Wikimedia Commons by text, category or file title and import a picture with its licence and author.",
+  "author": "Ulef1005",
+  "role": "art",
+  "settings": [],
+  "sample": "sample.json",
+  "hosts": ["commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"],
+  "timeout": 30
+}
