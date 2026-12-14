@@ -1232,12 +1232,14 @@ _import_one_at_a_time = asyncio.Lock()
           openapi_extra={"requestBody": {"required": True, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
           responses={413: {"description": "the upload is over 200 MB"}, 422: {"description": "nothing to import, or a zip that is refused"},
                      503: {"description": "the store cannot be written"}})
-async def create_import(request: Request, name: str = "picture") -> JSONResponse:
+async def create_import(request: Request, name: str = "picture", kind: str | None = None) -> JSONResponse:
     """Start an import (#282, art import): the body is one picture (JPEG, PNG, WebP, or HEIC when the server can read it)
     or one zip of pictures, at most 200 MB, whatever its `Content-Type`: the kind is read from the content, never
-    from `name` or a header. `name` is the file's name, shown in the progress list (default `picture`). 202 with the
+    from `name` or a header. `name` is the file's name, shown in the progress list (default `picture`). `kind` (`poster`, `artwork`, `drawing` or `photo`, else 422) is set on every card of the import and wins over the tagger's proposal. 202 with the
     import as `GET /api/v1/imports/{id}` shows it; the work goes on in the background, also when the app is closed
     and after a restart. A picture that cannot be read does not refuse the upload: it is an item with an `error`."""
+    if kind is not None and kind not in imports.KINDS:
+        raise HTTPException(status_code=422, detail="The kind is poster, artwork, drawing or photo")
     try:
         declared = int(request.headers.get("content-length", "0"))
     except ValueError:
@@ -1253,7 +1255,7 @@ async def create_import(request: Request, name: str = "picture") -> JSONResponse
         if not raw:
             raise HTTPException(status_code=422, detail="Send a picture or a zip as the body")
         try:
-            found = await asyncio.to_thread(_start_import, raw, name)
+            found = await asyncio.to_thread(_start_import, raw, name, kind)
         except imports.Refused as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         except (sqlite3.Error, OSError) as error:
@@ -1265,9 +1267,11 @@ async def create_import(request: Request, name: str = "picture") -> JSONResponse
     return JSONResponse(found, status_code=202, headers=NO_STORE)
 
 
-def _start_import(data: bytes, name: str) -> dict:
+def _start_import(data: bytes, name: str, kind: str | None = None) -> dict:
     job = imports.begin("zip" if data[:4] in (b"PK\x03\x04", b"PK\x05\x06") else "upload", staging=True)  # the worker leaves it alone
     try:
+        if kind:
+            imports.set_kind(job, kind)
         imports.stage(job, name if name.isprintable() else "picture", data)
         imports.queue(job)
     except Exception:
@@ -1310,7 +1314,7 @@ def list_imports() -> JSONResponse:
 @app.get("/api/v1/imports/{import_id}", dependencies=[Depends(require_role("admin"))],
          responses={404: {"description": "no such import"}})
 def get_import(import_id: int) -> JSONResponse:
-    """One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, items}`. `state` is `queued`,
+    """One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, with_mat, to_review, items}`. `state` is `queued`,
     `running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set` or `no_price`), `done` or `failed`;
     `counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,
     `error` and, once it has a card, `card_id`. Poll it for progress."""

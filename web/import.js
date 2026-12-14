@@ -10,6 +10,7 @@ const AI_KEY = 'AI_API_KEY';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ACTIVE = ['queued', 'running'];
+const KINDS = [['', 'The AI decides per picture'], ['poster', 'All posters'], ['artwork', 'All artworks'], ['drawing', 'All drawings'], ['photo', 'All photos']];
 const eur = n => String(Number(n.toFixed(n < 0.1 ? 3 : 2)));
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
 const isZip = file => /\.zip$/i.test(file.name) || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
@@ -18,9 +19,11 @@ const day = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ?
 
 // The first paused job of the batch and the totals over all of them.
 export function summarise(jobs) {
-  const total = { all: 0, skipped: 0, done: 0, waiting: 0, failed: [], paused: null };
+  const total = { all: 0, skipped: 0, done: 0, waiting: 0, failed: [], paused: null, mat: 0, review: 0 };
   for (const job of jobs) {
     if (!job) continue;
+    total.mat += Number(job.with_mat) || 0;
+    total.review += Number(job.to_review) || 0;
     for (const item of job.items || []) {
       total.all += 1;
       if (item.state === 'skipped') total.skipped += 1;
@@ -36,6 +39,7 @@ export function summarise(jobs) {
 export function Import({ token, canEdit }) {
   const [ai, setAi] = useState(null);             // the AI connection: provider, model, estimate, spent, limits
   const [recent, setRecent] = useState(null);     // the last imports, newest first
+  const [kind, setKind] = useState('');           // '' = the AI decides per picture
   const [chosen, setChosen] = useState([]);       // files picked, not yet sent
   const [batch, setBatch] = useState([]);         // ids of the imports on screen
   const [jobs, setJobs] = useState({});           // id -> the import as the server shows it
@@ -93,7 +97,7 @@ export function Import({ token, canEdit }) {
     const ids = [], bad = [];
     for (const file of chosen) {
       try {
-        const response = await fetch(`/api/v1/imports?name=${encodeURIComponent(file.name)}`, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}` }, body: file });
+        const response = await fetch(`/api/v1/imports?name=${encodeURIComponent(file.name)}${kind ? `&kind=${kind}` : ''}`, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}` }, body: file });
         const data = await response.json().catch(() => null);
         if (response.ok && data && data.id) ids.push(data.id);
         else { const detail = data && data.detail; bad.push({ name: file.name, error: typeof detail === 'string' ? detail : `The server answered ${response.status}` }); }
@@ -170,6 +174,8 @@ export function Import({ token, canEdit }) {
           <button type="button" class="btn sm" disabled=${!canEdit || busy} onClick=${() => camera.current.click()}>Take a photo</button></div>
         <input type="file" ref=${picker} multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,.zip,application/zip" hidden aria-label="Choose files" onChange=${e => { take(e.target.files); e.target.value = ''; }} />
         <input type="file" ref=${camera} accept="image/*" capture="environment" hidden aria-label="Take a photo" onChange=${e => { take(e.target.files); e.target.value = ''; }} /></div>
+      <label class="f" id="lKind">Kind</label><div class="range" role="group" aria-labelledby="lKind">${KINDS.map(([id, text]) => html`<button type="button" key=${id} aria-pressed=${kind === id} disabled=${busy} onClick=${() => setKind(id)}>${text}</button>`)}</div>
+      <p class="muted" style="margin-top:var(--tw-s-1)">A mixed batch is fine: the AI sets the kind of each picture, and you change it in Art review. For drawings, Art review asks who drew it.</p>
       ${chosen.length > 0 && html`<div class="note" style="margin-top:var(--tw-s-3)">
         <p><b>${hasZip ? `${chosen.length} ${plural(chosen.length, 'file', 'files')} chosen.` : `${pictures} ${plural(pictures, 'picture', 'pictures')} chosen.`}${!hasZip && per != null && !pricesMissing ? ` Expected cost: about ${eur(pictures * per)} EUR.` : ''}</b></p>
         ${provider && provider !== 'on-device' && html`<p class="muted">One 1024 px copy of each, EXIF removed, goes to ${name}, private cards included. ${eur(used)} of ${eur(lim.cap_eur ?? 5)} EUR are used this month.</p>`}
@@ -179,7 +185,9 @@ export function Import({ token, canEdit }) {
         <table class="t"><thead><tr><td><b>Step</b></td><td><b>Pictures</b></td></tr></thead><tbody>
           <tr><td>Uploaded</td><td>${sum.all + refused.length}</td></tr>
           <tr><td>Already in the vault, skipped</td><td>${sum.skipped}</td></tr>
-          <tr><td>Tags, title, artist, Family friendly (AI)</td><td>${sum.done} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr></tbody></table>
+          <tr><td>Mat colour (on the server)</td><td>${sum.mat} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
+          <tr><td>Tags, title, artist, Family friendly (AI)</td><td>${sum.done} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
+          <tr><td>Need you in Art review</td><td>${sum.review}</td></tr></tbody></table>
         ${!pausedJob && batch.some(id => jobs[id] && ACTIVE.includes(jobs[id].state)) && html`<p class="muted" style="margin-top:var(--tw-s-1)">You can close the app. The import goes on and Art review shows what needs you.</p>`}
         ${failed.length > 0 && html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>${failed.length} ${plural(failed.length, 'picture', 'pictures')} could not be read</b></p>
           <p class="muted">${failed[0].name}${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}. The rest went on.</p>

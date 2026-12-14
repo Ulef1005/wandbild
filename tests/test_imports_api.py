@@ -256,3 +256,11 @@ def test_the_list_has_the_last_twenty_newest_first_without_one_still_being_put_i
 
 def test_only_an_admin_lists_imports(client):
     assert client.get("/api/v1/imports").status_code == 401
+
+
+def test_a_kind_is_stored_for_the_import_and_a_bad_kind_is_422_and_leaves_nothing(client):
+    bad = client.post("/api/v1/imports?name=a.jpg&kind=painting", content=jpeg(), headers=ADMIN)
+    assert bad.status_code == 422 and client.get("/api/v1/imports", headers=ADMIN).json()["imports"] == []
+    good = client.post("/api/v1/imports?name=a.jpg&kind=poster", content=jpeg(), headers=ADMIN)
+    assert good.status_code == 202 and imports._kind(good.json()["id"], None) == "poster"
+    assert good.json()["with_mat"] == 0 and good.json()["to_review"] == 0
