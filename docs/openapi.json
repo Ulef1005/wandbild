@@ -1961,6 +1961,12 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "no such display"
+          },
+          "409": {
+            "description": "no plan, or the slot now on is an off slot"
+          },
           "413": {
             "description": "the picture is over 20 MB"
           },

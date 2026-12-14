@@ -184,3 +184,59 @@ def test_the_answer_is_not_cached(client):
     machine()
     tv = display(client)
     assert send(client, tv).headers["cache-control"] == "no-store"
+
+
+def test_a_chunked_body_is_stopped_at_the_limit(client, monkeypatch):
+    machine()
+    tv = display(client)
+    monkeypatch.setattr(upload, "MAX_BYTES", 1000)
+
+    def chunks():
+        for _ in range(10):
+            yield b"\x89PNG" + b"\0" * 396  # no Content-Length: chunked transfer
+
+    response = client.post(f"/api/v1/displays/{tv}/show/picture", content=chunks(),
+                           headers={**ADMIN, "Content-Type": "image/png"})
+    assert response.status_code == 413 and stored(tv)["hold"] is None
+
+
+def test_a_display_retired_meanwhile_is_404(client):
+    machine()
+    tv = display(client)
+    client.delete(f"/api/v1/displays/{tv}", headers=ADMIN)
+    assert send(client, tv).status_code == 404
+
+
+def test_a_bad_size_is_refused_before_the_body_is_read(client, monkeypatch):
+    machine()
+    tv = display(client)
+    from contextlib import closing
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE tvs SET resolution='wide' WHERE id=?", (tv,))
+    monkeypatch.setattr(upload, "make", lambda *a, **k: pytest.fail("the body was decoded"))
+    assert send(client, tv).status_code == 422
+
+
+def test_a_full_picture_folder_is_503(client, monkeypatch):
+    machine()
+    tv = display(client)
+
+    def full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(upload, "make", full)
+    assert send(client, tv).status_code == 503 and stored(tv)["hold"] is None
+
+
+def test_the_hold_starts_when_the_picture_is_ready(client, monkeypatch):
+    made = machine()
+    tv = display(client)
+    real = upload.make
+
+    def slow(*args, **kwargs):
+        made.clock = lambda: WHEN + timedelta(minutes=5)  # reading and decoding took five minutes
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(upload, "make", slow)
+    until = datetime.fromisoformat(send(client, tv, query="?hold=30").json()["hold_until"])
+    assert until == WHEN + timedelta(minutes=35)

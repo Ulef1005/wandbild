@@ -759,6 +759,24 @@ def show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
         raise HTTPException(status_code=503, detail="The store could not be read or written") from None
 
 
+def _picture_target(tv_id: int, machine, hold) -> dict:
+    """The checks of `/show/picture` that need no body: 404, 409, 503, 422. Returns the stored display."""
+    _live_display(tv_id)
+    tv = next((row for row in store.tvs() if row["id"] == tv_id), None)
+    if tv is None:
+        _live_display(tv_id)  # retired between the two reads: 404, not "no plan"
+    if tv is None or not tv["playlist"]:
+        raise HTTPException(status_code=409, detail="The display has no plan to show a picture in")
+    if machine is None:
+        raise HTTPException(status_code=503, detail="The engine is off")
+    try:
+        upload.size_of(tv.get("resolution"))
+    except upload.UploadError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    _hold_until(tv, machine, hold)
+    return tv
+
+
 def _hold_until(tv: dict, machine, hold) -> datetime:
     """The end of a hold for this display now: 422 for a bad `hold`, 409 when the slot now on is an off slot."""
     try:
@@ -810,7 +828,9 @@ PICTURE_TYPES = {"image/jpeg", "image/png"}
 @app.post("/api/v1/displays/{tv_id}/show/picture", status_code=202, dependencies=[Depends(require_role("admin"))],
           openapi_extra={"requestBody": {"required": True, "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}},
                                                                        "image/png": {"schema": {"type": "string", "format": "binary"}}}}},
-          responses={413: {"description": "the picture is over 20 MB"}, 415: {"description": "not a JPEG or PNG"},
+          responses={404: {"description": "no such display"},
+                     409: {"description": "no plan, or the slot now on is an off slot"},
+                     413: {"description": "the picture is over 20 MB"}, 415: {"description": "not a JPEG or PNG"},
                      422: {"description": "the picture cannot be read, or a bad hold"},
                      503: {"description": "the engine is off or the store cannot be written"}})
 async def show_picture(tv_id: int, request: Request, hold: str | None = None) -> JSONResponse:
@@ -831,16 +851,10 @@ async def show_picture(tv_id: int, request: Request, hold: str | None = None) ->
         declared = 0
     if declared > upload.MAX_BYTES:
         raise HTTPException(status_code=413, detail="The picture is bigger than 20 MB")
+    machine = getattr(request.app.state, "engine", None)
     try:
-        _live_display(tv_id)
-        tv = next((row for row in store.tvs() if row["id"] == tv_id), None)
-        if tv is None or not tv["playlist"]:
-            raise HTTPException(status_code=409, detail="The display has no plan to show a picture in")
-        machine = getattr(request.app.state, "engine", None)
-        if machine is None:
-            raise HTTPException(status_code=503, detail="The engine is off")
-        until = _hold_until(tv, machine, minutes)
-    except (sqlite3.Error, ValueError) as error:
+        tv = await asyncio.to_thread(_picture_target, tv_id, machine, minutes)  # store and calendar reads, off the loop
+    except (sqlite3.Error, ValueError, OSError) as error:
         log.warning("show picture: %s: %s", type(error).__name__, error)
         raise HTTPException(status_code=503, detail="The store could not be read or written") from None
     raw = bytearray()
@@ -852,11 +866,18 @@ async def show_picture(tv_id: int, request: Request, hold: str | None = None) ->
         sha = await asyncio.to_thread(upload.make, bytes(raw), tv.get("resolution"))
     except upload.UploadError as error:
         raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except OSError as error:  # a full or unwritable picture folder
+        log.warning("show picture: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="The picture could not be stored") from None
     try:
+        # the hold starts when the picture is ready, not when the request began: reading and decoding took time
+        until = await asyncio.to_thread(_hold_until, tv, machine, minutes)
         written = await asyncio.to_thread(store.set_hold, tv_id, {"upload": sha}, until)
-    except sqlite3.Error as error:
+    except (sqlite3.Error, ValueError, OSError) as error:
         log.warning("show picture: %s", type(error).__name__)
         raise HTTPException(status_code=503, detail="The store could not be written") from None
+    finally:
+        await asyncio.to_thread(upload.tidy)  # a file no hold names goes after ten minutes, also with no render running
     if not written:
         raise HTTPException(status_code=404, detail="No such display")  # retired since the check
     machine.wake(tv_id)
