@@ -254,3 +254,11 @@ tr.gone td{color:var(--tw-text-muted)}
 .pickp img{width:72px;height:52px;object-fit:contain}
 .pickp .chk{min-width:var(--tw-hit);justify-content:center}
 .wb .pickp input{width:24px;height:24px;margin:0;accent-color:var(--tw-accent)}
+
+/* a cell of the slot plan with its preview, all columns the same width (#396); the cell being edited has an outline */
+.cell .tv img{display:block;width:100%}
+.cell .tv>div,.cell .tv>.tv-off{font-size:var(--tw-fs-label);line-height:var(--tw-lh-label);padding:var(--tw-s-1)}
+.cell .art-mode{box-shadow:inset 0 0 0 4px var(--wb-mount),inset 0 0 0 5px var(--wb-on-mount);padding:var(--tw-s-2)!important}
+.ed .tv img{display:block;width:100%}
+.cell.editing{outline:3px solid var(--tw-accent);outline-offset:4px}
+table.sp.eq{table-layout:fixed}
