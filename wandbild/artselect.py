@@ -1,0 +1,92 @@
+"""The art selection at work (#22, slice 3): what a day and a slot ask for, and the seven-day check.
+
+`decide` turns the stored rules, exceptions and pins into one answer for a display, a day and a slot: a pinned card, or
+the words of the first matching rule, and the tags that never show. The composer asks it before it picks; `check` asks
+it for each coming day. The resolver (`selection.py`) is pure; this module reads the store."""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from . import artrules, playlist, selection, store, vault
+
+NONE_LEFT = {
+    "no_picture": "no picture has the tag",
+    "not_family_friendly": "no picture with the tag is Family friendly: Yes",
+    "not_a_poster": "no picture with the tag is a whole poster",
+    "never_show": "every picture with the tag is on the never-show list",
+}
+
+
+def decide(display_id: int | None, day: date, slot: str, day_type: str, path: Path | None = None) -> dict:
+    """`{rule, words, never, pin, later}` for one day and slot. `rule` is the first matching rule (or None: the screen's own
+    word holds); `words` are its words; `never` is the tags and cards the rule and the exceptions that match hide;
+    `pin` is the card id of a pin for the day (a pin for the slot before one for the whole day), or None; `later` names
+    the later rules that also match."""
+    found = artrules.get(display_id, path)
+    context = {"today": day, "display_id": display_id}
+    chosen = selection.resolve(found["rules"], day, slot, day_type, context)
+    never = list(chosen["never"]) if chosen else []
+    for exception in found["never"]:
+        if isinstance(exception, dict) and exception.get("on", True) and selection.matches(exception, day, slot, day_type):
+            never += [word for word in exception.get("never") or [] if isinstance(word, str)]
+    later = []
+    if chosen:
+        rules = found["rules"]
+        after = rules.index(chosen["rule"]) + 1 if chosen["rule"] in rules else len(rules)
+        later = [rule["name"] for rule in rules[after:]
+                 if isinstance(rule, dict) and rule.get("on", True) and selection.matches(rule, day, slot, day_type)]
+    return {"rule": chosen["rule"] if chosen else None, "words": chosen["words"] if chosen else [],
+            "never": list(dict.fromkeys(never)), "pin": _pin(day, slot, path), "later": later}
+
+
+def _pin(day: date, slot: str, path: Path | None) -> str | None:
+    covering = [pin for pin in artrules.pins(path) if pin["from"] <= day.isoformat() <= pin["to"]
+                and pin.get("slot") in (None, slot)]
+    covering.sort(key=lambda pin: (pin.get("slot") is None, [-ord(c) for c in pin["from"]], pin["id"]))  # slot first, then the latest start
+    return covering[0]["card_id"] if covering else None
+
+
+def _none_left(words: list[str], rows: dict, never: list[str], day: date) -> str:
+    whole = [row for row in rows.values() if not row["retired_at"] and vault._whole(row["card"])]
+    tagged = [row for row in whole if set(words) & set(row["card"]["words"])]
+    if not tagged:
+        return "no_picture"
+    friendly = [row for row in tagged if row["card"]["family"] == "ok"]
+    if not friendly:
+        return "not_family_friendly"
+    if not [row for row in friendly if "f" in set(row["card"]["places"])]:
+        return "not_a_poster"
+    return "never_show"
+
+
+def check(body: dict, display_id: int | None, start: date, days: int, lookup, path: Path | None = None) -> list[dict]:
+    """For each day from `start`: the art slot that is on longest (a slot whose screen has a template), the rule that
+    picks for it (None: the screen's own word), the rules that also match but come later, how many pictures fit, and,
+    when none is left, why. A day with no art slot says so."""
+    rows = store.vault_cards(path)
+    out = []
+    for offset in range(days):
+        on = start + timedelta(days=offset)
+        slots = [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("kind") == "screen"]
+        if not slots:
+            out.append({"date": on.isoformat(), "slot": None, "rule": None, "word": None, "later": [], "pictures": 0,
+                        "pinned": None, "none_left": None})
+            continue
+        entry = max(slots, key=lambda e: (datetime.fromisoformat(e["end"]) - datetime.fromisoformat(e["start"]), e["start"]))
+        chosen = decide(display_id, on, entry["slot"], entry["day_type"], path)
+        own = [entry["word"]] if entry.get("word") else []
+        words = asked = chosen["words"] or own  # `asked`: what the rule wants, named when nothing is left
+        fitting = vault.fitting_cards(words, "f", rows, chosen["never"], on) if words else {}
+        fallback = False
+        if not fitting and chosen["words"] and own:  # the renderer then tries the screen's own word
+            fitting, words, fallback = vault.fitting_cards(own, "f", rows, chosen["never"], on), own, True
+        rule = chosen["rule"]
+        out.append({"date": on.isoformat(), "slot": entry["slot"], "day_type": entry["day_type"],
+                    "rule": {"id": rule["id"], "name": rule["name"]} if rule else None,
+                    "word": entry.get("word") if (not chosen["words"] or fallback) else None, "later": chosen["later"],
+                    "pictures": len(fitting),
+                    "pinned": chosen["pin"],
+                    "none_left": None if fitting or chosen["pin"] else {"reason": _none_left(asked, rows, chosen["never"], on) if asked else "no_picture",
+                                                                       "words": asked}})
+    return out

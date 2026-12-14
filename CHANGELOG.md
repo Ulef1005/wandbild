@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art selection at work (#289, slice 3 of #22): the composer asks the rules (a pin, then the matching rule's words, then the screen's own word, never-show tags held back) and `GET /api/v1/selection/check` shows the coming days' rule and picture count.
 - Art selection routes (#288, slice 2 of #22): `GET`/`PUT /api/v1/selection/rules` (the house's or one display's own rules and never-show exceptions, checked before they are stored) and `GET`/`POST`/`DELETE /api/v1/pins`.
 - Import estimate on the route (#285, slice 2 of #61): `GET /api/v1/connections/ai?pictures=N` returns `estimate_eur`, the count times the price of one picture, next to the month's spend and cap.
 - Import kind and result counts (#377, slice 5 of #18): `POST /api/v1/imports?kind=` sets the kind of every card and beats the tagger; an import shows `with_mat` and `to_review`; the Import page has the Kind control and the Mat colour and Need-you rows.
