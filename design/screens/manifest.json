@@ -726,6 +726,23 @@
       "built": false
     },
     {
+      "id": "AD62",
+      "folder": "75-admin-preview-hold-screen",
+      "screen": "Admin app: Preview",
+      "state": "a screen of the plan is held: the sentence names the screen you chose",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD34",
       "folder": "47-admin-preview-no-picture",
       "screen": "Admin app: Preview",
