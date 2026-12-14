@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art settings, slice 1 (#295): `artsettings.check` makes one settings object whole (wall, frame, frame colour, shadow box, Art 100 % choice, a museum-label switch per kind) and refuses wood, carved and textures until their packs exist; the defaults are today's look. Nothing stores or applies it yet.
 - The TV's timetable cards use the colour stored on the child in People (#333): the design's person token for one of the eleven colours, the hex itself for another, and today's two-colour alternation for a child with none.
 - Art rules, slice 1 (#287): a pure resolver `selection.resolve` turns a day, slot and day type into the words of the first rule that is on and matches (date range, day type, slot, season), and `vault.fitting_cards` is pulled out of `pick` with a `never` list of tags or card ids. Nothing reads rules yet; `pick` is unchanged without them.
 - Person colours (#321): People offers None and eleven colours in a picker of filled boxes (any stored `#rrggbb` stays), and a person with a colour has a box in the list that is half filled with it and carries its name. The TV's person cards still follow the child's number.

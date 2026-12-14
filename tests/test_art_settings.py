@@ -1,0 +1,45 @@
+"""The art settings check and defaults (#23 slice 1). Every value here is invented."""
+import pytest
+
+from wandbild import artsettings
+
+
+def test_the_defaults_are_todays_look_and_a_copy_each_time():
+    found = artsettings.defaults()
+    assert found == {"wall": "slot", "frame": "solid", "frame_colour": "mat", "shadow_box": True, "art_full": "approved",
+                     "label": {"artworks": True, "drawings": True, "photos": True, "posters": True}}
+    found["label"]["photos"] = False
+    assert artsettings.defaults()["label"]["photos"] is True
+    assert artsettings.check({}) == artsettings.defaults()
+
+
+def test_a_change_lies_over_the_base_and_changes_nothing_else():
+    base = artsettings.check({"wall": "white", "label": {"photos": False}})
+    found = artsettings.check({"art_full": "white-wall", "label": {"drawings": False}, "frame_colour": "#7A3B57"}, base)
+    assert found["wall"] == "white" and found["art_full"] == "white-wall" and found["frame_colour"] == "#7a3b57"
+    assert found["label"] == {"artworks": True, "drawings": False, "photos": False, "posters": True}
+    assert base["art_full"] == "approved" and base["label"]["drawings"] is True
+
+
+@pytest.mark.parametrize("bad, why", [
+    ({"wall": "wood"}, "wall is one of"), ({"wall": None}, "wall is one of"),
+    ({"frame": "wood"}, "not available yet"), ({"frame": "carved"}, "not available yet"), ({"frame": "texture"}, "not available yet"),
+    ({"frame": "gold"}, "frame is one of"),
+    ({"frame_colour": "red"}, "frame_colour is mat or"), ({"frame_colour": "#12345"}, "frame_colour is mat or"),
+    ({"frame_colour": "#7A3B57\n"}, "frame_colour is mat or"), ({"frame_colour": 7}, "frame_colour is mat or"),
+    ({"shadow_box": "yes"}, "shadow_box is true or false"), ({"shadow_box": 1}, "shadow_box is true or false"),
+    ({"art_full": "framed"}, "art_full is one of"),
+    ({"label": True}, "label is an object"), ({"label": {"stamps": True}}, "label has no kind stamps"),
+    ({"label": {"photos": "no"}}, "label photos is true or false"),
+    ({"volume": 3}, "unknown setting: volume"),
+])
+def test_what_cannot_be_kept_is_refused_with_the_field_named(bad, why):
+    with pytest.raises(artsettings.SettingsError, match=why):
+        artsettings.check(bad)
+
+
+def test_not_an_object_is_refused():
+    for bad in (None, [], "slot", 3):
+        with pytest.raises(artsettings.SettingsError, match="must be an object"):
+            artsettings.check(bad)
+
