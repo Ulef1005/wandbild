@@ -115,7 +115,7 @@ ROWS = lambda: [person(1, "Alex", role="admin"), person(2, "Sam", role="family",
 def test_the_list_names_kind_and_sign_in(show):
     page, _ = show(ROWS())
     texts = page.locator(".dl").all_inner_texts()
-    assert [t.replace("\n", "") for t in texts] == ["AlexAdult · Admin", "SamAdult · Family", "MiaKid · no sign-in", "Oma LisiGuest · birthday only", "Add a person"]
+    assert [t.replace("\n", "") for t in texts] == ["AlexAdult · Admin", "SamAdult · FamilyTeal", "MiaKid · no sign-in", "Oma LisiGuest · birthday only", "Add a person"]
     assert page.locator(".dl[aria-current=true]").count() == 1 and page.inner_text("h2.first") == "Alex"
 
 
@@ -123,7 +123,7 @@ def test_an_admin_saves_changes_and_a_new_role_shows_the_token_once(show):
     page, api = show(ROWS())
     page.click("text=Mia")
     page.fill("#pn", "Mia K")
-    page.select_option("#pc", "#7A3B57")
+    page.click("[aria-labelledby=lColour] >> text=Plum")
     page.click("button:text-is('Family')")  # the Sign-in range, not the roles table
     page.click("button[type=submit]")
     page.wait_for_function("document.querySelector('h2.first').innerText === 'Mia K'")
@@ -273,3 +273,33 @@ def test_the_admin_that_is_not_a_person_is_named_when_no_adult_is_in_the_list(sh
 def test_the_empty_page_says_the_admin_is_not_a_person(show):
     page, _ = show([])
     assert "You are signed in as the first Admin. That is not a person: add yourself too if your birthday should be on the TV." in page.inner_text(".panel.empty")
+
+
+def test_the_picker_offers_none_and_eleven_filled_colours_and_stores_the_hex(show):
+    page, api = show(ROWS())
+    page.click("text=Mia")
+    names = page.locator("[aria-labelledby=lColour] button").all_inner_texts()
+    assert [n.strip() for n in names] == ["None", "Plum", "Raspberry", "Magenta", "Violet", "Blue", "Turquoise", "Teal", "Leaf", "Mustard", "Brown", "Stone"]
+    assert page.locator("[aria-labelledby=lColour] button.c").count() == 11 and page.locator("[aria-labelledby=lColour] [aria-pressed=true]").count() == 1
+    page.click("[aria-labelledby=lColour] >> text=Raspberry")
+    assert page.locator("[aria-labelledby=lColour] [aria-pressed=true]").inner_text().strip() == "Raspberry"
+    page.click("button[type=submit]")
+    page.wait_for_selector("p.done")
+    assert api.seen[-2][2]["colour"] == "#B52B78"
+
+
+def test_a_colour_the_picker_does_not_know_stays_listed_and_is_kept(show):
+    page, api = show([person(1, "Alex", role="admin"), person(2, "Mia", "child", colour="#112233")])
+    page.click("text=Mia")
+    assert page.locator("[aria-labelledby=lColour] [aria-pressed=true]").inner_text().strip() == "#112233"
+    page.fill("#pn", "Mia K")
+    page.click("button[type=submit]")
+    page.wait_for_selector("p.done")
+    assert api.seen[-2][2]["colour"] == "#112233"
+
+
+def test_a_person_with_a_colour_has_the_half_filled_box_and_one_without_keeps_the_plain_box(show):
+    page, _ = show(ROWS())
+    assert page.locator(".dl.pc").count() == 1 and page.locator(".dl.pc .col").inner_text() == "Teal"
+    assert page.locator(".dl.pc .col").evaluate("el => el.style.getPropertyValue('--c')") == "#1F5C70"
+    assert page.locator("aside .dl:not(.pc):not(.addp)").count() == 3

@@ -2,7 +2,10 @@ import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mod
 import { api } from './api.js';
 
 // People (AD15 to AD17): who the household is. An Admin edits; Family reads. The server enforces both.
-const COLOURS = [['', 'None'], ['#7A3B57', 'Plum'], ['#1F5C70', 'Teal']];
+// None and the eleven person colours of the design (--wb-person-*, cream text at 4.5:1 or better on each); the hex is what is stored.
+const COLOURS = [['', 'None'], ['#7A3B57', 'Plum'], ['#B52B78', 'Raspberry'], ['#A040A8', 'Magenta'], ['#5F3DA8', 'Violet'], ['#1D66B5', 'Blue'],
+  ['#00788F', 'Turquoise'], ['#1F5C70', 'Teal'], ['#4A7A1C', 'Leaf'], ['#8A6200', 'Mustard'], ['#6B4428', 'Brown'], ['#6E6862', 'Stone']];
+const TICK = html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 const KINDS = [['child', 'Kid'], ['adult', 'Adult'], ['guest', 'Guest']];
 const SIGNIN = [['none', 'No sign-in'], ['family', 'Family'], ['admin', 'Admin']];
 const KIND = Object.fromEntries(KINDS);
@@ -89,8 +92,9 @@ export function People({ token, canEdit, selfId = null }) {
           <div class="tok"><code>${fresh.token}</code><button class="btn sm" onClick=${copy}>${copied ? 'Copied' : 'Copy'}</button></div>
           <p class="muted">Paste it once on ${fresh.name}'s phone or laptop. Wandbild can't show it again. No sign-in revokes it.</p></div>`}
     ${saved && !fresh && html`<p class="done" role="status" style="margin-bottom:var(--tw-s-3)"><span class="done"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>${saved} is saved.</b></p>`}
-    <div class="disp"><aside>${people.map(item => html`<button class="dl" key=${item.id} aria-current=${!adding && current && current.id === item.id ? 'true' : null}
-        disabled=${busy} onClick=${() => choose(item.id)}><b>${item.name}</b><span class="muted">${sub(item)}</span></button>`)}
+    <div class="disp"><aside>${people.map(item => html`<button class=${item.colour ? 'dl pc' : 'dl'} key=${item.id} aria-current=${!adding && current && current.id === item.id ? 'true' : null}
+        disabled=${busy} onClick=${() => choose(item.id)}><span><b>${item.name}</b><span class="muted">${sub(item)}</span></span>
+        ${item.colour && html`<span class="col" style=${'--c:' + item.colour}>${colourName(item.colour)}</span>`}</button>`)}
       ${canEdit && html`<button class="dl addp" disabled=${busy} aria-current=${adding ? 'true' : null} onClick=${() => choose('new')}><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 5v14M5 12h14"/></svg><b>Add a person</b></button>`}
       ${noPerson && html`<p class="muted">You are signed in as an Admin. That is not a person: add yourself too if your birthday should be on the TV.</p>`}</aside>
       <section><h2 class="first">${shown.name}</h2>
@@ -116,8 +120,10 @@ function Editor({ current, busy, onSave, onRemove, onCancel, roles, isSelf }) {
       <label class="f" for="pn">Name on the TV</label>
       <input type="text" id="pn" value=${values.name} maxlength="100" onInput=${e => set('name', e.target.value)} />
       ${choice('Kind', KINDS, values.kind, value => set('kind', value))}
-      <label class="f" for="pc">Colour on the TV</label>
-      <select id="pc" onChange=${e => set('colour', e.target.value)}>${colours.map(([value, text]) => html`<option value=${value} selected=${value.toLowerCase() === values.colour.toLowerCase()}>${text}</option>`)}</select>
+      <label class="f" id="lColour">Colour on the TV</label>
+      <div class="pal" role="group" aria-labelledby="lColour">${colours.map(([value, text]) => { const on = value.toLowerCase() === values.colour.toLowerCase();
+        return html`<button type="button" key=${value} class=${value ? 'c' : null} style=${value ? '--c:' + value : null} aria-pressed=${on}
+          onClick=${() => set('colour', value)}>${text}${on && TICK}</button>`; })}</div>
       <label class="f" for="pb">Birthday</label>
       <input type="date" id="pb" value=${values.birthday} min="1900-01-01" max=${today()} onInput=${e => set('birthday', e.target.value)} />
       ${choice('Sign-in', SIGNIN, values.role, value => set('role', value), isSelf)}
