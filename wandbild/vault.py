@@ -23,6 +23,7 @@ from pathlib import Path
 from . import store
 
 STATUSES = ("ok", "ask", "no", "template", "retired")  # the card field `family`; only ok is shown
+KINDS = ("poster", "artwork", "drawing", "photo")  # the card field `kind` (optional on a folder card, #20)
 PLACES = "wsjf"
 _shown_lock = threading.Lock()
 log = logging.getLogger(__name__)
@@ -62,6 +63,8 @@ def check_card(card, known: set[str]) -> None:
             raise ValueError(f"{field}: not in the word list: {', '.join(unknown)}")
     if card.get("family") not in STATUSES:
         raise ValueError(f"family {card.get('family')!r} is not one of {', '.join(STATUSES)}")
+    if card.get("kind") not in (None, "") and card["kind"] not in KINDS:  # "" reads as no kind
+        raise ValueError(f"kind {card['kind']!r} is not one of {', '.join(KINDS)}")
     places = card.get("places")
     if not isinstance(places, str) or not places or set(places) - set(PLACES):
         raise ValueError(f"places {places!r} is not made of {PLACES}")

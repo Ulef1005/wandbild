@@ -95,7 +95,7 @@ The first row is `calendars`, written by the calendars plug-in, `wandbild/plugin
 
 ### vault_cards (migration 2)
 
-Writer: the vault import (`python -m wandbild.vault import [folder]`). Every card is checked against `vault.check_card` and the word list in the `tags` table; a refused card is named and left as it was. A retired card is kept, and stays retired.
+Writers: the vault import (`python -m wandbild.vault import [folder]`) and, for cards the app edits, `cards.edit` (#20). Every card is checked against `vault.check_card` and the word list in the `tags` table; a refused card is named and left as it was. A retired card is kept, and stays retired.
 
 - `card_id`: TEXT PRIMARY KEY; the card's ID in the vault.
 - `card`: TEXT NOT NULL; the card as JSON, plus `_file` (the picture's size and modification time at the import, so a lookup hashes the picture again only when they changed).
@@ -104,6 +104,7 @@ Writer: the vault import (`python -m wandbild.vault import [folder]`). Every car
 - `retired_at`: TEXT; when the card was marked retired or left the vault. Set once, never cleared.
 - `origin`: TEXT NOT NULL DEFAULT `folder`, `folder` or `app` (migration 8); `app` cards were made in the admin app.
 - `edited_at`: TEXT (migration 8); when the app last changed the card. The folder import leaves a card with `origin = 'app'` or an `edited_at` as it is (it is counted in `kept`, never retired or brought back by the file).
+- A stored card may carry `kind` (#20): `poster`, `artwork`, `drawing` or `photo`; it is optional. `cards.edit` is the one writer of tags, `kind` and `family` for the app (it sets `edited_at`); `cards.listing` and `cards.counts` read.
 
 ### topics and tags (migration 8)
 

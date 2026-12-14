@@ -1,0 +1,147 @@
+"""The vault's cards as the admin app lists and edits them (#20, slice 1): one listing and one writer, on `vault_cards`.
+
+`listing` filters the cards that are not retired by tag, kind and the check-first state; `counts` says how many cards
+each tag has and marks a thin one `few`; `edit` changes several cards at once (add or remove a tag, set the kind, set
+`family`) in the caller's transaction and stamps `edited_at`, so the folder import leaves an edited card alone. The
+routes (slice 2) and later slices (#19, #21) reuse both. A card id is text here, as `vault_cards.card_id` holds it:
+the `pictures` table holds the TV's uploads.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from . import store, vault
+
+FEW = 5  # a tag with fewer pictures is marked few
+FAMILY = ("ok", "ask", "no")  # what a person may set; `template` and `retired` are not set here
+CHANGES = ("add_tags", "remove_tags", "kind", "family")
+
+
+class CardsError(ValueError):
+    """The change cannot be made; the message names what is wrong, and nothing was written."""
+
+
+def _summary(card_id: str, row: dict) -> dict:
+    card = row["card"]
+    return {"card_id": card_id, "title": card.get("title") or "", "words": list(card.get("words") or []),
+            "also": list(card.get("also") or []), "kind": card.get("kind"), "family": card.get("family"),
+            "places": card.get("places"), "private": bool(card.get("private")), "origin": row["origin"]}
+
+
+def listing(tag: str | None = None, kind: str | None = None, review: bool = False, path: Path | None = None) -> list[dict]:
+    """The cards that are not retired and shaped as check_card wants, by card id: those with `tag` in `words` or
+    `also`, of `kind`, and with `review` those marked Check first (`family` ask). No filter is every card."""
+    if kind is not None and kind not in vault.KINDS:
+        raise CardsError(f"kind is one of {', '.join(vault.KINDS)}")
+    found = []
+    for card_id, row in sorted(store.vault_cards(path).items(), key=lambda item: str(item[0])):
+        card = row["card"]
+        if row["retired_at"] or not vault._whole(card):
+            continue
+        if tag is not None and tag not in card["words"] and tag not in card["also"]:
+            continue
+        if kind is not None and card.get("kind") != kind:
+            continue
+        if review and card["family"] != "ask":
+            continue
+        found.append(_summary(card_id, row))
+    return found
+
+
+def counts(path: Path | None = None) -> list[dict]:
+    """Every tag of the word list, in its topic's order: `{tag, topic, count, few}`, the count of cards that are not
+    retired with the tag in `words` or `also`. "Family friendly" holds no tags, so it is never marked."""
+    with closing(store.connect(path)) as connection:
+        tags = connection.execute("SELECT tags.name, topics.name FROM tags JOIN topics ON topics.id = tags.topic_id "
+                                  "ORDER BY topics.position, topics.id, tags.id").fetchall()
+    cards = [row["card"] for row in store.vault_cards(path).values() if not row["retired_at"] and vault._whole(row["card"])]
+    return [{"tag": name, "topic": topic, "count": (count := sum(name in card["words"] or name in card["also"] for card in cards)),
+             "few": count < FEW} for name, topic in tags]
+
+
+def _known(connection: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in connection.execute("SELECT name FROM tags")}
+
+
+def edit(ids: list, changes: dict, connection: sqlite3.Connection, now: datetime | None = None) -> list[str]:
+    """Applies `changes` to every card in `ids`, in the caller's transaction (the caller commits), and returns the ids
+    changed (a card the changes would not alter is left as it is). `changes` may hold `add_tags` and `remove_tags` (tag names of the word list; a tag may not be in both),
+    `kind` (one of vault.KINDS) and `family` (ok, ask or no). Each card changed gets `edited_at`. All of it is checked
+    before anything is written: an unknown or retired card, an unknown tag, a bad value, a change that leaves a card
+    with no tag in `words` or a card that no longer passes check_card raises CardsError and writes nothing."""
+    if not isinstance(changes, dict) or not changes:
+        raise CardsError("changes is an object with at least one change")
+    if set(changes) - set(CHANGES):
+        raise CardsError(f"unknown change: {', '.join(sorted(repr(name) for name in set(changes) - set(CHANGES)))}")
+    if not isinstance(ids, list) or not ids or not all(isinstance(card_id, (str, int)) and not isinstance(card_id, bool) for card_id in ids):
+        raise CardsError("ids is a list of card ids")
+    known = _known(connection)
+    add, remove = changes.get("add_tags", []), changes.get("remove_tags", [])
+    for name, tags in (("add_tags", add), ("remove_tags", remove)):
+        if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+            raise CardsError(f"{name} is a list of tag names")
+        if sorted(set(tags) - known):
+            raise CardsError(f"{name}: not in the word list: {', '.join(sorted(set(tags) - known))}")
+    if set(add) & set(remove):
+        raise CardsError("a tag cannot be added and removed together")
+    if "kind" in changes and changes["kind"] is not None and changes["kind"] not in vault.KINDS:
+        raise CardsError(f"kind is one of {', '.join(vault.KINDS)}, or null to clear it")
+    if "family" in changes and changes["family"] not in FAMILY:
+        raise CardsError(f"family is one of {', '.join(FAMILY)}")
+    if now is not None and now.tzinfo is None:
+        raise CardsError("now must carry its offset")
+    stamp = (now or datetime.now().astimezone()).isoformat()
+    wanted = list(dict.fromkeys(str(card_id) for card_id in ids))
+    add = list(dict.fromkeys(add))
+    own = not connection.in_transaction
+    try:
+        if own:
+            connection.execute("BEGIN IMMEDIATE")  # the reads and writes below are one step: no other writer in between
+        return _write(connection, wanted, changes, add, remove, stamp)
+    except sqlite3.OperationalError as error:
+        if own and connection.in_transaction:
+            connection.rollback()
+        raise CardsError(f"the vault is busy, try again: {error}") from error
+    except CardsError:
+        if own and connection.in_transaction:
+            connection.rollback()  # a transaction this call began is undone; the caller's own is the caller's
+        raise
+
+
+def _write(connection: sqlite3.Connection, wanted: list[str], changes: dict, add: list, remove: list, stamp: str) -> list[str]:
+    updates = []
+    for card_id in wanted:
+        row = connection.execute("SELECT card, retired_at FROM vault_cards WHERE card_id = ?", (card_id,)).fetchone()
+        if row is None or row[1]:
+            raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}")
+        card = store._card(row[0])
+        if "kind" in changes and card.get("kind") not in (None, "", *vault.KINDS):
+            card = {**card, "kind": None}  # a stored kind outside the list is repaired by this change
+        if not vault._whole(card):
+            raise CardsError(f"card {card_id} cannot be edited: its stored card is damaged")
+        words = [tag for tag in card["words"] + [t for t in add if t not in card["words"]] if tag not in remove]
+        also = [tag for tag in card["also"] if tag not in remove and tag not in words]
+        if not words:
+            raise CardsError(f"card {card_id} would have no tag")
+        edited = {**card, "words": words, "also": also}
+        for field in ("kind", "family"):
+            if field in changes:
+                edited[field] = changes[field]
+        if edited.get("kind") is None:
+            edited.pop("kind", None)  # no kind is no key
+        try:
+            vault.check_card(edited, set(words) | set(also))
+        except ValueError as error:
+            raise CardsError(f"card {card_id}: {error}") from error
+        if edited != store._card(row[0]):  # a no-op leaves the card unwritten and unstamped: it stays the folder's
+            updates.append((card_id, row[0], edited))
+    for card_id, before, edited in updates:
+        changed = connection.execute("UPDATE vault_cards SET card = ?, edited_at = ? WHERE card_id = ? AND card = ? AND retired_at IS NULL",
+                                     (json.dumps(edited), stamp, card_id, before)).rowcount
+        if not changed:
+            raise CardsError(f"card {card_id} changed meanwhile, try again")
+    return [card_id for card_id, _, _ in updates]
