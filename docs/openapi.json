@@ -31,6 +31,46 @@
         "title": "AiConnection",
         "type": "object"
       },
+      "AiLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "cap_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap Eur"
+          },
+          "price_in_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price In Eur"
+          },
+          "price_out_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Out Eur"
+          }
+        },
+        "title": "AiLimits",
+        "type": "object"
+      },
       "CalendarTest": {
         "additionalProperties": false,
         "properties": {
@@ -1149,6 +1189,48 @@
           }
         ],
         "summary": "Put Ai Connection"
+      }
+    },
+    "/api/v1/connections/ai/limits": {
+      "put": {
+        "description": "The monthly cap and the two prices (#373): `cap_eur` (0 to 10000, default 5 when cleared), `price_in_eur` and\n`price_out_eur` (EUR per million tokens, 0 to 100000; a provider that reports no cost is billed at them). Only the\nnames sent change; `null` clears one. Answers like `GET /api/v1/connections/ai`.",
+        "operationId": "put_ai_limits_api_v1_connections_ai_limits_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiLimits"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Ai Limits"
       }
     },
     "/api/v1/connections/ai/test": {
@@ -2605,6 +2687,55 @@
           }
         ],
         "summary": "Get Import"
+      }
+    },
+    "/api/v1/imports/{import_id}/resume": {
+      "post": {
+        "description": "Take a paused import up again (#373): 202 with the import, now `queued`. The worker checks the cause first; when it\nstill holds (key refused, over the cap, no price) the import pauses again with the same reason. 409 when it is not\npaused (queued, running, done or failed); 404 for an unknown id. The pictures already done stay done.",
+        "operationId": "resume_import_api_v1_imports__import_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no such import"
+          },
+          "409": {
+            "description": "the import is not paused"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume Import"
       }
     },
     "/api/v1/me": {

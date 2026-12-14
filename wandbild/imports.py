@@ -185,6 +185,62 @@ def queue(import_id: int, *, path: Path | None = None, now: datetime | None = No
     _set(import_id, "queued", None, path, now)
 
 
+class NotPaused(Exception):
+    """The import is not paused (it is queued, running, finished or still being staged): nothing changes."""
+
+
+def resume(import_id: int, *, path: Path | None = None, now: datetime | None = None) -> dict | None:
+    """Queue a paused import again; `None` for an unknown id. The worker re-checks the cause before it calls the provider,
+    so a cause that still holds pauses it again with the same reason."""
+    found = status(import_id, path=path)
+    if found is None:
+        return None
+    if not _unpause(import_id, "pause_reason IS NOT 'staging'", path, now):  # one step: two calls cannot both win
+        raise NotPaused()
+    return status(import_id, path=path)
+
+
+def _unpause(import_id: int, condition: str, path: Path | None, now: datetime | None) -> bool:
+    """`queued` for an import that is still `paused` and meets `condition`, in one statement; whether it changed."""
+    stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
+    with closing(store.connect(path)) as connection, connection:
+        return connection.execute(f"UPDATE imports SET state = 'queued', pause_reason = NULL, updated_at = ? "
+                                  f"WHERE id = ? AND state = 'paused' AND {condition}", (stamp, import_id)).rowcount > 0
+
+
+def resume_capped(*, path: Path | None = None, now: datetime | None = None) -> int:
+    """Queue the imports the cap paused in an earlier month (house time): the cap counts a month at a time. Every other
+    pause waits for a click, because tagging can cost money. Returns how many were queued."""
+    clock = now or datetime.now(timezone.utc)
+    this = ai.month_of(clock)
+    with closing(store.connect(path)) as connection:
+        rows = connection.execute("SELECT id, updated_at FROM imports WHERE state = 'paused' AND pause_reason = 'cap'").fetchall()
+    queued = 0
+    for import_id, stamp in rows:
+        try:
+            earlier = ai.month_of(datetime.fromisoformat(stamp)) < this
+        except (TypeError, ValueError):
+            earlier = False
+        if earlier and _unpause(import_id, "pause_reason = 'cap'", path, now):  # not if a click or the worker got there first
+            queued += 1
+    return queued
+
+
+def watch(stop: threading.Event, *, every: float = 900.0) -> threading.Thread:  # the caller sets `stop` and joins
+    """A thread that, every quarter of an hour, queues the imports the cap paused in an earlier month and wakes the worker."""
+    def loop():
+        while not stop.is_set():
+            try:
+                resume_capped()
+                kick()  # every round, so an import queued before a failed start is not left waiting
+            except Exception:  # noqa: BLE001 - a store hiccup is tried again at the next round
+                log.exception("the import watch failed")
+            stop.wait(every)
+    thread = threading.Thread(target=loop, name="imports-watch", daemon=True)
+    thread.start()
+    return thread
+
+
 def sweep_staging(*, state: Path | None = None, path: Path | None = None) -> None:
     """At boot: an upload that was cut off while staging is forgotten, rows and files."""
     with closing(store.connect(path)) as connection:

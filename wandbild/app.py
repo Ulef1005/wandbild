@@ -1,5 +1,6 @@
 """Authenticated API plus the self-hosted PWA shell."""
 import asyncio
+import threading
 import functools
 import ipaddress
 import json
@@ -76,14 +77,19 @@ async def lifespan(app: FastAPI):
         log.warning("APP_TRUSTED_PROXIES is empty: the home-network rule sees the address of the peer. Behind a reverse "
                     "on this host that is 127.0.0.1, so every request counts as home: set it to the proxy's address")
     runner = start_plugins(app)
-    machine = notifier = None
+    machine = notifier = watching = watch = None
     try:
         notifier = start_notice(app, runner)
         machine = app.state.engine = start_engine(app)
         await asyncio.to_thread(imports.sweep_staging)  # an upload a restart cut off is forgotten
         imports.kick()  # an import a restart cut short goes on
+        watching = threading.Event()
+        watch = imports.watch(watching)  # the 1st of the next month wakes an import the cap paused
         yield
     finally:
+        if watching is not None:
+            watching.set()
+            await asyncio.to_thread(watch.join, 10)  # it may be mid-round: wait before the rest stops
         if notifier:
             await asyncio.to_thread(notifier.stop)
         app.state.engine = None  # nothing to wake once it stops: Try now answers 503
@@ -861,6 +867,22 @@ def put_ai_connection(body: AiConnection) -> JSONResponse:
     return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
 
 
+class AiLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cap_eur: float | None = None
+    price_in_eur: float | None = None
+    price_out_eur: float | None = None
+
+
+@app.put("/api/v1/connections/ai/limits", dependencies=[Depends(require_role("admin"))])
+def put_ai_limits(body: AiLimits) -> JSONResponse:
+    """The monthly cap and the two prices (#373): `cap_eur` (0 to 10000, default 5 when cleared), `price_in_eur` and
+    `price_out_eur` (EUR per million tokens, 0 to 100000; a provider that reports no cost is billed at them). Only the
+    names sent change; `null` clears one. Answers like `GET /api/v1/connections/ai`."""
+    _connection(connections.save_limits, {name: getattr(body, name) for name in body.model_fields_set})
+    return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
+
+
 @app.post("/api/v1/connections/ai/test", dependencies=[Depends(require_role("admin"))])
 def test_ai_connection() -> JSONResponse:
     """List the provider's models with the saved key and say whether the chosen model is among them."""
@@ -1251,6 +1273,26 @@ def _start_import(data: bytes, name: str) -> dict:
         imports.discard(job)  # nothing half-staged is left to be run
         raise
     return imports.status(job)
+
+
+@app.post("/api/v1/imports/{import_id}/resume", status_code=202, dependencies=[Depends(require_role("admin"))],
+          responses={404: {"description": "no such import"}, 409: {"description": "the import is not paused"}})
+def resume_import(import_id: int) -> JSONResponse:
+    """Take a paused import up again (#373): 202 with the import, now `queued`. The worker checks the cause first; when it
+    still holds (key refused, over the cap, no price) the import pauses again with the same reason. 409 when it is not
+    paused (queued, running, done or failed); 404 for an unknown id. The pictures already done stay done."""
+    try:
+        found = imports.resume(import_id)
+    except imports.NotPaused:
+        raise HTTPException(status_code=409, detail="The import is not paused") from None
+    except OverflowError:
+        found = None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such import")
+    imports.kick()
+    return JSONResponse(found, status_code=202, headers=NO_STORE)
 
 
 @app.get("/api/v1/imports/{import_id}", dependencies=[Depends(require_role("admin"))],

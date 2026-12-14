@@ -8,6 +8,7 @@ never the address or the token.
 from __future__ import annotations
 
 import json
+import math
 import re
 import urllib.parse
 from datetime import datetime, timezone
@@ -119,6 +120,32 @@ def save_ai(provider: object, model: object, base_url: object, path: Path | None
     config_store.apply_settings(wanted, ((AI_RESULT,) if changed else ()) + (() if address else (AI_BASE_URL,)), path)
 
 
+LIMITS = {"cap_eur": config_store.AI_CAP, "price_in_eur": config_store.AI_PRICE_IN, "price_out_eur": config_store.AI_PRICE_OUT}
+
+
+def save_limits(values: dict, path: Path | None = None) -> None:
+    """The monthly cap and the two prices (EUR per million tokens), in one transaction. A name in `values` with `None`
+    is cleared: the cap goes back to its default, a price to unset. Names not in `values` stay."""
+    wanted, clear = {}, []
+    for name, value in values.items():
+        key = LIMITS[name]
+        if value is None:
+            clear.append(key)
+        else:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise config_store.ConfigError(f"{name} is a number")
+            wanted[key] = repr(float(value))
+    config_store.apply_settings(wanted, tuple(clear), path)
+
+
+def _number(text: str | None) -> float | None:
+    try:
+        found = float(text) if text is not None else None
+    except ValueError:
+        return None
+    return found if found is not None and math.isfinite(found) and 0 <= found <= 100000 else None
+
+
 def ai_status(path: Path | None = None) -> dict:
     try:
         last = json.loads(config_store.get(AI_RESULT, path) or "null")
@@ -128,7 +155,9 @@ def ai_status(path: Path | None = None) -> dict:
     cost = {"eur": 0.0, "basis": "on-device", "calls": 0} if provider == "on-device" else ai.per_picture(path)
     return {"provider": provider, "model": config_store.get(AI_MODEL, path),
             "base_url": config_store.get(AI_BASE_URL, path), "key": _state(AI_KEY, path),
-            "last_test": last, "cost_per_picture": cost}
+            "last_test": last, "cost_per_picture": cost,
+            "limits": {"cap_eur": ai.cap(path), **{name: _number(config_store.get(key, path)) for name, key in LIMITS.items()
+                                                   if name != "cap_eur"}}}
 
 
 def test_ai(path: Path | None = None, now=None) -> dict:
