@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import os
 import re
 import subprocess
@@ -79,9 +80,10 @@ def config(path: Path | None = None) -> dict:
             raise KeyRefused("no key is saved")
     def price(name):
         try:
-            return float(config_store.get(name, path))
+            found = float(config_store.get(name, path))
         except (TypeError, ValueError):
             return None
+        return found if math.isfinite(found) and 0 <= found <= 100000 else None
     return {"provider": provider, "model": model, "base": base.rstrip("/"), "key": key,
             "price_in": price(config_store.AI_PRICE_IN), "price_out": price(config_store.AI_PRICE_OUT)}
 
@@ -149,7 +151,7 @@ def build(cfg: dict, image: bytes, words: list[str]) -> tuple[str, dict, bytes]:
 
 
 def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10 ** 9 else 0
 
 
 def parse(cfg: dict, answer: bytes) -> tuple[str, int, int, float | None]:
@@ -163,7 +165,7 @@ def parse(cfg: dict, answer: bytes) -> tuple[str, int, int, float | None]:
         text = found["choices"][0]["message"]["content"]
         usage = found.get("usage") or {}
         cost = usage.get("cost")
-        cost = float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0 else None
+        cost = float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) and 0 <= cost <= 1000 else None
         return (text if isinstance(text, str) else ""), _count(usage.get("prompt_tokens")), _count(usage.get("completion_tokens")), cost
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise BadAnswer("the provider's answer could not be read") from None
@@ -175,6 +177,8 @@ def cost_of(cfg: dict, tokens_in: int, tokens_out: int, reported: float | None) 
     if reported is not None:
         return reported
     if cfg["price_in"] is None or cfg["price_out"] is None:
+        if cfg["provider"] == "openrouter":  # it started unpriced because it reports its cost; this answer did not:
+            return ai.estimate()             # the call is counted at the estimate, never free and never repeated unrecorded
         raise Unpriced("the provider reports no cost and no price is set")
     return (tokens_in * cfg["price_in"] + tokens_out * cfg["price_out"]) / 1_000_000
 
@@ -187,9 +191,13 @@ def _text(value, longest: int) -> str | None:
 
 
 def _number(value, low: float, high: float, default: float) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
-    return min(max(float(value), low), high)
+    try:
+        value = float(value)
+    except OverflowError:  # a whole number too big for a float
+        return default
+    return min(max(value, low), high) if math.isfinite(value) else default
 
 
 def sanitize(text: str, known: set[str]) -> dict:

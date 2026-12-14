@@ -60,7 +60,7 @@ def test_a_picture_becomes_a_card_with_the_tagging_and_the_usage_is_counted(home
     card_id = done["items"][0]["card_id"]
     row = store.vault_cards()[card_id]
     assert row["origin"] == "app" and row["card"]["words"] == ["rain"] and row["card"]["kind"] == "photo"
-    assert row["card"]["title"] == "Rainy Linz" or row["card"]["title"] == "Holiday in Linz"
+    assert row["card"]["title"] == "Rainy Linz"  # the provider's title; the file's name only when it gave none
     assert row["card"]["family"] == "ok" and row["card"].get("review") == "done"
     assert ai.spend("2026-12") == 0.012
     assert not (store.state_dir() / "imports" / str(job)).exists()
@@ -133,7 +133,8 @@ def test_no_answer_pauses_for_the_provider_and_an_unreadable_answer_fails_one_pi
             self.sent.append(body)
             return json.dumps({"choices": [{"message": {"content": "no json"}}], "usage": {"cost": 0.01}}).encode()
     done = imports.run(job, transport=Rubbish(), now=NOW)
-    assert done["state"] == "done" and done["counts"]["failed"] == 2 and "usable" in done["items"][0]["error"] or "description" in done["items"][0]["error"]
+    assert done["state"] == "done" and done["counts"]["failed"] == 2
+    assert "description" in done["items"][0]["error"] or "usable" in done["items"][0]["error"]
     assert ai.spend("2026-12") == 0.02  # both calls cost money
 
 
@@ -215,3 +216,67 @@ def test_editing_a_folder_card_leaves_its_origin_and_its_folder_root(home):
     (folder / "pictures" / "f1.jpg").write_bytes(data)
     row["card"]["file"] = "f1.jpg"
     assert vault._usable(row, folder) is not None  # the folder's file, not the app's root
+
+
+def test_a_picture_the_provider_gave_no_title_takes_the_name_it_came_with(home):
+    class Untitled(Provider):
+        def __call__(self, url, headers, body):
+            self.sent.append(body)
+            return json.dumps({"choices": [{"message": {"content": json.dumps({"words": ["rain"]})}}], "usage": {"cost": 0.01}}).encode()
+    done = imports.run(start(("Holiday in Linz.jpg", jpeg())), transport=Untitled(), now=NOW)
+    assert store.vault_cards()[done["items"][0]["card_id"]]["card"]["title"] == "Holiday in Linz"
+    assert imports._title("a\nb\x00.jpg") == "Untitled"
+
+
+def test_an_import_with_nothing_to_ask_finishes_without_an_ai_connection(home):
+    with closing(store.connect()) as connection, connection:
+        connection.execute("DELETE FROM settings WHERE key = ?", (connections.AI_PROVIDER,))
+    job = start(("notes.txt", b"hello"))
+    done = imports.run(job, transport=Provider(), now=NOW)
+    assert done["state"] == "done" and done["counts"]["failed"] == 1
+
+
+def test_a_provider_that_reports_no_cost_is_counted_at_the_estimate_and_hostile_numbers_fail_one_picture(home):
+    class NoCost(Provider):
+        def __call__(self, url, headers, body):
+            self.sent.append(body)
+            return json.dumps({"choices": [{"message": {"content": json.dumps({"words": ["rain"], "family": "ok"})}}],
+                               "usage": {"prompt_tokens": 5, "completion_tokens": 5}}).encode()
+    done = imports.run(start(("a.jpg", jpeg((3, 3, 3)))), transport=NoCost(), now=NOW)
+    assert done["state"] == "done" and ai.spend("2026-12") == ai.FLOOR
+
+    class Hostile(Provider):
+        def __call__(self, url, headers, body):
+            self.sent.append(body)
+            text = '{"words": ["rain"], "focus": [1' + "0" * 400 + ', 1' + "0" * 400 + ']}'
+            return json.dumps({"choices": [{"message": {"content": text}}], "usage": {"cost": 1e999, "prompt_tokens": 10 ** 30}}).encode()
+    again = imports.run(start(("b.jpg", jpeg((4, 4, 4)))), transport=Hostile(), now=NOW)
+    assert again["state"] == "done" and again["counts"]["done"] == 1 and store.vault_cards()
+
+
+def test_staging_into_a_running_or_missing_import_is_refused(home):
+    job = imports.begin("upload", now=NOW)
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE imports SET state = 'running' WHERE id = ?", (job,))
+    with pytest.raises(imports.Refused):
+        imports.stage(job, "a.jpg", jpeg())
+    with pytest.raises(imports.Refused):
+        imports.stage(999, "a.jpg", jpeg())
+    empty = imports.begin("zip")
+    assert imports.stage(empty, "e.zip", b"PK\x05\x06" + b"\x00" * 18) == []
+
+
+def test_a_duplicate_of_an_older_picture_is_skipped_also_after_a_kill(home):
+    data = jpeg((7, 7, 7))
+    imports.add_picture(_file(home, "old.jpg", data), {"words": ["rain"]}, now=NOW - timedelta(days=3))
+    job = start(("new.jpg", data))
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE import_items SET state = 'working' WHERE import_id = ?", (job,))
+    done = imports.run(job, transport=Provider(), now=NOW)
+    assert done["counts"]["skipped"] == 1 and done["counts"]["done"] == 0
+
+
+def _file(home, name, data):
+    target = home / name
+    target.write_bytes(data)
+    return target

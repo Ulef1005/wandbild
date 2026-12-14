@@ -12,6 +12,7 @@ import copy
 import hashlib
 import json
 import logging
+import lzma
 import os
 import shutil
 import stat
@@ -20,6 +21,7 @@ import threading
 import uuid
 import sys
 import zipfile
+import zlib
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -184,10 +186,15 @@ def stage(import_id: int, name: str, data: bytes, *, state: Path | None = None, 
     """Put one uploaded file into the import: a picture becomes one item, a zip one item per picture inside. Returns
     the item ids. A file that is not a picture is an item that failed, with its reason; the zip's own limits (entries,
     total size, 20 MB a picture) are `Refused`. Nothing in a zip names a path: files are written under numbers."""
+    found = status(import_id, path=path)
+    if found is None:
+        raise Refused("there is no such import")
+    if found["state"] in ("running", "done"):  # a running job has taken its list; a finished one has removed its files
+        raise Refused("this import is not taking pictures any more")
     place = _home(import_id, state)
     place.mkdir(parents=True, exist_ok=True, mode=0o700)
     base = os.path.basename(str(name))[:200] or "picture"
-    if data[:4] == b"PK\x03\x04":
+    if data[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
         return _stage_zip(import_id, data, place, path)
     return [_stage_one(import_id, base, data, place, path)]
 
@@ -234,7 +241,7 @@ def _stage_zip(import_id: int, data: bytes, place: Path, path: Path | None) -> l
             try:
                 with archive.open(info) as handle:
                     body = handle.read(upload.MAX_BYTES + 1)
-            except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError):
+            except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, zlib.error, lzma.LZMAError):
                 found.append(_item(import_id, name, "the picture cannot be read", path))
                 continue
             taken += len(body)
@@ -292,22 +299,24 @@ def run(import_id: int, *, state: Path | None = None, path: Path | None = None, 
 def _run(import_id: int, state: Path | None, path: Path | None, transport, now: datetime | None) -> dict:
     if status(import_id, path=path) is None:
         raise Refused("there is no such import")
-    try:
-        cfg = tagging.config(path)
-    except tagging.KeyRefused:
-        _set(import_id, "paused", "key", path, now)
-        return status(import_id, path=path)
-    except tagging.Unpriced:
-        _set(import_id, "paused", "not_set", path, now)
-        return status(import_id, path=path)
-    if not tagging.priced(cfg):
-        _set(import_id, "paused", "no_price", path, now)
-        return status(import_id, path=path)
-    words = tagging.known_words(path)
-    _set(import_id, "running", None, path, now)
     with closing(store.connect(path)) as connection:
         todo = connection.execute("SELECT id, name, state FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
                                   "ORDER BY id", (import_id,)).fetchall()
+        created = connection.execute("SELECT created_at FROM imports WHERE id = ?", (import_id,)).fetchone()[0]
+    if todo:  # nothing to ask means nothing to configure: an import of failed or duplicate pictures can finish
+        try:
+            cfg = tagging.config(path)
+        except tagging.KeyRefused:
+            _set(import_id, "paused", "key", path, now)
+            return status(import_id, path=path)
+        except tagging.Unpriced:
+            _set(import_id, "paused", "not_set", path, now)
+            return status(import_id, path=path)
+        if not tagging.priced(cfg):
+            _set(import_id, "paused", "no_price", path, now)
+            return status(import_id, path=path)
+        words = tagging.known_words(path)
+    _set(import_id, "running", None, path, now)
     place = _home(import_id, state)
     for item, name, was in todo:
         files = sorted(place.glob(f"{item}.*"))
@@ -316,18 +325,18 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             continue
         _mark(item, "working", path)
 
-        def tag(card):
+        def tag(card, file=files[0], shown=name):
             clock = now or datetime.now(timezone.utc)
             if ai.spend(ai.month_of(clock), path) + ai.estimate(path) > ai.cap(path):
                 raise tagging.CapReached()
-            data = files[0].read_bytes()
             def record(usage):
                 ai.record(clock, usage["tokens_in"], usage["tokens_out"], usage["cost"], import_id, path)
-            found = tagging.propose(data, cfg, words, transport=transport, record=record)
+            found = tagging.propose(_read(file), cfg, words, transport=transport, record=record)
             found["review"] = "done" if found.get("family") == "ok" else "needs"
+            found.setdefault("title", _title(shown))  # the provider's title when it gave one, else the name it came with
             return found
         try:
-            result = add_picture(files[0], {"title": Path(name).stem[:120] or "Untitled"}, state=state, path=path, tag=tag, now=now)
+            result = add_picture(files[0], {}, state=state, path=path, tag=tag, now=now)
         except tagging.CapReached:
             _mark(item, "waiting", path)
             _set(import_id, "paused", "cap", path, now)
@@ -343,7 +352,11 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         except (tagging.BadAnswer, Refused) as error:
             _mark(item, "failed", path, error=str(error)[:200])
             continue
-        if result["added"] or was == "working":  # a picture a killed run had already added is this item's
+        except Exception:  # one picture must never leave the job `running`, nor be asked about again and again
+            log.exception("import %s item %s failed", import_id, item)
+            _mark(item, "failed", path, error="the picture could not be added")
+            continue
+        if result["added"] or (was == "working" and _ours(result["card_id"], created, path)):  # a killed run had added it
             _mark(item, "done", path, card_id=result["card_id"])
         else:
             _mark(item, "skipped", path, card_id=result["card_id"], error=None)
@@ -351,3 +364,28 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
     _set(import_id, "done", None, path, now)
     shutil.rmtree(place, ignore_errors=True)
     return status(import_id, path=path)
+
+
+def _read(file: Path) -> bytes:
+    """The staged file's bytes, as `add_picture` reads them: a link is refused."""
+    try:
+        descriptor = os.open(file, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, "rb") as handle:
+            return handle.read(upload.MAX_BYTES + 1)
+    except OSError:
+        raise Refused("the picture cannot be read") from None
+
+
+def _title(name: str) -> str:
+    """A card title from the name a file came with: its stem when that is printable text, else `Untitled`."""
+    stem = Path(name).stem[:120].strip()
+    return stem if stem and stem.isprintable() else "Untitled"
+
+
+def _ours(card_id: str, since: str, path: Path | None) -> bool:
+    """Whether the card was added by the app since the import began: what a killed run leaves behind."""
+    row = store.vault_cards(path).get(card_id)
+    try:
+        return bool(row) and row["origin"] == "app" and datetime.fromisoformat(row["imported_at"]) >= datetime.fromisoformat(since)
+    except (TypeError, ValueError):
+        return False
