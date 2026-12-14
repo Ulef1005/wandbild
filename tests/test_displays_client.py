@@ -43,7 +43,7 @@ def rows(plan=None):
 
 def test_the_page_keeps_no_token_and_calls_only_the_display_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a screen address is shown once, never kept"
-    assert set(re.findall(r"api\(token, [`']([^`'$?]*)", PAGE)) == {"/displays", "/display-types", "/displays/", "/quiet-hours"}
+    assert set(re.findall(r"api\(token, [`']([^`'$?]*)", PAGE)) == {"/displays", "/display-types", "/displays/", "/quiet-hours", "/refresh"}
 
 
 def test_the_menu_opens_it_and_the_shell_caches_it():
@@ -89,6 +89,7 @@ class Api:
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
 
     house = "22:00-06:00"
+    house_rate = 24
 
     def handle(self, route):
         request = route.request
@@ -105,6 +106,8 @@ class Api:
             return self.reply(route, {"queued": True, "hold_until": f"{TODAY}T17:30:00"}, 202)
         if tail == "/quiet-hours":
             return self.reply(route, {"quiet_hours": self.house})
+        if tail == "/refresh":
+            return self.reply(route, {"refresh": self.house_rate})
         if tail == "/display-types":
             return self.reply(route, {"display_types": TYPES})
         if tail == "/displays" and method == "GET":
