@@ -765,7 +765,7 @@ def merge_tag(tag_id: int, body: TagMerge) -> JSONResponse:
 @app.delete("/api/v1/tags/{tag_id}", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
 def remove_tag(tag_id: int, confirm: bool = False) -> JSONResponse:
     """Remove a tag (Admin only). A tag in use is not removed until `confirm=true`: the answer is `{removed: false,
-    pictures, plans}`, the counts to show first. 409 while a plan or a hold uses it for art or a card would be left with no tag."""
+    pictures, plans}`, the counts to show first (`rules` too, when art rules name it). 409 while a plan, a hold or an art rule uses it for art or a card would be left with no tag. A rename or merge rewrites the art rules that name the tag."""
     return JSONResponse(_tags(tags.remove_tag, tag_id, confirm), headers=NO_STORE)
 
 
@@ -1779,7 +1779,7 @@ def _selection(call, *args):
         return call(*args)
     except artrules.RulesError as error:
         raise HTTPException(status_code=error.status, detail=str(error)) from None
-    except (sqlite3.Error, ValueError):
+    except (sqlite3.Error, ValueError, OverflowError):
         raise HTTPException(status_code=503, detail="The art selection could not be read or written") from None
 
 
@@ -1787,11 +1787,11 @@ class SelectionRules(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rules: list | None = None
     never: list | None = None
-    shared: bool = False
+    shared: StrictBool = False
 
 
 @app.get("/api/v1/selection/rules", dependencies=[Depends(require_role("admin", "family"))])
-def get_selection_rules(display: int | None = Query(default=None, ge=1)) -> JSONResponse:
+def get_selection_rules(display: int | None = Query(default=None, ge=1, le=2**31)) -> JSONResponse:
     """The art selection's rules, in the order that holds (the first that matches picks), and the exceptions that never
     show (#22): `{rules, never, own}`. A rule is `{id, name, on, order, when: {from, to, day_type, slot, season}, words,
     never}` (words and never are tags); an exception has `never` and no `words`. With `?display=` a display's own when it
@@ -1800,7 +1800,7 @@ def get_selection_rules(display: int | None = Query(default=None, ge=1)) -> JSON
 
 
 @app.put("/api/v1/selection/rules", dependencies=[Depends(require_role("admin"))])
-def put_selection_rules(body: SelectionRules, display: int | None = Query(default=None, ge=1)) -> JSONResponse:
+def put_selection_rules(body: SelectionRules, display: int | None = Query(default=None, ge=1, le=2**31)) -> JSONResponse:
     """Replace the rules and exceptions (`rules` and `never`, both lists; the list's order is the order that holds).
     With `?display=` they are that display's own; `{"shared": true}` with `?display=` gives it the house's again.
     Missing `id`s are made. 422 for an unknown tag in `words` or `never`, a bad date, day type or season, a slot without

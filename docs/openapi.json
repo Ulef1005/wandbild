@@ -4107,6 +4107,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483648,
                   "minimum": 1,
                   "type": "integer"
                 },
@@ -4156,6 +4157,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 2147483648,
                   "minimum": 1,
                   "type": "integer"
                 },
@@ -4338,7 +4340,7 @@
     },
     "/api/v1/tags/{tag_id}": {
       "delete": {
-        "description": "Remove a tag (Admin only). A tag in use is not removed until `confirm=true`: the answer is `{removed: false,\npictures, plans}`, the counts to show first. 409 while a plan or a hold uses it for art or a card would be left with no tag.",
+        "description": "Remove a tag (Admin only). A tag in use is not removed until `confirm=true`: the answer is `{removed: false,\npictures, plans}`, the counts to show first (`rules` too, when art rules name it). 409 while a plan, a hold or an art rule uses it for art or a card would be left with no tag. A rename or merge rewrites the art rules that name the tag.",
         "operationId": "remove_tag_api_v1_tags__tag_id__delete",
         "parameters": [
           {

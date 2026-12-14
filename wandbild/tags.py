@@ -12,7 +12,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import blocks, cards, store, vault
+from . import artrules, blocks, cards, store, vault
 
 COLOURS = tuple(colour for _, colour in store.TOPICS)  # the design tokens of the topics (tag-1 … tag-8)
 
@@ -236,6 +236,10 @@ def _rewrite(connection: sqlite3.Connection, old: str, new: str, now: datetime |
     for tv_id, hold in _holds_using(connection, old):
         hold["inline"]["word"] = new
         connection.execute("UPDATE tvs SET hold = ? WHERE id = ?", (json.dumps(hold), tv_id))
+    try:
+        artrules.rename(connection, old, new)  # the art selection's rules and exceptions follow too (#288)
+    except artrules.RulesError as error:
+        raise TagsError(f"the art selection's rules name the tag and {error}, so they cannot be rewritten", 409) from None
     return done
 
 
@@ -285,11 +289,15 @@ def remove_tag(tag_id, confirm: bool = False, path: Path | None = None, now: dat
         found = _tag(connection, tag_id)
         counts = usage(connection, found[1])
         holds = _holds_using(connection, found[1], lasting=True)
-        if (counts["pictures"] or counts["plans"] or holds) and not confirm:
-            return {"removed": False, **counts, "holds": len(holds)}
-        if counts["plans"] or holds:
-            raise TagsError(f"{counts['plans']} plan(s) and {len(holds)} hold(s) use it for art: merge it into another tag instead",
-                            409, **counts)
+        try:
+            rules = artrules.uses(connection, found[1])
+        except artrules.RulesError:
+            rules = 1  # stored rules that cannot be read may name it: refuse rather than guess
+        if (counts["pictures"] or counts["plans"] or holds or rules) and not confirm:
+            return {"removed": False, **counts, "holds": len(holds), **({"rules": rules} if rules else {})}
+        if counts["plans"] or holds or rules:
+            raise TagsError(f"{counts['plans']} plan(s), {len(holds)} hold(s) and {rules} art rule(s) use it for art: merge it into another tag instead",
+                            409, **counts, **({"rules": rules} if rules else {}))
         stamp = (now or datetime.now().astimezone()).isoformat()
         edits = []
         for card_id, card, text, retired in _cards_using(connection, found[1]):

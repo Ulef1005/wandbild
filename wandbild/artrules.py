@@ -37,10 +37,16 @@ def _text(value, name: str, limit: int) -> str:
     return value.strip()
 
 
+FULL_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+YEARLY_DAY = re.compile(r"\d{2}-\d{2}")
+
+
 def _day(value, name: str) -> str:
     try:
+        if not isinstance(value, str) or not FULL_DAY.fullmatch(value):
+            raise ValueError
         date.fromisoformat(value)
-    except (TypeError, ValueError):
+    except ValueError:
         raise RulesError(f"{name}: a date like 2026-12-24") from None
     return value
 
@@ -58,7 +64,7 @@ def check_when(when, name: str = "when") -> dict:
     kept = {key: value for key, value in when.items() if value not in (None, "")}
     for key in ("from", "to"):
         if key in kept:
-            if not isinstance(kept[key], str):
+            if not isinstance(kept[key], str) or not (FULL_DAY.fullmatch(kept[key]) or YEARLY_DAY.fullmatch(kept[key])):
                 raise RulesError(f"{name}.{key}: a date like 2026-12-24 or 12-24")
             try:
                 selection._bound(kept[key])
@@ -110,32 +116,48 @@ def check_item(item, position: int, exception: bool, tags: set, cards: set, seen
         raise RulesError(f"{where}.on: true or false")
     if "order" in item and (isinstance(item["order"], bool) or not isinstance(item["order"], int)):
         raise RulesError(f"{where}.order: a whole number (the list's order holds)")
-    words = _names(item.get("words") or [], f"{where}.words", tags, "tags")
-    never = _names(item.get("never") or [], f"{where}.never", tags | cards, "tags or cards")
-    if exception and (words or not never):
-        raise RulesError(f"{where}: an exception names what never shows, and no words to show")
+    if exception and "words" in item:
+        raise RulesError(f"{where}: an exception names what never shows and has no words")
+    words = [] if exception else _names(item.get("words", []), f"{where}.words", tags, "tags")
+    never = _names(item.get("never", []), f"{where}.never", tags | cards, "tags or cards")
+    if exception and not never:
+        raise RulesError(f"{where}: an exception names what never shows")
     if not exception and not (words or never):
         raise RulesError(f"{where}: words to show, or tags that never show")
-    return {"id": given, "name": _text(item.get("name"), f"{where}.name", 100), "on": on, "order": position,
-            "when": check_when(item.get("when"), f"{where}.when"), "words": words, "never": never}
+    kept = {"id": given, "name": _text(item.get("name"), f"{where}.name", 100), "on": on, "order": position,
+            "when": check_when(item.get("when"), f"{where}.when"), "never": never}
+    if not exception:
+        kept["words"] = words
+    return kept
 
 
-def check_lists(rules, never, path: Path | None = None) -> dict:
+def check_lists(rules, never, connection) -> dict:
     """`{rules, never}` checked, with `order` set to the position in the list. Words and tags come from the word list;
-    a card id in `never` must be in the vault."""
+    a card id in `never` must be in the vault. Read through the caller's connection, inside its write transaction, so
+    a tag renamed or removed meanwhile is seen."""
     for name, items in (("rules", rules), ("never", never)):
         if not isinstance(items, list) or len(items) > MAX_ITEMS:
             raise RulesError(f"{name}: a list of at most {MAX_ITEMS}")
-    tags = {tag for group in store.tag_groups(path).values() for tag in group.split()}
-    cards = set(store.vault_cards(path))
+    tags = {row[0] for row in connection.execute("SELECT name FROM tags")}
+    cards = {row[0] for row in connection.execute("SELECT card_id FROM vault_cards")}
     seen: set = set()
     return {"rules": [check_item(item, index, False, tags, cards, seen) for index, item in enumerate(rules)],
             "never": [check_item(item, index, True, tags, cards, seen) for index, item in enumerate(never)]}
 
 
+def _load(text) -> dict:
+    try:
+        found = json.loads(text)
+    except ValueError:
+        found = None
+    if not isinstance(found, dict):
+        raise RulesError("the stored rules cannot be read", 503)
+    return found
+
+
 def _house(connection) -> dict:
     row = connection.execute("SELECT rules FROM art WHERE id = 1").fetchone()
-    found = json.loads(row[0]) if row else {}
+    found = _load(row[0]) if row else {}
     return {"rules": found.get("rules", []), "never": found.get("never", []), "pins": found.get("pins", [])}
 
 
@@ -158,16 +180,16 @@ def get(display: int | None = None, path: Path | None = None) -> dict:
     """`{rules, never, own}`: a display's own when it has them, else the house's; `own` says which."""
     with closing(store.connect(path)) as connection:
         own = _display(connection, display) if display is not None else None
-        found = json.loads(own) if own else _house(connection)
+        found = _load(own) if own else _house(connection)
     return {"rules": found.get("rules", []), "never": found.get("never", []), "own": bool(own)}
 
 
 def put(rules, never, display: int | None = None, path: Path | None = None) -> dict:
     """Replace the list (the house's, or one display's own). The order of the lists is the order that holds."""
-    kept = check_lists(rules, never, path)
     with closing(store.connect(path)) as connection:
         try:
             connection.execute("BEGIN IMMEDIATE")
+            kept = check_lists(rules, never, connection)
             if display is None:
                 _save(connection, {**_house(connection), **kept})
             else:
@@ -182,9 +204,15 @@ def put(rules, never, display: int | None = None, path: Path | None = None) -> d
 
 def share(display: int, path: Path | None = None) -> dict:
     """The display uses the house's rules again."""
-    with closing(store.connect(path)) as connection, connection:
-        _display(connection, display)
-        connection.execute("UPDATE tvs SET art_rules = NULL WHERE id = ?", (display,))
+    with closing(store.connect(path)) as connection:
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            _display(connection, display)
+            connection.execute("UPDATE tvs SET art_rules = NULL WHERE id = ?", (display,))
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
     return get(display, path)
 
 
@@ -193,7 +221,9 @@ def share(display: int, path: Path | None = None) -> dict:
 def pins(path: Path | None = None) -> list[dict]:
     with closing(store.connect(path)) as connection:
         found = _house(connection)["pins"]
-    return sorted(found, key=lambda pin: (pin["from"], pin["id"]))
+        live = {row[0] for row in connection.execute("SELECT card_id FROM vault_cards WHERE retired_at IS NULL")}
+    # a pin whose picture was retired since is not listed (it never shows); it stays stored in case the picture comes back
+    return sorted((pin for pin in found if pin.get("card_id") in live), key=lambda pin: (pin["from"], pin["id"]))
 
 
 def add_pin(body, path: Path | None = None) -> dict:
@@ -205,7 +235,7 @@ def add_pin(body, path: Path | None = None) -> dict:
     if unknown:
         raise RulesError(f"unknown field {', '.join(unknown)}")
     start = _day(body.get("from"), "from")
-    end = _day(body.get("to", start) or start, "to")
+    end = _day(start if body.get("to") is None else body["to"], "to")
     if end < start:
         raise RulesError("from is after to")
     slot = body.get("slot")
@@ -221,7 +251,11 @@ def add_pin(body, path: Path | None = None) -> dict:
             house = _house(connection)
             if len(house["pins"]) >= MAX_ITEMS:
                 raise RulesError(f"at most {MAX_ITEMS} pins")
-            pin = {"id": secrets.token_hex(4), "card_id": card_id, "from": start, "to": end, "slot": slot}
+            used = {pin.get("id") for pin in house["pins"]}
+            made = secrets.token_hex(4)
+            while made in used:
+                made = secrets.token_hex(4)
+            pin = {"id": made, "card_id": card_id, "from": start, "to": end, "slot": slot}
             house["pins"].append(pin)
             _save(connection, house)
             connection.commit()
@@ -244,3 +278,48 @@ def remove_pin(pin_id: str, path: Path | None = None) -> None:
         except BaseException:
             connection.rollback()
             raise
+
+
+# --- A tag changes: the rules that name it follow ---------------------------------------------------------------
+
+def _tables(connection):
+    """Every stored object that holds rules: the house's row and each display's own, as (kind, key, object)."""
+    row = connection.execute("SELECT rules FROM art WHERE id = 1").fetchone()
+    if row:
+        yield "house", None, _load(row[0])
+    for tv_id, text in connection.execute("SELECT id, art_rules FROM tvs WHERE art_rules IS NOT NULL").fetchall():
+        yield "tv", tv_id, _load(text)
+
+
+def _items(body: dict):
+    for name in ("rules", "never"):
+        for item in body.get(name, []):
+            if isinstance(item, dict):
+                yield item
+
+
+def uses(connection, tag: str) -> int:
+    """How many rules and exceptions (the house's and the displays') name the tag in `words` or `never`."""
+    return sum(1 for _, _, body in _tables(connection) for item in _items(body)
+               if tag in (item.get("words") or []) or tag in (item.get("never") or []))
+
+
+def rename(connection, old: str, new: str) -> int:
+    """Every rule and exception that names `old` names `new` instead (a word twice is kept once), in the caller's
+    transaction; returns how many were changed."""
+    changed = 0
+    for kind, key, body in list(_tables(connection)):
+        touched = False
+        for item in _items(body):
+            for field in ("words", "never"):
+                if old in (item.get(field) or []):
+                    item[field] = list(dict.fromkeys(new if word == old else word for word in item[field]))
+                    touched = True
+                    changed += 1
+        if touched:
+            text = json.dumps(body, sort_keys=True)
+            if kind == "house":
+                connection.execute("UPDATE art SET rules = ? WHERE id = 1", (text,))
+            else:
+                connection.execute("UPDATE tvs SET art_rules = ? WHERE id = ?", (text, key))
+    return changed

@@ -83,6 +83,11 @@ def test_family_cannot_write_and_a_family_put_is_403():
     lambda w: {"rules": [rule("X", w[:1])] * 201, "never": []},
     lambda w: {"rules": [rule("X", w[:1])]},                                                          # never missing
     lambda w: {"rules": [rule("X", w[:1])], "never": [], "shared": True},
+    lambda w: {"rules": [rule("X", w[:1], when={"from": "2-9"})], "never": []},                       # not MM-DD
+    lambda w: {"rules": [rule("X", w[:1], when={"from": "20261201", "to": "20261226"})], "never": []},  # not YYYY-MM-DD
+    lambda w: {"rules": [{"name": "X", "words": 0, "never": w[:1]}], "never": []},                   # not a list
+    lambda w: {"rules": [{"name": "X", "words": w[:1], "never": False}], "never": []},
+    lambda w: {"rules": [], "never": [{"name": "E", "words": [], "never": w[:1]}]},                  # an exception has no words key
 ])
 def test_what_cannot_be_kept_is_422_and_nothing_is_stored(make):
     with TestClient(app) as client:
@@ -141,6 +146,9 @@ def test_a_pin_is_added_listed_by_date_and_deleted():
     {"card_id": "c1", "from": "2026-12-24", "slot": " "},
     {"card_id": "c1", "from": "2026-12-24", "mood": "x"},
     {"card_id": 7, "from": "2026-12-24"},
+    {"card_id": "c1", "from": "20261224"},
+    {"card_id": "c1", "from": "2026-12-24", "to": 0},
+    {"card_id": "c1", "from": "2026-12-24", "to": False},
 ])
 def test_a_bad_pin_is_422(body):
     with TestClient(app) as client:
@@ -158,3 +166,67 @@ def test_the_rules_and_the_pins_do_not_overwrite_each_other():
         assert len(client.get(PINS, headers=ADMIN).json()["pins"]) == 1
         client.post(PINS, headers=ADMIN, json={"card_id": "c1", "from": "2026-12-25"})
         assert len(client.get(RULES, headers=ADMIN).json()["rules"]) == 1
+
+
+def test_an_exception_has_no_words_key_and_a_huge_display_is_404_or_422():
+    with TestClient(app) as client:
+        one, two, _ = words()
+        found = client.put(RULES, headers=ADMIN, json={"rules": [], "never": [{"name": "E", "never": [one]}]}).json()
+        assert "words" not in found["never"][0]
+        assert client.get(RULES, headers=ADMIN, params={"display": 10 ** 30}).status_code == 422
+        assert client.get(RULES, headers=ADMIN, params={"display": 2 ** 31}).status_code == 404
+
+
+def test_shared_must_be_true_and_alone():
+    with TestClient(app) as client:
+        display, _ = displaysetup.create("Flur", "web", "1920x1080")
+        params = {"display": display["id"]}
+        assert client.put(RULES, headers=ADMIN, params=params, json={"shared": 1}).status_code == 422
+        assert client.put(RULES, headers=ADMIN, params=params, json={"shared": "true"}).status_code == 422
+        assert client.put(RULES, headers=ADMIN, params=params, json={"shared": True, "rules": []}).status_code == 422
+
+
+def test_a_pin_whose_picture_was_retired_is_not_listed():
+    with TestClient(app) as client:
+        card("c1")
+        client.post(PINS, headers=ADMIN, json={"card_id": "c1", "from": "2026-12-24"})
+        from contextlib import closing
+        with closing(store.connect()) as connection, connection:
+            connection.execute("UPDATE vault_cards SET retired_at = ? WHERE card_id = 'c1'", (NOW,))
+        assert client.get(PINS, headers=ADMIN).json() == {"pins": []}
+
+
+def test_pin_ids_are_not_reused(monkeypatch):
+    from wandbild import artrules
+    ids = iter(["aaaa0000", "aaaa0000", "bbbb1111"])
+    monkeypatch.setattr(artrules.secrets, "token_hex", lambda n: next(ids))
+    with TestClient(app) as client:
+        card("c1")
+        first = client.post(PINS, headers=ADMIN, json={"card_id": "c1", "from": "2026-12-24"}).json()
+        second = client.post(PINS, headers=ADMIN, json={"card_id": "c1", "from": "2026-12-25"}).json()
+        assert first["id"] == "aaaa0000" and second["id"] == "bbbb1111"
+
+
+def test_a_tag_renamed_or_merged_is_followed_by_the_rules_and_a_removal_is_refused():
+    from wandbild import tags
+    with TestClient(app) as client:
+        one, two, three = words()
+        display, _ = displaysetup.create("Flur", "web", "1920x1080")
+        client.put(RULES, headers=ADMIN, json={"rules": [rule("A", [one, two])], "never": [{"name": "E", "never": [one]}]})
+        client.put(RULES, headers=ADMIN, params={"display": display["id"]}, json={"rules": [rule("B", [one])], "never": []})
+        ids = {name: tag_id for tag_id, name in store_tags()}
+        refused = client.delete(f"/api/v1/tags/{ids[one]}", headers=ADMIN, params={"confirm": "true"})
+        assert refused.status_code == 409
+        tags.change_tag(ids[one], {"name": "renamed-one"})
+        house = client.get(RULES, headers=ADMIN).json()
+        assert house["rules"][0]["words"] == ["renamed-one", two] and house["never"][0]["never"] == ["renamed-one"]
+        assert client.get(RULES, headers=ADMIN, params={"display": display["id"]}).json()["rules"][0]["words"] == ["renamed-one"]
+        tags.merge_tag(ids[one], ids[two])  # the first tag is now "renamed-one": merging it into the second
+        merged = client.get(RULES, headers=ADMIN).json()
+        assert merged["rules"][0]["words"] == [two] and merged["never"][0]["never"] == [two]
+
+
+def store_tags():
+    from contextlib import closing
+    with closing(store.connect()) as connection:
+        return connection.execute("SELECT id, name FROM tags").fetchall()
