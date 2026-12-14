@@ -33,14 +33,15 @@ class CardsError(ValueError):
 
 def _summary(card_id: str, row: dict) -> dict:
     card = row["card"]
-    return {"card_id": card_id, "title": card.get("title") or "", "words": list(card.get("words") or []),
-            "also": list(card.get("also") or []), "kind": card.get("kind"), "family": card.get("family"),
+    return {"card_id": card_id, "title": str(card.get("title") or ""), "words": list(card.get("words") or []),
+            "also": list(card.get("also") or []), "kind": card.get("kind") or None, "family": card.get("family"),
             "places": card.get("places"), "private": bool(card.get("private")), "origin": row["origin"]}
 
 
 def listing(tag: str | None = None, kind: str | None = None, review: bool = False, path: Path | None = None) -> list[dict]:
     """The cards that are not retired and shaped as check_card wants, by card id: those with `tag` in `words` or
     `also`, of `kind`, and with `review` those marked Check first (`family` ask). No filter is every card."""
+    tag, kind = tag or None, kind or None  # an empty filter is no filter
     if kind is not None and kind not in vault.KINDS:
         raise CardsError(f"kind is one of {', '.join(vault.KINDS)}")
     found = []
@@ -90,8 +91,9 @@ def edit(ids: list, changes: dict, connection: sqlite3.Connection, now: datetime
     for name, tags in (("add_tags", add), ("remove_tags", remove)):
         if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
             raise CardsError(f"{name} is a list of tag names")
-        if sorted(set(tags) - known):
-            raise CardsError(f"{name}: not in the word list: {', '.join(sorted(set(tags) - known))}")
+        if set(tags) - known:
+            shown = sorted(set(tags) - known)
+            raise CardsError(f"{name}: not in the word list: {', '.join(shown[:10])}{' and more' if len(shown) > 10 else ''}")
     if set(add) & set(remove):
         raise CardsError("a tag cannot be added and removed together")
     if "kind" in changes and changes["kind"] is not None and changes["kind"] not in vault.KINDS:
@@ -111,7 +113,9 @@ def edit(ids: list, changes: dict, connection: sqlite3.Connection, now: datetime
     except sqlite3.OperationalError as error:
         if own and connection.in_transaction:
             connection.rollback()
-        raise CardsError(f"the vault is busy, try again: {error}", 409) from error
+        if "locked" in str(error) or "busy" in str(error):
+            raise CardsError("the vault is busy, try again", 409) from error
+        raise  # a full disk, a read-only or a missing table is the store's fault, not a busy vault: the route says 503
     except CardsError:
         if own and connection.in_transaction:
             connection.rollback()  # a transaction this call began is undone; the caller's own is the caller's

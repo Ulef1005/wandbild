@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from . import __version__, calendars, callers, cards, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload, vault
 
@@ -490,8 +490,8 @@ class PicturesChange(BaseModel):
     """`PATCH /api/v1/pictures`: the cards by id and what to change on all of them (only what is sent)."""
     model_config = ConfigDict(extra="forbid")
     ids: list[str | int] = Field(min_length=1, max_length=500)
-    add_tags: list[str] | None = None
-    remove_tags: list[str] | None = None
+    add_tags: list[Annotated[str, Field(max_length=30)]] | None = Field(default=None, max_length=200)
+    remove_tags: list[Annotated[str, Field(max_length=30)]] | None = Field(default=None, max_length=200)
     kind: str | None = None
     family: str | None = None
 
@@ -518,13 +518,16 @@ def tag_counts() -> JSONResponse:
     return JSONResponse({"tags": _cards(cards.counts)}, headers=NO_STORE)
 
 
-@app.patch("/api/v1/pictures", dependencies=[Depends(require_role("admin"))])
+@app.patch("/api/v1/pictures", dependencies=[Depends(require_role("admin"))],
+           responses={404: {"description": "A card is not in the vault or is retired."},
+                      409: {"description": "The vault is busy or a card changed meanwhile: try again."}})
 def change_pictures(body: PicturesChange) -> JSONResponse:
     """Change several pictures at once (Admin only): add or remove tags, set `kind` (null clears it) or `family`
     (ok, ask or no). All or nothing: 404 for a card that is not in the vault or is retired, 422 for a tag that is not
     in the word list or a value that is not allowed, 409 when the vault is busy. A picture the change would not alter
     is left as it is and not listed in `changed`."""
-    changes = body.model_dump(exclude_unset=True, exclude={"ids"})
+    changes = {key: value for key, value in body.model_dump(exclude_unset=True, exclude={"ids"}).items()
+               if key == "kind" or value is not None}  # null kind clears it; a null elsewhere is not a change
 
     def run():
         with closing(store.connect()) as connection:

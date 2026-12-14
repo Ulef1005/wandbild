@@ -45,6 +45,19 @@ def test_the_list_filters_and_a_bad_kind_is_422(client):
     assert client.get("/api/v1/pictures").status_code == 401
 
 
+def test_an_empty_filter_is_no_filter(client):
+    assert ids(client.get("/api/v1/pictures?tag=&kind=", headers=ADMIN)) == ["a", "b", "c"]
+
+
+def test_a_null_on_a_list_or_family_changes_nothing_and_many_tags_are_refused(client):
+    done = client.patch("/api/v1/pictures", json={"ids": ["a"], "add_tags": None, "remove_tags": None, "family": None, "kind": "drawing"}, headers=ADMIN)
+    assert done.status_code == 200 and done.json() == {"changed": ["a"]}
+    assert client.patch("/api/v1/pictures", json={"ids": ["a"], "add_tags": ["x"] * 201}, headers=ADMIN).status_code == 422
+    assert client.patch("/api/v1/pictures", json={"ids": ["a"], "add_tags": ["x" * 31]}, headers=ADMIN).status_code == 422
+    long = client.patch("/api/v1/pictures", json={"ids": ["a"], "add_tags": [f"t{n}" for n in range(30)]}, headers=ADMIN)
+    assert long.status_code == 422 and long.json()["detail"].endswith("and more")
+
+
 def test_the_counts_name_every_tag_with_few(client):
     found = {row["tag"]: row for row in client.get("/api/v1/tags/counts", headers=ADMIN).json()["tags"]}
     assert found["rain"]["count"] == 3 and found["rain"]["few"] is True and found["snow"]["count"] == 2
