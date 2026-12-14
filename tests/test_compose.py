@@ -84,3 +84,15 @@ def test_every_wall_is_a_colour_of_the_design():
 def test_a_picture_without_a_card_says_so():
     markup = blocks.render({"block": "picture", "at": 4}, blocks.Part(SAMPLE), DAY, lambda *a: "", "p", lambda *a: None)
     assert '<div class="nopic">Kein Bild</div>' in markup and "museum" not in markup
+
+
+def test_a_childs_stored_colour_reaches_the_timetable_card_and_an_adult_is_ignored(tmp_path):
+    from wandbild import people
+    people.create({"name": "Mia", "kind": "child", "colour": "#B52B78"})
+    people.create({"name": "Jonas", "kind": "adult", "colour": "#1F5C70"})
+    assert compose.child_colours() == {"mia": "#b52b78"}
+    cell = [[{"block": "timetable", "child": 0}], [{"block": "timetable", "child": 1}]]
+    page = composer(tmp_path, folder=tmp_path / "none").template_page("art-1-3-right-2col", cell, "sun", "evening", DAY)
+    html = page.read_text()
+    assert 'style="background:var(--wb-person-raspberry)"' in html 
+    assert html.count("--wb-person-") == 1 and 'class="block none plan two">' in html  # the second child has none: unchanged

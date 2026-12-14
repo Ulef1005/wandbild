@@ -22,7 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
-from . import blocks, playlist, store, templates, vault
+from . import blocks, people, playlist, store, templates, vault
 
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
@@ -88,6 +88,16 @@ def runner_data(runner, source: str = "live") -> DataFor:
     return data_for
 
 
+def child_colours(path=None) -> dict[str, str]:
+    """The stored colour of each person of kind child, by name casefolded (#333); a child with none is left out and
+    its card keeps the alternation. Never raises: a store that cannot be read means no colours."""
+    try:
+        return {person["name"].casefold(): person["colour"] for person in people.listing(path)
+                if person.get("kind") == "child" and person.get("colour")}
+    except (sqlite3.Error, OSError, KeyError, TypeError, AttributeError):
+        return {}
+
+
 class Composer:
     def __init__(self, data_for: DataFor, *, state: Path | None = None, root: Path = ROOT, remember: bool = True,
                  folder: Path | None = None, path: Path | None = None):
@@ -113,6 +123,7 @@ class Composer:
         design = self.root / store.PAGES
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
         cache: dict[str, blocks.Part] = {}
+        colours = child_colours()
         framed = share != "1"
         art = self._template_art(template, word, day, key, framed)
         data = ""
@@ -126,7 +137,7 @@ class Composer:
                     if plugin not in cache:
                         cache[plugin] = self.data_for(plugin)
                     sections.append(blocks.render(entry, cache[plugin], day, self._picture(day),
-                                                  f"{key}/{number}.{index}", self._art(day)))
+                                                  f"{key}/{number}.{index}", self._art(day), colours))
                 parts.append(f'<div class="col" style="width:{widths[number - 1]}px">{"".join(sections)}</div>')
             data = f'<div class="data"><div class="cols" style="zoom:{zoom:.4f}">{"".join(parts)}</div></div>'
         classes = ["wall", f"wall-{template.get('wall', 'day')}", "tpl", f"art-{share.replace('/', '-')}"]

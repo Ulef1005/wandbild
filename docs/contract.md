@@ -325,3 +325,6 @@ Read-only `GET /preview` for the preview pane, serving sample data.
 ### 2026-10-12
 
 Initial authenticated health endpoint and static PWA shell.
+
+### 2026-12-14 (the TV's person cards, #333)
+A timetable card is drawn in the colour stored on the person of kind child whose name matches the card's name (any case): the design's token (`--wb-person-plum` to `--wb-person-stone`) when the stored `#rrggbb` is one of the eleven, else that hex. A child with no colour, or a name with no person, keeps today's look (`plan` and `plan two` by the child's number). No route changes: the children of `GET /daytypes` and `GET /preview` are still a name-to-day-type map and carry no colour; the colour is read from People when the screen is composed.
