@@ -71,7 +71,8 @@ class Api:
     def __init__(self, row):
         self.row, self.seen, self.refuse, self.missing = row, [], None, False
         self.displays = [{"id": 1, "name": "Hallway"}]
-        self.options = {"slot_end": "2026-12-14T17:30:00+01:00", "tonight": "2026-12-14T22:00:00+01:00"}
+        today = datetime.now().astimezone().replace(second=0, microsecond=0)
+        self.options = {"slot_end": today.replace(hour=17, minute=30).isoformat(), "tonight": today.replace(hour=22, minute=0).isoformat()}
         self.show = (202, {"queued": True, "hold_until": datetime.now().astimezone().replace(hour=17, minute=30).isoformat()})
 
     def handle(self, route):
@@ -342,7 +343,8 @@ def test_in_a_switched_off_slot_only_the_three_lengths_of_time_are_offered(show)
     (409, "The display has no plan to show a screen in", "The display has no plan to show a picture in."),
     (409, "The slot now on is an off slot, switched off", "The display is switched off in this slot."),
     (503, "The engine is off", "The engine is off."),
-    (404, "This picture is not in the vault", "This picture is no longer in the vault.")])
+    (404, "This picture is not in the vault", "This picture is no longer in the vault."),
+    (404, "No such display", "No such display")])
 def test_the_four_refusals_say_their_sentence(show, status, detail, sentence):
     page, api = show()
     api.show = (status, detail)

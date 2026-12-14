@@ -262,7 +262,7 @@ export function Picture({ token, id, canEdit }) {
         </section>
         <h2>On the wall</h2>
         <p class="muted">${card.shown && card.shown.count > 0 ? `Shown on ${card.shown.count} ${card.shown.count === 1 ? 'day' : 'days'} · last ${dayName(card.shown.last)}` : 'Not shown yet.'}</p>
-        ${canEdit && html`<${ShowCard} token=${token} id=${id} unsaved=${dirty} />`}
+        ${canEdit && html`<${ShowCard} key=${id} token=${token} id=${id} unsaved=${dirty} />`}
         <h2>About the file</h2>
         <dl class="meta">
           ${sizeWords(card) && html`<dt>Size</dt><dd>${sizeWords(card)}</dd>`}

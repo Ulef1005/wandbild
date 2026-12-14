@@ -9,8 +9,8 @@ const TICK = html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" ari
 
 // The sentences of frame 82 by what the server answered; its own wording differs for a card.
 function problemOf(failure) {
-  if (failure.status === 404) return 'This picture is no longer in the vault.';
-  if (failure.status === 503) return 'The engine is off.';
+  if (failure.status === 404 && /vault/i.test(failure.message || '')) return 'This picture is no longer in the vault.';
+  if (failure.status === 503 && /engine is off/i.test(failure.message || '')) return 'The engine is off.';
   if (failure.status === 409) return /no plan/i.test(failure.message || '') ? 'The display has no plan to show a picture in.' : 'The display is switched off in this slot.';
   return say(failure);
 }

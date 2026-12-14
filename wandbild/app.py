@@ -1002,7 +1002,8 @@ def _hold_now(tv_id: int) -> tuple[dict | None, dict]:
             return held, options
         until = datetime.fromisoformat(tv["hold_until"]) if tv.get("hold") and tv.get("hold_until") else None
         if until is not None and until > datetime.now(UTC):
-            kind = "picture" if {"upload", "card"} & set(json.loads(tv["hold"]) or {}) else "screen"
+            text = json.loads(tv["hold"])
+            kind = "picture" if isinstance(text, dict) and {"upload", "card"} & set(text) else "screen"
             held = {"until": until.astimezone(playlist.TZ).isoformat(), "kind": kind}
         if tv.get("playlist"):
             windows = store.display_gate_inputs(tv_id)[0]
