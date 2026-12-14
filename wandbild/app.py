@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, calendars, callers, cards, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
+from . import __version__, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -80,6 +80,8 @@ async def lifespan(app: FastAPI):
     try:
         notifier = start_notice(app, runner)
         machine = app.state.engine = start_engine(app)
+        await asyncio.to_thread(imports.sweep_staging)  # an upload a restart cut off is forgotten
+        imports.kick()  # an import a restart cut short goes on
         yield
     finally:
         if notifier:
@@ -1197,6 +1199,76 @@ async def show_picture(tv_id: int, request: Request, hold: str | None = None) ->
         raise HTTPException(status_code=404, detail="No such display")  # retired since the check
     machine.wake(tv_id)
     return JSONResponse({"queued": True, "hold_until": until.isoformat()}, status_code=202, headers=NO_STORE)
+
+
+IMPORT_BYTES = 200 * 1024 * 1024  # one upload: a zip of pictures, kept whole in memory while it is unpacked
+_import_one_at_a_time = asyncio.Lock()
+
+
+@app.post("/api/v1/imports", status_code=202, dependencies=[Depends(require_role("admin"))],
+          openapi_extra={"requestBody": {"required": True, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
+          responses={413: {"description": "the upload is over 200 MB"}, 422: {"description": "nothing to import, or a zip that is refused"},
+                     503: {"description": "the store cannot be written"}})
+async def create_import(request: Request, name: str = "picture") -> JSONResponse:
+    """Start an import (#282, art import): the body is one picture (JPEG, PNG, WebP, or HEIC when the server can read it)
+    or one zip of pictures, at most 200 MB, whatever its `Content-Type`: the kind is read from the content, never
+    from `name` or a header. `name` is the file's name, shown in the progress list (default `picture`). 202 with the
+    import as `GET /api/v1/imports/{id}` shows it; the work goes on in the background, also when the app is closed
+    and after a restart. A picture that cannot be read does not refuse the upload: it is an item with an `error`."""
+    try:
+        declared = int(request.headers.get("content-length", "0"))
+    except ValueError:
+        declared = 0
+    if declared > IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail="The upload is bigger than 200 MB")
+    async with _import_one_at_a_time:  # one body in memory at a time: the others wait their turn
+        raw = bytearray()
+        async for chunk in request.stream():  # stopped at the cap: the rest is never read
+            raw += chunk
+            if len(raw) > IMPORT_BYTES:
+                raise HTTPException(status_code=413, detail="The upload is bigger than 200 MB")
+        if not raw:
+            raise HTTPException(status_code=422, detail="Send a picture or a zip as the body")
+        try:
+            found = await asyncio.to_thread(_start_import, raw, name)
+        except imports.Refused as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except (sqlite3.Error, OSError) as error:
+            log.warning("import: %s", type(error).__name__)
+            raise HTTPException(status_code=503, detail="The import could not be stored") from None
+        finally:
+            del raw
+    imports.kick()
+    return JSONResponse(found, status_code=202, headers=NO_STORE)
+
+
+def _start_import(data: bytes, name: str) -> dict:
+    job = imports.begin("zip" if data[:4] in (b"PK\x03\x04", b"PK\x05\x06") else "upload", staging=True)  # the worker leaves it alone
+    try:
+        imports.stage(job, name if name.isprintable() else "picture", data)
+        imports.queue(job)
+    except Exception:
+        imports.discard(job)  # nothing half-staged is left to be run
+        raise
+    return imports.status(job)
+
+
+@app.get("/api/v1/imports/{import_id}", dependencies=[Depends(require_role("admin"))],
+         responses={404: {"description": "no such import"}})
+def get_import(import_id: int) -> JSONResponse:
+    """One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, items}`. `state` is `queued`,
+    `running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set` or `no_price`), `done` or `failed`;
+    `counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,
+    `error` and, once it has a card, `card_id`. Poll it for progress."""
+    try:
+        found = imports.status(import_id)
+    except OverflowError:  # an id no import can have
+        found = None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such import")
+    return JSONResponse(found, headers=NO_STORE)
 
 
 @app.delete("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],

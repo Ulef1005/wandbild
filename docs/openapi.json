@@ -2507,6 +2507,106 @@
         "summary": "Health"
       }
     },
+    "/api/v1/imports": {
+      "post": {
+        "description": "Start an import (#282, art import): the body is one picture (JPEG, PNG, WebP, or HEIC when the server can read it)\nor one zip of pictures, at most 200 MB, whatever its `Content-Type`: the kind is read from the content, never\nfrom `name` or a header. `name` is the file's name, shown in the progress list (default `picture`). 202 with the\nimport as `GET /api/v1/imports/{id}` shows it; the work goes on in the background, also when the app is closed\nand after a restart. A picture that cannot be read does not refuse the upload: it is an item with an `error`.",
+        "operationId": "create_import_api_v1_imports_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "default": "picture",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "description": "the upload is over 200 MB"
+          },
+          "422": {
+            "description": "nothing to import, or a zip that is refused"
+          },
+          "503": {
+            "description": "the store cannot be written"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Import"
+      }
+    },
+    "/api/v1/imports/{import_id}": {
+      "get": {
+        "description": "One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, items}`. `state` is `queued`,\n`running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set` or `no_price`), `done` or `failed`;\n`counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,\n`error` and, once it has a card, `card_id`. Poll it for progress.",
+        "operationId": "get_import_api_v1_imports__import_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no such import"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Import"
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "me_api_v1_me_get",

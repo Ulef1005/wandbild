@@ -18,6 +18,7 @@ import shutil
 import stat
 import subprocess
 import threading
+import time
 import uuid
 import sys
 import zipfile
@@ -166,14 +167,40 @@ def _home(import_id: int, state: Path | None = None) -> Path:
     return (state or store.state_dir()) / "imports" / str(int(import_id))
 
 
-def begin(source: str, *, path: Path | None = None, now: datetime | None = None) -> int:
-    """A new import, `queued`. `source` says where it came from (`upload`, `zip`, a plug-in's name); one short line."""
+def begin(source: str, *, path: Path | None = None, now: datetime | None = None, staging: bool = False) -> int:
+    """A new import, `queued`. `source` says where it came from (`upload`, `zip`, a plug-in's name); one short line.
+    With `staging` it is `paused` for the reason `staging` while its pictures are being put in, so the worker leaves it
+    alone; `queue` then hands it over."""
     if not isinstance(source, str) or not source.strip() or len(source) > 100 or not source.isprintable():
         raise Refused("the source is a short line of text")
     stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
     with closing(store.connect(path)) as connection, connection:
-        return connection.execute("INSERT INTO imports(created_at, source, state, updated_at) VALUES (?, ?, 'queued', ?)",
-                                  (stamp, source.strip(), stamp)).lastrowid
+        return connection.execute("INSERT INTO imports(created_at, source, state, pause_reason, updated_at) VALUES (?, ?, ?, ?, ?)",
+                                  (stamp, source.strip(), "paused" if staging else "queued", "staging" if staging else None,
+                                   stamp)).lastrowid
+
+
+def queue(import_id: int, *, path: Path | None = None, now: datetime | None = None) -> None:
+    """Hand a staged import to the worker."""
+    _set(import_id, "queued", None, path, now)
+
+
+def sweep_staging(*, state: Path | None = None, path: Path | None = None) -> None:
+    """At boot: an upload that was cut off while staging is forgotten, rows and files."""
+    with closing(store.connect(path)) as connection:
+        ids = [row[0] for row in connection.execute("SELECT id FROM imports WHERE state = 'paused' AND pause_reason = 'staging'")]
+    for found in ids:
+        discard(found, state=state, path=path)
+
+
+def discard(import_id: int, *, state: Path | None = None, path: Path | None = None) -> None:
+    """Forget an import that never started: its rows and its staged files. Only for one the caller has just made."""
+    with closing(store.connect(path)) as connection, connection:
+        if connection.execute("SELECT 1 FROM imports WHERE id = ? AND state IN ('queued', 'paused')", (import_id,)).fetchone() is None:
+            return  # a worker has it: its rows and files are its own
+        connection.execute("DELETE FROM import_items WHERE import_id = ?", (import_id,))
+        connection.execute("DELETE FROM imports WHERE id = ?", (import_id,))
+    shutil.rmtree(_home(import_id, state), ignore_errors=True)
 
 
 def _item(import_id: int, name: str, error: str | None, path: Path | None) -> int:
@@ -217,9 +244,12 @@ def _stage_one(import_id: int, name: str, data: bytes, place: Path, path: Path |
 
 def _stage_zip(import_id: int, data: bytes, place: Path, path: Path | None) -> list[int]:
     import io
+    end = data.rfind(b"PK\x05\x06", max(0, len(data) - 65_557))  # the entry count, read before the directory is parsed
+    if end >= 0 and len(data) >= end + 12 and int.from_bytes(data[end + 10:end + 12], "little") > MAX_ENTRIES:
+        raise Refused(f"the zip holds more than {MAX_ENTRIES} files")
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, ValueError, UnicodeError, OSError, EOFError, NotImplementedError, RuntimeError):
         raise Refused("the zip cannot be read") from None
     with archive:
         members = [info for info in archive.infolist() if not info.is_dir()]
@@ -241,7 +271,8 @@ def _stage_zip(import_id: int, data: bytes, place: Path, path: Path | None) -> l
             try:
                 with archive.open(info) as handle:
                     body = handle.read(upload.MAX_BYTES + 1)
-            except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, zlib.error, lzma.LZMAError):
+            except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, ValueError, UnicodeError, zlib.error,
+                    lzma.LZMAError):
                 found.append(_item(import_id, name, "the picture cannot be read", path))
                 continue
             taken += len(body)
@@ -389,3 +420,58 @@ def _ours(card_id: str, since: str, path: Path | None) -> bool:
         return bool(row) and row["origin"] == "app" and datetime.fromisoformat(row["imported_at"]) >= datetime.fromisoformat(since)
     except (TypeError, ValueError):
         return False
+
+
+# The worker: one thread works through the queued imports, one at a time. The app starts it at boot and after an upload.
+_guard = threading.Lock()
+_worker: threading.Thread | None = None
+
+
+def kick(*, state: Path | None = None, path: Path | None = None, transport=None, now: datetime | None = None) -> None:
+    """Make sure a worker is on: it runs every `queued` import, and a `running` one a killed app left, oldest first,
+    then ends. A `paused` import waits until `run` is called for it again."""
+    global _worker
+    with _guard:
+        if _worker is not None and _worker.is_alive():
+            return
+        _worker = threading.Thread(target=_drain, args=(state, path, transport, now), name="imports", daemon=True)
+        _worker.start()
+
+
+def _drain(state: Path | None, path: Path | None, transport, now: datetime | None) -> None:
+    global _worker
+    last = None
+    try:
+        while True:
+            with _guard:  # the check and the exit are one step, so an upload never finds a worker that is about to end
+                with closing(store.connect(path)) as connection:
+                    found = connection.execute("SELECT id FROM imports WHERE state IN ('queued', 'running') ORDER BY id LIMIT 1").fetchone()
+                if found is None:
+                    _worker = None
+                    return
+            if found[0] == last:
+                time.sleep(1)  # `run` did nothing for it (another caller holds the lock): do not spin on the same row
+            last = found[0]
+            try:
+                run(found[0], state=state, path=path, transport=transport, now=now)
+            except Exception:  # noqa: BLE001 - one broken import must not stop the others, nor be tried again and again
+                log.exception("import %s failed", found[0])
+                _fail(found[0], state, path, now)
+    except Exception:  # noqa: BLE001 - the store itself failed: end here, the next upload or boot starts a worker again
+        log.exception("the import worker stopped")
+        with _guard:
+            _worker = None
+
+
+def _fail(import_id: int, state: Path | None, path: Path | None, now: datetime | None) -> None:
+    """An import the worker could not finish: unless it is already `done`, its open pictures fail and its files go."""
+    try:
+        with closing(store.connect(path)) as connection, connection:
+            if connection.execute("SELECT state FROM imports WHERE id = ?", (import_id,)).fetchone()[0] == "done":
+                return
+            connection.execute("UPDATE import_items SET state = 'failed', error = 'the import stopped' "
+                               "WHERE import_id = ? AND state IN ('waiting', 'working')", (import_id,))
+        _set(import_id, "failed", None, path, now)
+        shutil.rmtree(_home(import_id, state), ignore_errors=True)
+    except Exception:  # noqa: BLE001
+        log.exception("import %s could not be marked failed", import_id)
