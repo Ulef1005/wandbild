@@ -127,29 +127,52 @@ def _house(connection) -> dict | None:
     return _stored(row[0]) if row else None
 
 
-def _own(connection, display: int) -> dict | None:
+def _live(connection, display: int) -> str | None:
+    """The stored column of a live display; NoDisplay for one that is not."""
     row = connection.execute("SELECT art_settings FROM tvs WHERE id = ? AND retired_at IS NULL", (display,)).fetchone()
     if row is None:
         raise NoDisplay(f"no live display {display}")
-    return _stored(row[0])
+    return row[0]
+
+
+def _own(connection, display: int) -> dict | None:
+    return _stored(_live(connection, display))
+
+
+def _read(connection, display: int | None) -> dict:
+    own = _own(connection, display) if display is not None else None
+    return {"settings": own or _house(connection) or defaults(), "own": own is not None}
 
 
 def get(display: int | None = None, path: Path | None = None) -> dict:
     """`{settings, own}`: a display's own settings when it has them, else the house's (the defaults while none are
-    saved); `own` says which."""
+    saved); `own` says which. Both columns are read in one transaction."""
     with closing(store.connect(path)) as connection:
-        own = _own(connection, display) if display is not None else None
-        return {"settings": own or _house(connection) or defaults(), "own": own is not None}
+        try:
+            connection.execute("BEGIN")
+            return _read(connection, display)
+        finally:
+            connection.rollback()
+
+
+def _damaged_is_no_base(call, *args):
+    try:
+        return call(*args)
+    except Damaged:  # a write replaces what cannot be read; the whole object is checked and kept
+        return None
 
 
 def put(settings, display: int | None = None, path: Path | None = None) -> dict:
     """`settings` (any fields; `label` switches one kind at a time) laid over what holds now (the display's own, else
-    the house's) and stored whole, as the house's or as the display's own. SettingsError for what `check` refuses;
-    nothing is stored then."""
+    the house's) and stored whole, as the house's or as the display's own. SettingsError for what `check` refuses
+    (before the display is looked at); nothing is stored then. A stored object that cannot be read is no base: the
+    write replaces it. The answer is read in the same transaction."""
+    check(settings)
     with closing(store.connect(path)) as connection:
         try:
             connection.execute("BEGIN IMMEDIATE")
-            base = (_own(connection, display) if display is not None else None) or _house(connection)
+            own = _damaged_is_no_base(_own, connection, display) if display is not None else None
+            base = own or _damaged_is_no_base(_house, connection)
             kept = json.dumps(check(settings, base), sort_keys=True)
             if display is None:
                 connection.execute(
@@ -158,22 +181,24 @@ def put(settings, display: int | None = None, path: Path | None = None) -> dict:
                     (kept, datetime.now(timezone.utc).isoformat()))
             else:
                 connection.execute("UPDATE tvs SET art_settings = ? WHERE id = ?", (kept, display))
+            found = _read(connection, display)
             connection.commit()
         except BaseException:
             connection.rollback()
             raise
-    return get(display, path)
+    return found
 
 
 def share(display: int, path: Path | None = None) -> dict:
-    """The display uses the house's settings again."""
+    """The display uses the house's settings again, whatever its own row held."""
     with closing(store.connect(path)) as connection:
         try:
             connection.execute("BEGIN IMMEDIATE")
-            _own(connection, display)
+            _live(connection, display)
             connection.execute("UPDATE tvs SET art_settings = NULL WHERE id = ?", (display,))
+            found = _read(connection, display)
             connection.commit()
         except BaseException:
             connection.rollback()
             raise
-    return get(display, path)
+    return found

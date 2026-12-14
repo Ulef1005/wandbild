@@ -96,7 +96,8 @@ def test_a_damaged_row_is_503_not_passed_on():
             connection.execute("INSERT INTO art(id, rules, settings, updated_at) VALUES (1, '{}', 'not json', 'x')")
         assert client.get(own(tv), headers=ADMIN).status_code == 503
         assert client.get(HOUSE, headers=ADMIN).status_code == 503
-        assert client.put(HOUSE, headers=ADMIN, json={"wall": "white"}).status_code == 503
+        assert client.put(HOUSE, headers=ADMIN, json={"wall": "white"}).status_code == 200  # a write replaces it
+        assert client.get(HOUSE, headers=ADMIN).json()["settings"]["wall"] == "white"
 
 
 def test_an_empty_stored_object_counts_as_none_and_the_row_artrules_made_is_read_too():
@@ -108,3 +109,34 @@ def test_an_empty_stored_object_counts_as_none_and_the_row_artrules_made_is_read
         assert client.get(own(tv), headers=ADMIN).json() == {"settings": artsettings.defaults(), "own": False}
         assert client.put(HOUSE, headers=ADMIN, json={"wall": "white"}).status_code == 200
         assert client.get(HOUSE, headers=ADMIN).json()["settings"]["wall"] == "white"
+
+
+def test_a_damaged_own_row_is_replaced_by_a_write_and_cleared_by_null():
+    with TestClient(app) as client:
+        tv, other = display(), display()
+        with closing(store.connect()) as connection, connection:
+            connection.execute("UPDATE tvs SET art_settings = ? WHERE id IN (?, ?)", ('{"wall": "wood"}', tv, other))
+        assert client.get(own(tv), headers=ADMIN).status_code == 503
+        assert client.put(own(tv), headers=ADMIN, json={"wall": "white"}).json()["settings"]["wall"] == "white"
+        back = null(client, other)
+        assert back.status_code == 200 and back.json()["own"] is False
+
+
+def test_a_bad_body_is_422_before_the_display_or_the_stored_row_is_looked_at():
+    with TestClient(app) as client:
+        assert client.put(own(99), headers=ADMIN, json={"wall": "red"}).status_code == 422
+        tv = display()
+        with closing(store.connect()) as connection, connection:
+            connection.execute("UPDATE tvs SET art_settings = 'x' WHERE id = ?", (tv,))
+        assert client.put(own(tv), headers=ADMIN, json={"bogus": True}).status_code == 422
+
+
+def test_a_reset_that_cannot_be_answered_is_not_kept():
+    with TestClient(app) as client:
+        tv = display()
+        client.put(own(tv), headers=ADMIN, json={"wall": "white"})
+        with closing(store.connect()) as connection, connection:
+            connection.execute("INSERT INTO art(id, rules, settings, updated_at) VALUES (1, '{}', 'x', 'x')") if not connection.execute("SELECT 1 FROM art").fetchone() else connection.execute("UPDATE art SET settings = 'x'")
+        assert null(client, tv).status_code == 503
+        with closing(store.connect()) as connection:
+            assert connection.execute("SELECT art_settings FROM tvs WHERE id = ?", (tv,)).fetchone()[0] is not None
