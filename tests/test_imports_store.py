@@ -25,7 +25,7 @@ def picture(path, colour=(200, 30, 30), size=(60, 40), kind="JPEG", **options):
 
 
 def test_the_store_has_ten_migrations_and_the_new_tables(home):
-    assert store.health() == len(store.MIGRATIONS) == 10
+    assert store.health() == len(store.MIGRATIONS) == 11
     from contextlib import closing
     with closing(store.connect()) as connection:
         names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}

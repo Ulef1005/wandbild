@@ -41,7 +41,7 @@ def test_a_database_at_the_previous_schema_migrates_and_keeps_its_cards(isolated
         for table in ("ai_usage", "import_items", "imports"):  # migration 10
             connection.execute(f"DROP TABLE {table}")
         connection.execute("DROP TABLE art")
-        for column in ("art_rules", "art_settings", "refresh"):
+        for column in ("art_rules", "art_settings", "refresh", "kinds"):
             connection.execute(f"ALTER TABLE tvs DROP COLUMN {column}")
         connection.execute("DROP TABLE tags")
         connection.execute("DROP TABLE topics")

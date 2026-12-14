@@ -15,6 +15,7 @@ NONE_LEFT = {
     "not_family_friendly": "no picture with the tag is Family friendly: Yes",
     "not_a_poster": "no picture with the tag is a whole poster",
     "never_show": "every picture with the tag is on the never-show list",
+    "kind_limit": "no picture with the tag is of a kind this display shows",
 }
 
 
@@ -47,7 +48,7 @@ def _pin(day: date, slot: str, path: Path | None) -> str | None:
     return covering[0]["card_id"] if covering else None
 
 
-def _none_left(words: list[str], rows: dict, never: list[str], day: date) -> str:
+def _none_left(words: list[str], rows: dict, never: list[str], day: date, kinds: list[str] | None = None) -> str:
     whole = [row for row in rows.values() if not row["retired_at"] and vault._whole(row["card"])]
     tagged = [row for row in whole if set(words) & set(row["card"]["words"])]
     if not tagged:
@@ -55,8 +56,11 @@ def _none_left(words: list[str], rows: dict, never: list[str], day: date) -> str
     friendly = [row for row in tagged if row["card"]["family"] == "ok"]
     if not friendly:
         return "not_family_friendly"
-    if not [row for row in friendly if "f" in set(row["card"]["places"])]:
+    whole_screen = [row for row in friendly if "f" in set(row["card"]["places"])]
+    if not whole_screen:
         return "not_a_poster"
+    if kinds is not None and not [row for row in whole_screen if row["card"].get("kind") in kinds]:
+        return "kind_limit"  # the display's allowed kinds (#415) leave nothing; the client has no sentence for it yet
     return "never_show"
 
 
@@ -65,6 +69,7 @@ def check(body: dict, display_id: int | None, start: date, days: int, lookup, pa
     picks for it (None: the screen's own word), the rules that also match but come later, how many pictures fit, and,
     when none is left, why. A day with no art slot says so."""
     rows = store.vault_cards(path)
+    kinds = store.display_kinds(display_id, path)  # the display's allowed kinds (#415); None: no limit
     out = []
     for offset in range(days):
         on = start + timedelta(days=offset)
@@ -77,16 +82,16 @@ def check(body: dict, display_id: int | None, start: date, days: int, lookup, pa
         chosen = decide(display_id, on, entry["slot"], entry["day_type"], path)
         own = [entry["word"]] if entry.get("word") else []
         words = asked = chosen["words"] or own  # `asked`: what the rule wants, named when nothing is left
-        fitting = vault.fitting_cards(words, "f", rows, chosen["never"], on) if words else {}
+        fitting = vault.fitting_cards(words, "f", rows, chosen["never"], on, kinds) if words else {}
         fallback = False
         if not fitting and chosen["words"] and own:  # the renderer then tries the screen's own word
-            fitting, words, fallback = vault.fitting_cards(own, "f", rows, chosen["never"], on), own, True
+            fitting, words, fallback = vault.fitting_cards(own, "f", rows, chosen["never"], on, kinds), own, True
         rule = chosen["rule"]
         out.append({"date": on.isoformat(), "slot": entry["slot"], "day_type": entry["day_type"],
                     "rule": {"id": rule["id"], "name": rule["name"]} if rule else None,
                     "word": entry.get("word") if (not chosen["words"] or fallback) else None, "later": chosen["later"],
                     "pictures": len(fitting),
                     "pinned": chosen["pin"],
-                    "none_left": None if fitting or chosen["pin"] else {"reason": _none_left(asked, rows, chosen["never"], on) if asked else "no_picture",
+                    "none_left": None if fitting or chosen["pin"] else {"reason": _none_left(asked, rows, chosen["never"], on, kinds) if asked else "no_picture",
                                                                        "words": asked}})
     return out

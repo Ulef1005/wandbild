@@ -347,14 +347,17 @@ def vault_folder() -> Path:
     return Path(os.environ.get("APP_VAULT") or "~/wandbild-vault").expanduser()
 
 
-def fitting_cards(words: list[str], place: str, rows: dict, never: list[str] | None = None, day: date | None = None) -> dict:
+def fitting_cards(words: list[str], place: str, rows: dict, never: list[str] | None = None, day: date | None = None,
+                  kinds: list[str] | None = None) -> dict:
     """The stored rows `pick` may choose from: not retired, in the shape check_card wants, `family` ok, one of `words`
     in `words` (not `also`) and the place in `places`. `never` is a list of tag names or card ids that hold for `day`
     (the caller has already applied the rules' own dates): a card with such a tag (in `words` or `also`) or id is dropped. `day` is the
-    day those entries were chosen for; it changes nothing here."""
+    day those entries were chosen for; it changes nothing here. `kinds` (#415, a display's allowed kinds): only cards of
+    those kinds, so a card with no kind shows only when this is None (no limit)."""
     wanted, kept_out = set(words), {str(item) for item in never or ()}
     return {card_id: row for card_id, row in rows.items()
             if not row["retired_at"] and _whole(row["card"]) and row["card"]["family"] == "ok"
+            and (kinds is None or row["card"].get("kind") in kinds)
             and wanted & set(row["card"]["words"]) and place in set(row["card"]["places"])
             and str(card_id) not in kept_out and not kept_out & (set(row["card"]["words"]) | set(row["card"].get("also", [])))}
 
@@ -367,7 +370,7 @@ def _when(key: object) -> str:
 
 def pick(word: str, place: str, block: str, day: date, *, remember: bool = True, folder: Path | None = None,
          path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset(), never: list[str] | None = None,
-         period: str | None = None, owner: str | int | None = None) -> dict | None:
+         period: str | None = None, owner: str | int | None = None, kinds: list[str] | None = None) -> dict | None:
     """The picture for a block: an ok card, not retired, with the word in `words` (not `also`: those words are visible
     but not the subject, as the poster-cards instruction says) and the place in `places`. A block
     keeps its card for that word all day; on a new day it gets the fitting card shown longest ago (never shown first,
@@ -375,14 +378,14 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
     nothing else fits. None: no picture fits, and the block shows the word. remember=False (the preview) writes
     nothing. `never`: see `fitting_cards`. `period` (#293, the refresh rate) replaces the day as the key a card is kept
     for, so a new period gets a new card; the block id then also names its `owner` (the display), so displays that
-    share a screen each keep their own card. Without a period nothing differs from a daily display."""
+    share a screen each keep their own card. Without a period nothing differs from a daily display. `kinds`: see `fitting_cards`."""
     if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
         raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
     folder = Path(folder) if folder else vault_folder()
     with _shown_lock:
         shown = _shown()
         rows = store.vault_cards(path)
-        fitting = fitting_cards([word], place, rows, never, day)
+        fitting = fitting_cards([word], place, rows, never, day, kinds)
         today = period or day.isoformat()  # the key a card is kept for: the day, or the refresh period
         if period and owner is not None:
             block = f"{block}@{owner}"
@@ -445,22 +448,24 @@ _NONE = ("in the vault", "tagged with that word", "marked ok for the family", "t
 _NONE_PLACE = {"f": "that is a whole poster"}
 
 
-def explain(word: str, place: str, *, folder: Path | None = None, path: Path | None = None) -> dict | None:
+def explain(word: str, place: str, *, folder: Path | None = None, path: Path | None = None, kinds: list[str] | None = None) -> dict | None:
     """None when `pick` would find a picture for the word and place, else `{rule, reason}` (#201): the word as the
     rule and the first condition no card meets, in the words of `_NONE` (it finishes "the rule <rule> finds none ...").
     The same conditions as `pick`, one after the other. It writes and remembers nothing (it reads the cards and checks the picture files), takes no `avoid` and no kept card, and which card comes next does
-    not matter here, only whether one is left."""
+    not matter here, only whether one is left. `kinds` (#415): a display's allowed kinds, one more condition before the file."""
     if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
         raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
     folder = Path(folder) if folder else vault_folder()
     left = [row for row in store.vault_cards(path).values() if not row["retired_at"] and _whole(row["card"])]
-    for index, keep in enumerate((lambda row: True, lambda row: word in row["card"]["words"],
-                                  lambda row: row["card"]["family"] == "ok",
-                                  lambda row: place in set(row["card"]["places"]),
-                                  lambda row: _showable(row, folder) is not None)):
+    steps = [(lambda row: True, _NONE[0]), (lambda row: word in row["card"]["words"], _NONE[1]),
+             (lambda row: row["card"]["family"] == "ok", _NONE[2]),
+             (lambda row: place in set(row["card"]["places"]), _NONE_PLACE.get(place, _NONE[3]))]
+    if kinds is not None:
+        steps.append((lambda row: row["card"].get("kind") in kinds, "of a kind this display shows"))
+    steps.append((lambda row: _showable(row, folder) is not None, _NONE[4]))
+    for keep, reason in steps:
         left = [row for row in left if keep(row)]
         if not left:
-            reason = _NONE_PLACE.get(place, _NONE[3]) if index == 3 else _NONE[index]
             return {"rule": word, "reason": reason}
     return None
 

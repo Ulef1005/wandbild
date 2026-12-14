@@ -40,6 +40,7 @@ Writer: the seed command; `art_before` the engine.
 - `art_rules`: TEXT, nullable (migration 9, #60); the display's own art rules as JSON; null means the house's (`art` table).
 - `art_settings`: TEXT, nullable (migration 9, #60); the display's own art settings as JSON; null means the house's.
 - `refresh`: TEXT, nullable (migration 9, #60); how often the display's picture changes; null means the default, one picture a day. The format of the value is fixed by the slice that writes it (#293). `art_rules`, `art_settings` and `refresh` have no writer yet: the art routes of #22 and #23 and the refresh slice write them, never the seed.
+- `kinds`: TEXT, nullable (migration 11, #415); the card kinds the display may show, a JSON list in the order of `vault.KINDS`; null means all four, no limit. Written by `displaysetup.update`, read by `store.read_kinds`; a value that is no list of kinds reads as no limit.
 
 ### art (migration 9)
 

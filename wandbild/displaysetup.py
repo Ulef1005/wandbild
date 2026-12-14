@@ -12,7 +12,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from . import callers, displays, playlist, refresh, store
+from . import callers, displays, playlist, refresh, store, vault
 
 
 class DisplayError(Exception):
@@ -41,6 +41,18 @@ def _refresh(value: object) -> str | None:
     except ValueError as error:
         raise DisplayError(str(error)) from None
     return None if hours is None else str(hours)
+
+
+def _kinds(value: object) -> str | None:
+    """A display's allowed card kinds (#415) as the text the column keeps: a JSON list, or None for no limit (null, or all
+    four kinds). An empty list, a repeated or unknown kind, or anything but a list is refused."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or not value:
+        raise DisplayError("kinds: tick at least one kind")
+    if not all(isinstance(kind, str) and kind in vault.KINDS for kind in value) or len(set(value)) != len(value):
+        raise DisplayError(f"kinds: each of {', '.join(vault.KINDS)}, once")
+    return None if set(value) == set(vault.KINDS) else json.dumps([kind for kind in vault.KINDS if kind in value])
 
 
 def _name(value: object) -> str:
@@ -78,12 +90,13 @@ def _row(connection: sqlite3.Connection, tv_id: int) -> dict | None:
     connection.row_factory = sqlite3.Row
     row = connection.execute(
         """SELECT tvs.id, tvs.name, tvs.adapter, tvs.model, tvs.address, tvs.resolution, tvs.retired_at,
-                  tvs.quiet_hours, tvs.refresh, playlists.name AS plan FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
+                  tvs.quiet_hours, tvs.refresh, tvs.kinds, playlists.name AS plan FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
            WHERE tvs.id=?""", (tv_id,)).fetchone()
     if row is None:
         return None
     found = dict(row)
     found["refresh"] = refresh.read(found["refresh"])  # hours, or None for the house's
+    found["kinds"] = store.read_kinds(found["kinds"]) or list(vault.KINDS)  # all four: no limit
     known = displays.known().get(found["adapter"])
     if known is not None and known.manifest.capabilities.delivery == "pull":
         found["address"] = None  # only a label: never shown as if it were a network address
@@ -177,7 +190,7 @@ def own_plan(tv_id: int, path: Path | None = None, source: str | None = None) ->
 
 
 def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
-    """name, resolution, plan, quiet_hours and refresh (None clears either); a key not in `changes` stays as it is, plan None clears the playlist."""
+    """name, resolution, plan, quiet_hours, refresh and kinds (None clears each); a key not in `changes` stays as it is, plan None clears the playlist."""
     with closing(store.connect(path)) as connection:
         current = _row(connection, tv_id)
         if current is None:
@@ -196,6 +209,8 @@ def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
             sets["quiet_hours"] = _quiet_hours(changes["quiet_hours"])
         if "refresh" in changes:
             sets["refresh"] = _refresh(changes["refresh"])
+        if "kinds" in changes:
+            sets["kinds"] = _kinds(changes["kinds"])
         if sets:
             try:
                 with connection:

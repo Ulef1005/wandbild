@@ -111,6 +111,7 @@ class Composer:
         self.data_for, self.state, self.root = data_for, state, Path(root).resolve()
         self.remember, self.folder, self.path = remember, folder, path
         self._used: set[str] = set()  # the cards already on the page being composed
+        self._kinds: list[str] | None = None  # the kinds the display being composed may show (#415); None: no limit
         self._period: tuple[str | None, int | None] = (None, None)  # (refresh period key, display) of the page being composed (#293)
 
     def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template", card: str | None = None,
@@ -131,6 +132,11 @@ class Composer:
             raise templates.TemplateError(f"template: art {share} has no width in compose.ART_SHARE")
         self._used = set()
         self._period = (period, display_id)
+        try:
+            self._kinds = store.display_kinds(display_id, self.path)
+        except (sqlite3.Error, OSError) as error:  # no picture rather than a kind the display does not show
+            log.warning("the display's kinds could not be read, no picture this time: %s", type(error).__name__)
+            self._kinds = []
         design = self.root / store.PAGES
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
         cache: dict[str, blocks.Part] = {}
@@ -326,7 +332,8 @@ class Composer:
             return None
         try:
             found = vault.pick(word, place, block_id, day, remember=self.remember, folder=self.folder, path=self.path,
-                               avoid=self._used, never=never, period=self._period[0], owner=self._period[1])
+                               avoid=self._used, never=never, period=self._period[0], owner=self._period[1],
+                               kinds=self._kinds)
         except (OSError, ValueError, sqlite3.Error) as error:
             log.warning("no vault picture for %s (%s): %s", block_id, word, error)
             return None
