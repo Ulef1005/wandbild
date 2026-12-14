@@ -752,6 +752,14 @@ class ShowIn(BaseModel):
 @app.post("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],
           responses={409: {"description": "no plan, or switched off in this slot"}, 503: {"description": "the engine is off"}})
 def show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
+    try:
+        return _show_now(tv_id, body, request)
+    except (sqlite3.Error, ValueError) as error:  # a store that cannot be read or written, or a plan that cannot be read
+        log.warning("show now: %s: %s", type(error).__name__, error)
+        raise HTTPException(status_code=503, detail="The store could not be read or written") from None
+
+
+def _show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
     """Show now (#84): put a screen on the display in place of the plan's, until `hold` is over, and make one pass for
     it at once (quiet hours do not hold it back). `screen` names a screen of the display's own plan, or `inline` gives
     `{template, blocks, word}`, checked as a plan screen is. `hold` is 1 to 1440 minutes or `"tonight"` (the display's
@@ -785,7 +793,8 @@ def show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
     except ValueError as error:
         status = 409 if "switched off" in str(error) else 422
         raise HTTPException(status_code=status, detail=str(error)) from None
-    store.set_hold(tv_id, held, until)
+    if not store.set_hold(tv_id, held, until):
+        raise HTTPException(status_code=404, detail="No such display")  # retired since the check
     machine.wake(tv_id)
     return JSONResponse({"queued": True, "hold_until": until.isoformat()}, status_code=202, headers=NO_STORE)
 
@@ -798,7 +807,10 @@ def end_show_now(tv_id: int, request: Request) -> JSONResponse:
     machine = getattr(request.app.state, "engine", None)
     if machine is None:
         raise HTTPException(status_code=503, detail="The engine is off")
-    store.clear_hold(tv_id)
+    try:
+        store.clear_hold(tv_id)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
     machine.wake(tv_id)
     return JSONResponse({"queued": True}, status_code=202, headers=NO_STORE)
 

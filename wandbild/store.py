@@ -734,13 +734,13 @@ def screen_of(tv_id: int, content_id: str | None, path: Path | None = None) -> s
     return row[0] if row else None
 
 
-def set_hold(tv_id: int, hold: dict, until: str | datetime, path: Path | None = None) -> None:
+def set_hold(tv_id: int, hold: dict, until: str | datetime, path: Path | None = None) -> bool:
     """Show now (#84): `hold` replaces the plan's screen for the display until `until` (aware). One hold per display:
-    a new one replaces the old."""
+    a new one replaces the old. False when there is no live display of that id (retired meanwhile)."""
     end = aware(until)
     with closing(connect(path)) as connection, connection:
-        connection.execute("UPDATE tvs SET hold=?, hold_until=? WHERE id=?",
-                           (json.dumps(hold, sort_keys=True), end.isoformat(), tv_id))
+        return connection.execute("UPDATE tvs SET hold=?, hold_until=? WHERE id=? AND retired_at IS NULL",
+                                  (json.dumps(hold, sort_keys=True), end.isoformat(), tv_id)).rowcount > 0
 
 
 def clear_hold(tv_id: int, path: Path | None = None, hold: str | None = ..., until: str | None = ...) -> bool:

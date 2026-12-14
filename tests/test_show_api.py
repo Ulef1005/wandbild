@@ -137,3 +137,26 @@ def test_family_and_display_callers_are_refused(client):
     assert show(client, tv, {"screen": "tomorrow"}, {}).status_code == 401
     assert client.delete(f"/api/v1/displays/{tv}/show").status_code == 401
     assert stored(tv)["hold"] is None
+
+
+def test_tonight_inside_a_running_window_ends_with_that_window(client):
+    config_store.put_setting("APP_QUIET_HOURS", "20:00-21:50")
+    early = datetime(2026, 12, 9, 20, 30, tzinfo=playlist.TZ)
+    machine(early)
+    tv = display(client)
+    until = datetime.fromisoformat(show(client, tv, {"screen": "tomorrow", "hold": "tonight"}).json()["hold_until"])
+    assert until == datetime(2026, 12, 9, 21, 50, tzinfo=playlist.TZ)  # the window's end, before the off slot at 22:00
+
+
+def test_minutes_are_real_minutes_over_a_clock_change():
+    at = datetime(2026, 3, 28, 21, 30, tzinfo=playlist.TZ)  # the clocks go forward at 02:00 the same night
+    end = playlist.hold_end(playlist.load_sample(), at, 600)
+    assert (end.hour, end.minute) == (8, 30)  # 10 real hours; wall-clock arithmetic would say 07:30
+
+
+def test_a_display_retired_meanwhile_gets_no_hold(client):
+    tv = display(client)
+    client.delete(f"/api/v1/displays/{tv}", headers=ADMIN)
+    assert store.set_hold(tv, {"screen": "tomorrow"}, WHEN + timedelta(hours=1)) is False
+    machine()
+    assert show(client, tv, {"screen": "tomorrow"}).status_code == 404

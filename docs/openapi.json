@@ -1848,7 +1848,6 @@
         "summary": "End Show Now"
       },
       "post": {
-        "description": "Show now (#84): put a screen on the display in place of the plan's, until `hold` is over, and make one pass for\nit at once (quiet hours do not hold it back). `screen` names a screen of the display's own plan, or `inline` gives\n`{template, blocks, word}`, checked as a plan screen is. `hold` is 1 to 1440 minutes or `\"tonight\"` (the display's\nquiet window or its next off slot, whichever comes first, else midnight); without it the screen stays until the\nslot now on ends. A new hold replaces the old one. 202 with `{queued, hold_until}`.",
         "operationId": "show_now_api_v1_displays__tv_id__show_post",
         "parameters": [
           {

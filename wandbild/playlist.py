@@ -6,7 +6,7 @@ the day it starts on, so Monday 02:00 is Sunday's Night.
 """
 import json
 import re
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from . import daytype
@@ -205,7 +205,7 @@ def hold_end(body: dict, at: datetime, hold: int | str | None, window: str | Non
              lookup: daytype.Lookup | None = None) -> datetime:
     """When a hold started at `at` ends (#84). `hold` is a number of minutes, `"tonight"` or None.
     None: when the slot now on ends. `"tonight"`: whichever comes first of the start of the quiet-hours `window` in
-    force for the display and the start of its next off slot, else midnight (Europe/Vienna). ValueError for a hold
+    force for the display (its end, when it is running now) and the start of its next off slot, else midnight (Europe/Vienna). ValueError for a hold
     that is none of these, or when the slot now on is an off slot (nothing can be shown in it)."""
     moment = local(at)
     now = showing(body, moment, lookup)
@@ -216,15 +216,19 @@ def hold_end(body: dict, at: datetime, hold: int | str | None, window: str | Non
     if isinstance(hold, int) and not isinstance(hold, bool):
         if not 1 <= hold <= 1440:
             raise ValueError("hold is 1 to 1440 minutes or \"tonight\"")
-        return moment + timedelta(minutes=hold)
+        return (moment.astimezone(timezone.utc) + timedelta(minutes=hold)).astimezone(TZ)  # real minutes, also over a clock change
     if hold != "tonight":
         raise ValueError("hold is 1 to 1440 minutes or \"tonight\"")
     midnight = (moment + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     ends = [midnight]
     if window:
-        begins = parse_window(window)[0]
-        start = moment.replace(hour=begins.hour, minute=begins.minute, second=0, microsecond=0)
-        ends.append(start if start > moment else start + timedelta(days=1))
+        begins, finishes = parse_window(window)
+        if in_window(moment, window):  # already quiet: until it ends
+            end = moment.replace(hour=finishes.hour, minute=finishes.minute, second=0, microsecond=0)
+            ends.append(end if end > moment else end + timedelta(days=1))
+        else:
+            start = moment.replace(hour=begins.hour, minute=begins.minute, second=0, microsecond=0)
+            ends.append(start if start > moment else start + timedelta(days=1))
     horizon = moment + timedelta(hours=72)
     for slot, start, _ in _slot_spans(body, moment, _lookup(body, lookup)):
         if start >= horizon:
