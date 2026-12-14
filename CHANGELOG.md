@@ -2,11 +2,8 @@
 
 ## Unreleased
 
-<<<<<<< HEAD
 - Own plan from the start (#314, changed): a display with no plan and no `from` always starts its own plan from the starter plan, whether or not another plan exists; `from` that is not a plan is still 422.
-=======
 - Topics and tags in the store (#266): the word list moves from `vault-words.json` into the `topics` and `tags` tables (migration 8; the file only seeds a new database), and vault cards get `origin` and `edited_at`, so the folder import never overwrites a card the app owns or edited.
->>>>>>> 39f7cc0 (Topics and tags in the store (#266, migration 8))
 - Start its own plan (#315): a display with no plan on Slot plan can start its own plan, beside "Use this plan" (a copy of the plan chosen), or alone from the starter plan when no display has a plan.
 - Show now (#197): an Admin sends one screen of the display's plan or one JPEG or PNG picture by hand on the Displays page, picks how long it is held (until the slot ends, 30 minutes to 2 hours, until tonight), sees the hold and ends it. The unused TV status bar component is removed.
 - Own plan from the start (#314): `POST /api/v1/displays/{id}/plan/own` takes an optional `from`, so a display with no plan can start its own plan from a named plan, or from the starter plan when no plan exists.
