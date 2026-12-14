@@ -12,7 +12,7 @@ from datetime import UTC, date as date_type, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, artrules, artselect, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
+from . import __version__, artrules, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -1781,6 +1781,47 @@ def _selection(call, *args):
         raise HTTPException(status_code=error.status, detail=str(error)) from None
     except (sqlite3.Error, ValueError, OverflowError):
         raise HTTPException(status_code=503, detail="The art selection could not be read or written") from None
+
+
+def _art_settings(call, *args):
+    try:
+        return call(*args)
+    except artsettings.SettingsError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except artsettings.NoDisplay:
+        raise HTTPException(status_code=404, detail="no such display") from None
+    except (artsettings.Damaged, sqlite3.Error, OverflowError):
+        raise HTTPException(status_code=503, detail="The art settings could not be read or written") from None
+
+
+@app.get("/api/v1/art-settings", dependencies=[Depends(require_role("admin", "family"))])
+def get_art_settings() -> JSONResponse:
+    """How a picture hangs on the TV, the house's (#23): `{settings: {wall, frame, frame_colour, shadow_box, art_full,
+    label}, own: false}`, the defaults while none are saved."""
+    return JSONResponse(_art_settings(artsettings.get), headers=NO_STORE)
+
+
+@app.put("/api/v1/art-settings", dependencies=[Depends(require_role("admin"))])
+def put_art_settings(body: dict = Body()) -> JSONResponse:
+    """Change the house's settings: the fields sent are laid over what holds (`label` switches one kind at a time) and
+    the whole object is kept. 422 for an unknown field or a value that is not allowed (wood, carved and textures wait
+    for their packs)."""
+    return JSONResponse(_art_settings(artsettings.put, body), headers=NO_STORE)
+
+
+@app.get("/api/v1/displays/{display}/art-settings", dependencies=[Depends(require_role("admin", "family"))])
+def get_display_art_settings(display: int = PathParam(ge=1, le=2**31)) -> JSONResponse:
+    """A display's own settings when it has them (`own: true`), else the house's. 404 for a display that is not there."""
+    return JSONResponse(_art_settings(artsettings.get, display), headers=NO_STORE)
+
+
+@app.put("/api/v1/displays/{display}/art-settings", dependencies=[Depends(require_role("admin"))])
+def put_display_art_settings(display: int = PathParam(ge=1, le=2**31), body: dict | None = Body()) -> JSONResponse:
+    """Give a display its own settings (fields laid over what holds for it now, the whole object kept), or `null` to
+    use the house's again. 404 for a display that is not there; 422 as for the house's."""
+    if body is None:
+        return JSONResponse(_art_settings(artsettings.share, display), headers=NO_STORE)
+    return JSONResponse(_art_settings(artsettings.put, body, display), headers=NO_STORE)
 
 
 class SelectionRules(BaseModel):
