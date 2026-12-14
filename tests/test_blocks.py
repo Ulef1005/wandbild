@@ -187,3 +187,37 @@ def test_today_lists_the_day_and_says_free_on_a_free_day():
 
 def test_a_joke_from_another_day_is_not_shown():
     assert "joke" in blocks.DAY_BOUND
+
+
+def colour_of(markup):
+    found = re.search(r'<section class="block [^"]*"(?: style="([^"]*)")?', markup)
+    return found.group(1) if found else None
+
+
+def test_a_child_with_a_stored_colour_is_drawn_with_it():
+    out = blocks.render({"block": "timetable", "child": 1, "day": "tomorrow"}, blocks.Part(TWO), DAY, picture, "s/1",
+                        colours={"jonas": "#B52B78"})
+    assert colour_of(out) == "background:var(--wb-person-raspberry)" and "block plan two" in out
+    assert colour_of(blocks.render({"block": "timetable", "child": 0, "day": "tomorrow"}, blocks.Part(TWO), DAY, picture, "s/1",
+                                   colours={"jonas": "#B52B78"})) is None  # Mia has none: today's look
+
+
+def test_a_child_without_a_colour_keeps_the_alternation_and_an_unknown_hex_is_that_hex():
+    plain = make({"block": "timetable", "child": 1, "day": "tomorrow"}, TWO)
+    assert "style=" not in plain and "block plan two" in plain
+    odd = blocks.render({"block": "timetable", "child": 0, "day": "tomorrow"}, blocks.Part(TWO), DAY, picture, "s/1",
+                        colours={"mia": "#112233"})
+    assert colour_of(odd) == "background:#112233"
+    bad = blocks.render({"block": "timetable", "child": 0, "day": "tomorrow"}, blocks.Part(TWO), DAY, picture, "s/1",
+                        colours={"mia": 'red;"><script>'})
+    assert "style=" not in bad and "<script>" not in bad
+
+
+def test_two_children_with_one_colour_both_have_it_and_a_free_child_has_it_too():
+    both = {"mia": "#1F5C70", "jonas": "#1F5C70"}
+    for child in (0, 1):
+        out = blocks.render({"block": "timetable", "child": child, "day": "tomorrow"}, blocks.Part(TWO), DAY, picture, "s/1", colours=both)
+        assert colour_of(out) == "background:var(--wb-person-teal)"
+    free = {**TWO, "timetable_tomorrow": [{**TWO["timetable_tomorrow"][0], "lessons": []}, TWO["timetable_tomorrow"][1]]}
+    out = blocks.render({"block": "timetable", "child": 0, "day": "tomorrow"}, blocks.Part(free), DAY, picture, "s/1", colours=both)
+    assert "Schulfrei" in out and colour_of(out) == "background:var(--wb-person-teal)"

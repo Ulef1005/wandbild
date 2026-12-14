@@ -73,12 +73,29 @@ def _cap(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _section(classes: str, body: str) -> str:
-    return f'<section class="block {classes}">{body}</section>'
+def _section(classes: str, body: str, style: str = "") -> str:
+    return f'<section class="block {classes}"{f" style={chr(34)}{style}{chr(34)}" if style else ""}>{body}</section>'
 
 
-def _none(classes: str, title: str, line: str) -> str:
-    return _section(f"none {classes}".strip(), f"<h3>{e(title)}</h3><b class=\"big\">{e(line)}</b>")
+# The design's person colours (--wb-person-*, design/tokens): a stored hex that matches one is drawn with its token,
+# any other `#rrggbb` as that hex (#333). A name that does not look like a hex is ignored.
+PERSON_TOKENS = {"#7a3b57": "plum", "#b52b78": "raspberry", "#a040a8": "magenta", "#5f3da8": "violet",
+                 "#1d66b5": "blue", "#00788f": "turquoise", "#1f5c70": "teal", "#4a7a1c": "leaf",
+                 "#8a6200": "mustard", "#6b4428": "brown", "#6e6862": "stone"}
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def person_background(colour) -> str:
+    """The inline style that colours a child's card with the person's stored colour; "" for none (the card keeps the
+    alternation of `plan` and `plan two`)."""
+    if not isinstance(colour, str) or not HEX.fullmatch(colour):
+        return ""
+    token = PERSON_TOKENS.get(colour.lower())
+    return f"background:var(--wb-person-{token})" if token else f"background:{colour}"
+
+
+def _none(classes: str, title: str, line: str, style: str = "") -> str:
+    return _section(f"none {classes}".strip(), f"<h3>{e(title)}</h3><b class=\"big\">{e(line)}</b>", style)
 
 
 def _long_date(day: date) -> str:
@@ -127,13 +144,15 @@ def timetable(data, params, day, picture, block_id):
     child = params["child"]
     classes = "plan two" if child % 2 else "plan"
     plans = data[f"timetable_{when}"]
+    colours = params.get("colours") or {}
     if child >= len(plans):
         names = [entry.get("name") for entry in data.get("school_end", []) if isinstance(entry, dict)]
         name = names[child] if child < len(names) else "Stundenplan"
-        return _none(classes, name, "Schulfrei")
+        return _none(classes, name, "Schulfrei", person_background(colours.get(str(name).casefold())))
     plan = plans[child]
+    style = person_background(colours.get(str(plan["name"]).casefold()))
     if not plan["lessons"]:  # the push lists every child, one without school with no lessons
-        return _none(classes, plan["name"], "Schulfrei")
+        return _none(classes, plan["name"], "Schulfrei", style)
     lessons, period = [], 1
     for lesson in plan["lessons"]:  # the hallway push: {n: subject, t: "8:00" or "", s: "" | "x" off | "c" changed}
         mark = {"x": ("off", "<em>entfällt</em>"), "c": ("new", "<em>anders</em>")}.get(lesson.get("s"), ("", ""))
@@ -145,7 +164,7 @@ def timetable(data, params, day, picture, block_id):
     until = f"<span>aus um <b>{e(plan['until'])}</b></span>" if plan.get("until") else ""
     gear = [str(g) for g in plan.get("gear") or [] if g]
     bring = f'<p class="bring">{e(", ".join(gear))}</p>' if gear else ""
-    return _section(classes, f"<header><h3>{e(plan['name'])}</h3>{until}</header><ul>{''.join(lessons)}</ul>{bring}")
+    return _section(classes, f"<header><h3>{e(plan['name'])}</h3>{until}</header><ul>{''.join(lessons)}</ul>{bring}", style)
 
 
 def tomorrow(data, params, day, picture, block_id):
@@ -269,13 +288,15 @@ def problem(kind: str, value) -> str | None:
     return f"has an unknown kind {kind}"
 
 
-def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, art: Art | None = None) -> str:
+def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, art: Art | None = None,
+           colours: dict | None = None) -> str:
     """One block of a layout, wrapped for old data and no data (CO21). Never raises for missing data."""
     name = entry["block"]
     plugin, title, classes, make, place = BLOCKS[name]
     params = {key: value for key, value in entry.items() if key not in ("block", "at")}
     if name == "timetable":
         classes = "plan two" if params.get("child", 0) % 2 else "plan"
+        params["colours"] = colours or {}  # child name (casefolded) -> stored colour, from People (#333)
     if not isinstance(part.data, dict):
         return _none(classes, title, "Keine Daten")
     if name in DAY_BOUND and part.fetched_at is not None and part.fetched_at.date() != day:
