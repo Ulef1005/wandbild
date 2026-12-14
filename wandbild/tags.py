@@ -276,7 +276,7 @@ def merge_tag(tag_id, into, path: Path | None = None, now: datetime | None = Non
 
 
 def remove_tag(tag_id, confirm: bool = False, path: Path | None = None, now: datetime | None = None) -> dict:
-    """Without `confirm` a tag that is in use is not removed: the answer is `{removed: false, pictures, plans}`, the
+    """Without `confirm` a tag that is in use is not removed: the answer is `{removed: false, pictures, plans, holds}`, the
     counts the person sees first. With it, the tag leaves every card. Refused with 409 (counts in `detail`) while a
     plan or a display's hold uses it for art, or when a card would be left with no tag: merge it into another."""
     def run(connection):
@@ -284,7 +284,7 @@ def remove_tag(tag_id, confirm: bool = False, path: Path | None = None, now: dat
         counts = usage(connection, found[1])
         holds = _holds_using(connection, found[1], lasting=True)
         if (counts["pictures"] or counts["plans"] or holds) and not confirm:
-            return {"removed": False, **counts}
+            return {"removed": False, **counts, "holds": len(holds)}
         if counts["plans"] or holds:
             raise TagsError(f"{counts['plans']} plan(s) and {len(holds)} hold(s) use it for art: merge it into another tag instead",
                             409, **counts)

@@ -570,7 +570,7 @@ def _tags(call, *args, **kwargs):
     try:
         return call(*args, **kwargs)
     except tags.TagsError as error:
-        body = {"detail": str(error), **error.detail}
+        body = {"message": str(error), **error.detail}  # `message` is what the admin client shows
         raise HTTPException(status_code=error.status, detail=body if error.detail else str(error)) from None
     except cards.CardsError as error:
         raise HTTPException(status_code=error.status, detail=str(error)) from None

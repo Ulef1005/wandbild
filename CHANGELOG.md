@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tags screen in the admin app (#268, AD49 and AD50): topics with their colour, tags with picture counts and the Few marker, rename, merge and remove, where remove asks first with the counts.
 - Topics and tags over the API (#267): list, add, rename, recolour, remove topics; add, rename or move, merge and remove tags, each rewriting the cards, plan screens and holds that name the tag in one step. Add-only.
 - Pictures over the API (#270): `GET /api/v1/pictures?tag=&kind=&review=`, `GET /api/v1/tags/counts` and the Admin-only `PATCH /api/v1/pictures` (add or remove tags, set or clear kind, set family, all or nothing). Add-only.
 - Vault cards, slice 1 (#269): a card may carry `kind` (poster, artwork, drawing or photo); `cards.listing` filters by tag, kind and Check first, `cards.counts` gives each tag's count with `few` under 5, and `cards.edit` changes several cards at once (tags, kind, family) all-or-nothing and stamps `edited_at`. No route or screen yet.

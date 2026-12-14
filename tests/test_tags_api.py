@@ -72,7 +72,7 @@ def test_a_hold_that_ran_out_or_belongs_to_a_retired_display_does_not_block_a_re
     hold = json.dumps({"inline": {"template": "art", "blocks": None, "word": "held"}})
     with closing(store.connect()) as db, db:
         db.execute("UPDATE tvs SET hold = ?, hold_until = ? WHERE id = ?", (hold, "2999-01-01T00:00:00+00:00", shown))
-    assert client.delete(f"/api/v1/tags/{held}", headers=ADMIN).json() == {"removed": False, "pictures": 0, "plans": 0}
+    assert client.delete(f"/api/v1/tags/{held}", headers=ADMIN).json() == {"removed": False, "pictures": 0, "plans": 0, "holds": 1}
     assert client.delete(f"/api/v1/tags/{held}?confirm=true", headers=ADMIN).status_code == 409
     with closing(store.connect()) as db, db:
         db.execute("UPDATE tvs SET hold_until = ?", ("2000-01-01T00:00:00+00:00",))
@@ -186,11 +186,11 @@ def test_a_merge_dedupes_cards_and_moves_plans(client):
 def test_a_remove_asks_first_with_the_counts_then_removes_from_cards(client):
     snow = tag_id(client, "snow")
     asked = client.delete(f"/api/v1/tags/{snow}", headers=ADMIN)
-    assert asked.json() == {"removed": False, "pictures": 1, "plans": 0}
+    assert asked.json() == {"removed": False, "pictures": 1, "plans": 0, "holds": 0}
     assert tag_id(client, "snow") == snow
     # card c has only this tag: refused with the counts, nothing written
     refused = client.delete(f"/api/v1/tags/{snow}?confirm=true", headers=ADMIN)
-    assert refused.status_code == 409 and "no tag" in refused.json()["detail"]["detail"] and words_of("c") == (["snow"], [])
+    assert refused.status_code == 409 and "no tag" in refused.json()["detail"]["message"] and words_of("c") == (["snow"], [])
     rain = tag_id(client, "rain")  # a (words) and b (also) carry it; a keeps sun
     assert client.delete(f"/api/v1/tags/{rain}?confirm=true", headers=ADMIN).json() == {"removed": True, "pictures": 2, "plans": 0}
     assert words_of("a") == (["sun"], []) and words_of("b") == (["sun"], [])
@@ -198,7 +198,7 @@ def test_a_remove_asks_first_with_the_counts_then_removes_from_cards(client):
 
 def test_a_tag_a_plan_uses_is_not_removed_but_an_unused_one_goes_without_asking(client):
     refused = client.delete(f"/api/v1/tags/{tag_id(client, 'sun')}?confirm=true", headers=ADMIN)
-    assert refused.status_code == 409 and refused.json()["detail"]["plans"] == 1 and "merge" in refused.json()["detail"]["detail"]
+    assert refused.status_code == 409 and refused.json()["detail"]["plans"] == 1 and "merge" in refused.json()["detail"]["message"]
     assert words_of("a") == (["rain", "sun"], [])
     unused = client.post("/api/v1/tags", json={"name": "fresh", "topic_id": 1}, headers=ADMIN).json()["id"]
     assert client.delete(f"/api/v1/tags/{unused}", headers=ADMIN).json()["removed"] is True
