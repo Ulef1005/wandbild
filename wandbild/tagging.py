@@ -93,12 +93,13 @@ def priced(cfg: dict) -> bool:
     return cfg["provider"] in ("on-device", "openrouter") or (cfg["price_in"] is not None and cfg["price_out"] is not None)
 
 
-def copy_for_provider(data: bytes) -> bytes:
-    """The one copy that leaves the house: at most 1024 px, JPEG, on a fresh image. Made in the upload child."""
+def copy_for_provider(data: bytes, side: int = SIDE, quality: int = QUALITY) -> bytes:
+    """The one copy that leaves the house: at most 1024 px, JPEG, on a fresh image. Made in the upload child. The same
+    copy at a larger size is how a HEIC becomes the JPEG the app keeps (`imports.add_picture`)."""
     folder = Path(tempfile.mkdtemp(prefix="wandbild-tag-"))
     out = folder / "copy.jpg"
     try:
-        child = subprocess.Popen([sys.executable, "-m", "wandbild.upload", str(out), str(SIDE), str(QUALITY), "thumb"],
+        child = subprocess.Popen([sys.executable, "-m", "wandbild.upload", str(out), str(side), str(quality), "thumb"],
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
     except OSError:
