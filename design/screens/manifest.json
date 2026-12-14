@@ -606,6 +606,23 @@
       "built": false
     },
     {
+      "id": "AD67",
+      "folder": "80-admin-picture-remove",
+      "screen": "Admin app: Picture",
+      "state": "delete from the vault: one question before the picture is removed for good",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD23",
       "folder": "35-admin-slot-plan-shared",
       "screen": "Admin app: Slot plan",
