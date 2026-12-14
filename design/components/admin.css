@@ -273,3 +273,4 @@ table.sp.eq{table-layout:fixed}
 
 /* a choice whose words need two lines on a phone grows instead of cutting them off */
 .wb .range button{height:auto;min-height:var(--tw-hit);line-height:var(--tw-lh-small)}
+.cell+.cell{margin-top:var(--tw-s-4)}
