@@ -52,12 +52,16 @@ Writer: none yet; the art routes of #22 and #23 write it. One row (`id` must be 
 
 ### imports, import_items and ai_usage (migration 10, #18)
 
-An art import is a job in the store: a restart resumes it. Nothing writes these tables yet except `ai.record`; the job (slice 2) and the routes (slice 3) do.
+An art import is a job in the store: a restart resumes it. The job (`imports.run`, #281) writes them; the routes (slice 3) will start it.
 
 - `imports`: `id`, `created_at`, `source` (`upload`), `state` (`queued`, `running`, `paused`, `done`, `failed`), `pause_reason` (TEXT, nullable: a refused key, the monthly cap), `updated_at`.
 - `import_items`: one row per picture of an import: `import_id` (deleted with the import), `name` (the name it came with, shown to the person, never sent anywhere), `state` (`waiting`, `working`, `done`, `skipped`, `failed`), `error`, `sha256`, `card_id`.
 - `ai_usage`: one row per outside tagging call: `at` (ISO-8601 with an offset), `import_id` (null when the import is gone), `tokens_in`, `tokens_out`, `cost` (EUR, REAL). `ai.spend(month)` sums `cost` by the month of `at`. The monthly cap is the plain setting `AI_CAP_EUR` (EUR, default 5; the issue wrote `ai_cap_eur`, setting names here are upper case like `AI_PROVIDER`).
-- A card the import adds is written by `imports.add_picture` (`store.add_app_card`): `origin = 'app'`, file `APP_STATE/vault/pictures/<sha256>.<ext>`, `family: ask` unless told. Which root an `app` card's file is read from is slice 2's.
+- A card the import adds is written by `imports.add_picture` (`store.add_app_card`): `origin = 'app'`, file `APP_STATE/vault/pictures/<sha256>.<ext>`, `family: ask` unless told. An `app` card's file is read from `APP_STATE/vault/pictures/` (`vault.app_folder()`), a folder card's from the poster-cards folder: the card's `origin` chooses, for the TV, the thumbnails and a delete.
+- The job's files wait in `APP_STATE/imports/<import id>/<item id>.<ext>` (never under the name they came with) and go when the import is done. An item left `working` by a killed run is taken up again; a card it had already added ends the item `done` with its `card_id`, a picture the vault already had ends it `skipped`.
+- `imports.pause_reason`: `key` (the provider refused the key), `cap` (the monthly cap would be passed by the next call), `provider` (no answer), `not_set` (no AI connection), `no_price` (the provider reports no cost and no price is set).
+- Settings: `AI_CAP_EUR` (default 5), `AI_PRICE_IN_EUR` and `AI_PRICE_OUT_EUR` (EUR per million tokens; used for a provider that reports no cost, i.e. Anthropic; OpenRouter reports its own cost, on-device costs 0). The next call is estimated at the average of the last 20 recorded calls (0.02 EUR while there are none); the real cost is recorded after the call, so one call may pass the cap by the estimation error.
+- What leaves the house: only a copy of at most 1024 px on its long side, re-encoded as JPEG without EXIF, with the fixed prompt and the word list (private cards too). Never the file name, the card id or another card.
 
 ### pictures (migration 2)
 

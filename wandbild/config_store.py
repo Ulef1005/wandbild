@@ -207,6 +207,7 @@ def delete_secret(name: str, path: Path | None = None) -> bool:
 
 
 AI_CAP = "AI_CAP_EUR"  # the monthly cap for the outside tagging calls, in EUR (#18)
+AI_PRICE_IN, AI_PRICE_OUT = "AI_PRICE_IN_EUR", "AI_PRICE_OUT_EUR"  # EUR per million tokens: what a provider that reports no cost is billed at (#18)
 QUIET_HOURS = "APP_QUIET_HOURS"  # the house's quiet-hours window, HH:MM-HH:MM (#83)
 
 
@@ -219,6 +220,13 @@ def _check_setting(key: str, value: str) -> None:
             ok = False
         if not ok:
             raise ConfigError("the monthly cap is an amount in EUR from 0 to 10000")
+    if key in (AI_PRICE_IN, AI_PRICE_OUT):
+        try:
+            ok = 0 <= float(value) <= 100000
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ConfigError("a price is an amount in EUR per million tokens from 0 to 100000")
     if key == QUIET_HOURS:
         try:
             playlist.parse_window(value)

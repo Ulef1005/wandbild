@@ -305,6 +305,8 @@ def _usable(row: dict, folder: Path) -> Path | None:
     """The picture, when it is there and unchanged since the import: same size and time count as unchanged, else
     it is hashed again. The sha256 `pick` returns is the one taken at the import."""
     file = row["card"].get("file") if isinstance(row.get("card"), dict) else None
+    if row.get("origin") == "app":
+        folder = app_folder()  # a picture the app imported lives in its own root, not in the poster-cards folder (#281)
     picture = _picture(folder, file) if isinstance(file, str) and file else None
     if picture is None:
         return None
@@ -327,6 +329,11 @@ def _whole(card) -> bool:
     except (ValueError, TypeError, AttributeError):
         return False
     return True
+
+
+def app_folder() -> Path:
+    """The root of the pictures the app imported (`pictures/` inside it): `APP_STATE/vault`."""
+    return store.state_dir() / "vault"
 
 
 def vault_folder() -> Path:
