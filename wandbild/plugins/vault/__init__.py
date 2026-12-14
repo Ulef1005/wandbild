@@ -1,7 +1,7 @@
 """The vault plug-in: imports the picture vault's cards again when the vault changed.
 
 Every 10 minutes it hashes what the import reads: `cards.json`, the name, size and change time of every file in
-`pictures/`, and the repo's word list. It runs the import only when that key differs from its last good data, so an
+`pictures/`, and the store's word list. It runs the import only when that key differs from its last good data, so an
 unchanged vault costs one read and a folder listing. The import reads the folder in place and never writes it
 (wandbild.vault).
 

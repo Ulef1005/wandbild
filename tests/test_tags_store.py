@@ -85,3 +85,26 @@ def test_an_edited_card_survives_a_changed_cards_json_and_so_does_an_app_card(tm
     assert stored["2"]["card"]["words"] == ["sun", "rain"] and stored["3"]["card"]["words"] == ["snow"]
     assert stored["3"]["retired_at"] is None and stored["2"]["retired_at"] is None
     assert result["kept"] == 2 and stored["1"]["retired_at"]  # the folder's own card gone from the file is retired as before
+
+
+def test_cards_the_app_owns_are_never_gone_from_the_vault(tmp_path):
+    folder = make_vault(tmp_path, [card(n, f"{w}.jpg", words=[w]) for n, w in enumerate(["rain", "sun", "snow", "clouds"], 1)])
+    vault.import_(folder, now=NOW)
+    with closing(store.connect()) as connection, connection:
+        for n in range(10, 17):  # seven cards made in the app: not in cards.json
+            connection.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at, origin) VALUES (?, '{}', '', ?, 'app')",
+                               (str(n), NOW.isoformat()))
+    result = vault.import_(folder, now=NOW)  # no cap error: seven app cards are not "gone"
+    assert result["retired"] == 0 and result["gone"] == 0
+    assert all(store.vault_cards()[str(n)]["retired_at"] is None for n in range(10, 17))
+
+
+def test_a_tag_name_has_no_space_and_a_bad_word_list_file_does_not_stop_the_start(isolated_db, monkeypatch):
+    with closing(store.connect()) as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("INSERT INTO tags(name, topic_id) VALUES ('night sky', 1)")
+    for text in ("[]", "null", '{"Weather": ["rain"]}'):
+        monkeypatch.setattr(store.Path, "read_text", lambda self, *a, **k: text)
+        db = isolated_db.with_name(f"x{len(text)}.db")
+        store.migrate(db)
+        assert store.health.__name__ and sqlite3.connect(db).execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)

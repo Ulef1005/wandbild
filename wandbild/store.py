@@ -244,19 +244,22 @@ def migration_8(connection: MigrationConnection) -> None:
     connection.execute(
         """CREATE TABLE tags(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 30),
+            name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 30 AND name NOT GLOB '*[ ]*'),
             topic_id INTEGER NOT NULL REFERENCES topics(id))""")
     for position, (name, colour) in enumerate(TOPICS, start=1):
         connection.execute("INSERT INTO topics(name, colour, position) VALUES (?, ?, ?)", (name, colour, position))
     try:
         groups = json.loads(Path(__file__).with_name("vault-words.json").read_text(encoding="utf-8"))
+        if not isinstance(groups, dict):
+            raise ValueError("not an object of groups")
     except (OSError, ValueError) as error:  # no seed: the tags are added in the app
         print(f"migration 8: the word list was not copied: {error}", file=sys.stderr)
         groups = {}
     for group, text in groups.items():
         topic = connection.execute("SELECT id FROM topics WHERE name=?", (OLD_GROUPS.get(group, "Subjects"),)).fetchone()[0]
-        for word in str(text).split():
-            connection.execute("INSERT OR IGNORE INTO tags(name, topic_id) VALUES (?, ?)", (word, topic))
+        for word in (text.split() if isinstance(text, str) else []):
+            if len(word) <= 30:
+                connection.execute("INSERT OR IGNORE INTO tags(name, topic_id) VALUES (?, ?)", (word, topic))
     connection.execute("ALTER TABLE vault_cards ADD COLUMN origin TEXT NOT NULL DEFAULT 'folder' CHECK(origin IN ('folder', 'app'))")
     connection.execute("ALTER TABLE vault_cards ADD COLUMN edited_at TEXT")
 

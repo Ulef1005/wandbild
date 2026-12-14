@@ -107,7 +107,8 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
     A new card is added; a known one gets its card and hash again; a card marked retired, or gone from the vault, gets
     `retired_at` once and keeps it. With `retire_gone=False` (the plug-in, which runs unattended) a card gone from the
     file is left as it is and only counted in `gone`: a retirement is never undone, so only a person retires by
-    absence. Returns {added, updated, retired, gone, refused: [[id, reason]], list_differences}."""
+    absence. Returns {added, updated, retired, kept, gone, refused: [[id, reason]], list_differences}; `kept` counts the app's
+    cards (origin `app`, or edited) the folder left alone: they are never retired by absence either."""
     folder = Path(folder)
     now = (now or datetime.now().astimezone()).isoformat()
     vault = json.loads((folder / "cards.json").read_text(encoding="utf-8"))
@@ -136,13 +137,12 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
             refused.append([card_id, "id twice in cards.json"])
             spared.add(card_id)
             continue
-        if old and (old["origin"] == "app" or old["edited_at"]):
-            recognised.add(card_id)  # the app's card: the folder does not change it, retire it or bring it back
-            spared.add(card_id)
-            counts["kept"] += 1
-            continue
         if old and old["retired_at"]:
             continue  # seen, but not counted as recognised: only a live card shows the file is the vault's  # retired stays retired, whatever its card or picture now
+        if old and (old["origin"] == "app" or old["edited_at"]):
+            recognised.add(card_id)  # the app's card: the folder does not change it, retire it or bring it back
+            counts["kept"] += 1
+            continue
         if known_id and card.get("family") == "retired":  # leaving the vault: its picture may already be gone
             if old:
                 recognised.add(card_id)
@@ -170,7 +170,8 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
         rows.append((card_id, kept, sha, now, None))
     if not recognised and (refused or (stored and any(not old["retired_at"] for old in stored.values()))):
         raise Refused("no card of cards.json was accepted; nothing imported", refused)  # never retire a whole vault
-    live = [card_id for card_id, old in stored.items() if not old["retired_at"]]
+    live = [card_id for card_id, old in stored.items()
+            if not old["retired_at"] and old["origin"] != "app" and not old["edited_at"]]  # the app's cards are not the folder's to retire
     gone = [card_id for card_id in live if card_id not in seen and card_id not in spared]
     retiring = len(marked) + (len(gone) if retire_gone else 0)
     left = (set(live) - set(marked) - (set(gone) if retire_gone else set())) | {row[0] for row in rows if row[4] is None}
