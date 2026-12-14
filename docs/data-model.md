@@ -37,6 +37,18 @@ Writer: the seed command; `art_before` the engine.
 - `quiet_hours`: TEXT, nullable (migration 7, #83); the display's own quiet-hours window `HH:MM-HH:MM`, Europe/Vienna; null means the house window applies. Reader: the engine, which uses it instead of the house window. Writer: `PUT /api/v1/displays/{id}` (`displaysetup.update`), which refuses text that is no window.
 - `hold`: TEXT, nullable (migration 7, #84); Show now: JSON `{"screen": <id in the display's plan>}`, `{"inline": {template, blocks, word}}` or `{"upload": <sha256>}` (a picture in `pictures/upload-<first 16 of the sha256>.jpg`, made by `wandbild.upload`, mode 0600, removed when no hold and no picture still on a TV names it). The engine shows it in place of the plan's screen until `hold_until`, and removes a hold that has ended, that an off slot interrupts, or that cannot be read. Writer: `POST /api/v1/displays/{id}/show` (`store.set_hold`); `DELETE` of it and the engine clear.
 - `hold_until`: TEXT, nullable (migration 7, #84); when the hold ends, ISO-8601 with an offset; set and cleared with `hold`.
+- `art_rules`: TEXT, nullable (migration 9, #60); the display's own art rules as JSON; null means the house's (`art` table).
+- `art_settings`: TEXT, nullable (migration 9, #60); the display's own art settings as JSON; null means the house's.
+- `refresh`: TEXT, nullable (migration 9, #60); how often the display's picture changes; null means the default, one picture a day. The format of the value is fixed by the slice that writes it (#293). `art_rules`, `art_settings` and `refresh` have no writer yet: the art routes of #22 and #23 and the refresh slice write them, never the seed.
+
+### art (migration 9)
+
+Writer: none yet; the art routes of #22 and #23 write it. One row (`id` must be 1) like `daytypes`: the house's art rules and settings.
+
+- `id`: INTEGER PRIMARY KEY CHECK(id = 1).
+- `rules`: TEXT NOT NULL; the house art rules as JSON.
+- `settings`: TEXT NOT NULL; the house art settings as JSON.
+- `updated_at`: TEXT NOT NULL; ISO-8601 with an offset.
 
 ### pictures (migration 2)
 

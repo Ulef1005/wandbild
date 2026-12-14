@@ -264,7 +264,21 @@ def migration_8(connection: MigrationConnection) -> None:
     connection.execute("ALTER TABLE vault_cards ADD COLUMN edited_at TEXT")
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8]
+def migration_9(connection: MigrationConnection) -> None:
+    """Art rules and settings, and the refresh rate (#60): the house's own in one row (the `daytypes` pattern) and a
+    display's own in nullable columns. Nothing is copied; null means "the house's" (or, for `refresh`, the default of
+    one picture a day). The routes and the engine read them in later slices."""
+    connection.execute(
+        """CREATE TABLE art(
+            id INTEGER PRIMARY KEY CHECK(id = 1),
+            rules TEXT NOT NULL,
+            settings TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""")
+    for column in ("art_rules", "art_settings", "refresh"):
+        connection.execute(f"ALTER TABLE tvs ADD COLUMN {column} TEXT")
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8, migration_9]
 
 
 def migrate(path: Path | None = None) -> None:
