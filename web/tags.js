@@ -74,7 +74,7 @@ export function Tags({ token, canEdit }) {
   const problem = error && html`<p class="error" role="alert">${error}${topics === null && html` <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>`}</p>`;
   if (topics === null) return html`<div class="wb"><div class="ad-main">${head}${problem}${!error && html`<p class="muted">Loading</p>`}</div></div>`;
 
-  const field = (label, submit, word) => html`<form class="row" onSubmit=${event => { event.preventDefault(); if (text.trim()) submit(); }}>
+  const field = (label, submit, word) => html`<form class="row inl" onSubmit=${event => { event.preventDefault(); if (text.trim()) submit(); }}>
     <label class="f" for="tg-text">${label}</label><input type="text" id="tg-text" value=${text} maxlength="60" ref=${el => el && !el.dataset.f && (el.dataset.f = 1, el.focus())}
       onInput=${e => setText(e.target.value)} /><button class="btn sm pri" type="submit" disabled=${busy || !text.trim()}>${word}</button>
     <button class="btn sm" type="button" onClick=${close}>Cancel</button></form>`;
@@ -102,7 +102,7 @@ export function Tags({ token, canEdit }) {
         <button class="btn sm" disabled=${busy || !others.length} onClick=${() => open('tag-merge')}>Merge into</button>
         <button class="btn sm" disabled=${busy} onClick=${() => removeTag(false)}>Remove</button></div>`}
       ${tool && tool.kind === 'tag-rename' && field('New name', renameTag, 'Rename')}
-      ${tool && tool.kind === 'tag-merge' && html`<form class="row" onSubmit=${event => { event.preventDefault(); if (target) mergeTag(); }}>
+      ${tool && tool.kind === 'tag-merge' && html`<form class="row inl" onSubmit=${event => { event.preventDefault(); if (target) mergeTag(); }}>
         <label class="f" for="tg-into">Merge ${tag.name} into</label><select id="tg-into" value=${target} onChange=${e => setTarget(e.target.value)}><option value="">Choose a tag</option>
           ${others.map(item => html`<option key=${item.id} value=${item.id}>${item.name} (${item.topic.name})</option>`)}</select>
         <button class="btn sm pri" type="submit" disabled=${busy || !target}>Merge</button><button class="btn sm" type="button" onClick=${close}>Cancel</button></form>`}

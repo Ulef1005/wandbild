@@ -1,0 +1,189 @@
+"""The Vault in the admin app (#271, AD02): filters by kind, tag and family friendly with counts and the Few marker,
+bulk edit for an Admin, the empty state. Structure checks run everywhere; the browser checks run web/vault.js in
+Chromium against stubbed routes and are skipped where no browser runs (CI)."""
+import functools
+import http.server
+import json
+import re
+import threading
+from pathlib import Path
+
+import pytest
+
+from test_render import chromium_runs
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = (ROOT / "web/vault.js").read_text()
+
+
+def test_the_page_keeps_no_token_and_calls_only_the_picture_and_topic_routes():
+    assert "localStorage" not in PAGE and "sessionStorage" not in PAGE
+    assert set(re.findall(r"api\(token, [`']([^`'$]*)", PAGE)) == {"/pictures", "/topics"}
+
+
+def test_the_menu_opens_it_and_the_shell_caches_it():
+    assert "from './vault.js'" in (ROOT / "web/app.js").read_text() and "page.id === 'vault'" in (ROOT / "web/app.js").read_text()
+    assert "'/vault.js'" in (ROOT / "web/sw.js").read_text()
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def server():
+    handler = functools.partial(Quiet, directory=str(ROOT / "web"))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    if not chromium_runs():
+        pytest.skip("needs Playwright and its Chromium (CI has no browser)")
+    import os
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("APP_CHROMIUM") or None)
+        yield browser
+        browser.close()
+
+
+def pic(card_id, title, words, kind=None, family="ok", also=()):
+    return {"card_id": card_id, "title": title, "words": list(words), "also": list(also), "kind": kind, "family": family, "places": "w", "private": False, "origin": "folder"}
+
+
+def cards():
+    return [pic("a", "Evening Snow", ["winter", "snow"], "poster"), pic("b", "The Wave", ["sea"], "artwork", "ask"),
+            pic("c", "Mountain", ["winter"], "poster"), pic("d", "Stormy", ["storm"], None, "no")] + [pic(f"x{n}", f"Extra {n}", ["sea"], "artwork") for n in range(30)]
+
+
+def topics():
+    return [{"id": 1, "name": "Seasons", "colour": "tag-1", "position": 1, "tags": [{"id": 10, "name": "winter", "pictures": 2, "few": True}]},
+            {"id": 2, "name": "Weather", "colour": "tag-2", "position": 2, "tags": [{"id": 20, "name": "snow", "pictures": 1, "few": True}, {"id": 21, "name": "storm", "pictures": 1, "few": True}]},
+            {"id": 3, "name": "Nature", "colour": "tag-3", "position": 3, "tags": [{"id": 30, "name": "sea", "pictures": 31, "few": False}]},
+            {"id": 8, "name": "Family friendly", "colour": "tag-8", "position": 8, "tags": []}]
+
+
+class Api:
+    def __init__(self, rows):
+        self.rows, self.seen, self.refuse = rows, [], None
+
+    def handle(self, route):
+        request = route.request
+        tail = request.url.split("/api/v1")[1]
+        self.seen.append((request.method, tail, json.loads(request.post_data) if request.post_data else None))
+        if request.method == "GET" and tail == "/topics":
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"topics": topics()}))
+        if request.method == "GET":
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"pictures": self.rows}))
+        if self.refuse:
+            return route.fulfill(status=422, content_type="application/json", body=json.dumps({"detail": self.refuse}))
+        return route.fulfill(status=200, content_type="application/json", body=json.dumps({"changed": json.loads(request.post_data)["ids"]}))
+
+
+@pytest.fixture
+def show(browser, server):
+    pages = []
+
+    def make(rows=None, can_edit=True, width=1280):
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        pages.append(page)
+        api = Api(cards() if rows is None else rows)
+        page.route(re.compile(r".*/api/v1/(pictures|topics).*"), api.handle)
+        page.goto(f"{server}/vendor/README.md")
+        page.evaluate("""async (canEdit) => {
+            document.body.innerHTML = '<div id="root"></div>';
+            const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+            const {Vault} = await import('/vault.js');
+            render(html`<${Vault} token="tok" canEdit=${canEdit} />`, document.getElementById('root'));
+        }""", can_edit)
+        page.wait_for_selector("h1")
+        return page, api
+    yield make
+    for page in pages:
+        page.close()
+
+
+def test_counts_kinds_and_the_few_marker(show):
+    page, _ = show()
+    assert page.inner_text("small") == "34 pictures"
+    assert page.locator(".kindkey .chip").all_inner_texts() == ["Artwork · 31", "Poster · 2", "Photo · 0", "Drawing · 0", "No kind · 1"]
+    assert page.locator(".chip.few").all_inner_texts() == ["winter · 2 · Few", "snow · 1 · Few", "storm · 1 · Few"]
+    assert page.locator(".chip:has-text('sea · 31')").count() == 1 and page.locator("em").count() == 3
+    assert page.locator(".topic:has(h3:text-is('Family friendly')) .chip").all_inner_texts() == ["Yes · 32", "Check first · 1", "No · 1"]
+
+
+def test_filters_combine_and_clear(show):
+    page, _ = show()
+    page.click(".chip:has-text('winter ·')")
+    assert page.inner_text("section h2.first") == "2 pictures · Seasons › winter"
+    page.click(".kindkey .chip:has-text('Artwork')")
+    assert page.inner_text("section h2.first").startswith("0 pictures") and page.locator("text=No picture matches").count() == 1
+    page.click("button:text-is('Clear filters') >> nth=0")
+    assert page.inner_text("section h2.first") == "34 pictures"
+    page.click(".topic:has(h3:text-is('Family friendly')) .chip:has-text('No')")
+    assert page.locator("article h3").all_inner_texts() == ["Stormy"]
+
+
+def test_only_few_tags_and_show_more(show):
+    page, _ = show()
+    page.check("text=Only Few tags")
+    assert page.locator(".chip.tg:not(.few):not(.tg-8)").count() == 0
+    assert page.locator("article").count() == 24
+    page.click("button:text-is('Show more')")
+    assert page.locator("article").count() == 34 and page.locator("button:text-is('Show more')").count() == 0
+
+
+def test_bulk_edit_sends_one_patch_for_the_selected_pictures(show):
+    page, api = show()
+    assert page.locator("button:text-is('Change kind')").is_disabled()
+    page.check("article:has-text('Evening Snow') input")
+    page.check("article:has-text('Mountain') input")
+    assert page.inner_text(".bulk .muted") == "2 selected"
+    page.click("button:has-text('Add a tag')")
+    page.select_option("#vl-value", "sea")
+    page.click("button:text-is('Apply to 2')")
+    page.wait_for_timeout(200)
+    assert ("PATCH", "/pictures", {"ids": ["a", "c"], "add_tags": ["sea"]}) in api.seen
+    page.click("button:text-is('Change kind')")
+    page.select_option("#vl-value", "none")
+    page.click("button:text-is('Apply to 2')")
+    page.wait_for_timeout(200)
+    assert ("PATCH", "/pictures", {"ids": ["a", "c"], "kind": None}) in api.seen
+    page.click("button:text-is('Family friendly')")
+    page.select_option("#vl-value", "ask")
+    page.click("button:text-is('Apply to 2')")
+    page.wait_for_timeout(200)
+    assert ("PATCH", "/pictures", {"ids": ["a", "c"], "family": "ask"}) in api.seen
+
+
+def test_remove_a_tag_offers_only_tags_on_the_selected_pictures_and_a_refusal_shows_the_sentence(show):
+    page, api = show()
+    page.check("article:has-text('Evening Snow') input")
+    page.click("button:text-is('Remove a tag')")
+    assert page.locator("#vl-value option").all_inner_texts() == ["Choose", "snow", "winter"]
+    api.refuse = "card a would have no tag"
+    page.select_option("#vl-value", "winter")
+    page.click("button:text-is('Apply to 1')")
+    page.wait_for_selector("p.error")
+    assert "would have no tag" in page.inner_text("p.error")
+
+
+def test_family_sees_the_vault_without_bulk_controls(show):
+    page, _ = show(can_edit=False)
+    assert page.locator(".bulk, article input").count() == 0 and page.locator("article").count() == 24
+
+
+def test_an_empty_vault_says_so_and_offers_the_import(show):
+    page, _ = show(rows=[])
+    assert page.inner_text("h2.first") == "No pictures yet"
+    assert page.get_attribute("a:text-is('Import pictures')", "href") == "#/art/import"
+
+
+def test_the_page_fits_a_phone(show):
+    page, _ = show(width=390)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

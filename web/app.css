@@ -7,6 +7,9 @@ main { padding: calc(var(--tw-s-6) + var(--tw-safe-top)) var(--tw-s-6) calc(var(
 h1 { font-size: var(--tw-fs-h1); line-height: var(--tw-lh-h1); }
 nav, form { display: flex; gap: var(--tw-s-3); flex-wrap: wrap; }
 form { flex-direction: column; }
+form.inl { flex-direction: row; align-items: center; }  /* a one-line form: label, one field, buttons */
+.wb form.inl label.f { margin: 0; }
+.wb .ad-main form.inl select { width: auto; max-width: 100%; }
 button:not(.wb *), input, select { font: inherit; color: var(--tw-text); background: var(--tw-surface); border: var(--tw-focus-width) solid var(--tw-divider); border-radius: var(--tw-r-1); min-height: var(--tw-hit); padding: var(--tw-s-2) var(--tw-s-3); }
 button { cursor: pointer; }
 button[aria-current='page'] { color: var(--tw-accent-text); border-color: var(--tw-accent); }

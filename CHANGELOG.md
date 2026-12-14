@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Vault screen in the admin app (#271, AD02): filter by kind, tag and family friendly with counts and the Few marker, bulk add or remove a tag, change kind and family friendly, the empty state. No thumbnails yet.
 - Tags screen in the admin app (#268, AD49 and AD50): topics with their colour, tags with picture counts and the Few marker, rename, merge and remove, where remove asks first with the counts.
 - Topics and tags over the API (#267): list, add, rename, recolour, remove topics; add, rename or move, merge and remove tags, each rewriting the cards, plan screens and holds that name the tag in one step. Add-only.
 - Pictures over the API (#270): `GET /api/v1/pictures?tag=&kind=&review=`, `GET /api/v1/tags/counts` and the Admin-only `PATCH /api/v1/pictures` (add or remove tags, set or clear kind, set family, all or nothing). Add-only.
