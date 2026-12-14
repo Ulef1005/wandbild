@@ -17,9 +17,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload, vault
+from . import __version__, calendars, callers, cards, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -484,6 +484,57 @@ def remove_person(person_id: int) -> JSONResponse:
     """Remove a person: their callers are revoked and lose their `person_id`. 409 for the last Admin."""
     _people(people.remove, person_id)
     return JSONResponse({"removed": person_id}, headers=NO_STORE)
+
+
+class PicturesChange(BaseModel):
+    """`PATCH /api/v1/pictures`: the cards by id and what to change on all of them (only what is sent)."""
+    model_config = ConfigDict(extra="forbid")
+    ids: list[str | int] = Field(min_length=1, max_length=500)
+    add_tags: list[Annotated[str, Field(max_length=30)]] | None = Field(default=None, max_length=200)
+    remove_tags: list[Annotated[str, Field(max_length=30)]] | None = Field(default=None, max_length=200)
+    kind: str | None = None
+    family: str | None = None
+
+
+def _cards(call, *args, **kwargs):
+    try:
+        return call(*args, **kwargs)
+    except cards.CardsError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read or written") from None
+
+
+@app.get("/api/v1/pictures", dependencies=[Depends(caller)])
+def list_pictures(tag: str | None = None, kind: str | None = None, review: bool = False) -> JSONResponse:
+    """The vault's pictures that are not retired, by card id: with `tag` in their words, of `kind` (poster, artwork,
+    drawing or photo), and with `review=true` only those marked Check first. 422 for a kind that is not one of the four."""
+    return JSONResponse({"pictures": _cards(cards.listing, tag, kind, review)}, headers=NO_STORE)
+
+
+@app.get("/api/v1/tags/counts", dependencies=[Depends(caller)])
+def tag_counts() -> JSONResponse:
+    """Every tag with its topic and the number of pictures that carry it; `few` is true under 5 pictures."""
+    return JSONResponse({"tags": _cards(cards.counts)}, headers=NO_STORE)
+
+
+@app.patch("/api/v1/pictures", dependencies=[Depends(require_role("admin"))],
+           responses={404: {"description": "A card is not in the vault or is retired."},
+                      409: {"description": "The vault is busy or a card changed meanwhile: try again."}})
+def change_pictures(body: PicturesChange) -> JSONResponse:
+    """Change several pictures at once (Admin only): add or remove tags, set `kind` (null clears it) or `family`
+    (ok, ask or no). All or nothing: 404 for a card that is not in the vault or is retired, 422 for a tag that is not
+    in the word list or a value that is not allowed, 409 when the vault is busy. A picture the change would not alter
+    is left as it is and not listed in `changed`."""
+    changes = {key: value for key, value in body.model_dump(exclude_unset=True, exclude={"ids"}).items()
+               if key == "kind" or value is not None}  # null kind clears it; a null elsewhere is not a change
+
+    def run():
+        with closing(store.connect()) as connection:
+            found = cards.edit(body.ids, changes, connection)
+            connection.commit()
+            return found
+    return JSONResponse({"changed": _cards(run)}, headers=NO_STORE)
 
 
 class SecretValue(BaseModel):
