@@ -148,6 +148,20 @@
       "DisplayChange": {
         "additionalProperties": false,
         "properties": {
+          "kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kinds"
+          },
           "name": {
             "anyOf": [
               {
@@ -4487,7 +4501,7 @@
     },
     "/api/v1/selection/check": {
       "get": {
-        "description": "What the art selection picks for the coming `days` (1 to 14, default 7) from `start` (default today in Europe/Vienna)\nfor a display's plan (the first display's, or `?display=`'s): `{days: [{date, slot, day_type, rule, word, later,\npictures, pinned, none_left}], sample}` (#22). The slot is the art slot that is on longest that day (a screen with a template);\n`rule` is `{id, name}` of the first rule that matches, null when the screen's own `word` holds; `later` names the\nrules that also match but come after; `pictures` counts the pictures that fit; `pinned` is a pinned card id; `none_left` is null,\nor `{reason, words}` with `reason` one of `no_picture`, `not_family_friendly`, `not_a_poster`, `never_show`. A day with no art slot has `slot` null. Reads\nthe calendars as the preview does; writes nothing. 404 for a display that is not there.",
+        "description": "What the art selection picks for the coming `days` (1 to 14, default 7) from `start` (default today in Europe/Vienna)\nfor a display's plan (the first display's, or `?display=`'s): `{days: [{date, slot, day_type, rule, word, later,\npictures, pinned, none_left}], sample}` (#22). The slot is the art slot that is on longest that day (a screen with a template);\n`rule` is `{id, name}` of the first rule that matches, null when the screen's own `word` holds; `later` names the\nrules that also match but come after; `pictures` counts the pictures that fit; `pinned` is a pinned card id; `none_left` is null,\nor `{reason, words}` with `reason` one of `no_picture`, `not_family_friendly`, `not_a_poster`, `never_show`, `kind_limit` (the display's kinds leave nothing, #415). A day with no art slot has `slot` null. Reads\nthe calendars as the preview does; writes nothing. 404 for a display that is not there.",
         "operationId": "get_selection_check_api_v1_selection_check_get",
         "parameters": [
           {
@@ -4568,7 +4582,7 @@
     },
     "/api/v1/selection/matches": {
       "get": {
-        "description": "How many pictures a rule with these tags would pick from (#291, the edit panel's \"N pictures match\"): `{pictures}`.\n`words` are the tags to show (main tags; none: every picture counts), `never` the tags or card ids that are held back\n(main and other tags). Pictures that are not retired, are Family friendly and fit the whole screen count; it is the\ncount `GET /selection/check` makes for a rule, without its dates. Nothing is stored.",
+        "description": "How many pictures a rule with these tags would pick from (#291, the edit panel's \"N pictures match\"): `{pictures}`.\n`words` are the tags to show (main tags; none: every picture counts), `never` the tags or card ids that are held back\n(main and other tags). Pictures that are not retired, are Family friendly and fit the whole screen count; it is the\ncount `GET /selection/check` makes for a rule, without its dates. With `?display=` only the kinds that display may show count (#415). Nothing is stored.",
         "operationId": "get_selection_matches_api_v1_selection_matches_get",
         "parameters": [
           {
@@ -4597,6 +4611,24 @@
               "maxItems": 200,
               "title": "Never",
               "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "display",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483648,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Display"
             }
           }
         ],

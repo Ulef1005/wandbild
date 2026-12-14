@@ -310,7 +310,36 @@ def migration_10(connection: MigrationConnection) -> None:
     connection.execute("CREATE INDEX ai_usage_at ON ai_usage(at)")
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8, migration_9, migration_10]
+def migration_11(connection: MigrationConnection) -> None:
+    """The kinds a display may show (#415): a JSON list of card kinds on the display, like its refresh rate and apart from
+    its selection rules. Null means every kind, no limit. Nothing is copied."""
+    connection.execute("ALTER TABLE tvs ADD COLUMN kinds TEXT")
+
+
+def read_kinds(stored: object) -> list[str] | None:
+    """The kinds a display's stored `kinds` text limits it to, or None for no limit (nothing stored, all four kinds, or a value
+    that is not a list of known kinds, which is then no limit and never a crash)."""
+    from . import vault  # the one list of kinds; vault imports this module
+    try:
+        found = json.loads(stored) if isinstance(stored, str) and stored else None
+    except ValueError:
+        return None
+    if not isinstance(found, list) or not found or not all(isinstance(kind, str) and kind in vault.KINDS for kind in found) \
+            or set(found) == set(vault.KINDS):
+        return None
+    return [kind for kind in vault.KINDS if kind in found]
+
+
+def display_kinds(display_id: int | None, path: Path | None = None) -> list[str] | None:
+    """The kinds a display is limited to, or None for no limit (no display, no value: see `read_kinds`)."""
+    if display_id is None:
+        return None
+    with closing(connect(path)) as connection:
+        row = connection.execute("SELECT kinds FROM tvs WHERE id = ?", (display_id,)).fetchone()
+    return read_kinds(row[0]) if row else None
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8, migration_9, migration_10, migration_11]
 
 
 def migrate(path: Path | None = None) -> None:

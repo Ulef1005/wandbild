@@ -347,14 +347,17 @@ def vault_folder() -> Path:
     return Path(os.environ.get("APP_VAULT") or "~/wandbild-vault").expanduser()
 
 
-def fitting_cards(words: list[str], place: str, rows: dict, never: list[str] | None = None, day: date | None = None) -> dict:
+def fitting_cards(words: list[str], place: str, rows: dict, never: list[str] | None = None, day: date | None = None,
+                  kinds: list[str] | None = None) -> dict:
     """The stored rows `pick` may choose from: not retired, in the shape check_card wants, `family` ok, one of `words`
     in `words` (not `also`) and the place in `places`. `never` is a list of tag names or card ids that hold for `day`
     (the caller has already applied the rules' own dates): a card with such a tag (in `words` or `also`) or id is dropped. `day` is the
-    day those entries were chosen for; it changes nothing here."""
+    day those entries were chosen for; it changes nothing here. `kinds` (#415, a display's allowed kinds): only cards of
+    those kinds, so a card with no kind shows only when this is None (no limit)."""
     wanted, kept_out = set(words), {str(item) for item in never or ()}
     return {card_id: row for card_id, row in rows.items()
             if not row["retired_at"] and _whole(row["card"]) and row["card"]["family"] == "ok"
+            and (kinds is None or row["card"].get("kind") in kinds)
             and wanted & set(row["card"]["words"]) and place in set(row["card"]["places"])
             and str(card_id) not in kept_out and not kept_out & (set(row["card"]["words"]) | set(row["card"].get("also", [])))}
 
@@ -367,7 +370,7 @@ def _when(key: object) -> str:
 
 def pick(word: str, place: str, block: str, day: date, *, remember: bool = True, folder: Path | None = None,
          path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset(), never: list[str] | None = None,
-         period: str | None = None, owner: str | int | None = None) -> dict | None:
+         period: str | None = None, owner: str | int | None = None, kinds: list[str] | None = None) -> dict | None:
     """The picture for a block: an ok card, not retired, with the word in `words` (not `also`: those words are visible
     but not the subject, as the poster-cards instruction says) and the place in `places`. A block
     keeps its card for that word all day; on a new day it gets the fitting card shown longest ago (never shown first,
@@ -375,14 +378,14 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
     nothing else fits. None: no picture fits, and the block shows the word. remember=False (the preview) writes
     nothing. `never`: see `fitting_cards`. `period` (#293, the refresh rate) replaces the day as the key a card is kept
     for, so a new period gets a new card; the block id then also names its `owner` (the display), so displays that
-    share a screen each keep their own card. Without a period nothing differs from a daily display."""
+    share a screen each keep their own card. Without a period nothing differs from a daily display. `kinds`: see `fitting_cards`."""
     if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
         raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
     folder = Path(folder) if folder else vault_folder()
     with _shown_lock:
         shown = _shown()
         rows = store.vault_cards(path)
-        fitting = fitting_cards([word], place, rows, never, day)
+        fitting = fitting_cards([word], place, rows, never, day, kinds)
         today = period or day.isoformat()  # the key a card is kept for: the day, or the refresh period
         if period and owner is not None:
             block = f"{block}@{owner}"

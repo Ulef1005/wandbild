@@ -1491,6 +1491,7 @@ class DisplayChange(BaseModel):
     plan: str | None = None
     quiet_hours: str | None = None  # HH:MM-HH:MM; null clears the display's own window
     refresh: StrictInt | None = None  # 1, 3, 6 or 24 hours between pictures; null: the house's rate (#293)
+    kinds: list[str] | None = None  # the card kinds this display may show (#415); null or all four: no limit; an empty list is 422
 
 
 class OwnPlanIn(BaseModel):
@@ -1953,18 +1954,23 @@ def put_selection_rules(body: SelectionRules, display: int | None = Query(defaul
 
 
 @app.get("/api/v1/selection/matches", dependencies=[Depends(require_role("admin", "family"))])
-def get_selection_matches(words: list[str] = Query(default=[], max_length=200), never: list[str] = Query(default=[], max_length=200)) -> JSONResponse:
+def get_selection_matches(words: list[str] = Query(default=[], max_length=200), never: list[str] = Query(default=[], max_length=200),
+                          display: int | None = Query(default=None, ge=1, le=2**31)) -> JSONResponse:
     """How many pictures a rule with these tags would pick from (#291, the edit panel's "N pictures match"): `{pictures}`.
     `words` are the tags to show (main tags; none: every picture counts), `never` the tags or card ids that are held back
     (main and other tags). Pictures that are not retired, are Family friendly and fit the whole screen count; it is the
-    count `GET /selection/check` makes for a rule, without its dates. Nothing is stored."""
+    count `GET /selection/check` makes for a rule, without its dates. With `?display=` only the kinds that display may show count (#415). Nothing is stored."""
     try:
         rows = store.vault_cards()
     except (sqlite3.Error, OSError) as error:
         log.warning("selection matches: the vault could not be read: %s", type(error).__name__)
         raise HTTPException(status_code=503, detail="The pictures could not be read") from None
     wanted = list(words) or sorted({word for row in rows.values() for word in (row["card"].get("words") if isinstance(row["card"].get("words"), list) else []) if isinstance(word, str)})
-    return JSONResponse({"pictures": len(vault.fitting_cards(wanted, "f", rows, list(never)))}, headers=NO_STORE)
+    try:
+        kinds = store.display_kinds(display)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    return JSONResponse({"pictures": len(vault.fitting_cards(wanted, "f", rows, list(never), kinds=kinds))}, headers=NO_STORE)
 
 
 @app.get("/api/v1/selection/check", dependencies=[Depends(require_role("admin", "family"))])
@@ -1975,7 +1981,7 @@ def get_selection_check(days: int = Query(default=7, ge=1, le=14), display: int 
     pictures, pinned, none_left}], sample}` (#22). The slot is the art slot that is on longest that day (a screen with a template);
     `rule` is `{id, name}` of the first rule that matches, null when the screen's own `word` holds; `later` names the
     rules that also match but come after; `pictures` counts the pictures that fit; `pinned` is a pinned card id; `none_left` is null,
-    or `{reason, words}` with `reason` one of `no_picture`, `not_family_friendly`, `not_a_poster`, `never_show`. A day with no art slot has `slot` null. Reads
+    or `{reason, words}` with `reason` one of `no_picture`, `not_family_friendly`, `not_a_poster`, `never_show`, `kind_limit` (the display's kinds leave nothing, #415). A day with no art slot has `slot` null. Reads
     the calendars as the preview does; writes nothing. 404 for a display that is not there."""
     first = start or datetime.now(playlist.TZ).date()
     if not datetime.now(playlist.TZ).date() - timedelta(days=366) <= first <= datetime.now(playlist.TZ).date() + timedelta(days=366):
