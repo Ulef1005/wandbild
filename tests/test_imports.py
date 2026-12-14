@@ -316,3 +316,23 @@ def test_the_result_counts_match_the_cards_the_import_made(home):
     again = start(("d.jpg", jpeg((5, 5, 5))))
     assert imports.run(again, transport=Provider(family="ok"), now=NOW)["to_review"] == 0
     assert imports.status(again)["with_mat"] == 1
+
+
+def test_a_drawing_goes_to_art_review_even_when_it_is_family_friendly(home):
+    job = imports.begin("upload", now=NOW)
+    imports.set_kind(job, "drawing")
+    imports.stage(job, "a.jpg", jpeg())
+    done = imports.run(job, transport=Provider(family="ok"), now=NOW)
+    assert store.vault_cards()[done["items"][0]["card_id"]]["card"]["review"] == "needs" and done["to_review"] == 1
+
+
+def test_a_retired_card_is_not_counted_and_a_damaged_kind_file_falls_back_to_the_tagger(home):
+    job = start(("a.jpg", jpeg((1, 1, 1))), ("b.jpg", jpeg((2, 2, 2))))
+    (store.state_dir() / "imports" / str(job) / "kind").write_bytes(b"\xff\xfe")
+    done = imports.run(job, transport=Provider(), now=NOW)
+    assert done["state"] == "done" and done["to_review"] == 2
+    retired = done["items"][0]["card_id"]
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE vault_cards SET retired_at = ? WHERE card_id = ?", (NOW.isoformat(), retired))
+    after = imports.status(job)
+    assert after["to_review"] == 1 and after["with_mat"] == 1

@@ -187,13 +187,18 @@ def set_kind(import_id: int, kind: str, *, state: Path | None = None) -> None:
         raise Refused("the kind is poster, artwork, drawing or photo")
     place = _home(import_id, state)
     place.mkdir(parents=True, exist_ok=True, mode=0o700)
-    (place / "kind").write_text(kind)
+    part = place / "kind.part"
+    with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
+        handle.write(kind)
+        handle.flush()
+        os.fsync(handle.fileno())
+    part.replace(place / "kind")  # whole or not there: never half written
 
 
 def _kind(import_id: int, state: Path | None) -> str | None:
     try:
         found = (_home(import_id, state) / "kind").read_text().strip()
-    except OSError:
+    except (OSError, ValueError):  # missing, or not text: the tagger proposes
         return None
     return found if found in KINDS else None
 
@@ -390,10 +395,12 @@ def status(import_id: int, *, path: Path | None = None) -> dict | None:
 def _results(card_ids: list[str], path: Path | None) -> tuple[int, int]:
     """Of the cards this import made: how many have a mat colour, and how many wait in Art review (`review: needs`)."""
     with_mat = to_review = 0
+    if not card_ids:
+        return 0, 0
     with closing(store.connect(path)) as connection:
         for start in range(0, len(card_ids), 500):
             chunk = card_ids[start:start + 500]
-            rows = connection.execute("SELECT card FROM vault_cards WHERE card_id IN (%s)" % ",".join("?" * len(chunk)), chunk).fetchall()
+            rows = connection.execute("SELECT card FROM vault_cards WHERE retired_at IS NULL AND card_id IN (%s)" % ",".join("?" * len(chunk)), chunk).fetchall()
             for (text,) in rows:
                 card = store._card(text)
                 with_mat += bool(isinstance(card.get("framing"), dict) and card["framing"].get("mat_colour"))
@@ -467,7 +474,8 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         words = tagging.known_words(path)
     _set(import_id, "running", None, path, now)
     place = _home(import_id, state)
-    given = {"kind": _kind(import_id, state)} if _kind(import_id, state) else {}  # wins over what the tagger proposes
+    chosen = _kind(import_id, state)
+    given = {"kind": chosen} if chosen else {}  # wins over what the tagger proposes
     for item, name, was in todo:
         files = sorted(place.glob(f"{item}.*"))
         if not files:
@@ -482,7 +490,8 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             def record(usage):
                 ai.record(clock, usage["tokens_in"], usage["tokens_out"], usage["cost"], import_id, path)
             found = tagging.propose(_read(file), cfg, words, transport=transport, record=record)
-            found["review"] = "done" if found.get("family") == "ok" else "needs"
+            drawing = (chosen or found.get("kind")) == "drawing"  # Art review asks who drew it, so a drawing is never straight "done"
+            found["review"] = "done" if found.get("family") == "ok" and not drawing else "needs"
             found.setdefault("title", _title(shown))  # the provider's title when it gave one, else the name it came with
             return found
         try:
