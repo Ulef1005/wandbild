@@ -71,6 +71,29 @@
         "title": "AiLimits",
         "type": "object"
       },
+      "ArtImport": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "id"
+        ],
+        "title": "ArtImport",
+        "type": "object"
+      },
       "CalendarTest": {
         "additionalProperties": false,
         "properties": {
@@ -1018,6 +1041,105 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/art-search": {
+      "get": {
+        "description": "Searches an art source (#300; `source=commons`, Wikimedia Commons) for pictures Wandbild may take: `{source, q, results}`,\neach result with its `id`, `title`, `author`, `credit`, `licence`, `source`, size and `thumb`, and `vault`: the id of the card\nthat already holds it, else null. A search text, a `Category:` or a `File:` title. A request goes out only when this is\ncalled: nothing is searched or fetched by itself.",
+        "operationId": "art_search_api_v1_art_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "no such art source, or nothing to search for"
+          },
+          "429": {
+            "description": "the source asks us to wait"
+          },
+          "502": {
+            "description": "the source cannot be reached"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Art Search"
+      }
+    },
+    "/api/v1/art-search/import": {
+      "post": {
+        "description": "Imports one picture of an art source (#300): the picture is downloaded and a normal import job is queued for it, so the AI\ntagging, the monthly cap, pause and resume and the progress list work as for an upload. 202 with the import (`source` is the\nart source's name); the card keeps the title, author, source, licence and credit and is `family: ask` until reviewed. A\npicture the vault holds already (by its source) is 200 `{card_id, added: false, skipped: duplicate}` with no download; the same\nbytes under another id end as a skipped item of the import.",
+        "operationId": "art_import_api_v1_art_search_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "the vault already holds this picture: `{card_id, added: false, skipped: duplicate}`, nothing downloaded"
+          },
+          "202": {
+            "description": "the picture is downloaded and queued as an import (source: the art source): the import, as `GET /api/v1/imports/{id}` shows it"
+          },
+          "422": {
+            "description": "a licence or an author the source does not allow, or a picture the vault cannot take"
+          },
+          "429": {
+            "description": "the source asks us to wait"
+          },
+          "502": {
+            "description": "the source cannot be reached"
+          },
+          "503": {
+            "description": "the store cannot be written"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Art Import"
+      }
+    },
     "/api/v1/art-settings": {
       "get": {
         "description": "How a picture hangs on the TV, the house's (#23): `{settings: {wall, frame, frame_colour, shadow_box, art_full,\nlabel}, own: false}`, the defaults while none are saved.",

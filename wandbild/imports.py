@@ -318,6 +318,35 @@ def stage(import_id: int, name: str, data: bytes, *, state: Path | None = None, 
     return [_stage_one(import_id, base, data, place, path)]
 
 
+FIELDS = ".fields"  # beside a staged picture: the card fields its source already knows (#300), read when the item runs
+
+
+def stage_with_fields(import_id: int, name: str, data: bytes, fields: dict, *, state: Path | None = None, path: Path | None = None) -> list[int]:
+    """`stage` for one picture whose source knows card fields (title, artist, source, licence, credit): they are kept beside it
+    and pre-fill its card when the import runs, so the tagging, the cap and the progress work as for an upload. A field that is
+    not one a caller may pre-fill is `Refused`."""
+    unknown = sorted(set(fields) - set(GIVEN))
+    if unknown:
+        raise Refused(f"not a card field to pre-fill: {', '.join(unknown)}")
+    found = stage(import_id, name, data, state=state, path=path)
+    place = _home(import_id, state)
+    for item in found:
+        if any(file.suffix != FIELDS for file in place.glob(f"{item}.*")):  # an item that failed has no file
+            descriptor = os.open(place / f"{item}{FIELDS}", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as out:
+                json.dump(fields, out)
+    return found
+
+
+def _fields(place: Path, item: int) -> dict:
+    """The card fields staged beside an item, or none: only names a caller may pre-fill are taken."""
+    try:
+        found = json.loads((place / f"{item}{FIELDS}").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {key: value for key, value in found.items() if key in GIVEN} if isinstance(found, dict) else {}
+
+
 def _stage_one(import_id: int, name: str, data: bytes, place: Path, path: Path | None) -> int:
     if len(data) > upload.MAX_BYTES:
         return _item(import_id, name, "bigger than 20 MB", path)
@@ -477,7 +506,7 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
     chosen = _kind(import_id, state)
     given = {"kind": chosen} if chosen else {}  # wins over what the tagger proposes
     for item, name, was in todo:
-        files = sorted(place.glob(f"{item}.*"))
+        files = sorted(file for file in place.glob(f"{item}.*") if file.suffix != FIELDS)
         if not files:
             _mark(item, "failed", path, error="the picture file is missing")
             continue
@@ -495,7 +524,7 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             found.setdefault("title", _title(shown))  # the provider's title when it gave one, else the name it came with
             return found
         try:
-            result = add_picture(files[0], given, state=state, path=path, tag=tag, now=now)
+            result = add_picture(files[0], {**_fields(place, item), **given}, state=state, path=path, tag=tag, now=now)
         except tagging.CapReached:
             _mark(item, "waiting", path)
             _set(import_id, "paused", "cap", path, now)
