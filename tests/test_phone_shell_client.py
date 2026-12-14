@@ -27,9 +27,9 @@ class WithDesign(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         path = path.split("?")[0]
-        if path.startswith("/design/"):
-            return str(ROOT / path.lstrip("/"))
-        return str(ROOT / "web" / path.lstrip("/"))
+        base = ROOT if path.startswith("/design/") else ROOT / "web"
+        found = (base / path.lstrip("/")).resolve()
+        return str(found) if found.is_relative_to(ROOT.resolve()) else str(ROOT / "web" / "missing")
 
 
 @pytest.fixture(scope="module")
@@ -44,14 +44,15 @@ def design_server():
 def phone(browser, design_server):  # noqa: F811
     contexts = []
 
-    def make(scheme="light", width=390, **api_args):
+    def make(scheme="light", width=390, wait=True, **api_args):
         context = browser.new_context(service_workers="block", viewport={"width": width, "height": 844}, color_scheme=scheme)
         contexts.append(context)
         context.add_init_script(f"localStorage.setItem('wandbild-token', '{TOKEN}')")
         page = context.new_page()
         api = Api(page, **api_args)
         page.goto(design_server + "/")
-        page.wait_for_selector(".ad-top")
+        if wait:
+            page.wait_for_selector(".ad-top")
         return page, api
     yield make
     for context in contexts:
@@ -126,3 +127,17 @@ def test_the_week_strip_has_equal_boxes_and_the_display_label_has_a_gap(show, de
         page.screenshot(path=f"{os.environ['APP_SHOTS']}/plan-{scheme}.png")
     label, select = page.locator("label[for=disp]").bounding_box(), page.locator("#disp").bounding_box()
     assert select["x"] - (label["x"] + label["width"]) >= 4
+
+
+def test_a_server_error_after_an_outage_shows_the_notice_not_the_offline_page(phone):
+    page, api = phone(health="down", wait=False)
+    page.wait_for_selector("text=Wandbild can't be reached")
+    api.health = 500
+    page.click("button:text-is(\"Try again\")")
+    page.wait_for_selector(".note.err")
+    assert "Wandbild answers with an error." in page.inner_text(".note.err") and page.locator(".ad-top").count() == 1
+
+
+def test_the_marks_are_in_the_shell_cache():
+    sw = (ROOT / "web/sw.js").read_text()
+    assert "'/design/logo/mark.svg'" in sw and "'/design/logo/mark-on-dark.svg'" in sw

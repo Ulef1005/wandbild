@@ -40,9 +40,9 @@ function Menu({ groups, hash, name, role, onSignOut }) {
       aria-current=${item === group ? 'true' : undefined}>${item.label}</a>`)}</nav>
     <span class="ad-logo"><img class="on-light" src="/design/logo/lockup.svg" alt="Wandbild" /><img class="on-dark" src="/design/logo/lockup-on-dark.svg" alt="Wandbild" /></span>
     <button class="ad-acct" onClick=${onSignOut}>${name ? name + ' · ' : ''}${role === 'family' ? 'Family · ' : ''}Sign out</button>
-    <button class="ad-me" aria-label=${name ? `Account: ${name}` : 'Account'} aria-expanded=${open ? 'true' : 'false'}
+    <button class="ad-me" aria-label=${name ? `Account: ${name}` : 'Account'} aria-expanded=${open ? 'true' : 'false'} aria-controls="account-panel"
       onClick=${() => setOpen(!open)}><span>${name ? name.trim().charAt(0).toUpperCase() : '·'}</span></button>
-    ${open && html`<div class="ad-mepanel">${name && html`<b>${name}</b>`}<span class="muted">${role === 'family' ? 'Family' : 'Admin'}</span>
+    ${open && html`<div class="ad-mepanel" id="account-panel">${name && html`<b>${name}</b>`}${role && html`<span class="muted">${role === 'family' ? 'Family' : 'Admin'}</span>`}
       <button class="btn" onClick=${onSignOut}>Sign out</button></div>`}
   </header>
   <nav class="ad-sub" aria-label=${group.label}>${group.pages.map(item => html`<a class="ad-link" href=${route(group, item)}
@@ -69,7 +69,7 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
   if (group.id === 'setup' && page.id === 'start') return html`<${Start} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'setup' && page.id === 'displays') return html`<${Displays} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'setup' && page.id === 'api-access') return html`<${ApiAccess} token=${token} me=${name} />`;
-  return html`<section aria-label=${page.label}><h2>${page.label}</h2><p class="placeholder">Not built yet.</p></section>`;
+  return html`<section aria-label=${page.label}><div class="ad-h"><h1>${page.label}</h1></div><p class="placeholder">Not built yet.</p></section>`;
 }
 
 function App() {
@@ -100,7 +100,7 @@ function App() {
           headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal,
         });
         if (response.status === 401) { signOut('revoked'); return; }
-        if (!response.ok) { setServerError(true); return; }  // a server answer is not "out of reach"
+        if (!response.ok) { setServerError(true); setUnreachable(false); return; }  // a server answer is not "out of reach"
         const data = await response.json();
         setVersion(data.version); setServerError(false); setError(''); setUnreachable(false);
       } catch (_) {
@@ -156,11 +156,11 @@ function App() {
 
   function signOut(why = '') {
     forget(tokenKey); setToken(''); setVersion('—'); setRole(''); setName(''); setPersonId(null);
-    setProblem(why); setUnreachable(false);
+    setProblem(why); setUnreachable(false); setServerError(false);
   }
   function enter(value) {
     const stored = save(tokenKey, value);
-    setToken(value); setProblem(''); setError('');
+    setToken(value); setProblem(''); setError(''); setServerError(false);
     setNotice(stored ? '' : 'Browser storage is unavailable; the token lasts for this session.');
   }
   function chooseTheme(event) {
