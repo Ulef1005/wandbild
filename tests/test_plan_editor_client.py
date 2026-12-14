@@ -626,6 +626,17 @@ def test_the_open_slot_names_its_display_day_and_time_and_links_to_preview(show)
     assert line.locator("a.link:text-is('Open in Preview')").get_attribute("href") == "#/plan/preview/1/2026-12-14"
 
 
+def test_the_open_slot_line_writes_a_far_day_with_its_month_and_today_and_tomorrow_as_words(show):
+    page, _ = show()
+    page.wait_for_selector("table.sp td img")
+    words = page.evaluate("""async () => {
+        const {dayWords} = await import('/plan-editor.js');
+        const day = n => new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Vienna'}).format(new Date(Date.now() + n * 86400000));
+        return [dayWords(day(0)), dayWords(day(1)), dayWords('2030-01-18'), dayWords('2030-12-02')];
+    }""")
+    assert words == ["today", "tomorrow", "Fri 18 Jan", "Mon 2 Dec"]
+
+
 def test_a_slot_the_editor_reads_differently_says_not_saved_only_after_a_change(show):
     page, _ = show(api_form=True)
     page.wait_for_selector("table.sp td img")

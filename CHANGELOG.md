@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Art search routes (#300, slice 2 of #85): `GET /api/v1/art-search?source=commons&q=` lists an art source's pictures, each marked with the card that already holds it; `POST /api/v1/art-search/import` downloads one and queues a normal import job for it, with its title, author, source, licence and credit pre-filled. Nothing is searched or fetched by itself.
+- Slot plan: the line under the open slot writes a day other than today or tomorrow with its month ("Hallway, Fri 18 Dec at 06:00."); the week row keeps "Fri 18.".
 - Slot plan: the open slot names its display, day and time and offers Open in Preview (which opens that display and day); an Evening cell without a day reads "No Free day right before Public holiday in the next 14 days."; a slot opened and left alone never says "Not saved" (#405).
 - Vault: a tag on a picture card is a 44 px button that sets or clears that tag as the tag filter, focus goes to the line with the number of pictures, and the picture opens the Picture page like the title. Art review keeps its plain labels (#398).
 - Slot plan: every cell with a template shows a preview of the next day of its day type (loaded when the cell comes near the viewport, three at a time), says "Not saved" while it differs from the saved plan, and has "Try again" when its preview fails; Art only and TV off ask for nothing. On a phone the table gives way to a day type chooser and one card per slot with the form under its card (#396, #397).
