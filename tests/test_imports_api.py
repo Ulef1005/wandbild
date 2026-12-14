@@ -108,3 +108,39 @@ def test_the_worker_runs_every_queued_import_once_and_ends(tmp_path, monkeypatch
     imports._worker.join(timeout=60)
     assert len(seen) == 2 and imports.status(first)["state"] == "done" and imports.status(second)["state"] == "done"
     assert imports._worker is None
+
+
+def test_an_import_still_being_staged_is_left_alone_by_the_worker_and_swept_at_boot(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "w.db"))
+    (tmp_path / "state").mkdir()
+    store.migrate()
+    job = imports.begin("upload", staging=True)
+    imports.stage(job, "a.jpg", jpeg())
+    seen = []
+    imports.kick(transport=lambda *a: seen.append(a))
+    imports._worker and imports._worker.join(timeout=30)
+    assert not seen and imports.status(job)["state"] == "paused" and imports.status(job)["pause_reason"] == "staging"
+    imports.sweep_staging()
+    assert imports.status(job) is None and not (tmp_path / "state" / "imports" / str(job)).exists()
+
+
+def test_a_huge_import_id_is_404_not_500(client):
+    assert client.get("/api/v1/imports/9223372036854775808", headers=ADMIN).status_code == 404
+
+
+def test_a_crash_in_the_job_fails_that_import_and_removes_its_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "w.db"))
+    (tmp_path / "state").mkdir()
+    store.migrate()
+    job = imports.begin("upload")
+    imports.stage(job, "a.jpg", jpeg())
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("store went away")
+    monkeypatch.setattr(imports, "run", boom)
+    imports.kick()
+    imports._worker and imports._worker.join(timeout=30)
+    found = imports.status(job)
+    assert found["state"] == "failed" and found["counts"]["failed"] == 1 and not (tmp_path / "state" / "imports" / str(job)).exists()

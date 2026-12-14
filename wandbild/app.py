@@ -80,6 +80,7 @@ async def lifespan(app: FastAPI):
     try:
         notifier = start_notice(app, runner)
         machine = app.state.engine = start_engine(app)
+        await asyncio.to_thread(imports.sweep_staging)  # an upload a restart cut off is forgotten
         imports.kick()  # an import a restart cut short goes on
         yield
     finally:
@@ -1201,6 +1202,7 @@ async def show_picture(tv_id: int, request: Request, hold: str | None = None) ->
 
 
 IMPORT_BYTES = 200 * 1024 * 1024  # one upload: a zip of pictures, kept whole in memory while it is unpacked
+_import_one_at_a_time = asyncio.Lock()
 
 
 @app.post("/api/v1/imports", status_code=202, dependencies=[Depends(require_role("admin"))],
@@ -1219,28 +1221,32 @@ async def create_import(request: Request, name: str = "picture") -> JSONResponse
         declared = 0
     if declared > IMPORT_BYTES:
         raise HTTPException(status_code=413, detail="The upload is bigger than 200 MB")
-    raw = bytearray()
-    async for chunk in request.stream():  # stopped at the cap: the rest is never read
-        raw += chunk
-        if len(raw) > IMPORT_BYTES:
-            raise HTTPException(status_code=413, detail="The upload is bigger than 200 MB")
-    if not raw:
-        raise HTTPException(status_code=422, detail="Send a picture or a zip as the body")
-    try:
-        found = await asyncio.to_thread(_start_import, bytes(raw), name)
-    except imports.Refused as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
-    except (sqlite3.Error, OSError) as error:
-        log.warning("import: %s", type(error).__name__)
-        raise HTTPException(status_code=503, detail="The import could not be stored") from None
+    async with _import_one_at_a_time:  # one body in memory at a time: the others wait their turn
+        raw = bytearray()
+        async for chunk in request.stream():  # stopped at the cap: the rest is never read
+            raw += chunk
+            if len(raw) > IMPORT_BYTES:
+                raise HTTPException(status_code=413, detail="The upload is bigger than 200 MB")
+        if not raw:
+            raise HTTPException(status_code=422, detail="Send a picture or a zip as the body")
+        try:
+            found = await asyncio.to_thread(_start_import, raw, name)
+        except imports.Refused as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except (sqlite3.Error, OSError) as error:
+            log.warning("import: %s", type(error).__name__)
+            raise HTTPException(status_code=503, detail="The import could not be stored") from None
+        finally:
+            del raw
     imports.kick()
     return JSONResponse(found, status_code=202, headers=NO_STORE)
 
 
 def _start_import(data: bytes, name: str) -> dict:
-    job = imports.begin("zip" if data[:4] in (b"PK\x03\x04", b"PK\x05\x06") else "upload")
+    job = imports.begin("zip" if data[:4] in (b"PK\x03\x04", b"PK\x05\x06") else "upload", staging=True)  # the worker leaves it alone
     try:
         imports.stage(job, name if name.isprintable() else "picture", data)
+        imports.queue(job)
     except Exception:
         imports.discard(job)  # nothing half-staged is left to be run
         raise
@@ -1256,6 +1262,8 @@ def get_import(import_id: int) -> JSONResponse:
     `error` and, once it has a card, `card_id`. Poll it for progress."""
     try:
         found = imports.status(import_id)
+    except OverflowError:  # an id no import can have
+        found = None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
     if found is None:
