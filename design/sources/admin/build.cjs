@@ -149,15 +149,16 @@ ${bad ? `<div class="note err" style="margin-bottom:var(--tw-s-4)"><p><b>Home As
 
 // ---------- AD02 Vault
 const KINDS = [['Artwork', 96], ['Poster', 152], ['Photo', 0], ['Drawing', 0]];
-const FILTERS = [['Seasons', [['Spring', 31], ['Summer', 44], ['Autumn', 28], ['Winter', 52]]], ['Weather', [['Sun', 22], ['Clouds', 18], ['Rain', 14], ['Snow', 39], ['Storm', 6], ['Fog', 4]]],
+const FILTERS = [['Seasons', [['Spring', 31], ['Summer', 44], ['Autumn', 28], ['Winter', 52]]], ['Weather', [['Sun', 22], ['Clouds', 18], ['Rain', 14], ['Snow', 39], ['Storm', 6], ['Fog', 10, 2]]],
   ['Nature', [['Mountains', 41], ['Sea', 27], ['Flowers', 19], ['Forest', 23]]], ['Doing', [['Skiing', 12], ['Surfing', 9], ['Hiking', 7], ['Cycling', 3]]],
   ['Family', [['Birthday', 5], ['Christmas', 14], ['Easter', 4], ['Halloween', 6]]], ['Style', [['Woodblock', 61], ['Illustration', 88], ['Photo', 37], ['Abstract', 12], ['Text', 9], ['Map', 3]]],
   ['Family friendly', [['Yes', 236], ['Check first', 9], ['No', 3]]]];
+// Few counts main tags only (a third number in FILTERS; without one every picture has it as a main tag), because rules pick by main tags
 const few = (n, t) => n < 5 && t !== 'Family friendly';
 const vault = () => `${menu('Vault')}<main class="ad-main"><div class="ad-h"><h1>Vault</h1><small>248 pictures</small></div>
 <div class="vault"><aside><h2 class="first">Kind</h2><div class="kindkey">${KINDS.map(([k, n]) => `<button class="chip k-${k.toLowerCase()}">${k} · ${n}</button>`).join('')}</div><p class="muted" style="margin-top:var(--tw-s-1)">Photo: family photos from Immich. Drawing: the children's drawings.</p>
-<h2>Filter by tag</h2><p class="muted">The number is how many pictures have the tag. <b>Few</b> marks a tag with fewer than 5: rules that use it soon repeat a picture.</p>
-${FILTERS.map(([t, xs]) => `<div class="topic"><h3>${t}</h3><div class="chips">${xs.map(([n, c]) => `<button class="chip tg tg-${TOPIC[t]}${few(c, t) ? ' few' : ''}" aria-pressed="${n === 'Winter'}">${n} · ${c}${few(c, t) ? ' · <em>Few</em>' : ''}</button>`).join('')}</div></div>`).join('')}
+<h2>Filter by tag</h2><p class="muted">The number is how many pictures have the tag. <b>Few</b> marks a tag that is a main tag on fewer than 5 pictures: rules that use it soon repeat a picture.</p>
+${FILTERS.map(([t, xs]) => `<div class="topic"><h3>${t}</h3><div class="chips">${xs.map(([n, c, m = c]) => `<button class="chip tg tg-${TOPIC[t]}${few(m, t) ? ' few' : ''}" aria-pressed="${n === 'Winter'}">${few(m, t) ? `<span>${n} · ${c} · <em>Few${m < c ? `: ${m} main` : ''}</em></span>` : `${n} · ${c}`}</button>`).join('')}</div></div>`).join('')}
 <label class="chk"><input type="checkbox"> Only Few tags</label></aside>
 <section><div class="ad-h" style="margin-bottom:0"><h2 class="first">52 pictures · Seasons › Winter</h2><button class="btn sm">Clear filters</button></div>
 <div class="bulk"><span class="muted">2 selected</span><button class="btn sm">${ic('add')}Add a main tag</button><button class="btn sm">Remove a tag</button><button class="btn sm">Change kind</button><button class="btn sm">Family friendly</button></div>
