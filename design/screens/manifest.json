@@ -1151,6 +1151,23 @@
       "built": false
     },
     {
+      "id": "AD59",
+      "folder": "72-admin-import-cap",
+      "screen": "Admin app: Art import",
+      "state": "the monthly cap is reached: tagging is paused",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-13",
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",

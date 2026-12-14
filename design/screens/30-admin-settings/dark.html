@@ -12,6 +12,7 @@
 <label class="f">Provider</label><div class="range" role="group" aria-label="Provider"><button aria-pressed="true">Anthropic</button><button aria-pressed="false">OpenRouter</button><button aria-pressed="false">On the device</button></div>
 <label class="f" for="m">Model</label><select id="m"><option>Claude Sonnet 5.5</option><option>Claude Haiku 5.5</option><option>Claude Opus 5.5</option></select>
 <p class="muted" style="margin-top:var(--tw-s-2)">Key: ANTHROPIC_API_KEY from Secrets.</p>
+<label class="f" for="cap">Monthly cap (EUR)</label><input type="text" id="cap" value="5" inputmode="decimal" style="max-width:8rem"><p class="muted">Default 5 EUR. At the cap, tagging pauses until next month or until you raise it.</p>
 <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Test the connection</button></div></section>
-<section><h2 class="first">Where the pictures go</h2><p>With Anthropic or OpenRouter, each new picture is sent to that provider to be tagged.</p><p class="muted" style="margin-top:var(--tw-s-2)">On the device: no picture leaves the house. It needs a Mac running the Wandbild helper.</p></section></div>
+<section><h2 class="first">Where the pictures go</h2><p>With Anthropic or OpenRouter, one 1024 px copy of each picture, EXIF removed, goes to the provider named here. Private cards are included.</p><p class="muted" style="margin-top:var(--tw-s-2)">On the device: no picture leaves the house. It needs a Mac running the Wandbild helper.</p></section></div>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button></div></main></body></html>

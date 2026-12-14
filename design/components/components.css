@@ -8,6 +8,8 @@
 .wb img{display:block;width:100%}.wb ul{list-style:none}.wb button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left;border-radius:0}
 .wb h1{font-size:var(--tw-fs-h1);line-height:var(--tw-lh-h1);font-weight:800;letter-spacing:-.02em}
 .wall-early{--w:var(--wb-early);--on:var(--wb-on-early)}.wall-day{--w:var(--wb-day);--on:var(--wb-on-day)}.wall-afternoon{--w:var(--wb-afternoon);--on:var(--wb-on-afternoon)}.wall-evening{--w:var(--wb-evening);--on:var(--wb-on-evening)}.wall-night{--w:var(--wb-night);--on:var(--wb-on-night)}
+/* Art-settings walls (#23): paint, not tokens (S7). White is the school-morning wall; Warm grey is its quiet alternative. */
+.wall-white{--w:#FFFFFF;--on:#1A1A1A}.wall-warm-grey{--w:#E4E0DA;--on:#1A1A1A}
 [class*=wall-]{background:var(--w)!important;color:var(--on)!important;--tw-focus-color:var(--on)}
 /* CO01 page header, CO02 range switch */
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--tw-s-3);padding:var(--tw-s-3) var(--tw-gutter)}
