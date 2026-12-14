@@ -70,19 +70,25 @@ def day_type(sample: dict, day: date, lookup: daytype.Lookup | None = None) -> s
     return daytype.house(_lookup(sample, lookup)(day))
 
 
-def _screen(sample: dict, slot: str, day: date, lookup: daytype.Lookup | None = None) -> dict:
+def _screen(sample: dict, slot: str, day: date, lookup: daytype.Lookup | None = None, why: bool = False) -> dict:
     """The screen of `slot` on `day`; a map picks by the next day's day type (the Evening rule). A day type the
-    plan has no column or map entry for shows the Free day's."""
+    plan has no column or map entry for shows the Free day's. With `why`, the entry also says in one sentence which
+    day type (and, for a map, which next day's type) chose the screen."""
     lookup = _lookup(sample, lookup)
     kind_of_day = day_type(sample, day, lookup)
     screen_id = column_of(sample, kind_of_day)[slot]
+    following = None
     if isinstance(screen_id, dict):
         following = day_type(sample, day + timedelta(days=1), lookup)
         screen_id = screen_id[following] if following in screen_id else screen_id[daytype.FREE_DAY]
     screen = sample["screens"][screen_id]
-    return {"screen": screen_id, "kind": screen["kind"], "title": screen["title"], "sources": screen["sources"],
-            "picture": screen["picture"], "html": screen.get("html"),
-            "template": screen.get("template"), "blocks": screen.get("blocks"), "word": screen.get("word"), "day_type": kind_of_day, "children": lookup(day)}
+    entry = {"screen": screen_id, "kind": screen["kind"], "title": screen["title"], "sources": screen["sources"],
+             "picture": screen["picture"], "html": screen.get("html"),
+             "template": screen.get("template"), "blocks": screen.get("blocks"), "word": screen.get("word"), "day_type": kind_of_day, "children": lookup(day)}
+    if why:
+        entry["why"] = (f"Tomorrow is a {following}, so the {slot} shows {screen['title']}." if following
+                        else f"{kind_of_day}: the {slot} shows {screen['title']}.")
+    return entry
 
 
 def showing(sample: dict, at: datetime, lookup: daytype.Lookup | None = None) -> dict:
@@ -113,6 +119,26 @@ def timeline(sample: dict, at: datetime, hours: int, lookup: daytype.Lookup | No
             **_screen(sample, slot, start.date(), lookup),
             "now": not entries,
         })
+    return entries
+
+
+def day(sample: dict, on: date, lookup: daytype.Lookup | None = None, windows=None, hold=None) -> list[dict]:
+    """The slots that start on `on`, in order (#15): a slot belongs to the day it starts on, so Sunday's Night is
+    listed under Sunday although it ends on Monday. Each entry is a `timeline` entry (without `now`) plus `why` (the
+    sentence that names the day type, and for the Evening tomorrow's) and `gate` (None, or `{reason, until}` when the
+    slot's start lies in the quiet hours in `windows`; see `gate`). Built on `_slot_spans`, so a 23- or 25-hour day
+    comes out right."""
+    lookup = _lookup(sample, lookup)
+    entries = []
+    for slot, start, end in _slot_spans(sample, datetime.combine(on, time(0), TZ), lookup):
+        if start.date() > on:
+            break
+        if start.date() < on:
+            continue
+        entry = {"slot": slot, "date": on.isoformat(), "start": start.isoformat(), "end": end.isoformat(),
+                 **_screen(sample, slot, on, lookup, why=True)}
+        entry["gate"] = gate(entry["kind"], start, windows, hold)
+        entries.append(entry)
     return entries
 
 
