@@ -97,7 +97,7 @@ export function Tags({ token, canEdit }) {
     ${topic.tags.length === 0 && !is('tag-new', topic.id) && html`<p class="muted">No tags yet.</p>`}</div>`;
 
   const side = tag ? html`<div class="panel"><h3 class="first">${tag.name}</h3>
-      <p class="muted">${pictures(tag.pictures)}${tag.few ? ' · Few: add more pictures with this tag' : ''}</p>
+      <p class="muted">${pictures(tag.pictures)}${tag.few ? ' · Few: add more pictures with this tag' : ''}${tool && tool.kind === 'tag-remove' && asked && asked.rules ? ` · used in ${asked.rules} art selection ${asked.rules === 1 ? 'rule' : 'rules'}` : ''}</p>
       ${canEdit && !(tool && tool.kind === 'tag-remove') && html`<div class="row"><button class="btn sm" disabled=${busy} onClick=${() => open('tag-rename', null, tag.name)}>Rename</button>
         <button class="btn sm" disabled=${busy || !others.length} onClick=${() => open('tag-merge')}>Merge into</button>
         <button class="btn sm" disabled=${busy} onClick=${() => removeTag(false)}>Remove</button></div>`}
@@ -106,7 +106,11 @@ export function Tags({ token, canEdit }) {
         <label class="f" for="tg-into">Merge ${tag.name} into</label><select id="tg-into" value=${target} onChange=${e => setTarget(e.target.value)}><option value="">Choose a tag</option>
           ${others.map(item => html`<option key=${item.id} value=${item.id}>${item.name} (${item.topic.name})</option>`)}</select>
         <button class="btn sm pri" type="submit" disabled=${busy || !target}>Merge</button><button class="btn sm" type="button" onClick=${close}>Cancel</button></form>`}
-      ${tool && tool.kind === 'tag-remove' && asked && html`<div class="note err" role="status"><h3 class="first">Remove ${tag.name}?</h3>
+      ${tool && tool.kind === 'tag-remove' && asked && asked.rules && html`<div class="note err" role="alert"><p><b>${tag.name} cannot be removed yet</b></p>
+        <p class="muted">${asked.rules === 1 ? '1 rule or exception' : asked.rules + ' rules or exceptions'} in Art selection ${asked.rules === 1 ? 'uses' : 'use'} it. Take it out of ${asked.rules === 1 ? 'it' : 'them'} first, or merge it into another tag: they then use that tag.</p>
+        <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy || !others.length} onClick=${() => open('tag-merge')}>Merge into</button>
+          <a class="btn sm" href="#/art/selection">Open Art selection</a><button class="btn sm" id="tg-keep" onClick=${close}>Keep it</button></div></div>`}
+      ${tool && tool.kind === 'tag-remove' && asked && !asked.rules && html`<div class="note err" role="status"><h3 class="first">Remove ${tag.name}?</h3>
         <p>It comes off ${pictures(asked.pictures)}.${asked.plans ? ` ${asked.plans === 1 ? '1 plan screen uses' : asked.plans + ' plan screens use'} it for art.` : ''}${asked.holds ? ` ${asked.holds === 1 ? '1 display is' : asked.holds + ' displays are'} showing it now.` : ''}${asked.plans || asked.holds ? ' Merge it into another tag instead.' : ''}</p>
         <div class="row">${!asked.plans && !asked.holds && html`<button class="btn sm del" disabled=${busy} onClick=${() => removeTag(true)}>Remove the tag</button>`}
           <button class="btn sm" id="tg-keep" onClick=${close}>Keep it</button></div></div>`}</div>`
