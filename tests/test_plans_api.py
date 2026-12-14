@@ -193,7 +193,11 @@ def test_a_display_with_no_plan_and_no_from_is_422_while_another_plan_exists(cli
             else client.post(f"/api/v1/displays/{bare['id']}/plan/own", headers=ADMIN)
         assert refused.status_code == 422, body
     assert set(plans()) == {"main"}
-    assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", json={"x": 1}, headers=ADMIN).status_code == 422
+    for odd in ({"x": 1}, {"source": "main"}, {"from": "main", "source": "main"}):
+        assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", json=odd, headers=ADMIN).status_code == 422, odd
+    lone = client.post(f"/api/v1/displays/{bare['id']}/plan/own", content=b'{"from": "\\ud800"}',
+                       headers={**ADMIN, "Content-Type": "application/json"})
+    assert lone.status_code == 422
 
 
 def test_with_no_plan_anywhere_the_starter_plan_is_copied(client):

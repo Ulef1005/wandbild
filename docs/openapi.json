@@ -1589,17 +1589,10 @@
             "description": "a new copy was made"
           },
           "409": {
-            "description": "retired, no plan, or the name is taken"
+            "description": "retired, a display name that cannot be a plan name, or the name is taken"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "`from` is not a plan, or no plan and no `from` while another plan exists"
           }
         },
         "security": [

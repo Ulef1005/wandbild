@@ -1019,7 +1019,7 @@ class DisplayChange(BaseModel):
 
 
 class OwnPlanIn(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(extra="forbid")
     source: str | None = Field(None, alias="from")  # the plan a display with no plan starts from
 
 
@@ -1087,7 +1087,8 @@ def change_display(tv_id: int, body: DisplayChange) -> dict:
 
 
 @app.post("/api/v1/displays/{tv_id}/plan/own", dependencies=[Depends(require_role("admin"))],
-          responses={201: {"description": "a new copy was made"}, 409: {"description": "retired, no plan, or the name is taken"}})
+          responses={201: {"description": "a new copy was made"}, 409: {"description": "retired, a display name that cannot be a plan name, or the name is taken"},
+                     422: {"description": "`from` is not a plan, or no plan and no `from` while another plan exists"}})
 def own_display_plan(tv_id: int, body: OwnPlanIn | None = None) -> JSONResponse:
     """Copy the plan this display shows to "<display> plan" and show the copy, so a change to it leaves the other
     displays alone. 201 for a new copy; a repeat answers 200 with the same copy and changes nothing. A display with no

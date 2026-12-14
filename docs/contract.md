@@ -240,6 +240,10 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-14 (#314)
+
+`POST /api/v1/displays/{id}/plan/own` takes an optional body `{"from"}` and refuses any other key with 422, and a display with no plan no longer answers 409 but starts its own plan: from `from`, or from the starter plan when no plan exists at all (422 when another plan exists and `from` is missing). The route had no body contract before.
+
 ### 2026-12-13 (#13 slice 2)
 
 Templates can be saved. Added: `POST /api/v1/templates`, `GET`, `PUT` and `DELETE /api/v1/templates/{id}`, and the fields `name` and `shipped` on each entry of `GET /api/v1/templates`, which also lists the saved templates after the shipped ones. A screen's `template` may be a saved id `my-<n>`.

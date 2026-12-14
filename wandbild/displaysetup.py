@@ -150,14 +150,20 @@ def own_plan(tv_id: int, path: Path | None = None, source: str | None = None) ->
         if current["plan"] is not None:
             body = connection.execute("SELECT body FROM playlists WHERE name=?", (current["plan"],)).fetchone()[0]
         elif source is not None:
-            found = connection.execute("SELECT body FROM playlists WHERE name=?", (source,)).fetchone() if isinstance(source, str) else None
+            try:
+                found = connection.execute("SELECT body FROM playlists WHERE name=?", (source,)).fetchone() if isinstance(source, str) else None
+            except (ValueError, UnicodeError):  # a name SQLite cannot store is not a plan
+                found = None
             if found is None:
                 raise DisplayError(f"plan {source!r} is not a plan to start from")
             body = found[0]
         elif connection.execute("SELECT 1 FROM playlists LIMIT 1").fetchone():
             raise DisplayError("this display has no plan: say which plan to start from (`from`)")
         else:
-            body = json.dumps(playlist.load_sample(), ensure_ascii=False, allow_nan=False)  # the starter plan the seed ships
+            try:
+                body = json.dumps(playlist.load_sample(), ensure_ascii=False, allow_nan=False)  # the starter plan the seed ships
+            except (OSError, ValueError):
+                raise DisplayError("the starter plan cannot be read", 503) from None
         copy_id = connection.execute("INSERT INTO playlists(name, body) VALUES (?, ?)", (own, body)).lastrowid
         connection.execute("UPDATE tvs SET playlist_id=? WHERE id=?", (copy_id, tv_id))
         return _row(connection, tv_id), True
