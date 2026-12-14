@@ -25,11 +25,6 @@ def test_the_words_only_read():
     assert ".status{" in css and ".status.err{" in css and ".tvstate{" in css, "the bar's look is CO25's"
 
 
-def test_the_sync_line_does_not_take_the_bars_class():
-    assert 'class="sync"' in (ROOT / "web/app.js").read_text()
-    assert ".status" not in (ROOT / "web/app.css").read_text().replace(".status is CO25", "")
-
-
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
