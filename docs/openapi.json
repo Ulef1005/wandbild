@@ -1018,6 +1018,70 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/art-settings": {
+      "get": {
+        "description": "How a picture hangs on the TV, the house's (#23): `{settings: {wall, frame, frame_colour, shadow_box, art_full,\nlabel}, own: false}`, the defaults while none are saved.",
+        "operationId": "get_art_settings_api_v1_art_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Art Settings"
+      },
+      "put": {
+        "description": "Change the house's settings: the fields sent are laid over what holds (`label` switches one kind at a time) and\nthe whole object is kept. 422 for an unknown field or a value that is not allowed (wood, carved and textures wait\nfor their packs).",
+        "operationId": "put_art_settings_api_v1_art_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Art Settings"
+      }
+    },
     "/api/v1/calendars/test": {
       "post": {
         "description": "Read one calendar of the house now (#11) and say how many entries it holds and their date range:\n`{at, ok, entries, from, to, error}`. Writes nothing. A failed read is 200 with `ok: false` and an error kind;\n404 for a name the house has not.",
@@ -1643,6 +1707,113 @@
           }
         ],
         "summary": "Create Display"
+      }
+    },
+    "/api/v1/displays/{display}/art-settings": {
+      "get": {
+        "description": "A display's own settings when it has them (`own: true`), else the house's. 404 for a display that is not there.",
+        "operationId": "get_display_art_settings_api_v1_displays__display__art_settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "display",
+            "required": true,
+            "schema": {
+              "maximum": 2147483648,
+              "minimum": 1,
+              "title": "Display",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Display Art Settings"
+      },
+      "put": {
+        "description": "Give a display its own settings (fields laid over what holds for it now, the whole object kept), or `null` to\nuse the house's again. 404 for a display that is not there; 422 as for the house's.",
+        "operationId": "put_display_art_settings_api_v1_displays__display__art_settings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "display",
+            "required": true,
+            "schema": {
+              "maximum": 2147483648,
+              "minimum": 1,
+              "title": "Display",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Display Art Settings"
       }
     },
     "/api/v1/displays/{tv_id}": {
