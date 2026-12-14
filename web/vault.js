@@ -1,8 +1,9 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
+import { Thumb } from './thumb.js';
 
 // Vault (AD02, screen 14): the pictures with filters by kind, tag and family friendly, and, for an Admin, bulk edits.
-// One list from the server; the filters and counts are worked out here. No thumbnails yet: no route serves the picture file.
+// One list from the server; the filters and counts are worked out here. Each card shows its thumbnail (thumb.js).
 const KINDS = [['artwork', 'Artwork'], ['poster', 'Poster'], ['photo', 'Photo'], ['drawing', 'Drawing']];
 const KIND = Object.fromEntries(KINDS);
 const FAMILY = [['ok', 'Yes'], ['ask', 'Check first'], ['no', 'No']];
@@ -120,7 +121,8 @@ export function Vault({ token, canEdit }) {
         ${shownCards.length === 0 && html`<div class="panel empty"><h3 class="first">No picture matches</h3><p>Try fewer filters.</p><button class="btn sm" onClick=${clear}>Clear filters</button></div>`}
         <div class="cards">${visible.map(card => html`<article class=${'card' + (card.kind ? ' k-' + card.kind : '')} key=${card.card_id} aria-label=${(KIND[card.kind] || 'Picture') + ': ' + card.title}>
           ${canEdit && html`<label class="chk"><input type="checkbox" aria-label=${'Select ' + card.title} checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}
-          <div class="mount"><span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span></div>
+          <div class="mount"><${Thumb} token=${token} id=${card.card_id} alt=${card.title}
+            fallback=${html`<span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span>`} /></div>
           <h3>${card.title}</h3>
           <div class="tgs">${card.words.map(name => html`<span class=${'tg ' + shade(colourOf[name])} key=${name}>${name}</span>`)}</div></article>`)}</div>
         ${shownCards.length > shown && html`<button class="btn" style="margin-top:var(--tw-s-4)" onClick=${() => setShown(n => n + PAGE)}>Show more</button>`}

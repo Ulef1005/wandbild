@@ -1,0 +1,102 @@
+"""The thumbnail of a vault card (#343). Every picture here is drawn by the test."""
+import io
+import os
+from contextlib import closing
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from wandbild import store, vault
+from wandbild.app import app
+
+ADMIN = {"Authorization": "Bearer test-token"}
+
+
+def jpeg(size, exif=False):
+    image = Image.new("RGB", size, (200, 30, 30))
+    out = io.BytesIO()
+    if exif:
+        tags = Image.Exif()
+        tags[0x010F] = "Invented Camera Maker"  # Make
+        tags[0x0112] = 1
+        image.save(out, "JPEG", exif=tags)
+    else:
+        image.save(out, "JPEG")
+    return out.getvalue()
+
+
+def card(card_id, file):
+    return {"id": card_id, "title": card_id, "words": ["rain"], "also": [], "family": "ok", "places": "w", "focus": [0.5, 0.5],
+            "trim": [0, 0, 0, 0], "file": file, "private": False, "w": 8, "h": 6}
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_VAULT", str(tmp_path))
+    pictures = tmp_path / "pictures"
+    pictures.mkdir()
+    (pictures / "wide.jpg").write_bytes(jpeg((1600, 800), exif=True))
+    (pictures / "tiny.jpg").write_bytes(jpeg((100, 50)))
+    (pictures / "tall.jpg").write_bytes(jpeg((300, 900)))
+    (pictures / "bad.jpg").write_bytes(b"not a picture")
+    outside = tmp_path / "outside.jpg"
+    outside.write_bytes(jpeg((50, 50)))
+    (pictures / "link.jpg").symlink_to(outside)
+    store.migrate()
+    rows = [(name, card(name, f"{name}.jpg"), vault._sha256(pictures / f"{name}.jpg"), "2026-12-14T00:00:00+01:00", "2026-12-14" if name == "gone" else None)
+            for name in ("wide", "tiny", "tall", "bad", "link")]
+    (pictures / "gone.jpg").write_bytes(jpeg((60, 60)))
+    rows.append(("gone", card("gone", "gone.jpg"), vault._sha256(pictures / "gone.jpg"), "2026-12-14T00:00:00+01:00", "2026-12-14"))
+    store.save_vault_cards(rows)
+    with TestClient(app) as test:
+        test.get("/api/v1/me", headers=ADMIN)
+        yield test
+
+
+def thumb(client, card_id, headers=ADMIN):
+    return client.get(f"/api/v1/pictures/{card_id}/thumb", headers=headers)
+
+
+def test_a_wide_picture_is_shrunk_to_400_on_its_long_edge_without_exif(client):
+    answer = thumb(client, "wide")
+    assert answer.status_code == 200 and answer.headers["content-type"] == "image/jpeg"
+    assert answer.headers["cache-control"] == "private, max-age=3600"
+    image = Image.open(io.BytesIO(answer.content))
+    assert image.format == "JPEG" and image.size == (400, 200) and not image.getexif() and "exif" not in image.info
+    assert b"Invented Camera Maker" not in answer.content
+
+
+def test_a_tall_picture_is_limited_on_its_height_and_a_small_one_is_not_enlarged(client):
+    assert Image.open(io.BytesIO(thumb(client, "tall").content)).size == (133, 400)
+    assert Image.open(io.BytesIO(thumb(client, "tiny").content)).size == (100, 50)
+
+
+def test_the_original_is_never_served(client):
+    assert thumb(client, "wide").content != (vault.vault_folder() / "pictures" / "wide.jpg").read_bytes()
+
+
+@pytest.mark.parametrize("card_id", ["nope", "gone", "link", "bad"])
+def test_an_unknown_retired_linked_or_unreadable_picture_is_404(client, card_id):
+    assert thumb(client, card_id).status_code == 404
+
+
+def test_a_file_gone_from_the_folder_is_404_even_when_a_thumbnail_was_made(client):
+    assert thumb(client, "tiny").status_code == 200
+    os.remove(vault.vault_folder() / "pictures" / "tiny.jpg")
+    assert thumb(client, "tiny").status_code == 404
+
+
+def test_it_needs_a_signed_in_caller_and_a_family_caller_may_read(client):
+    assert client.get("/api/v1/pictures/wide/thumb").status_code == 401
+    made = client.post("/api/v1/people", json={"name": "Mama", "kind": "adult", "role": "family"}, headers=ADMIN).json()
+    assert thumb(client, "wide", {"Authorization": f"Bearer {made['token']}"}).status_code == 200
+
+
+def test_each_thumbnail_is_made_once(client, tmp_path):
+    thumb(client, "wide")
+    first = list((store.state_dir() / "thumbs").glob("*.jpg"))
+    assert len(first) == 1 and first[0].stat().st_mode & 0o077 == 0
+    stamp = first[0].stat().st_mtime_ns
+    thumb(client, "wide")
+    assert first[0].stat().st_mtime_ns == stamp and not list((store.state_dir() / "thumbs").glob("*.part"))
