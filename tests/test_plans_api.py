@@ -186,13 +186,17 @@ def test_a_display_with_no_plan_starts_its_own_from_a_named_plan(client):
     assert again.status_code == 200 and again.json() == made.json() and len(plans()) == 2
 
 
-def test_a_display_with_no_plan_and_no_from_is_422_while_another_plan_exists(client):
+def test_a_display_with_no_plan_and_no_from_starts_from_the_starter_plan_while_another_plan_exists(client):
     bare = bare_display(client)
-    for body in (None, {}, {"from": "nope"}, {"from": 5}):
-        refused = client.post(f"/api/v1/displays/{bare['id']}/plan/own", json=body, headers=ADMIN) if body is not None \
-            else client.post(f"/api/v1/displays/{bare['id']}/plan/own", headers=ADMIN)
-        assert refused.status_code == 422, body
+    for body in ({"from": "nope"}, {"from": 5}):
+        assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", json=body, headers=ADMIN).status_code == 422, body
     assert set(plans()) == {"main"}
+    for body in (None, {}):
+        other = bare_display(client, name=f"Zimmer {len(plans())}")
+        made = client.post(f"/api/v1/displays/{other['id']}/plan/own", json=body, headers=ADMIN) if body is not None \
+            else client.post(f"/api/v1/displays/{other['id']}/plan/own", headers=ADMIN)
+        assert made.status_code == 201, body
+        assert store.get_plan(f"{other['name']} plan") == playlist.load_sample()
     for odd in ({"x": 1}, {"source": "main"}, {"from": "main", "source": "main"}):
         assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", json=odd, headers=ADMIN).status_code == 422, odd
     lone = client.post(f"/api/v1/displays/{bare['id']}/plan/own", content=b'{"from": "\\ud800"}',

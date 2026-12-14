@@ -128,8 +128,7 @@ def own_plan(tv_id: int, path: Path | None = None, source: str | None = None) ->
     """Give the display its own copy of the plan it shows, named "<display> plan", and show that copy. Returns the
     display and whether a copy was made: a repeat finds the display already on its copy and changes nothing. 409
     for a retired display or another plan that already has the name (nothing is overwritten). A display with no plan
-    starts from the plan `source` (422 when it is not one), or from the starter plan when no plan exists at all; with
-    no `source` while another plan exists, that is 422 too. A display that has a plan copies it and ignores `source`."""
+    starts from the plan `source` (422 when it is not one), or, with no `source`, from the starter plan. A display that has a plan copies it and ignores `source`."""
     with closing(store.connect(path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         connection.execute("BEGIN IMMEDIATE")  # the write lock first: two calls cannot both copy
@@ -157,8 +156,6 @@ def own_plan(tv_id: int, path: Path | None = None, source: str | None = None) ->
             if found is None:
                 raise DisplayError(f"plan {source!r} is not a plan to start from")
             body = found[0]
-        elif connection.execute("SELECT 1 FROM playlists LIMIT 1").fetchone():
-            raise DisplayError("this display has no plan: say which plan to start from (`from`)")
         else:
             try:
                 body = json.dumps(playlist.load_sample(), ensure_ascii=False, allow_nan=False)  # the starter plan the seed ships
