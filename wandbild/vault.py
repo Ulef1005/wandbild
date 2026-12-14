@@ -347,7 +347,8 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
             return {"card_id": card_id, "file": str(picture), "sha256": fitting[card_id]["sha256"],
                     "focus": card["focus"], "trim": card["trim"], "title": card.get("title", ""),
                     "w": card["w"], "h": card["h"], "artist": card.get("artist") or "",
-                    "year": card.get("year") or "", "technique": card.get("technique") or ""}
+                    "year": card.get("year") or "", "technique": card.get("technique") or "",
+                    **({"framing": card["framing"]} if card.get("framing") else {})}  # only a framed card carries the key (#21)
     return None
 
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Framing in the screens (#275): a card with `framing` is shown by it (fit or fill, zoom round the focal point, a mat in its colour) in the museum block and the small blocks; a card with only `trim` renders as before.
 - One picture's card over the API (#274): `GET`, `PUT` and `DELETE /api/v1/pictures/{card_id}`; a card may carry `framing` (fit or fill, zoom, mat, mat colour), `utility` and `source`; delete retires the card.
 - Vault screen in the admin app (#271, AD02): filter by kind, tag and family friendly with counts and the Few marker, bulk add or remove a tag, change kind and family friendly, the empty state. No thumbnails yet.
 - Tags screen in the admin app (#268, AD49 and AD50): topics with their colour, tags with picture counts and the Few marker, rename, merge and remove, where remove asks first with the counts.
