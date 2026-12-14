@@ -209,8 +209,26 @@ def test_a_picture_that_cannot_be_read_says_no_picture(browser, server):
     page.close()
 
 
-def test_the_token_never_goes_to_another_origin(show):
-    other = [slot("Early", "06:00", "08:00", picture="//elsewhere.invalid/x")]
-    page, api = show(Api(other))
-    page.wait_for_function("document.querySelector('.pv .tv-off')?.textContent === 'No picture'")
-    assert not any("elsewhere" in t for _, t, _ in api.seen)
+def test_the_token_never_goes_to_another_origin_and_a_missing_picture_asks_for_nothing(browser, server):
+    page = browser.new_page()
+    seen = []
+    other = [slot("Early", "06:00", "08:00", picture="//elsewhere.invalid/x"), slot("Day", "08:00", "13:00", picture=None)]
+    api = Api(other)
+    page.route(re.compile(r".*/api/v1/.*"), api.handle)
+
+    def elsewhere(route):
+        seen.append((route.request.url, route.request.headers.get("authorization")))
+        route.abort()
+    page.route(re.compile(r"^https?://(?!127\.0\.0\.1).*"), elsewhere)
+    page.goto(f"{server}/vendor/README.md")
+    page.evaluate("""async () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        const {PreviewPane} = await import('/preview-pane.js');
+        render(html`<${PreviewPane} token="tok" />`, document.getElementById('root'));
+    }""")
+    page.wait_for_function("document.querySelectorAll('.pv .tv-off').length === 2 && [...document.querySelectorAll('.pv .tv-off')].every(e => e.textContent === 'No picture')")
+    page.wait_for_timeout(200)
+    assert seen == [], "no request, with or without the token, went to another origin"
+    assert not any(t.startswith("/null") for _, t, _ in api.seen) and api.pictures == []
+    page.close()

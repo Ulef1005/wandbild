@@ -5,7 +5,8 @@ import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
 
 const time = iso => iso.slice(11, 16);
-const vienna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna' });  // 2026-12-14
+const viennaParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit' });
+const vienna = { format: date => { const p = Object.fromEntries(viennaParts.formatToParts(date).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; } };  // 2026-12-14
 const plus = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const longDate = day => {
   const d = new Date(day + 'T12:00:00Z');
@@ -13,12 +14,13 @@ const longDate = day => {
   return `${f({ weekday: 'long' })}, ${f({ day: 'numeric' })} ${f({ month: 'long' })}`;
 };
 // The token goes only to this app's own origin.
-const ours = src => { try { return new URL(src, location.origin).origin === location.origin; } catch { return false; } };
+const ours = src => { if (typeof src !== 'string' || !src) return false; try { return new URL(src, location.origin).origin === location.origin; } catch { return false; } };
 
 function Shot({ token, src, turn, settle }) {
   const [url, setUrl] = useState(null);  // null: waiting or loading; '': it could not be read
   useEffect(() => {
     if (!turn) return undefined;
+    setUrl(null);
     if (!ours(src)) { setUrl(''); settle(); return undefined; }
     const controller = new AbortController();
     let made = null;
@@ -61,9 +63,9 @@ function Slot({ entry, name, hold, now, token, turn, settle }) {
 function Slots({ token, name, entries, hold, now }) {
   const [settled, setSettled] = useState(() => new Set());
   const settle = key => () => setSettled(old => (old.has(key) ? old : new Set(old).add(key)));
-  return html`<ol class="pvl">${entries.map((entry, i) => html`<${Slot} key=${entry.slot} entry=${entry} name=${name}
-    hold=${hold} now=${now} token=${token} settle=${settle(entry.slot)}
-    turn=${entries.slice(0, i).every(e => settled.has(e.slot))} />`)}</ol>`;
+  return html`<ol class="pvl">${entries.map((entry, i) => html`<${Slot} key=${entry.start} entry=${entry} name=${name}
+    hold=${hold} now=${now} token=${token} settle=${settle(entry.start)}
+    turn=${entries.slice(0, i).every(e => settled.has(e.start))} />`)}</ol>`;
 }
 
 export function PreviewPane({ token }) {
@@ -77,12 +79,23 @@ export function PreviewPane({ token }) {
   const today = vienna.format(new Date());
 
   useEffect(() => {
+    let live = true;
     api(token, '/displays').then(body => {
-      const list = body.displays || [];
+      if (!live) return;
+      const list = Array.isArray(body?.displays) ? body.displays : [];
       setDisplays(list);
+      setFailed(false);
       setDisplayId(id => id || (list[0] ? String(list[0].id) : ''));
-    }).catch(() => setFailed(true));
+    }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
   }, [token, retry]);
+
+  useEffect(() => {  // the hold belongs to the display, not to the date
+    let live = true;
+    setHold(null);
+    if (displayId) api(token, `/displays/${displayId}/now`).then(body => { if (live) setHold(body?.hold || null); }).catch(() => {});
+    return () => { live = false; };
+  }, [token, displayId, retry]);
 
   useEffect(() => {
     if (displays === null) return undefined;
@@ -91,8 +104,6 @@ export function PreviewPane({ token }) {
     const query = new URLSearchParams({ date: day, ...(displayId ? { display: displayId } : {}) });
     api(token, `/preview?${query}`).then(body => { if (live) setData({ ...body, key: `${displayId}|${day}` }); })
       .catch(() => { if (live) setFailed(true); });
-    setHold(null);
-    if (displayId) api(token, `/displays/${displayId}/now`).then(body => { if (live) setHold(body.hold || null); }).catch(() => {});
     return () => { live = false; };
   }, [token, displays, displayId, day, retry]);
 
