@@ -58,6 +58,8 @@ export function Import({ token, canEdit }) {
   const [looking, setLooking] = useState(false);
   const [lookError, setLookError] = useState(null);  // {title, text} when Commons did not answer
   const [off, setOff] = useState({});             // id -> true for a result the person unchecked
+  const [held, setHeld] = useState({});           // id -> true for a result the server found already in the vault while importing
+  const looks = useRef(0);                        // a search answer older than the last search is dropped
   const picker = useRef(null), camera = useRef(null), mine = useRef(true);
   useEffect(() => () => { mine.current = false; }, []);
 
@@ -134,35 +136,39 @@ export function Import({ token, canEdit }) {
   }
   async function look(event) {
     if (event) event.preventDefault();
-    if (looking || !query.trim()) return;
-    setLooking(true); setLookError(null);
+    if (looking || busy || !query.trim()) return;
+    const turn = ++looks.current;
+    setLooking(true); setLookError(null); setHits(null);  // the old pictures never stay beside a new question
     try {
       const answer = await api(token, `/art-search?source=commons&q=${encodeURIComponent(query.trim())}`);
-      if (!mine.current) return;
-      setHits({ q: answer.q, results: Array.isArray(answer.results) ? answer.results : [] }); setOff({});
+      if (!mine.current || turn !== looks.current) return;
+      setHits({ q: answer.q, results: Array.isArray(answer.results) ? answer.results : [] }); setOff({}); setHeld({});
     } catch (failure) {
-      if (!mine.current) return;
-      setLookError(failure.status === 429 ? { title: failure.message, text: 'Try again in a minute.' } : failure.status === 422 ? { title: failure.message, text: '' } : { title: 'Wikimedia Commons does not answer.', text: 'Try again later.' });
+      if (!mine.current || turn !== looks.current) return;
+      const status = failure.status;
+      setLookError(status === 429 ? { title: failure.message, text: 'Try again in a minute.' } : status === 422 || status === 401 || status === 403 ? { title: failure.message, text: '' } : { title: 'Wikimedia Commons does not answer.', text: 'Try again later.' });
     }
-    if (mine.current) setLooking(false);
+    if (mine.current && turn === looks.current) setLooking(false);
   }
   async function bring() {
-    const wanted = hits.results.filter(hit => !hit.vault && !off[hit.id]);
+    const wanted = hits.results.filter(hit => !hit.vault && !held[hit.id] && !off[hit.id]);
     if (busy || !wanted.length) return;
     setBusy(true);
-    const ids = [], bad = [];
+    const ids = [], bad = [], already = {};
     for (const hit of wanted) {
       try {
         const response = await fetch(`/api/v1/art-search/import`, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'commons', id: hit.id }) });
         const data = await response.json().catch(() => null);
         if (response.ok && data && data.id) ids.push(data.id);
-        else if (!response.ok) { const detail = data && data.detail; bad.push({ name: hit.title, error: typeof detail === 'string' ? detail : `The server answered ${response.status}` }); }
+        else if (response.ok && data && data.skipped === 'duplicate') already[hit.id] = true;  // the vault holds it since the search
+        else { const detail = data && data.detail; bad.push({ name: hit.title, error: !response.ok && typeof detail === 'string' ? detail : `The server answered ${response.status}` }); }
       } catch (_) { bad.push({ name: hit.title, error: 'Cannot reach the server. Try again when connected.' }); }
     }
     if (!mine.current) return;
     seq.current += 1;
     setBusy(false); setBatch(ids); setJobs({}); setRefused(bad); setResumed(null); setShowFiles(false);
-    setOff(Object.fromEntries(wanted.map(hit => [hit.id, true])));  // sent: not asked for again by the same click
+    setOff(before => ({ ...before, ...Object.fromEntries(wanted.map(hit => [hit.id, true])) }));  // sent: not asked for again by the same click
+    setHeld(before => ({ ...before, ...already }));
     try { await loadRecent(false); } catch (_) { /* the list is refreshed at the next visit */ }
   }
   function openOne(id) { seq.current += 1; setBatch([id]); setJobs({}); setRefused([]); setResumed(null); setShowFiles(false); }
@@ -222,22 +228,22 @@ export function Import({ token, canEdit }) {
     aria-selected=${tab === key} aria-pressed=${tab === key} onClick=${() => setTab(key)}>${label}</button>`)}</div>`;
   if (tab === 'commons') {
     const results = hits ? hits.results : [];
-    const chosenHits = results.filter(hit => !hit.vault && !off[hit.id]);
+    const chosenHits = results.filter(hit => !hit.vault && !held[hit.id] && !off[hit.id]);
     const cost = per != null && !pricesMissing ? ` Expected cost: about ${eur(chosenHits.length * per)} EUR.` : '';
     return html`<div class="wb"><div class="ad-main">${head}${tabs}${problem}
       <div class="two" style="margin-top:var(--tw-s-4)"><section><h2 class="first">Find pictures</h2>
         <form onSubmit=${look}><label class="f" for="cq">A file title or a category</label>
           <input type="text" id="cq" value=${query} maxlength="200" onInput=${e => setQuery(e.target.value)} />
-          <div class="row" style="margin-top:var(--tw-s-2)"><button type="submit" class="btn sm" disabled=${!canEdit || looking || !query.trim()}>Search</button></div></form>
+          <div class="row" style="margin-top:var(--tw-s-2)"><button type="submit" class="btn sm" disabled=${!canEdit || looking || busy || !query.trim()}>Search</button></div></form>
         <p class="muted" style="margin-top:var(--tw-s-1)">Only public-domain pictures and licences that allow showing them are offered. Each card keeps its licence, author and source link.</p></section>
         <section><h2 class="first">Credit</h2><p>The picture page shows the credit. A template with room shows it on the screen.</p></section></div>
       ${lookError && html`<div class="note err" role="status" style="margin-top:var(--tw-s-3)"><p><b>${lookError.title}</b></p>${lookError.text && html`<p class="muted">${lookError.text}</p>`}</div>`}
       ${hits && html`<h2>${results.length} ${plural(results.length, 'picture', 'pictures')} found</h2>
         <div class="cards">${results.map(hit => html`<article class="card" key=${hit.id}>
-          <div class="mount"><img src=${hit.thumb} alt=${hit.title} loading="lazy" referrerpolicy="no-referrer" /></div>
-          <h3>${hit.title}</h3><p class="muted">${hit.author}</p>
-          <p><b>${hit.licence.name}</b> · ${hit.author} · Wikimedia Commons</p>
-          <div class="row">${hit.vault ? html`<span class="muted">Already in the vault</span>`
+          <div class="mount"><img src=${/^https:\/\//.test(hit.thumb || '') ? hit.thumb : undefined} alt=${hit.title || ''} loading="lazy" referrerpolicy="no-referrer" /></div>
+          <h3>${hit.title || ''}</h3><p class="muted">${hit.author || ''}</p>
+          <p><b>${(hit.licence && hit.licence.name) || ''}</b> · ${hit.author || ''} · Wikimedia Commons</p>
+          <div class="row">${hit.vault || held[hit.id] ? html`<span class="muted">Already in the vault</span>`
             : html`<label class="chk"><input type="checkbox" checked=${!off[hit.id]} disabled=${!canEdit || busy} onChange=${e => setOff(before => ({ ...before, [hit.id]: !e.target.checked }))} /> Import</label>`}</div></article>`)}</div>
         ${chosenHits.length > 0 && html`<div class="note" style="margin-top:var(--tw-s-3)"><p><b>${chosenHits.length} selected.${cost}</b></p>
           <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" disabled=${!canEdit || busy} onClick=${bring}>${chosenHits.length === 1 ? 'Import the picture' : `Import the ${chosenHits.length} pictures`}</button></div></div>`}`}

@@ -117,7 +117,7 @@ def test_a_refused_picture_is_named_and_the_rest_goes_on(commons):
     page.click("button:text-is('Import the 2 pictures')")
     page.wait_for_selector("text=1 picture could not be read")
     page.click("button:text-is('Show the files')")
-    assert "Flowers" in text(page) and "the licence cc-by is not one Wandbild imports" in text(page)
+    assert page.locator("li:has-text('Flowers')").count() == 1 and "the licence cc-by is not one Wandbild imports" in page.locator("li").inner_text()
 
 
 def test_commons_not_answering_and_a_429_are_said_in_the_note(commons):
@@ -138,3 +138,43 @@ def test_a_search_with_no_result_says_so_and_a_viewer_cannot_search_or_import(co
     page2, _ = commons(can_edit=False)
     page2.fill("#cq", "x")
     assert page2.is_disabled("button:text-is('Search')")
+
+
+def test_a_picture_the_server_finds_already_held_is_shown_as_held_and_not_a_failure(commons):
+    page, api = commons()
+    search(page)
+    api.dup = {"File:Flowers.jpg"}
+    handle = api.handle
+
+    def patched(route):
+        request = route.request
+        if request.url.endswith("/art-search/import") and "Flowers" in request.post_data:
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"card_id": "abc", "added": False, "skipped": "duplicate"}))
+        return handle(route)
+    page.unroute(re.compile(r".*/api/v1/(imports|connections|art-search).*"))
+    page.route(re.compile(r".*/api/v1/(imports|connections|art-search).*"), patched)
+    page.click("button:text-is('Import the 2 pictures')")
+    page.wait_for_selector("text=Running now")
+    assert page.locator("article.card:has-text('Flowers') >> text=Already in the vault").count() == 1
+    assert "could not be read" not in text(page)
+
+
+def test_unticked_pictures_stay_unticked_after_an_import_and_a_failed_search_clears_the_old_pictures(commons):
+    page, api = commons()
+    search(page)
+    page.uncheck("article.card:has-text('Flowers') input")
+    page.click("button:text-is('Import the picture')")
+    page.wait_for_selector("text=Running now")
+    assert page.locator("article.card:has-text('Flowers') input").is_checked() is False and "selected" not in text(page)
+    api.fail = (502, "The source cannot be reached. Try again later.")
+    page.click("button:text-is('Search')")
+    page.wait_for_selector("text=Wikimedia Commons does not answer.")
+    assert page.locator("article.card").count() == 0
+
+
+def test_a_signed_out_search_says_what_the_server_says_not_that_commons_is_down(commons):
+    page, _ = commons(setup=lambda api: setattr(api, "fail", (401, "Sign in again")))
+    page.fill("#cq", "x")
+    page.click("button:text-is('Search')")
+    page.wait_for_selector("text=Sign in again")
+    assert "does not answer" not in text(page)
