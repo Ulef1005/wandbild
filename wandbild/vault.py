@@ -4,7 +4,8 @@ folder, and a picture for a block by a word.
 The vault folder (`~/wandbild-vault` by default, APP_VAULT) holds `cards.json` and `pictures/`; the poster-cards
 skill writes it, the app only reads it. The import keeps each card and its picture's sha256 in `vault_cards`; the
 pictures stay in the folder. A card retired once stays retired. Which card each block showed, and when, is kept in
-APP_STATE/vault-shown.json, written only by `pick` with remember=True (the engine).
+APP_STATE/vault-shown.json, written only by `pick` with remember=True (the engine). `vault-shown-count.json` beside it
+counts the days each card was shown (#276).
 """
 from __future__ import annotations
 
@@ -238,8 +239,39 @@ def _shown() -> dict:
     return {"cards": cards, "blocks": blocks}
 
 
-def _save_shown(shown: dict) -> None:
-    target = shown_file()
+def count_file() -> Path:
+    return store.state_dir() / "vault-shown-count.json"
+
+
+def shown_counts() -> dict[str, dict]:
+    """How often each card was shown: card_id -> {count, last}. `count` is the number of days the card was picked for a
+    block (a block keeps its card all day, and two blocks showing it the same day count once); `last` is the latest
+    such day. Kept beside vault-shown.json, which holds only the last day; a missing or damaged file is no counts."""
+    try:
+        found = json.loads(count_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    cards = found.get("cards") if isinstance(found, dict) else None
+    return {str(card_id): {"count": row["count"], "last": row["last"]} for card_id, row in cards.items()
+            if isinstance(row, dict) and isinstance(row.get("count"), int) and not isinstance(row["count"], bool)
+            and row["count"] > 0 and isinstance(row.get("last"), str)} if isinstance(cards, dict) else {}
+
+
+def _count_shown(card_id: str, today: str) -> None:
+    """Counts `card_id` as shown on `today` once, in the caller's lock. Never raises: a count that cannot be kept
+    must not stop a block from getting its picture."""
+    try:
+        counts = shown_counts()
+        if counts.get(card_id, {}).get("last") == today:
+            return
+        counts[card_id] = {"count": counts.get(card_id, {}).get("count", 0) + 1, "last": today}
+        _save_shown({"cards": counts}, count_file())
+    except (OSError, ValueError) as error:
+        log.warning("vault-shown-count.json not saved: %s", type(error).__name__)
+
+
+def _save_shown(shown: dict, target: Path | None = None) -> None:
+    target = target or shown_file()
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".", suffix=".tmp")
     try:
@@ -338,6 +370,8 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
             keep = {"day": today, "word": word, "card_id": card_id}
             if remember and not shown.get("unreadable") and (shown["cards"].get(card_id) != today
                                                              or shown["blocks"].get(block) != keep):
+                if shown["cards"].get(card_id) != today:
+                    _count_shown(card_id, today)
                 shown["cards"][card_id] = today
                 shown["blocks"][block] = keep
                 try:
