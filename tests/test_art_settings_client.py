@@ -237,6 +237,11 @@ def test_switching_display_waits_for_its_answer_and_a_failed_load_cannot_be_save
     page.select_option("#ad", "2")
     page.wait_for_function("document.querySelector('#ad').value === '2'")
     assert page.locator("button:text-is('Save')").is_disabled() and page.locator("button:text-is('Warm grey')").is_disabled()
+    page.wait_for_function("document.querySelector('#ad').value === '2'")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
     held[0].fulfill(status=500, content_type="application/json", body=json.dumps({"detail": "broken"}))
     page.wait_for_selector("p.error")
     assert page.locator("button:text-is('Save')").is_disabled() and page.locator("button:text-is('Try again')").count() == 1
