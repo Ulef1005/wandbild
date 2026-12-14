@@ -1,6 +1,7 @@
 """The Vault in the admin app (#271, AD02): filters by kind, tag and family friendly with counts and the Few marker,
 bulk edit for an Admin, the empty state. Structure checks run everywhere; the browser checks run web/vault.js in
 Chromium against stubbed routes and are skipped where no browser runs (CI)."""
+import base64
 import functools
 import http.server
 import json
@@ -52,6 +53,9 @@ def browser():
         browser.close()
 
 
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==")
+
+
 def pic(card_id, title, words, kind=None, family="ok", also=()):
     return {"card_id": card_id, "title": title, "words": list(words), "also": list(also), "kind": kind, "family": family, "places": "w", "private": False, "origin": "folder"}
 
@@ -70,12 +74,16 @@ def topics():
 
 class Api:
     def __init__(self, rows):
-        self.rows, self.seen, self.refuse = rows, [], None
+        self.rows, self.seen, self.refuse, self.no_thumb = rows, [], None, set()
 
     def handle(self, route):
         request = route.request
         tail = request.url.split("/api/v1")[1]
         self.seen.append((request.method, tail, json.loads(request.post_data) if request.post_data else None))
+        if request.method == "GET" and tail.endswith("/thumb"):
+            if tail.split("/")[2] in self.no_thumb:
+                return route.fulfill(status=404, content_type="application/json", body=json.dumps({"detail": "No picture to show"}))
+            return route.fulfill(status=200, content_type="image/png", body=PNG)
         if request.method == "GET" and tail == "/topics":
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"topics": topics()}))
         if request.method == "GET":
@@ -89,10 +97,11 @@ class Api:
 def show(browser, server):
     pages = []
 
-    def make(rows=None, can_edit=True, width=1280):
+    def make(rows=None, can_edit=True, width=1280, no_thumb=()):
         page = browser.new_page(viewport={"width": width, "height": 900})
         pages.append(page)
         api = Api(cards() if rows is None else rows)
+        api.no_thumb = set(no_thumb)
         page.route(re.compile(r".*/api/v1/(pictures|topics).*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
         page.evaluate("""async (canEdit) => {
@@ -201,7 +210,7 @@ def test_a_vanished_picture_leaves_the_selection(show):
     page.select_option("#vl-value", "sea")
     page.click("button:text-is('Apply to 2')")
     page.wait_for_function("() => document.querySelector('.bulk .muted').textContent === '1 selected'")
-    assert api.seen[-3][2]["ids"] == ["a", "c"]
+    assert [call for call in api.seen if call[0] == "PATCH"][0][2]["ids"] == ["a", "c"]
     page.click("button:has-text('Add a tag')")
     page.select_option("#vl-value", "sea")
     page.click("button:text-is('Apply to 1')")
@@ -216,3 +225,26 @@ def test_only_few_is_cleared_with_the_filters_and_a_damaged_row_is_skipped(show)
     page.click("button:text-is('Clear filters')")
     assert not page.is_checked("text=Only Few tags") and page.locator("button:text-is('Clear filters')").count() == 0
     assert page.inner_text("small") == "35 pictures"
+
+
+def test_each_card_shows_its_thumbnail_and_one_without_keeps_the_placeholder(show):
+    page, api = show(rows=[pic("a", "Evening Snow", ["winter"], "poster", "ask"), pic("b", "The Wave", ["sea"])], no_thumb={"a"})
+    page.wait_for_selector("article:has-text('The Wave') img")
+    assert page.locator("article:has-text('The Wave') img").get_attribute("src").startswith("blob:")
+    assert page.locator("article:has-text('Evening Snow') img").count() == 0
+    assert page.locator("article:has-text('Evening Snow') .mount").inner_text() == "Check first"
+    assert ("GET", "/pictures/b/thumb", None) in api.seen
+
+
+def test_at_most_four_thumbnails_are_fetched_at_once(show):
+    page, _ = show(rows=[])
+    peak = page.evaluate("""async () => {
+        const {Thumb} = await import('/thumb.js'); const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        let active = 0, peak = 0;
+        window.fetch = async () => { active += 1; peak = Math.max(peak, active); await new Promise(r => setTimeout(r, 30)); active -= 1; return { ok: false }; };
+        const root = document.createElement('div'); document.body.append(root);
+        render(html`${Array.from({length: 12}, (_, n) => html`<${Thumb} token="t" id=${'c' + n} alt="x" />`)}`, root);
+        await new Promise(r => setTimeout(r, 600));
+        return peak;
+    }""")
+    assert peak == 4

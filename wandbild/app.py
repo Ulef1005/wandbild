@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, calendars, callers, cards, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload, vault
+from . import __version__, calendars, callers, cards, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -563,6 +563,23 @@ def get_picture(card_id: str) -> JSONResponse:
     """One picture's whole card (any caller): title, artist, year, technique, kind, family, words, also, utility,
     source, focus, trim, framing (when set), `origin` and `edited_at`. 404 for a card that is not there or is retired."""
     return JSONResponse({"picture": _cards(cards.get, card_id)}, headers=NO_STORE)
+
+
+@app.get("/api/v1/pictures/{card_id}/thumb", dependencies=[Depends(caller)], response_class=Response,
+         responses={200: {"content": {"image/jpeg": {}}, "description": "A JPEG, long edge at most 400 px, no metadata."},
+                    404: {"description": "The picture is not in the vault, is retired, or its file cannot be read."}})
+def picture_thumb(card_id: str) -> Response:
+    """A small JPEG of the picture (any signed-in caller): long edge at most 400 px, made by a child process from the
+    vault's file, no EXIF or other metadata, kept so each is made once. The original is never served. 404 for a card
+    that is not in the vault, is retired, or whose file cannot be read."""
+    try:
+        file = thumb.for_card(card_id)
+        body = file.read_bytes()
+    except (thumb.NoThumb, OSError, sqlite3.Error) as error:
+        if not isinstance(error, thumb.NoThumb):
+            log.warning("thumbnail for %s failed: %s", card_id, error)
+        raise HTTPException(status_code=404, detail="No picture to show") from None
+    return Response(body, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.put("/api/v1/pictures/{card_id}", dependencies=[Depends(require_role("admin"))],

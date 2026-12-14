@@ -2929,6 +2929,50 @@
         "summary": "Put Picture"
       }
     },
+    "/api/v1/pictures/{card_id}/thumb": {
+      "get": {
+        "description": "A small JPEG of the picture (any signed-in caller): long edge at most 400 px, made by a child process from the\nvault's file, no EXIF or other metadata, kept so each is made once. The original is never served. 404 for a card\nthat is not in the vault, is retired, or whose file cannot be read.",
+        "operationId": "picture_thumb_api_v1_pictures__card_id__thumb_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "A JPEG, long edge at most 400 px, no metadata."
+          },
+          "404": {
+            "description": "The picture is not in the vault, is retired, or its file cannot be read."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Picture Thumb"
+      }
+    },
     "/api/v1/plans/{name}": {
       "get": {
         "description": "A stored plan as the playlist file reads it: slots, screens, the playlist.",

@@ -215,6 +215,37 @@ def _convert(data: bytes, width: int, height: int, quality: int, out: str) -> No
     canvas.save(out, "JPEG", quality=quality, optimize=True)
 
 
+def _thumb(data: bytes, side: int, quality: int, out: str) -> None:
+    """A thumbnail for the admin app: the picture shrunk to fit `side` on its long edge (never enlarged, no bars),
+    on a fresh image, so no EXIF, GPS or profile of the original comes along."""
+    import io
+
+    from PIL import Image, ImageOps
+
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    warnings.simplefilter("error", Image.DecompressionBombWarning)
+    kind = sniff(data)
+    if kind is None:
+        raise ValueError("format")
+    with Image.open(io.BytesIO(data), formats=["JPEG" if kind == "jpeg" else "PNG"]) as source:
+        if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
+            raise ValueError("animated")
+        if source.width * source.height > MAX_PIXELS:
+            raise ValueError("pixels")
+        source.draft("RGB", (side * 2, side * 2))  # a JPEG decodes at a smaller size: fast and light
+        source.load()
+        picture = ImageOps.exif_transpose(source)
+    if picture.mode in ("RGBA", "LA", "PA") or "transparency" in picture.info:
+        flat = picture.convert("RGBA")
+        picture = Image.alpha_composite(Image.new("RGBA", flat.size, (255, 255, 255, 255)), flat).convert("RGB")
+    else:
+        picture = picture.convert("RGB")
+    picture.thumbnail((side, side), Image.Resampling.LANCZOS)
+    fresh = Image.new("RGB", picture.size)
+    fresh.paste(picture)
+    fresh.save(out, "JPEG", quality=quality, optimize=True)
+
+
 def main(argv: list[str]) -> int:
     try:
         import resource
@@ -223,8 +254,11 @@ def main(argv: list[str]) -> int:
         pass
     os.umask(0o077)  # the picture is private from its first byte
     out, size, quality = argv[1], argv[2], int(argv[3])
-    width, height = (int(part) for part in size.split("x"))
     try:
+        if len(argv) > 4 and argv[4] == "thumb":  # `size` is the long edge
+            _thumb(sys.stdin.buffer.read(MAX_BYTES + 1), int(size), quality, out)
+            return 0
+        width, height = (int(part) for part in size.split("x"))
         _convert(sys.stdin.buffer.read(MAX_BYTES + 1), width, height, quality, out)
     except Exception as error:  # noqa: BLE001 - every failure is one line for the parent's log
         sys.stderr.write(f"{type(error).__name__}: {str(error)[:100]}\n")
