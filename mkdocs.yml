@@ -71,4 +71,5 @@ nav:
       - developer/code-reference.md
       - developer/add-a-plugin.md
       - developer/add-a-display.md
+      - developer/send-to-a-display.md
       - developer/build-a-plugin-with-ai.md
