@@ -35,7 +35,7 @@ Writer: the seed command; `art_before` the engine.
 - `art_before`: TEXT; the TV's own art content ID last seen in Art Mode, the way back after our screen.
 - `retired_at`: TEXT; set when a display is removed (migration 4, #9); its rows stay for the log.
 - `quiet_hours`: TEXT, nullable (migration 7, #83); the display's own quiet-hours window `HH:MM-HH:MM`, Europe/Vienna; null means the house window applies. Reader: the engine, which uses it instead of the house window. Writer: `PUT /api/v1/displays/{id}` (`displaysetup.update`), which refuses text that is no window.
-- `hold`: TEXT, nullable (migration 7, #84); Show now: JSON `{"screen": <id in the display's plan>}`, `{"inline": {template, blocks, word}}` or `{"upload": <sha256>}`. The engine shows it in place of the plan's screen until `hold_until`, and removes a hold that has ended, that an off slot interrupts, or that cannot be read. Writer: `store.set_hold` (no route yet, #84 slice 2); the engine clears.
+- `hold`: TEXT, nullable (migration 7, #84); Show now: JSON `{"screen": <id in the display's plan>}`, `{"inline": {template, blocks, word}}` or `{"upload": <sha256>}`. The engine shows it in place of the plan's screen until `hold_until`, and removes a hold that has ended, that an off slot interrupts, or that cannot be read. Writer: `POST /api/v1/displays/{id}/show` (`store.set_hold`); `DELETE` of it and the engine clear.
 - `hold_until`: TEXT, nullable (migration 7, #84); when the hold ends, ISO-8601 with an offset; set and cleared with `hold`.
 
 ### pictures (migration 2)

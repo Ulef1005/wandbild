@@ -332,6 +332,23 @@ def check_playlist(body: dict, connection: sqlite3.Connection | None = None) -> 
         raise ValueError(f"playlist does not resolve: {error}") from None
 
 
+def check_inline(inline: object, connection: sqlite3.Connection) -> dict:
+    """The `{template, blocks, word}` of a Show now (#84) checked as a plan screen is. ValueError when it fails."""
+    from . import blocks, templates
+    if not isinstance(inline, dict) or set(inline) - {"template", "blocks", "word"} or "template" not in inline:
+        raise ValueError("inline is {template, blocks, word}")
+    try:
+        shape = templates.load(inline["template"], connection)
+    except (templates.TemplateError, TypeError, KeyError, OSError) as error:
+        raise ValueError(f"template: {error}") from None
+    if "area" in shape:
+        raise ValueError("a plug-in's own area template cannot be shown yet")
+    templates.check_blocks(shape, inline.get("blocks"), "inline")
+    if not (isinstance(inline.get("word"), str) and blocks.WORD.fullmatch(inline["word"])):
+        raise ValueError("word must be one lower-case vault word for the art")
+    return {"template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
+
+
 def seed(data: dict, path: Path | None = None) -> None:
     """Insert or update playlists and TVs by name, all or nothing. Rows the file does not name are kept."""
     with closing(connect(path)) as connection, connection:
@@ -717,13 +734,13 @@ def screen_of(tv_id: int, content_id: str | None, path: Path | None = None) -> s
     return row[0] if row else None
 
 
-def set_hold(tv_id: int, hold: dict, until: str | datetime, path: Path | None = None) -> None:
+def set_hold(tv_id: int, hold: dict, until: str | datetime, path: Path | None = None) -> bool:
     """Show now (#84): `hold` replaces the plan's screen for the display until `until` (aware). One hold per display:
-    a new one replaces the old."""
+    a new one replaces the old. False when there is no live display of that id (retired meanwhile)."""
     end = aware(until)
     with closing(connect(path)) as connection, connection:
-        connection.execute("UPDATE tvs SET hold=?, hold_until=? WHERE id=?",
-                           (json.dumps(hold, sort_keys=True), end.isoformat(), tv_id))
+        return connection.execute("UPDATE tvs SET hold=?, hold_until=? WHERE id=? AND retired_at IS NULL",
+                                  (json.dumps(hold, sort_keys=True), end.isoformat(), tv_id)).rowcount > 0
 
 
 def clear_hold(tv_id: int, path: Path | None = None, hold: str | None = ..., until: str | None = ...) -> bool:

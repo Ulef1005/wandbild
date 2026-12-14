@@ -164,6 +164,12 @@ Both need the admin role. Only a display whose module has a `pair` (today the Fr
 
 `GET` (Admin, Family) answers `{quiet_hours}`: the house's window as `HH:MM-HH:MM` in Europe/Vienna, or `null`. `PUT` (Admin) takes `{quiet_hours}` with the same text, or `null` to remove it, and answers as `GET` does; `25:00-06:00`, `22:00-22:00` and anything not in the form are 422, a Family caller is 403. A window that ends before it starts crosses midnight (`22:00-06:00`: 22:00 up to, not including, 06:00). A display with its own `quiet_hours` (`PUT /displays/{id}`, also in the display's read) uses that window instead of the house's. Inside the window the engine sends nothing to a screen or Art Mode slot and writes one skipped check, "quiet hours until HH:MM"; an off slot and Try now are not held back. The value may also come from the `APP_QUIET_HOURS` environment variable until a window is saved.
 
+## Show now: POST and DELETE /api/v1/displays/{id}/show
+
+`POST` (Admin only: 403 for family and display tokens) puts one screen on the display in place of the plan's and makes one pass for it at once, which quiet hours do not hold back. The body is `{screen | inline, hold?}`: `screen` names a screen of the display's own plan (a screen of kind `screen`), or `inline` is `{template, blocks?, word}`, checked as a plan screen is; exactly one of them. `hold` is 1 to 1440 minutes, or `"tonight"` (whichever comes first of the start of the display's quiet-hours window, or its end when it is running now, and its next off slot, else midnight, Europe/Vienna); without it the screen stays until the slot now on ends. A new hold replaces the old one. 202 with `{queued: true, hold_until}`. 422 for a body that is not exactly one screen, an unknown screen, a bad inline screen or a `hold` out of range; 404 for an unknown or retired display; 409 when the display has no plan or the slot now on is an off slot; 503 while the engine is off or the store cannot be read. When the hold ends the display returns to the plan; an off slot switches the display off and ends the hold; Try now sends the held screen again and keeps the hold.
+
+`DELETE` (Admin) ends the hold and makes one pass: 202 `{queued: true}`, also when nothing is held; 404, 503 as above.
+
 ## GET /api/v1/preview/gallery
 
 Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.
