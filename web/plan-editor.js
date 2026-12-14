@@ -19,7 +19,13 @@ const dayName = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', 
 
 // The next day of a day type in the coming 14 days; an Evening cell also needs the day type that follows it.
 const dayFor = (week, type, key) => week.find((item, at) => item.house === type && (!key || (week[at + 1] && week[at + 1].house === key))) || null;
-const noDayWhy = (type, key) => `No ${key ? `${type} followed by a ${key}` : type} in the next 14 days.`;
+const noDayWhy = (type, key) => `No ${key ? `${type} right before ${key}` : type} in the next 14 days.`;
+const viennaDay = date => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna' }).format(date);  // 2026-12-14
+// The day of a previewed slot in words for the line under the form: today, tomorrow, or the weekday and date.
+const dayWords = iso => {
+  const plus = n => viennaDay(new Date(Date.now() + n * 86400000));
+  return iso === plus(0) ? 'today' : iso === plus(1) ? 'tomorrow' : dayName(iso);
+};
 
 // Cells ask for their picture when they come near the viewport, and three renders run at a time.
 let running = 0;
@@ -129,7 +135,9 @@ function SlotPanel({ plan, at, templates, topics, kids, canEdit, onSave, onCance
   const page = draft.mode === 'info' && !shape;  // a page of ours with no template: shown as it is until one is picked
   const built = draft.mode === 'info' && shape ? blocksOf(draft, shape, kids) : {};
   const candidate = !built.problem && !(draft.mode === 'info' && !shape) ? (() => { try { return withCell(plan, at.type, at.slot, at.key, draft, shape, kids); } catch (_) { return null; } })() : null;
-  useEffect(() => { preview(candidate); }, [JSON.stringify(candidate), daysIn]);
+  const first = useRef(null);  // the first candidate is the slot as the editor reads it: while it stays so, nothing changed
+  if (first.current === null) first.current = JSON.stringify(candidate);
+  useEffect(() => { preview(candidate, JSON.stringify(candidate) === first.current); }, [JSON.stringify(candidate), daysIn]);
   const columns = shape ? shape.columns : 0;
   return html`<section class="panel ed" aria-label="Edit a slot"><h2 class="first">${at.type}, ${at.slot}</h2>
     <div class="range" role="group" aria-label="What the TV does">${[['info', 'Info'], ['art', 'Art only'], ['off', 'TV off']].map(([mode, label]) =>
@@ -220,9 +228,9 @@ export function SlotPlan({ token, canEdit }) {
   }, [token, planName]);
 
   // The preview of the draft of the open slot, or the saved plan: one render at a time, the newest answer counts.
-  async function preview(candidate) {
+  async function preview(candidate, untouched) {
     draftPreview.current = candidate;
-    setDraftPlan(candidate);
+    setDraftPlan(untouched ? null : candidate);  // an unchanged slot is the plan's own: its cell never says Not saved for it
     if (!display || !at) return;
     const mine = ++shownAt.current;
     const body = candidate || plan;
@@ -295,7 +303,7 @@ export function SlotPlan({ token, canEdit }) {
   const list = plan ? slotsOf(plan, first) : [];
   const openCell = at && plan && plan.playlist[at.type] && plan.playlist[at.type][at.slot];
   const closePanel = () => { shownAt.current++; setAt(null); setImage(null); setDraftPlan(null); };
-  const common = { token, canEdit, display, plan, saved, draftPlan, week, weekReady, templates, at, panelImage: image, onRetryOpen: () => preview(draftPreview.current), onEdit: setAt };
+  const common = { token, canEdit, display, plan, saved, draftPlan, week, weekReady, templates, at, panelImage: image, onRetryOpen: () => preview(draftPreview.current, !draftPlan), onEdit: setAt };
   const rename = (item, event) => { const name = event.target.value.trim(); if (name && name !== item.slot && !list.some(s => s.slot === name || slugOf(s.slot) === slugOf(name))) change(renameSlot(plan, item.slot, name)); else if (name !== item.slot) setError(`${name || 'A slot'} is not a name this plan can use`); };
   const restart = (item, event, type) => { const text = event.target.value.trim(); if (hhmm(text)) change(withStart(plan, type, item.slot, text, owned)); else setError(`${item.slot} needs a start like 06:00`); };
   const slotName = item => html`<input type="text" value=${item.slot} aria-label="Slot name" readOnly=${!canEdit} onChange=${event => rename(item, event)} />`;
@@ -317,6 +325,10 @@ export function SlotPlan({ token, canEdit }) {
     display=${display} preview=${preview} daysIn=${weekReady} onCancel=${closePanel} onSave=${next => { if (next) change(next); closePanel(); }} />`;
   const failure = image && image.state === 'failed' && html`<div class="note err" role="alert"><b>${image.noDay ? 'No preview.' : `No picture for ${at.slot} on a ${at.type}.`}</b> ${image.why || 'The server could not draw it.'}
     ${!image.noDay && html`<a class="btn sm" href="#/art/selection">Open Art selection</a>`}</div>`;
+  const openDay = at ? dayFor(week, at.type, at.key) : null;
+  const openStart = at && plan ? (slotsOf(plan, at.type).find(s => s.slot === at.slot) || {}).start : '';
+  const where = display ? (openDay && openStart ? `${display.name}, ${dayWords(openDay.date)} at ${openStart}.` : `${display.name}.`) : '';
+  const toPreview = openDay && display ? html` <a class="link" href=${`#/plan/preview/${display.id}/${openDay.date}`}>Open in Preview</a>` : '';
   const chosen = types.includes(dayType) ? dayType : first;
   const startOf = (item, type) => (slotsOf(plan, type).find(s => s.slot === item.slot) || {}).start;
   const ownHere = type => type !== first && (own[type] || owned.includes(type));
@@ -359,7 +371,7 @@ export function SlotPlan({ token, canEdit }) {
             <input class="time" type="text" value=${startOf(item, chosen)} aria-label=${'Start of ' + item.slot} readOnly=${!canEdit} inputmode="numeric" onChange=${event => restart(item, event, ownHere(chosen) ? chosen : null)} />
             ${remove(item)}</div>
           <div><${Cell} common=${common} type=${chosen} slot=${item.slot} />
-            ${here && html`${panel}${failure}<p class="muted">Changes show above before you save.</p>`}</div></section>`; })}
+            ${here && html`${panel}${failure}<p class="muted">${where} Changes show above before you save.${toPreview}</p>`}</div></section>`; })}
         ${addSlotRow}${below}</div>`
       : html`<div class="plan"><div>
         <table class="sp"><thead><tr><th class="slot">Slot and start</th>${types.map((type, index) => html`<th>${type}
@@ -381,7 +393,7 @@ export function SlotPlan({ token, canEdit }) {
         <div class="tv" aria-label="Preview">${image && image.state === 'loaded' ? html`<img src=${image.url} alt=${`${display.name}, ${at.slot} on a ${at.type}`} style="width:100%" />`
           : html`<div class="scr mat"><span class="muted">${image && image.state === 'failed' ? 'No preview' : 'Loading'}</span></div>`}</div>
         ${failure}
-        <p class="muted">${display.name}. Changes show here and in the plan before you save.</p></div>`}
+        <p class="muted">${where} Changes show here and in the plan before you save.${toPreview}</p></div>`}
       </div>`}`}
   </section>`;
 }

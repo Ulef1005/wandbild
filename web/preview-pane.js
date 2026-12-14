@@ -72,10 +72,14 @@ function Slots({ token, name, entries, hold, now }) {
     turn=${entries.slice(0, i).every(e => settled.has(e.start))} />`)}</ol>`;
 }
 
-export function PreviewPane({ token }) {
+// `hash` may carry a display and a day (#/plan/preview/<display>/<day>), from the slot plan's Open in Preview.
+const fromHash = hash => { const [, , id, day] = String(hash || '').replace(/^#\/?/, '').split('/'); return { id: /^\d+$/.test(id || '') ? id : '', day: /^\d{4}-\d\d-\d\d$/.test(day || '') ? day : '' }; };
+
+export function PreviewPane({ token, hash }) {
+  const start = fromHash(hash);
   const [displays, setDisplays] = useState(null);
-  const [displayId, setDisplayId] = useState('');
-  const [day, setDay] = useState(() => vienna.format(new Date()));
+  const [displayId, setDisplayId] = useState(start.id);
+  const [day, setDay] = useState(() => start.day || vienna.format(new Date()));
   const [data, setData] = useState(null);
   const [hold, setHold] = useState(null);
   const [failed, setFailed] = useState(false);

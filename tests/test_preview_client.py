@@ -95,18 +95,18 @@ class Api:
 def show(browser, server):
     pages = []
 
-    def make(api=None):
+    def make(api=None, hash=''):
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         pages.append(page)
         api = api or Api()
         page.route(re.compile(r".*/api/v1/.*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
-        page.evaluate("""async () => {
+        page.evaluate("""async (hash) => {
             document.body.innerHTML = '<div id="root"></div>';
             const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
             const {PreviewPane} = await import('/preview-pane.js');
-            render(html`<${PreviewPane} token="tok" />`, document.getElementById('root'));
-        }""")
+            render(html`<${PreviewPane} token="tok" hash=${hash} />`, document.getElementById('root'));
+        }""", hash)
         return page, api
     yield make
     for page in pages:
@@ -252,3 +252,12 @@ def test_a_slot_with_no_picture_names_the_rule_and_asks_for_no_picture(show):
     page.wait_for_selector(".pv .errt")
     assert page.inner_text(".pv .errt") == "No picture: the rule Winter finds none tagged with that word."
     assert page.inner_text(".pv .tv-off") == "No picture" and api.pictures == []
+
+
+def test_the_slot_plans_link_opens_the_preview_of_that_display_and_day(show):
+    page, api = show(hash="#/plan/preview/2/2026-12-18")
+    page.wait_for_selector(".pv img", state="attached")
+    assert any(t.startswith("/preview?date=2026-12-18&display=2") for _, t, _ in api.seen)
+    page2, api2 = show(hash="#/plan/preview/x/not-a-day")  # a damaged address falls back to the first display and today
+    page2.wait_for_selector(".pv img", state="attached")
+    assert any("display=1" in t for _, t, _ in api2.seen if t.startswith("/preview?"))
