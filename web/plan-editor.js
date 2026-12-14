@@ -44,7 +44,7 @@ function Cell({ plan, type, slot, templates, canEdit, onEdit, start, onStart }) 
 }
 
 // What the TV does, the template and the information with its data column.
-function SlotPanel({ plan, at, templates, kids, canEdit, onSave, onCancel, preview, display }) {
+function SlotPanel({ plan, at, templates, topics, kids, canEdit, onSave, onCancel, preview, display }) {
   const [draft, setDraft] = useState(() => draftOf(plan, plan.playlist[at.type][at.slot] && targets(plan.playlist[at.type][at.slot]).find(t => t.key === at.key).id, templates));
   const shape = templates.find(t => t.id === draft.template);
   const choose = patch => setDraft(old => ({ ...old, ...patch }));
@@ -63,6 +63,11 @@ function SlotPanel({ plan, at, templates, kids, canEdit, onSave, onCancel, previ
         ${templates.map(item => html`<option value=${item.id}>${templateLabel(item)}</option>`)}
       </select>
       <a class="btn sm" href="#/look/templates">Edit templates</a>
+      ${draft.template && html`<label class="f" for="pt">Picture tag</label>
+        <select id="pt" value=${draft.word} disabled=${!canEdit} onChange=${event => choose({ word: event.target.value })}>
+          ${topics.map(topic => html`<optgroup label=${topic.name} key=${topic.id}>${topic.tags.map(item => html`<option value=${item.name}>${item.name}</option>`)}</optgroup>`)}
+          ${!topics.some(topic => topic.tags.some(item => item.name === draft.word)) && html`<option value=${draft.word}>${draft.word}</option>`}</select>
+        <p class="muted">Wandbild picks pictures with this main tag, unless a rule in Art selection matches.</p>`}
       <label class="f">Information, and where it goes</label>
       ${ITEMS.map(item => html`<div class="itemrow"><label class="chk"><input type="checkbox" checked=${!!draft.area[item.id]} disabled=${!canEdit || !columns}
           onChange=${event => choose({ area: { ...draft.area, [item.id]: event.target.checked ? 1 : 0 } })} /> <span>${item.label}</span></label>
@@ -83,6 +88,7 @@ export function SlotPlan({ token, canEdit }) {
   const [plan, setPlan] = useState(null);       // the draft: what the editor holds
   const [saved, setSaved] = useState(null);     // what the server holds
   const [templates, setTemplates] = useState([]);
+  const [topics, setTopics] = useState([]);      // the house's tags by topic: the picture tag list
   const [week, setWeek] = useState([]);
   const [kids, setKids] = useState(1);
   const [at, setAt] = useState(null);           // {type, slot, key}
@@ -101,10 +107,11 @@ export function SlotPlan({ token, canEdit }) {
     let live = true;
     (async () => {
       try {
-        const [list, made, people] = await Promise.all([api(token, '/displays'), api(token, '/templates'), api(token, '/people')]);
+        const [list, made, people, tagged] = await Promise.all([api(token, '/displays'), api(token, '/templates'), api(token, '/people'), api(token, '/topics').catch(() => ({ topics: [] }))]);
         if (!live) return;
         setDisplays(list.displays);
         setTemplates(made.templates);
+        setTopics(Array.isArray(tagged.topics) ? tagged.topics : []);
         setKids(Math.max(1, (people.people || []).filter(person => person.kind === 'child').length));
         setPicked(old => old ?? (list.displays[0] && list.displays[0].id) ?? null);
       } catch (failure) { if (live) setError(say(failure)); }
@@ -263,7 +270,7 @@ export function SlotPlan({ token, canEdit }) {
           <button class="btn" disabled=${!dirty} onClick=${() => { setPlan(saved); setAt(null); }}>Discard changes</button>
           ${note && html`<span class="muted" role="status">${note}</span>`}</div>`}
       </div>
-      ${openCell && html`<div><${SlotPanel} key=${at.type + at.slot + (at.key || '')} plan=${plan} at=${at} templates=${templates} kids=${kids} canEdit=${canEdit}
+      ${openCell && html`<div><${SlotPanel} key=${at.type + at.slot + (at.key || '')} plan=${plan} at=${at} templates=${templates} topics=${topics} kids=${kids} canEdit=${canEdit}
           display=${display} preview=${preview} onCancel=${() => { shownAt.current++; setAt(null); setImage(null); }} onSave=${next => { shownAt.current++; if (next) change(next); setAt(null); setImage(null); }} />
         <div class="tv" aria-label="Preview">${image && image.state === 'loaded' ? html`<img src=${image.url} alt=${`${display.name}, ${at.slot} on a ${at.type}`} style="width:100%" />`
           : html`<div class="scr mat"><span class="muted">${image && image.state === 'failed' ? 'No preview' : 'Loading'}</span></div>`}</div>
