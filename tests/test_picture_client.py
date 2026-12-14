@@ -247,6 +247,19 @@ def test_the_last_main_tag_cannot_be_moved_or_removed(show):
     assert page.locator("[role=status]").count() == 0 and not page.is_disabled("button:text-is('Move to main tags')")
 
 
+def test_a_tag_in_both_lists_shows_once_as_main_and_moves_without_a_copy(show):
+    """Review of #365: `winter` is in `words` and `also`; it is one main tag, and the move leaves no duplicate."""
+    page, api = show(card(words=["winter", "snow"], also=["winter", "village"]))
+    assert page.locator(".chips").nth(0).locator(".tg").all_inner_texts() == ["winter", "snow"]
+    assert page.locator(".chips").nth(1).locator(".tg").all_inner_texts() == ["village"]
+    page.click("button.tgb:text-is('winter')")
+    assert page.locator("button:text-is('Move to other tags')").count() == 1
+    page.click("button:text-is('Move to other tags')")
+    assert page.locator(".chips").nth(1).locator(".tg").all_inner_texts() == ["winter", "village"]
+    page.click("button:text-is('Save')")
+    assert sent(page, api)[2] == {"words": ["snow"]}  # `also` already held winter: no copy is added
+
+
 def test_tags_can_be_added_and_removed_and_a_server_refusal_is_shown(show):
     page, api = show()
     page.click(".chips >> nth=0 >> button:has-text('Add a tag')")

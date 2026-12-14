@@ -227,11 +227,14 @@ export function Picture({ token, id, canEdit }) {
       set(adding === 'also' ? { also: [...draft.also, name] } : { words: [...draft.words, name] });
     setAdding(null);
   };
-  const lastMain = name => draft.words.length === 1 && draft.words[0] === name;  // a picture needs one main tag
-  const dropTag = name => { if (!lastMain(name)) set({ words: draft.words.filter(item => item !== name), also: draft.also.filter(item => item !== name) }); setPressed(null); };
-  const moveTag = name => {
-    if (draft.words.includes(name)) { if (!lastMain(name)) set({ words: draft.words.filter(item => item !== name), also: [...draft.also, name] }); }
-    else set({ also: draft.also.filter(item => item !== name), words: [...draft.words, name] });
+  const uniq = list => [...new Set(list)];
+  const mains = uniq(draft.words), others = uniq(draft.also).filter(name => !mains.includes(name));  // a tag in both lists shows once, as main
+  const shown = { words: mains, also: others };
+  const lastMain = (group, name) => group === 'words' && mains.length === 1 && mains[0] === name;  // a picture needs one main tag
+  const dropTag = (group, name) => { if (!lastMain(group, name)) set({ words: draft.words.filter(item => item !== name), also: draft.also.filter(item => item !== name) }); setPressed(null); };
+  const moveTag = (group, name) => {
+    if (group === 'words') { if (!lastMain(group, name)) set({ words: draft.words.filter(item => item !== name), also: uniq([...draft.also, name]) }); }
+    else set({ also: draft.also.filter(item => item !== name), words: uniq([...draft.words, name]) });
     setPressed(null);
   };
   const choices = allTags.filter(name => !draft.words.includes(name) && !draft.also.includes(name));
@@ -291,14 +294,14 @@ export function Picture({ token, id, canEdit }) {
         ${[['words', 'Main tags', 'Wandbild picks the picture for these tags. Press a tag to move it.', 'Move to other tags'],
           ['also', 'Other tags', 'You can see these in the picture, but Wandbild does not pick it for them.', 'Move to main tags']].map(([group, heading, hint, moveLabel]) => html`<h3 class="tgh" key=${group}>${heading}</h3><p class="muted">${hint}</p>
         <div class="chips" key=${group + '-chips'}>
-          ${draft[group].map(name => html`<span class=${'tg ' + (group === 'also' ? 'oth ' : '') + shade(colourOf[name])} key=${name}>
-            ${canEdit ? html`<button type="button" class="tgb" aria-expanded=${pressed === name} onClick=${() => setPressed(pressed === name ? null : name)}>${name}</button>
-              <button type="button" class="icbtn" aria-label=${'Remove ' + name} disabled=${lastMain(name)} onClick=${() => dropTag(name)}>${CROSS}</button>` : name}</span>`)}
+          ${shown[group].map(name => html`<span class=${'tg ' + (group === 'also' ? 'oth ' : '') + shade(colourOf[name])} key=${name}>
+            ${canEdit ? html`<button type="button" class="tgb" aria-expanded=${pressed === group + ':' + name} onClick=${() => setPressed(pressed === group + ':' + name ? null : group + ':' + name)}>${name}</button>
+              <button type="button" class="icbtn" aria-label=${'Remove ' + name} disabled=${lastMain(group, name)} onClick=${() => dropTag(group, name)}>${CROSS}</button>` : name}</span>`)}
           ${canEdit && adding !== group && html`<button type="button" class="chip add" onClick=${() => { setAdding(group); setPressed(null); }}>${PLUS} Add a tag</button>`}
         </div>
-        ${canEdit && draft[group].includes(pressed) && html`<div class="bulk inl"><b>${pressed}</b>
-          <button type="button" class="btn sm" disabled=${lastMain(pressed)} onClick=${() => moveTag(pressed)}>${moveLabel}</button>
-          ${lastMain(pressed) && html`<span class="muted" role="status">A picture needs at least one main tag.</span>`}</div>`}
+        ${canEdit && pressed && pressed.startsWith(group + ':') && shown[group].includes(pressed.slice(group.length + 1)) && html`<div class="bulk inl"><b>${pressed.slice(group.length + 1)}</b>
+          <button type="button" class="btn sm" disabled=${lastMain(group, pressed.slice(group.length + 1))} onClick=${() => moveTag(group, pressed.slice(group.length + 1))}>${moveLabel}</button>
+          ${lastMain(group, pressed.slice(group.length + 1)) && html`<span class="muted" role="status">A picture needs at least one main tag.</span>`}</div>`}
         ${canEdit && adding === group && html`<div class="bulk inl"><label class="f" for="pt-add">Tag</label>
           <select id="pt-add" onChange=${event => addTag(event.target.value)}><option value="">Choose a tag</option>${choices.map(name => html`<option value=${name} key=${name}>${name}</option>`)}</select>
           <button type="button" class="btn sm" onClick=${() => setAdding(null)}>Cancel</button></div>`}`)}

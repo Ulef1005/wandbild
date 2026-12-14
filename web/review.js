@@ -33,7 +33,7 @@ export function Review({ token, canEdit }) {
       if (turn !== newest.current) return true;
       if (answer.tab !== which) throw new Error('The server sent a list for another tab.');
       setFound({ ...answer, pictures: answer.pictures.filter(row => row && typeof row === 'object' && typeof row.card_id === 'string')
-        .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [] })) }); setError('');
+        .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [], also: Array.isArray(row.also) ? row.also : [] })) }); setError('');
       const ids = new Set(answer.pictures.map(row => row && row.card_id));
       setChosen(before => before.filter(id => ids.has(id)));
       setMine(before => Object.fromEntries(Object.entries(before).filter(([id]) => ids.has(id))));
