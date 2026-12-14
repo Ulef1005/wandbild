@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
@@ -535,6 +535,74 @@ def change_pictures(body: PicturesChange) -> JSONResponse:
             connection.commit()
             return found
     return JSONResponse({"changed": _cards(run)}, headers=NO_STORE)
+
+
+class PictureIn(BaseModel):
+    """The fields of one card that a person sets; the ones sent change, the others stay. Null clears `kind` and
+    `framing`; a null elsewhere is refused by the card's own check."""
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = Field(None, max_length=200)
+    artist: str | None = Field(None, max_length=120)
+    year: str | None = Field(None, max_length=20)
+    technique: str | None = Field(None, max_length=120)
+    kind: str | None = None
+    family: str | None = None
+    words: list[str] | None = Field(None, max_length=30)
+    also: list[str] | None = Field(None, max_length=60)
+    utility: StrictBool | None = None
+    source: str | None = Field(None, max_length=200)
+    focus: list[float] | None = Field(None, min_length=2, max_length=2)
+    framing: dict | None = None
+
+
+_CARD_GONE = {404: {"description": "The picture is not in the vault or is retired."}}
+
+
+@app.get("/api/v1/pictures/{card_id}", dependencies=[Depends(caller)], responses=_CARD_GONE)
+def get_picture(card_id: str) -> JSONResponse:
+    """One picture's whole card (any caller): title, artist, year, technique, kind, family, words, also, utility,
+    source, focus, trim, framing (when set), `origin` and `edited_at`. 404 for a card that is not there or is retired."""
+    return JSONResponse({"picture": _cards(cards.get, card_id)}, headers=NO_STORE)
+
+
+@app.put("/api/v1/pictures/{card_id}", dependencies=[Depends(require_role("admin"))],
+         responses={**_CARD_GONE, 409: {"description": "The vault is busy or the card changed meanwhile: try again."}})
+def put_picture(card_id: str, body: PictureIn) -> JSONResponse:
+    """Set the fields sent on one picture (Admin only); the others stay. `framing` is `{mode: fit|fill, zoom 1.0 to
+    1.5, mat 0 to 0.10, mat_colour #rrggbb}` or null to remove it; `kind` null clears it. The picture file is never
+    changed. 422 for a value that is not allowed or a tag that is not in the word list; answers the card whole."""
+    fields = body.model_dump(exclude_unset=True)
+
+    def run():
+        with closing(store.connect()) as connection:
+            found = cards.change(card_id, fields, connection)
+            connection.commit()
+            return found
+    return JSONResponse({"picture": _cards(run)}, headers=NO_STORE)
+
+
+@app.delete("/api/v1/pictures/{card_id}", dependencies=[Depends(require_role("admin"))],
+            responses={**_CARD_GONE, 409: {"description": "The vault is busy or the card changed meanwhile: try again."}})
+def delete_picture(card_id: str) -> JSONResponse:
+    """Retire a picture from the vault (Admin only): it is no longer listed or shown, and a retirement is never undone.
+    The picture file is removed only for a picture the app owns; a folder picture's file is left where it is.
+    `file_removed` says whether a file was removed. 404 for a card that is not there or already retired."""
+    def run():
+        with closing(store.connect()) as connection:
+            found = cards.retire(card_id, connection)
+            connection.commit()
+            return found
+    done = _cards(run)
+    removed = False
+    if done["file"]:
+        target = vault._picture(vault.vault_folder(), done["file"])
+        try:
+            if target is not None:
+                target.unlink()
+                removed = True
+        except OSError:
+            log.warning("picture file of retired card %s could not be removed", card_id)
+    return JSONResponse({"retired": done["card_id"], "file_removed": removed}, headers=NO_STORE)
 
 
 class TopicIn(BaseModel):
