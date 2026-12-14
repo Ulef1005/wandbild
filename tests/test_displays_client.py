@@ -398,7 +398,8 @@ def test_family_sees_no_quiet_hours_form(show):
 
 def test_show_now_sends_a_screen_of_the_plan_and_the_hold_can_be_ended(show):
     page, api = show(rows("main"))
-    page.wait_for_selector("text=Show now >> nth=0")
+    page.wait_for_selector("#ps option >> nth=1", state="attached")
+    page.wait_for_selector("#pl option >> nth=4", state="attached")
     options = page.locator("#ps option").all_inner_texts()
     assert options == ["School morning", "Evening"]  # screens only, no Art Mode
     assert page.locator("#pl option").all_inner_texts() == ["Until this slot ends (17:30)", "30 minutes", "1 hour", "2 hours", "Until tonight (22:00)"]
@@ -415,7 +416,7 @@ def test_show_now_sends_a_screen_of_the_plan_and_the_hold_can_be_ended(show):
 
 def test_show_now_until_the_slot_ends_sends_no_hold_and_tonight_sends_the_word(show):
     page, api = show(rows("main"))
-    page.wait_for_selector("#ps")
+    page.wait_for_selector("#ps option >> nth=1", state="attached")
     page.click("button.btn:text-is('Show now')")
     page.wait_for_selector("text=Held until")
     assert ("POST", "/displays/1/show", {"screen": "school-morning"}) in api.seen
@@ -451,3 +452,26 @@ def test_the_family_has_no_show_now(show):
     page, _ = show(rows("main"), can_edit=False)
     page.wait_for_selector("text=Try now")
     assert page.locator("text=Show now").count() == 0
+
+
+def test_a_refused_picture_shows_the_servers_sentence_and_the_form_stays(show, tmp_path):
+    page, api = show(rows("main"))
+    page.wait_for_selector("#ps option >> nth=1", state="attached")
+    page.click("button:text-is('Your picture')")
+    jpg = tmp_path / "a.jpg"
+    jpg.write_bytes(b"\xff\xd8jpeg")
+    page.route(re.compile(r".*/show/picture.*"), lambda route: route.fulfill(
+        status=409, content_type="application/json", body=json.dumps({"detail": {"message": "This display has no plan."}})))
+    page.set_input_files("#pf-file", str(jpg))
+    page.click("button.btn:text-is('Show now')")
+    page.wait_for_selector("text=This display has no plan.")
+    assert page.locator("button.btn:text-is('Show now')").is_enabled()
+
+
+def test_a_display_that_does_not_answer_still_offers_show_now_and_end_hold(show):
+    data = rows("main")
+    data["status"][0] = status(1, "Hallway", shown="no-answer", last_answer=None, screen_expected=None)
+    page, api = show(data)
+    page.wait_for_selector("#ps option >> nth=1", state="attached")
+    page.click("button.btn:text-is('Show now')")
+    page.wait_for_selector("text=End hold")
