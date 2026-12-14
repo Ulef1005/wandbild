@@ -12,7 +12,7 @@ from datetime import UTC, date as date_type, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
+from . import __version__, artrules, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -1772,6 +1772,67 @@ def _daytype_rules() -> dict:
     saved = store.house_rules()
     sources, rules = calendars.check_config(saved)
     return {"calendars": list(sources), "rules": list(rules), "saved": bool(saved)}
+
+
+def _selection(call, *args):
+    try:
+        return call(*args)
+    except artrules.RulesError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except (sqlite3.Error, ValueError):
+        raise HTTPException(status_code=503, detail="The art selection could not be read or written") from None
+
+
+class SelectionRules(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rules: list | None = None
+    never: list | None = None
+    shared: bool = False
+
+
+@app.get("/api/v1/selection/rules", dependencies=[Depends(require_role("admin", "family"))])
+def get_selection_rules(display: int | None = Query(default=None, ge=1)) -> JSONResponse:
+    """The art selection's rules, in the order that holds (the first that matches picks), and the exceptions that never
+    show (#22): `{rules, never, own}`. A rule is `{id, name, on, order, when: {from, to, day_type, slot, season}, words,
+    never}` (words and never are tags); an exception has `never` and no `words`. With `?display=` a display's own when it
+    has them (`own: true`), else the house's. 404 for a display that is not there."""
+    return JSONResponse(_selection(artrules.get, display), headers=NO_STORE)
+
+
+@app.put("/api/v1/selection/rules", dependencies=[Depends(require_role("admin"))])
+def put_selection_rules(body: SelectionRules, display: int | None = Query(default=None, ge=1)) -> JSONResponse:
+    """Replace the rules and exceptions (`rules` and `never`, both lists; the list's order is the order that holds).
+    With `?display=` they are that display's own; `{"shared": true}` with `?display=` gives it the house's again.
+    Missing `id`s are made. 422 for an unknown tag in `words` or `never`, a bad date, day type or season, a slot without
+    its day type, a rule with nothing to show or hide, or a list over 200; 404 for a display that is not there."""
+    if body.shared:
+        if display is None or body.rules is not None or body.never is not None:
+            raise HTTPException(status_code=422, detail="shared goes with ?display= and nothing else")
+        return JSONResponse(_selection(artrules.share, display), headers=NO_STORE)
+    if body.rules is None or body.never is None:
+        raise HTTPException(status_code=422, detail="rules and never are both required (lists, empty when there are none)")
+    return JSONResponse(_selection(artrules.put, body.rules, body.never, display), headers=NO_STORE)
+
+
+@app.get("/api/v1/pins", dependencies=[Depends(require_role("admin", "family"))])
+def get_pins() -> JSONResponse:
+    """The pins (#22), by date: `{pins: [{id, card_id, from, to, slot}]}`. A pin puts a picture in front of every rule for
+    a day, a range (both ends included) or one slot (`slot` null: all day)."""
+    return JSONResponse({"pins": _selection(artrules.pins)}, headers=NO_STORE)
+
+
+@app.post("/api/v1/pins", status_code=201, dependencies=[Depends(require_role("admin"))])
+def post_pin(body: dict = Body()) -> JSONResponse:
+    """Pin a picture: `{card_id, from, to?, slot?}` (`from` and `to` are dates; `to` defaults to `from`). 422 for a card
+    that is not in the vault or is retired, a bad date, or more than 200 pins. Returns the pin with its `id`."""
+    return JSONResponse(_selection(artrules.add_pin, body), status_code=201, headers=NO_STORE)
+
+
+@app.delete("/api/v1/pins/{pin_id}", dependencies=[Depends(require_role("admin"))])
+def delete_pin(pin_id: str) -> JSONResponse:
+    """Remove a pin. 404 when there is none with that id."""
+    _selection(artrules.remove_pin, pin_id)
+    return JSONResponse({"deleted": pin_id}, headers=NO_STORE)
 
 
 @app.get("/api/v1/daytypes/rules", dependencies=[Depends(require_role("admin", "family"))])
