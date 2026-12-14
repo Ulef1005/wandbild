@@ -93,6 +93,7 @@ def test_api_is_read_only():
               "/api/v1/displays/{tv_id}/token": {"POST"}, "/api/v1/displays/{tv_id}/restore": {"POST"},
               "/api/v1/displays/{tv_id}/check": {"POST"},
               "/api/v1/displays/{tv_id}/show": {"POST", "DELETE"},
+        "/api/v1/displays/{tv_id}/show/picture": {"POST"},
               "/api/v1/displays/{tv_id}/render": {"POST"},
               "/api/v1/displays/{tv_id}/pair": {"POST"},
               "/api/v1/setup-link": {"POST"}, "/api/v1/calendars/test": {"POST"},

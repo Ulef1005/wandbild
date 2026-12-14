@@ -1904,6 +1904,84 @@
         "summary": "Show Now"
       }
     },
+    "/api/v1/displays/{tv_id}/show/picture": {
+      "post": {
+        "description": "Show now with a picture (#84): the body is the raw image (`Content-Type: image/jpeg` or `image/png`, at most\n20 MB). It is decoded in a child process and shown on the display's size on black, never cropped, with no\nmetadata. `hold` is 1 to 1440 minutes or `tonight`; without it the picture stays until the slot now on ends. A new\none replaces the old hold. 202 with `{queued, hold_until}`. Every check that needs no body runs before the body is\nread.",
+        "operationId": "show_picture_api_v1_displays__tv_id__show_picture_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tv_id",
+            "required": true,
+            "schema": {
+              "title": "Tv Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hold",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hold"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "description": "the picture is over 20 MB"
+          },
+          "415": {
+            "description": "not a JPEG or PNG"
+          },
+          "422": {
+            "description": "the picture cannot be read, or a bad hold"
+          },
+          "503": {
+            "description": "the engine is off or the store cannot be written"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Show Picture"
+      }
+    },
     "/api/v1/displays/{tv_id}/token": {
       "post": {
         "description": "A new token for a pull display, shown once; the old one stops working.",
