@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from typing import Literal
 
-from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload
+from . import __version__, calendars, callers, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -1412,6 +1412,24 @@ def _preview_slots(body: dict, at: datetime, hours: int, on: date_type | None, w
     return entries
 
 
+def _empty(entry: dict, asked: dict | None = None) -> dict | None:
+    """`{rule, reason}` when the art of a template screen has no picture left in the vault (#201), else null: the art
+    word is the rule, the reason the first condition no card meets (`vault.explain`). Only the art is asked, not the
+    pictures of the data blocks; a screen of ours that is not a template, Art Mode and Off have none."""
+    if entry.get("kind") != "screen" or not entry.get("template") or not entry.get("word"):
+        return None
+    if asked is not None and entry["word"] in asked:  # one look at the vault per word and request
+        return asked[entry["word"]]
+    try:
+        found = vault.explain(entry["word"], "f")
+        if asked is not None:
+            asked[entry["word"]] = found
+        return found
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, sqlite3.Error) as error:
+        log.warning("preview: the vault could not say why %r has no picture: %s", entry.get("word"), type(error).__name__)
+        return None
+
+
 @app.get("/api/v1/preview", dependencies=[Depends(caller)])
 def preview(hours: int = 12, at: datetime | None = None, display: int | None = None,
             date: date_type | None = None):
@@ -1444,7 +1462,9 @@ def preview(hours: int = 12, at: datetime | None = None, display: int | None = N
                         type(error).__name__, error)
         if timeline is None:
             timeline = _preview_slots(SAMPLE, at, hours, date, windows, held)
+        asked: dict = {}
         for entry in timeline:
+            entry["empty"] = _empty(entry, asked)
             entry.pop("html", None)  # the renderer's page, not part of the preview (docs/contract.md)
             for key in ("template", "blocks", "word"):  # and the template, cell blocks and art word of one (#14)
                 entry.pop(key, None)

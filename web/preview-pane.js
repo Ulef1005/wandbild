@@ -42,17 +42,20 @@ const holdNote = hold => html`<p class="note" style="margin:0"><b>Hold.</b> The 
 function Slot({ entry, name, hold, now, token, turn, settle }) {
   const off = entry.kind === 'off';
   const art = entry.kind === 'art-mode';
-  const own = !off && !art;
+  const empty = entry.empty && typeof entry.empty.rule === 'string' ? entry.empty : null;  // no picture left (frame 47)
+  const own = !off && !art && !empty;
   useEffect(() => { if (!own) settle(); }, [own]);
   const held = hold && new Date(entry.end) > now && new Date(entry.start) < new Date(hold.until);
   const quiet = !held && entry.gate;
   return html`<li class=${off ? 'pv off' : 'pv'}>
     <div class="pvs">${off ? html`<div class="tv"><div class="tv-off" style="aspect-ratio:16/9">Off</div></div>`
       : art ? html`<div class="tv"><div class="art-mode" style="aspect-ratio:16/9">The TV shows its own art</div></div>`
+      : empty ? html`<div class="tv"><div class="tv-off" style="aspect-ratio:16/9">No picture</div></div>`
       : html`<${Shot} token=${token} src=${entry.picture} turn=${turn} settle=${settle} />`}</div>
     <div class="pvt">
       <h3><span class="muted">${time(entry.start)}</span> ${entry.slot} · ${entry.title}</h3>
       ${entry.why && html`<p><b>Why:</b> ${entry.why}</p>`}
+      ${empty && html`<p class="errt"><b>No picture:</b> the rule ${empty.rule} finds none ${empty.reason}.</p>`}
       ${held && holdNote(hold)}
       ${quiet && html`<p class="note" style="margin:0"><b>Quiet hours.</b> ${name} stays off until ${time(entry.gate.until)}. This screen shows from then on.</p>`}
     </div>

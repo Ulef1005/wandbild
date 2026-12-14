@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from wandbild import calendars, callers, compose, daytype, playlist, store
+from test_vault import card, make_vault
+from wandbild import calendars, callers, compose, daytype, playlist, store, vault
 from wandbild.app import app
 
 ADMIN = {"Authorization": "Bearer test-token"}
@@ -150,3 +151,52 @@ def test_a_real_render_never_remembers_a_vault_pick(client, monkeypatch):
     monkeypatch.setattr(render.Renderer, "__call__", lambda self, slot, tvrow: (_ for _ in ()).throw(render.RenderError("stub")))
     assert get(client, tv, on, "Early").status_code == 503
     assert made == [False]
+
+
+def entries_of(client, tv, on):
+    return client.get("/api/v1/preview", params={"display": tv, "date": on.isoformat()}, headers=ADMIN).json()["timeline"]
+
+
+def test_empty_names_the_rule_and_the_reason_when_no_picture_is_left(client, tmp_path, monkeypatch):
+    tv = display(client)
+    on = a_school_day(client, tv)
+    early = entries_of(client, tv, on)[0]
+    assert early["screen"] == "school-morning"
+    assert early["empty"] == {"rule": "sun", "reason": "in the vault"}  # no card at all
+    folder = make_vault(tmp_path, [card(1, "sun.jpg", words=["sun"], places="f")])
+    monkeypatch.setenv("APP_VAULT", str(folder))
+    vault.import_(folder)
+    assert entries_of(client, tv, on)[0]["empty"] is None  # a picture was found
+    monkeypatch.setenv("APP_VAULT", str(tmp_path / "other"))
+    assert entries_of(client, tv, on)[0]["empty"]["rule"] == "sun"
+
+
+def test_empty_is_null_for_art_mode_and_off(client):
+    tv = display(client)
+    for entry in entries_of(client, tv, TODAY + timedelta(days=1)):
+        if entry["kind"] != "screen":
+            assert entry["empty"] is None
+
+
+def test_a_damaged_vault_never_fails_the_preview_and_is_asked_once_per_word(client, monkeypatch):
+    tv = display(client)
+    on = a_school_day(client, tv)
+    calls = []
+
+    def broken(word, place, **kw):
+        calls.append(word)
+        raise OSError("the vault is gone")
+
+    monkeypatch.setattr(vault, "explain", broken)
+    entries = entries_of(client, tv, on)
+    assert entries and all(e["empty"] is None for e in entries)
+
+
+def test_each_art_word_is_asked_once_per_request(client, monkeypatch):
+    tv = display(client)
+    on = a_school_day(client, tv)
+    calls = []
+    real = vault.explain
+    monkeypatch.setattr(vault, "explain", lambda word, place, **kw: calls.append(word) or real(word, place, **kw))
+    entries_of(client, tv, on)
+    assert calls and len(calls) == len(set(calls))

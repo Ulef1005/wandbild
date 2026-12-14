@@ -4,6 +4,7 @@
 
 - Quiet hours (#265): a held-back slot is a plain quiet skip: the display keeps its last known screen, no "fixed" notice follows from it, and the measure leaves that slot out.
 - Preview (#202): choose a display and a date (today, tomorrow or any day up to 62 ahead); each slot shows its picture, why it was chosen, and the quiet-hours or hold note. The TV status bar is no longer part of Preview.
+- Preview slot with no picture (#201): `GET /api/v1/preview` entries carry `empty`, the art word as the rule and why the vault has no card left for it; Preview shows it in place of the picture.
 - Hold on a display (#310): `GET /api/v1/displays/{id}/now` answers `hold` and `hold_options`, so the page can show a hold and the end times of the choices.
 - Quiet hours in the admin app (#193): the house window in Settings, and on each display a choice between the house window and its own.
 - Plug-ins' HTTP helper (#110): the name lookup and every connect count against the attempt's deadline, so one hanging source ends at it with the "no connection" kind.

@@ -679,3 +679,41 @@ def test_a_kept_card_stays_even_when_another_block_took_it(tmp_path):
     vault.import_(folder, now=NOW)
     kept = vault.pick("rain", "w", "b", MONDAY, folder=folder)["card_id"]
     assert vault.pick("rain", "w", "b", MONDAY, folder=folder, avoid={kept})["card_id"] == kept
+
+
+def test_explain_names_the_first_condition_no_card_meets(tmp_path):
+    folder = make_vault(tmp_path, [card(1, "rain.jpg", family="ask", places="f"), card(2, "sun.jpg", words=["sun"], places="w"),
+                                   card(3, "clouds.jpg", words=["clouds"], places="f")])
+    vault.import_(folder, now=NOW)
+    assert vault.explain("rain", "f", folder=folder) == {"rule": "rain", "reason": "marked ok for the family"}
+    assert vault.explain("sun", "f", folder=folder) == {"rule": "sun", "reason": "that is a whole poster"}
+    assert vault.explain("sun", "s", folder=folder) == {"rule": "sun", "reason": "that fit that place"}
+    assert vault.explain("sea", "f", folder=folder) == {"rule": "sea", "reason": "tagged with that word"}
+    assert vault.explain("clouds", "f", folder=folder) is None
+    (folder / "pictures" / "clouds.jpg").unlink()
+    assert vault.explain("clouds", "f", folder=folder) == {"rule": "clouds", "reason": "whose picture file can be read"}
+
+
+def test_explain_of_an_empty_vault_and_a_retired_card(tmp_path):
+    cards = [card(1, "rain.jpg", places="f"), card(2, "sun.jpg", words=["sun"], places="f")]
+    folder = make_vault(tmp_path, cards)
+    assert vault.explain("rain", "f", folder=folder) == {"rule": "rain", "reason": "in the vault"}  # nothing imported yet
+    vault.import_(folder, now=NOW)
+    assert vault.explain("rain", "f", folder=folder) is None
+    write_cards(folder, cards[1:])
+    vault.import_(folder, now=NOW)  # card 1 is retired
+    assert vault.explain("rain", "f", folder=folder) == {"rule": "rain", "reason": "tagged with that word"}
+
+
+def test_explain_agrees_with_pick_and_writes_nothing(tmp_path):
+    folder = make_vault(tmp_path, [card(1, "rain.jpg", places="f"), card(2, "clouds.jpg", words=["clouds"], family="no", places="f")])
+    vault.import_(folder, now=NOW)
+    for word in ("rain", "clouds", "sun"):
+        picked = vault.pick(word, "f", "b", MONDAY, remember=False, folder=folder)
+        assert (vault.explain(word, "f", folder=folder) is None) == (picked is not None)
+    assert not (store.state_dir() / "vault-shown.json").exists()
+
+
+def test_explain_refuses_a_place_that_is_not_one_letter(tmp_path):
+    with pytest.raises(ValueError):
+        vault.explain("rain", "fw", folder=tmp_path)

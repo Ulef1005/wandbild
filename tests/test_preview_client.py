@@ -232,3 +232,11 @@ def test_the_token_never_goes_to_another_origin_and_a_missing_picture_asks_for_n
     assert seen == [], "no request, with or without the token, went to another origin"
     assert not any(t.startswith("/null") for _, t, _ in api.seen) and api.pictures == []
     page.close()
+
+
+def test_a_slot_with_no_picture_names_the_rule_and_asks_for_no_picture(show):
+    empty = {"rule": "Winter", "reason": "tagged with that word"}
+    page, api = show(Api([slot("Early", "06:00", "08:00", empty=empty)]))
+    page.wait_for_selector(".pv .errt")
+    assert page.inner_text(".pv .errt") == "No picture: the rule Winter finds none tagged with that word."
+    assert page.inner_text(".pv .tv-off") == "No picture" and api.pictures == []
