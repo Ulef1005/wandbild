@@ -248,3 +248,9 @@ tr.gone td{color:var(--tw-text-muted)}
 .wb .pal.mats .dk{color:var(--wb-on-child)}
 .two.yt{gap:0 var(--tw-s-3)}
 @media (min-width:1000px){.two.yt{grid-template-columns:1fr 2fr}}
+
+/* choosing a picture (#291): one row per picture with its control at the end */
+.pickp{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:var(--tw-s-3);align-items:center;padding:var(--tw-s-2) 0;border-bottom:1px solid var(--tw-divider)}
+.pickp img{width:72px;height:52px;object-fit:contain}
+.pickp .chk{min-width:var(--tw-hit);justify-content:center}
+.wb .pickp input{width:24px;height:24px;margin:0;accent-color:var(--tw-accent)}
