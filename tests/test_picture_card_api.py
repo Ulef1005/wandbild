@@ -71,7 +71,7 @@ def test_null_clears_kind_and_framing_and_a_card_without_them_keeps_its_trim(cli
 
 @pytest.mark.parametrize("body", [
     {}, {"nope": 1}, {"title": ""[:0] or 5}, {"title": "x" * 201}, {"title": "a\x00b"}, {"kind": "sculpture"}, {"family": "template"},
-    {"family": None}, {"words": []}, {"words": ["notaword"]}, {"utility": "yes"}, {"focus": [0.5, 2]}, {"focus": [0.5]},
+    {"family": None}, {"utility": None}, {"source": None}, {"source": "a\nb"}, {"source": "x" * 201}, {"words": []}, {"words": ["notaword"]}, {"utility": "yes"}, {"focus": [0.5, 2]}, {"focus": [0.5]},
     {"framing": {**FRAMING, "mode": "stretch"}}, {"framing": {**FRAMING, "zoom": 1.6}}, {"framing": {**FRAMING, "zoom": 0.9}},
     {"framing": {**FRAMING, "mat": 0.11}}, {"framing": {**FRAMING, "mat_colour": "red"}}, {"framing": {**FRAMING, "mat_colour": "#12345"}},
     {"framing": {"mode": "fit"}}, {"framing": {**FRAMING, "extra": 1}}, {"framing": {**FRAMING, "zoom": True}}, {"framing": "fill"}])
@@ -108,4 +108,19 @@ def test_a_file_another_live_card_names_is_kept(client, tmp_path):
 def test_a_card_without_framing_is_still_a_whole_card_for_the_listing(client):
     put(client, "a", {"framing": FRAMING})
     assert "a" in [row["card_id"] for row in client.get("/api/v1/pictures", headers=ADMIN).json()["pictures"]]
-    assert json.dumps(client.get("/api/v1/pictures/a", headers=ADMIN).json())
+    assert client.get("/api/v1/pictures/a", headers=ADMIN).json()["picture"]["framing"] == FRAMING
+
+
+def test_a_damaged_stored_card_is_422_on_get_and_put(client):
+    with closing(store.connect()) as connection:
+        connection.execute("UPDATE vault_cards SET card = ? WHERE card_id = 'a'", (json.dumps({"id": "a", "words": "rain"}),))
+        connection.commit()
+    assert client.get("/api/v1/pictures/a", headers=ADMIN).status_code == 422
+    assert put(client, "a", {"title": "x"}).status_code == 422
+
+
+def test_a_stored_card_with_a_odd_source_is_still_listed(client):
+    with closing(store.connect()) as connection:
+        connection.execute("UPDATE vault_cards SET card = ? WHERE card_id = 'a'", (json.dumps({**card("a", ["rain"]), "source": "x" * 300, "utility": 1}),))
+        connection.commit()
+    assert "a" in [row["card_id"] for row in client.get("/api/v1/pictures", headers=ADMIN).json()["pictures"]]

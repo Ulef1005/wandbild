@@ -84,6 +84,8 @@ def get(card_id: str, path: Path | None = None) -> dict:
     row = store.vault_cards(path).get(str(card_id))
     if row is None or row["retired_at"]:
         raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}", 404)
+    if not vault._whole(row["card"]):
+        raise CardsError(f"card {card_id} is damaged: its stored card cannot be read")
     return _full(str(card_id), row)
 
 
@@ -103,6 +105,10 @@ def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: date
             raise CardsError(f"{name} is printable text of at most {longest} characters")
     if "family" in fields and fields["family"] not in FAMILY:
         raise CardsError(f"family is one of {', '.join(FAMILY)}")
+    if "utility" in fields and not isinstance(fields["utility"], bool):
+        raise CardsError("utility is true or false")
+    if "source" in fields and (not isinstance(fields["source"], str) or len(fields["source"]) > 200 or not fields["source"].isprintable()):
+        raise CardsError("source is printable text of at most 200 characters")
     if "kind" in fields and fields["kind"] is not None and fields["kind"] not in vault.KINDS:
         raise CardsError(f"kind is one of {', '.join(vault.KINDS)}, or null to clear it")
     if now is not None and now.tzinfo is None:
@@ -166,7 +172,9 @@ def retire(card_id: str, connection: sqlite3.Connection, now: datetime | None = 
         row = connection.execute("SELECT card, retired_at, origin FROM vault_cards WHERE card_id = ?", (str(card_id),)).fetchone()
         if row is None or row[1]:
             raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}", 404)
-        connection.execute("UPDATE vault_cards SET retired_at = ?, edited_at = ? WHERE card_id = ? AND retired_at IS NULL", (stamp, stamp, str(card_id)))
+        if not connection.execute("UPDATE vault_cards SET retired_at = ?, edited_at = ? WHERE card_id = ? AND card = ? AND retired_at IS NULL",
+                                  (stamp, stamp, str(card_id), row[0])).rowcount:
+            raise CardsError(f"card {card_id} changed meanwhile, try again", 409)
         file = store._card(row[0]).get("file")
         shared = [other for other, body in connection.execute("SELECT card_id, card FROM vault_cards WHERE retired_at IS NULL")
                   if store._card(body).get("file") == file]

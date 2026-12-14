@@ -581,7 +581,8 @@ def put_picture(card_id: str, body: PictureIn) -> JSONResponse:
     return JSONResponse({"picture": _cards(run)}, headers=NO_STORE)
 
 
-@app.delete("/api/v1/pictures/{card_id}", dependencies=[Depends(require_role("admin"))], responses=_CARD_GONE)
+@app.delete("/api/v1/pictures/{card_id}", dependencies=[Depends(require_role("admin"))],
+            responses={**_CARD_GONE, 409: {"description": "The vault is busy or the card changed meanwhile: try again."}})
 def delete_picture(card_id: str) -> JSONResponse:
     """Retire a picture from the vault (Admin only): it is no longer listed or shown, and a retirement is never undone.
     The picture file is removed only for a picture the app owns; a folder picture's file is left where it is.

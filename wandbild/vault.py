@@ -98,12 +98,6 @@ def check_card(card, known: set[str]) -> None:
     for value in trim:
         _number(value, 0, 0.4, "trim", below=True)
     _check_framing(card.get("framing"))
-    for field, longest in (("utility", None), ("source", 200)):
-        if field in card and card[field] is not None:
-            if field == "utility" and not isinstance(card[field], bool):
-                raise ValueError("utility is not true or false")
-            if field == "source" and (not isinstance(card[field], str) or len(card[field]) > longest):
-                raise ValueError(f"source is not text of at most {longest} characters")
     file = card.get("file")
     if not isinstance(file, str) or not file or "/" in file or "\\" in file or file.startswith("."):
         raise ValueError(f"file {file!r} is not a file name in pictures/")
