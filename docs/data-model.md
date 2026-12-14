@@ -95,7 +95,7 @@ The first row is `calendars`, written by the calendars plug-in, `wandbild/plugin
 
 ### vault_cards (migration 2)
 
-Writer: the vault import (`python -m wandbild.vault import [folder]`). Every card is checked against `vault.check_card` and the word list in the `tags` table; a refused card is named and left as it was. A retired card is kept, and stays retired.
+Writers: the vault import (`python -m wandbild.vault import [folder]`) and, for cards the app edits, `cards.edit` (#20). Every card is checked against `vault.check_card` and the word list in the `tags` table; a refused card is named and left as it was. A retired card is kept, and stays retired.
 
 - `card_id`: TEXT PRIMARY KEY; the card's ID in the vault.
 - `card`: TEXT NOT NULL; the card as JSON, plus `_file` (the picture's size and modification time at the import, so a lookup hashes the picture again only when they changed).

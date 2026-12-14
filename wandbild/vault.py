@@ -63,7 +63,7 @@ def check_card(card, known: set[str]) -> None:
             raise ValueError(f"{field}: not in the word list: {', '.join(unknown)}")
     if card.get("family") not in STATUSES:
         raise ValueError(f"family {card.get('family')!r} is not one of {', '.join(STATUSES)}")
-    if card.get("kind") is not None and card["kind"] not in KINDS:
+    if card.get("kind") not in (None, "") and card["kind"] not in KINDS:  # "" reads as no kind
         raise ValueError(f"kind {card['kind']!r} is not one of {', '.join(KINDS)}")
     places = card.get("places")
     if not isinstance(places, str) or not places or set(places) - set(PLACES):

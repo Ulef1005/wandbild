@@ -99,3 +99,38 @@ def test_an_edited_card_is_left_alone_by_the_folder_import_and_a_repeated_id_cou
     assert edit(["a", "a"], {"kind": "photo"}) == ["a"]
     store.save_vault_cards([("a", card("a", ["sun"], kind="poster"), "1" * 64, "2026-12-15T00:00:00+01:00", None)])
     assert raw("a")[0]["kind"] == "photo" and raw("a")[0]["words"] == ["rain"]
+
+
+def test_a_no_op_is_not_written_or_stamped_and_duplicates_collapse():
+    assert edit(["a"], {"kind": "poster", "add_tags": ["rain"], "remove_tags": ["snow"]}) == []  # a is already all of that
+    assert raw("a")[1] is None
+    assert edit(["b"], {"add_tags": ["sun", "sun"]}) == ["b"] and raw("b")[0]["words"] == ["rain", "snow", "sun"]
+    store.save_vault_cards([("7", card("7"), "0" * 64, "2026-12-14T00:00:00+01:00", None)])
+    assert edit([7, "7"], {"kind": "photo"}) == ["7"]
+
+
+def test_kind_can_be_cleared_and_a_bad_stored_kind_is_repaired_by_a_kind_change():
+    edit(["a"], {"kind": None})
+    assert "kind" not in raw("a")[0] and raw("a")[1] is not None
+    with closing(store.connect()) as connection:
+        connection.execute("UPDATE vault_cards SET card = ? WHERE card_id = 'd'", (json.dumps(card("d", ["sun"], kind="illustration")),))
+        connection.commit()
+    assert "d" not in [c["card_id"] for c in cards.listing()]
+    assert edit(["d"], {"kind": "drawing"}) == ["d"] and raw("d")[0]["kind"] == "drawing"
+    vault.check_card(card("x", kind=""), {"rain"})  # an empty kind reads as none
+
+
+def test_a_naive_time_is_refused_and_a_busy_vault_is_said_so(tmp_path):
+    with pytest.raises(cards.CardsError, match="offset"):
+        edit(["a"], {"kind": "photo"}, datetime(2026, 12, 14, 12, 0))
+    other = store.connect()
+    other.execute("BEGIN IMMEDIATE")
+    try:
+        mine = store.connect()
+        mine.execute("PRAGMA busy_timeout = 50")
+        with pytest.raises(cards.CardsError, match="busy"):
+            cards.edit(["a"], {"kind": "photo"}, mine)
+        mine.close()
+    finally:
+        other.rollback()
+        other.close()
