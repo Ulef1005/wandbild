@@ -18,7 +18,8 @@ from . import store, vault
 
 FEW = 5  # a tag with fewer pictures is marked few
 FAMILY = ("ok", "ask", "no")  # what a person may set; `template` and `retired` are not set here
-CHANGES = ("add_tags", "remove_tags", "kind", "family")
+CHANGES = ("add_tags", "remove_tags", "kind", "family", "review", "drawn_by")
+DECISIONS = ("keep", "refuse", "bring_back")
 
 
 class CardsError(ValueError):
@@ -57,6 +58,48 @@ def listing(tag: str | None = None, kind: str | None = None, review: bool = Fals
             continue
         found.append(_summary(card_id, row))
     return found
+
+
+def state(card: dict) -> str:
+    """The review state of a card: its `review`, `done` when it has none (folder cards need no change)."""
+    return card.get("review") if card.get("review") in vault.REVIEW else "done"
+
+
+def review_listing(tab: str = "needs", path: Path | None = None) -> dict:
+    """The art review (#19): `{tab, tabs: {needs, done, refused}, pictures}`, the counts over every card that is not
+    retired and the cards of `tab` (by card id) shaped as the vault's listing plus `review` and `drawn_by`."""
+    if tab not in vault.REVIEW:
+        raise CardsError(f"tab is one of {', '.join(vault.REVIEW)}")
+    tabs = dict.fromkeys(vault.REVIEW, 0)
+    found = []
+    for card_id, row in sorted(store.vault_cards(path).items(), key=lambda item: str(item[0])):
+        card = row["card"]
+        if row["retired_at"] or not vault._whole(card):
+            continue
+        tabs[state(card)] += 1
+        if state(card) == tab:
+            found.append({**_summary(card_id, row), "review": tab, "drawn_by": card.get("drawn_by")})
+    return {"tab": tab, "tabs": tabs, "pictures": found}
+
+
+def decide(ids: list, decision: str, connection: sqlite3.Connection, family: str | None = None,
+           drawn_by: object = ..., now: datetime | None = None) -> list[str]:
+    """One decision on several cards of the art review, through `edit` (all or nothing, in the caller's transaction):
+    `keep` (review done, `family` ok unless `family` says another), `refuse` (review refused, family no: the card stays)
+    or `bring_back` (review needs). `drawn_by` (a person's id, or None to clear it) is set with any of them when given.
+    Returns the ids changed."""
+    if decision not in DECISIONS:
+        raise CardsError(f"decision is one of {', '.join(DECISIONS)}")
+    if family is not None and decision != "keep":
+        raise CardsError("family is chosen with keep only")
+    changes: dict = {"review": {"keep": "done", "refuse": "refused", "bring_back": "needs"}[decision]}
+    if decision == "keep":
+        changes["family"] = family or "ok"
+    elif decision == "refuse":
+        changes["family"] = "no"
+    if drawn_by is not ...:
+        changes["drawn_by"] = drawn_by
+    return edit(ids, changes, connection, now)
 
 
 def counts(path: Path | None = None) -> list[dict]:
@@ -228,6 +271,12 @@ def edit(ids: list, changes: dict, connection: sqlite3.Connection, now: datetime
         raise CardsError(f"kind is one of {', '.join(vault.KINDS)}, or null to clear it")
     if "family" in changes and changes["family"] not in FAMILY:
         raise CardsError(f"family is one of {', '.join(FAMILY)}")
+    if "review" in changes and changes["review"] not in vault.REVIEW:
+        raise CardsError(f"review is one of {', '.join(vault.REVIEW)}")
+    if changes.get("drawn_by") is not None:
+        who = changes["drawn_by"]
+        if isinstance(who, bool) or not isinstance(who, int) or not connection.execute("SELECT 1 FROM people WHERE id = ?", (who,)).fetchone():
+            raise CardsError("drawn_by is the id of a person in the household")
     if now is not None and now.tzinfo is None:
         raise CardsError("now must carry its offset")
     stamp = (now or datetime.now().astimezone()).isoformat()
@@ -266,11 +315,12 @@ def _write(connection: sqlite3.Connection, wanted: list[str], changes: dict, add
         if not words:
             raise CardsError(f"card {card_id} would have no tag")
         edited = {**card, "words": words, "also": also}
-        for field in ("kind", "family"):
+        for field in ("kind", "family", "review", "drawn_by"):
             if field in changes:
                 edited[field] = changes[field]
-        if edited.get("kind") is None:
-            edited.pop("kind", None)  # no kind is no key
+        for field in ("kind", "drawn_by"):
+            if edited.get(field) is None:
+                edited.pop(field, None)  # no kind and no artist are no key
         try:
             vault.check_card(edited, set(words) | set(also))
         except ValueError as error:
