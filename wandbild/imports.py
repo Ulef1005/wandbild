@@ -2,7 +2,7 @@
 of slice 2 and the callers of #85 and #127 use it; it knows nothing of zips, providers or the cap.
 
 A picture is read once (20 MB at most), its sha256 decides whether the vault has it, and a child process (the one of
-upload.py, 30 s, 40 megapixels, no animation) measures it: size after the camera's rotation and the mat colour. The
+upload.py, 30 s, 40 megapixels (25 for WebP and HEIC), no animation) measures it: size after the camera's rotation and the mat colour. The
 file is saved as `APP_STATE/vault/pictures/<sha256>.<ext>`, byte for byte, never under the name it came with. Which
 root `vault._picture` reads for an `app` card is slice 2's.
 """
@@ -30,7 +30,7 @@ from . import ai, store, tagging, upload, vault
 
 log = logging.getLogger(__name__)
 
-EXT = {"jpeg": "jpg", "png": "png", "webp": "webp"}
+EXT = {"jpeg": "jpg", "png": "png", "webp": "webp", "heic": "heic"}
 GIVEN = ("title", "artist", "source", "licence", "credit", "private", "family", "year", "technique", "kind", "words",
          "also", "places", "focus", "trim", "framing", "utility", "review")  # what a caller may pre-fill; the rest is measured here
 DEFAULT_PLACES = vault.PLACES
@@ -79,7 +79,7 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
                 tag=None, now: datetime | None = None) -> dict:
     """Adds the picture at `file` as a card. Returns `{"card_id", "added": True}`, or `{"card_id", "added": False,
     "skipped": "duplicate"}` when the vault already has the same bytes (the existing card's id). Refused (`Refused`)
-    for a picture that is too big, not JPEG, PNG or WebP, animated, over the pixel budget, unreadable, or a card that
+    for a picture that is too big, not JPEG, PNG, WebP or (with `pillow-heif`) HEIC, animated, over the pixel budget, unreadable, or a card that
     does not pass `vault.check_card`.
 
     `card_fields` pre-fills title, artist, source, licence, credit, `private`, `family` and the rest of GIVEN. `tag`,
@@ -103,7 +103,7 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
         raise Refused("the picture is missing or bigger than 20 MB")
     kind = upload.sniff_vault(data)
     if kind is None:
-        raise Refused("not a JPEG, PNG or WebP picture")
+        raise Refused("the picture cannot be read" if upload.is_heic(data) else "not a JPEG, PNG or WebP picture")
     if upload.webp_animated(data):
         raise Refused("an animated picture cannot be added")
     sha = hashlib.sha256(data).hexdigest()
@@ -158,7 +158,7 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
 
 MAX_ENTRIES = 500          # files read from one zip
 MAX_TOTAL = 1 << 30        # bytes of one zip, unpacked
-EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
 _running = threading.Lock()
 
 
@@ -203,8 +203,8 @@ def _stage_one(import_id: int, name: str, data: bytes, place: Path, path: Path |
     if len(data) > upload.MAX_BYTES:
         return _item(import_id, name, "bigger than 20 MB", path)
     kind = upload.sniff_vault(data)
-    if kind is None:
-        return _item(import_id, name, "not a JPEG, PNG or WebP picture", path)
+    if kind is None:  # a HEIC without the optional reader is skipped like any picture that cannot be read
+        return _item(import_id, name, "the picture cannot be read" if upload.is_heic(data) else "not a JPEG, PNG or WebP picture", path)
     if upload.webp_animated(data):
         return _item(import_id, name, "an animated picture cannot be added", path)
     item = _item(import_id, name, None, path)

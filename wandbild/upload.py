@@ -6,8 +6,8 @@ decompression bomb or a hang costs one process and never the engine. The child d
 only, detected from the content, never from a name or a header the sender chose; 40 megapixels at most; no animation),
 applies the camera's rotation, puts the picture on black at exactly the display's size (black bars, never cropped)
 and saves a new JPEG on a fresh canvas, so no EXIF, GPS, ICC profile or other metadata and nothing of the original
-bytes survive. (Only the thumbnail child of the vault, `_thumb`, also reads a still WebP, `sniff_vault`: 25 megapixels
-at most, as a WebP cannot be decoded at a smaller size.) The file is `APP_STATE/pictures/upload-<first 16 of its sha256>.jpg`; the sha256 (of the output) is
+bytes survive. (Only the vault's children, `_thumb` and `_probe`, also read a still WebP and, when the optional `pillow-heif` is
+installed, a HEIC, `sniff_vault`: 25 megapixels at most, as neither can be decoded at a smaller size.) The file is `APP_STATE/pictures/upload-<first 16 of its sha256>.jpg`; the sha256 (of the output) is
 what the display's hold names. Chromium never opens it: `render.py` returns the file as it is (`file_for`).
 """
 import hashlib
@@ -55,12 +55,43 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
+HEIC_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"hevm", b"hevs", b"heim", b"heis", b"mif1", b"msf1")
+
+
+def is_heic(data: bytes) -> bool:
+    """A HEIC or HEIF file by its `ftyp` box, whether or not this installation can read it."""
+    return data[4:8] == b"ftyp" and data[8:12] in HEIC_BRANDS
+
+
+def heif_available() -> bool:
+    """Whether the optional `pillow-heif` is installed. Wandbild is MIT and that package's binary wheels are GPLv2, so it
+    is never in requirements.txt: whoever installs it takes its licence (THIRD-PARTY.md)."""
+    import importlib.util
+    return importlib.util.find_spec("pillow_heif") is not None
+
+
 def sniff_vault(data: bytes) -> str | None:
-    """`sniff`, plus "webp": the formats a vault picture may have for its thumbnail. Uploads to a display stay with
-    `sniff`: a TV is sent only what the screen render can take (#357: 990 of the live vault's 1138 files are WebP)."""
+    """`sniff`, plus "webp", and "heic" when `pillow-heif` is installed: the formats a vault picture may have for its
+    thumbnail. Uploads to a display stay with `sniff`: a TV is sent only what the screen render can take (#357: 990 of
+    the live vault's 1138 files are WebP)."""
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    return sniff(data)
+    found = sniff(data)  # a JPEG or PNG is judged by its own magic first: its header bytes cannot pass for a HEIC box
+    if found is None and is_heic(data):
+        return "heic" if heif_available() else None
+    return found
+
+
+def _opened(data: bytes, kind: str):
+    """The picture, opened as its format only; a HEIC needs its opener registered, in the child only."""
+    import io
+
+    from PIL import Image
+
+    if kind == "heic":
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    return Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP", "heic": "HEIF"}[kind]])
 
 
 WEBP_PIXELS = 25_000_000  # a WebP is decoded whole (no `draft`), so its budget is lower than a JPEG's
@@ -244,10 +275,10 @@ def _thumb(data: bytes, side: int, quality: int, out: str) -> None:
     kind = sniff_vault(data)
     if kind is None:
         raise ValueError("format")
-    with Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}[kind]]) as source:
+    with _opened(data, kind) as source:
         if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
             raise ValueError("animated")
-        if source.width * source.height > (WEBP_PIXELS if kind == "webp" else MAX_PIXELS):
+        if source.width * source.height > (WEBP_PIXELS if kind in ("webp", "heic") else MAX_PIXELS):
             raise ValueError("pixels")
         source.draft("RGB", (side * 2, side * 2))  # a JPEG decodes at a smaller size: fast and light (a PNG or WebP does not)
         source.load()
@@ -275,10 +306,10 @@ def _probe(data: bytes) -> dict:
     kind = sniff_vault(data)
     if kind is None:
         raise ValueError("format")
-    with Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}[kind]]) as source:
+    with _opened(data, kind) as source:
         if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
             raise ValueError("animated")
-        if source.width * source.height > (WEBP_PIXELS if kind == "webp" else MAX_PIXELS):
+        if source.width * source.height > (WEBP_PIXELS if kind in ("webp", "heic") else MAX_PIXELS):
             raise ValueError("pixels")
         full = source.size  # a JPEG's draft below shrinks `size`: the card needs the real one
         source.draft("RGB", (256, 256))

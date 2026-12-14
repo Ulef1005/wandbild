@@ -321,6 +321,13 @@ def _usable(row: dict, folder: Path) -> Path | None:
     return picture
 
 
+def _showable(row: dict, folder: Path) -> Path | None:
+    """`_usable`, and a picture a TV page can show: Chromium on rasp reads no HEIC, so a HEIC card (optional import,
+    #281) is in the vault and has its thumbnail but is never picked until it is converted."""
+    picture = _usable(row, folder)
+    return None if picture is None or picture.suffix.lower() in (".heic", ".heif") else picture
+
+
 def _whole(card) -> bool:
     """A stored card still in the shape check_card wants (an older or hand-edited row is skipped, never raised)."""
     try:
@@ -376,7 +383,7 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
             order.remove(kept["card_id"])
             order.insert(0, kept["card_id"])  # a block keeps its card all day, even one another block took
         for card_id in order:
-            picture = _usable(fitting[card_id], folder)
+            picture = _showable(fitting[card_id], folder)
             if picture is None:
                 continue
             card = fitting[card_id]["card"]
@@ -416,7 +423,7 @@ def card(card_id: str, *, folder: Path | None = None, path: Path | None = None) 
     row = store.vault_cards(path).get(card_id)
     if not row or row["retired_at"] or not _whole(row["card"]):
         return None
-    picture = _usable(row, Path(folder) if folder else vault_folder())
+    picture = _showable(row, Path(folder) if folder else vault_folder())
     return None if picture is None else _found(card_id, row["card"], picture, row["sha256"])
 
 
@@ -437,7 +444,7 @@ def explain(word: str, place: str, *, folder: Path | None = None, path: Path | N
     for index, keep in enumerate((lambda row: True, lambda row: word in row["card"]["words"],
                                   lambda row: row["card"]["family"] == "ok",
                                   lambda row: place in set(row["card"]["places"]),
-                                  lambda row: _usable(row, folder) is not None)):
+                                  lambda row: _showable(row, folder) is not None)):
         left = [row for row in left if keep(row)]
         if not left:
             reason = _NONE_PLACE.get(place, _NONE[3]) if index == 3 else _NONE[index]

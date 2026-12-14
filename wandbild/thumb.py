@@ -61,8 +61,8 @@ def for_card(card_id: str, *, path: Path | None = None, vault_dir: Path | None =
     except OSError:
         raise NoThumb("no readable file") from None
     if not data or len(data) > upload.MAX_BYTES or upload.sniff_vault(data) is None:
-        log.info("thumbnail refused: %s is not a JPEG, PNG or WebP", card_id)
-        raise NoThumb("not a JPEG, PNG or WebP")
+        log.info("thumbnail refused: %s is not a JPEG, PNG or WebP, or a HEIC without pillow-heif", card_id)
+        raise NoThumb("the picture cannot be read" if upload.is_heic(data) else "not a JPEG, PNG or WebP")
     if upload.webp_animated(data):
         raise NoThumb("animated")  # refused before a child decodes frames for up to the timeout, at every visit
     _tidy(place)
