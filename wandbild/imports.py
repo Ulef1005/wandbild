@@ -176,6 +176,14 @@ def begin(source: str, *, path: Path | None = None, now: datetime | None = None)
                                   (stamp, source.strip(), stamp)).lastrowid
 
 
+def discard(import_id: int, *, state: Path | None = None, path: Path | None = None) -> None:
+    """Forget an import that never started: its rows and its staged files. Only for one the caller has just made."""
+    with closing(store.connect(path)) as connection, connection:
+        connection.execute("DELETE FROM import_items WHERE import_id = ?", (import_id,))
+        connection.execute("DELETE FROM imports WHERE id = ? AND state = 'queued'", (import_id,))
+    shutil.rmtree(_home(import_id, state), ignore_errors=True)
+
+
 def _item(import_id: int, name: str, error: str | None, path: Path | None) -> int:
     with closing(store.connect(path)) as connection, connection:
         return connection.execute("INSERT INTO import_items(import_id, name, state, error) VALUES (?, ?, ?, ?)",
@@ -389,3 +397,35 @@ def _ours(card_id: str, since: str, path: Path | None) -> bool:
         return bool(row) and row["origin"] == "app" and datetime.fromisoformat(row["imported_at"]) >= datetime.fromisoformat(since)
     except (TypeError, ValueError):
         return False
+
+
+# The worker: one thread works through the queued imports, one at a time. The app starts it at boot and after an upload.
+_guard = threading.Lock()
+_worker: threading.Thread | None = None
+
+
+def kick(*, state: Path | None = None, path: Path | None = None, transport=None, now: datetime | None = None) -> None:
+    """Make sure a worker is on: it runs every `queued` import, and a `running` one a killed app left, oldest first,
+    then ends. A `paused` import waits until `run` is called for it again."""
+    global _worker
+    with _guard:
+        if _worker is not None and _worker.is_alive():
+            return
+        _worker = threading.Thread(target=_drain, args=(state, path, transport, now), name="imports", daemon=True)
+        _worker.start()
+
+
+def _drain(state: Path | None, path: Path | None, transport, now: datetime | None) -> None:
+    global _worker
+    while True:
+        with _guard:  # the check and the exit are one step, so an upload never finds a worker that is about to end
+            with closing(store.connect(path)) as connection:
+                found = connection.execute("SELECT id FROM imports WHERE state IN ('queued', 'running') ORDER BY id LIMIT 1").fetchone()
+            if found is None:
+                _worker = None
+                return
+        try:
+            run(found[0], state=state, path=path, transport=transport, now=now)
+        except Exception:  # noqa: BLE001 - one broken import must not stop the others, nor be tried again and again
+            log.exception("import %s failed", found[0])
+            _set(found[0], "failed", None, path, now)
