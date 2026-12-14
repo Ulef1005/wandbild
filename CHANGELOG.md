@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Art import: a Wikimedia Commons tab (#303, #85 slice 4, frame 68) next to Your files: search by file title or category, each picture with its licence, author and source, "Already in the vault" for what is held, tick what to import, the expected cost, and the usual steps while the pictures are tagged. The thumbnails load from Wikimedia's servers in the browser, with no referrer, only after a search.
+- Credit of a picture from an art source (#301, frames 110, 12, 43, CO27): the Picture page shows Source, Licence and Credit as read-only lines; the TV sign and the wide block's museum label end with the stored credit line in grey, and the art area keeps room for a sign of five lines.
 - A picture that comes from an art source keeps its source as provenance: the Picture page shows no editable Source field for it and a PUT of `source` on it is 422 (#301, data part).
 - Art search routes (#300, slice 2 of #85): `GET /api/v1/art-search?source=commons&q=` lists an art source's pictures, each marked with the card that already holds it; `POST /api/v1/art-search/import` downloads one and queues a normal import job for it, with its title, author, source, licence and credit pre-filled. Nothing is searched or fetched by itself.
 - Slot plan: the line under the open slot writes a day other than today or tomorrow with its month ("Hallway, Fri 18 Dec at 06:00."); the week row keeps "Fri 18.".

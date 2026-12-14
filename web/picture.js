@@ -103,6 +103,9 @@ const startFraming = card => {
   };
 };
 
+const SITES = { commons: 'Wikimedia Commons' };
+const safe = url => typeof url === 'string' && /^https:\/\//.test(url) ? url : null;
+const outside = (text, url) => safe(url) ? html`<a class="link" href=${safe(url)} target="_blank" rel="noopener noreferrer">${text}</a>` : text;
 const fromArtSource = card => !!card.source && typeof card.source === 'object';  // #301: its source is provenance, not a text field
 
 const startDraft = card => ({
@@ -292,7 +295,9 @@ export function Picture({ token, id, canEdit }) {
         ${field('title', 'Title', 'ti')}
         ${field('artist', 'Artist', 'ar')}
         <div class="two yt"><div>${field('year', 'Year', 'yr')}</div><div>${field('technique', 'Technique', 'te')}</div></div>
-        ${!fromArtSource(card) && field('source', 'Source', 'so')}
+        ${fromArtSource(card) ? html`<dl class="meta ro credit"><dt>Source</dt><dd>${outside(SITES[card.source.site] || String(card.source.site || ''), card.source.url)}</dd>
+          ${card.licence && card.licence.name && html`<dt>Licence</dt><dd>${outside(String(card.licence.name), card.licence.url)}</dd>`}
+          ${typeof card.credit === 'string' && card.credit && html`<dt>Credit</dt><dd>${card.credit}</dd>`}</dl>` : field('source', 'Source', 'so')}
         ${[['words', 'Main tags', 'Wandbild picks the picture for these tags. Press a tag to move it.', 'Move to other tags'],
           ['also', 'Other tags', 'You can see these in the picture, but Wandbild does not pick it for them.', 'Move to main tags']].map(([group, heading, hint, moveLabel]) => html`<h3 class="tgh" key=${group}>${heading}</h3><p class="muted">${hint}</p>
         <div class="chips" key=${group + '-chips'}>

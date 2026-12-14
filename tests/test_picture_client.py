@@ -418,3 +418,23 @@ def test_a_picture_from_an_art_source_shows_no_source_field_and_never_sends_it(s
     page.click("button:text-is('Artwork')")
     page.click("button:text-is('Save')")
     assert sent(page, api)[2] == {"kind": "artwork"}
+
+
+def test_the_picture_page_shows_source_licence_and_credit_as_read_only_lines(show):
+    origin = {"site": "commons", "id": "File:Wave.jpg", "url": "https://commons.wikimedia.org/wiki/File:Wave.jpg"}
+    licence = {"code": "pd", "name": "Public domain", "url": "https://creativecommons.org/publicdomain/mark/1.0/"}
+    credit = "Utagawa Hiroshige, Public domain, via Wikimedia Commons"
+    page, _ = show(card(source=origin, licence=licence, credit=credit))
+    lines = page.locator("dl.meta.credit")
+    assert lines.locator("dt").all_inner_texts() == ["Source", "Licence", "Credit"]
+    assert lines.locator("dd").all_inner_texts() == ["Wikimedia Commons", "Public domain", credit]
+    assert lines.locator("dd a").evaluate_all("els => els.map(e => e.getAttribute('href'))") == [origin["url"], licence["url"]]
+    assert lines.locator("input, textarea").count() == 0
+
+
+def test_a_licence_without_an_address_or_an_unsafe_one_is_plain_text_and_a_text_source_keeps_its_field(show):
+    origin = {"site": "commons", "id": "File:Wave.jpg", "url": "javascript:alert(1)"}
+    page, _ = show(card(source=origin, licence={"code": "pd", "name": "Public domain", "url": ""}, credit="x, Public domain, via Wikimedia Commons"))
+    assert page.locator("dl.meta.credit a").count() == 0 and page.locator("dl.meta.credit dd").nth(1).inner_text() == "Public domain"
+    page2, _ = show(card())
+    assert page2.locator("#so").count() == 1 and page2.locator("dl.meta.credit").count() == 0

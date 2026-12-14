@@ -166,6 +166,14 @@ def test_the_picture_is_never_cropped_and_has_its_museum_label():
     assert "<p><b>Johannes Vermeer</b></p><p><i>Junge Frau</i>, um 1662, Öl auf Leinwand</p>" in markup
 
 
+def test_the_museum_label_ends_with_the_stored_credit_when_the_card_has_one():
+    line = "Johannes Vermeer, Public domain, via Wikimedia Commons"
+    markup, _ = picture_block({**CARD, "credit": line})
+    assert f'<p>' in markup and markup.count('class="cr"') == 1 and f'<p class="cr">{line}</p></div>' in markup
+    assert 'class="cr"' not in picture_block(CARD)[0] and 'class="cr"' not in picture_block({**CARD, "credit": 5})[0]
+    assert "&lt;" in picture_block({**CARD, "credit": "<b>x</b>"})[0]
+
+
 def test_a_very_wide_picture_stays_inside_the_place():
     markup, _ = picture_block({**CARD, "w": 4000, "h": 1000, "trim": [0, 0, 0, 0]})
     assert '<div class="box" style="width:836px;height:221px">' in markup  # 820 wide at most
