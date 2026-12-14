@@ -60,6 +60,14 @@ FLOOR = 0.02  # EUR: the estimate of one call while no call has been recorded
 WINDOW = 20
 
 
+def per_picture(path: Path | None = None) -> dict:
+    """What tagging one picture costs, for the AI connection's status (#284): `{eur, basis, calls}`. `average` is the mean of
+    the last 20 recorded calls; `estimate` is the 0.02 floor before any call; `on-device` costs nothing."""
+    with closing(store.connect(path)) as connection:
+        calls = connection.execute("SELECT COUNT(*) FROM (SELECT 1 FROM ai_usage ORDER BY id DESC LIMIT ?)", (WINDOW,)).fetchone()[0]
+    return {"eur": estimate(path), "basis": "average" if calls else "estimate", "calls": calls}
+
+
 def estimate(path: Path | None = None) -> float:
     """What the next call is expected to cost: the average of the last 20 recorded calls, else 0.02. The job pauses when
     the month's spend plus this passes the cap; the real cost is recorded after the call, so one call may overshoot

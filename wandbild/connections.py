@@ -13,7 +13,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config_store
+from . import ai, config_store
 from .plugins import http
 
 HA_URL, HA_TOKEN = "HA_URL", "HA_LONG_LIVED_TOKEN"
@@ -124,9 +124,11 @@ def ai_status(path: Path | None = None) -> dict:
         last = json.loads(config_store.get(AI_RESULT, path) or "null")
     except ValueError:
         last = None
-    return {"provider": config_store.get(AI_PROVIDER, path), "model": config_store.get(AI_MODEL, path),
+    provider = config_store.get(AI_PROVIDER, path)
+    cost = {"eur": 0.0, "basis": "on-device", "calls": 0} if provider == "on-device" else ai.per_picture(path)
+    return {"provider": provider, "model": config_store.get(AI_MODEL, path),
             "base_url": config_store.get(AI_BASE_URL, path), "key": _state(AI_KEY, path),
-            "last_test": last}
+            "last_test": last, "cost_per_picture": cost}
 
 
 def test_ai(path: Path | None = None, now=None) -> dict:
