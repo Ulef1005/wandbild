@@ -144,7 +144,7 @@ def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: date
     """Sets the fields named in `fields` on one card (the others stay), in the caller's transaction, stamps `edited_at`
     and returns the card whole. `fields` holds some of: title, artist, year, technique (text), kind (null clears),
     family (ok, ask, no), words and also (tag names of the word list; words not empty), utility (true or false),
-    source (text), focus ([x, y] in 0 to 1) and framing (`vault.check_card` names its shape; null removes it).
+    source (text; 422 on a picture that comes from an art source, whose `source` is an object), focus ([x, y] in 0 to 1) and framing (`vault.check_card` names its shape; null removes it).
     Nothing is written when any value is refused; 404 for a card that is not there or is retired."""
     if not isinstance(fields, dict) or not fields:
         raise CardsError("send at least one field")
@@ -177,6 +177,8 @@ def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: date
             before = {**before, "kind": None}
         if not vault._whole(before):
             raise CardsError(f"card {card_id} cannot be edited: its stored card is damaged")
+        if "source" in fields and isinstance(before.get("source"), dict):  # an art source's provenance (#301) is not text to retype
+            raise CardsError("source cannot be changed: the picture comes from an art source")
         edited = {**before, **{key: value for key, value in fields.items() if key not in ("kind", "framing")}}
         for key in ("kind", "framing"):
             if key in fields:
