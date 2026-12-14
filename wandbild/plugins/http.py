@@ -4,7 +4,8 @@
 connection and on server errors, honours Retry-After on 429, and for a plain GET sends If-None-Match and returns the
 kept body on 304. A failed request raises one of the kinds below; an answer over the size limit raises TooLarge (a
 ValueError). The text names the `label`, never the URL, which may hold a secret. A watchdog shuts the connection
-when the deadline passes, so a server that trickles its headers or body cannot hold an attempt longer. Not a plug-in: `discover` loads only packages.
+when the deadline passes, so a server that trickles its headers or body cannot hold an attempt longer; the name
+lookup and every connect count against the same deadline. Not a plug-in: `discover` loads only packages.
 """
 import hashlib
 import http.client
@@ -81,15 +82,64 @@ def _register(sock) -> None:
             _cut(sock)
 
 
+def _resolve(host, port, deadline: float, label: str) -> list:
+    """The addresses of `host`, or Offline when the lookup is not done by `deadline`. A lookup cannot be interrupted:
+    it runs in a daemon thread that is left to finish alone."""
+    done = threading.Event()
+    result: dict = {}
+
+    def look():
+        try:
+            result["infos"] = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+        except BaseException as error:  # handed to the waiting thread, never lost in this one
+            result["error"] = error
+        finally:
+            done.set()
+    threading.Thread(target=look, daemon=True).start()
+    if not done.wait(max(0.0, deadline - monotonic())):
+        raise Offline(f"{label}: the name lookup did not answer in time")
+    if "error" in result:
+        raise result["error"]
+    return result["infos"]
+
+
+def _connect(address, timeout, source_address=None) -> socket.socket:
+    """socket.create_connection with the lookup and each address's connect held to the running attempt's deadline.
+    With no attempt running (`_watch.state` unset) it is the plain call."""
+    state = getattr(_watch, "state", None)
+    if state is None or state.get("deadline") is None:
+        return socket.create_connection(address, timeout, source_address)
+    deadline, label = state["deadline"], state["label"]
+    host, port = address
+    error: OSError | None = None
+    for family, kind, proto, _, target in _resolve(host, port, deadline, label):
+        left = deadline - monotonic()
+        if left <= 0:
+            raise Offline(f"{label}: no connection within the deadline")
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(left if not isinstance(timeout, (int, float)) else min(timeout, left))
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(target)
+            return sock
+        except OSError as failed:  # the next address
+            error = failed
+            sock.close()
+        except BaseException:
+            sock.close()
+            raise
+    raise error or OSError(f"{label}: the name has no address")
+
+
 class _Watched:
     """Registers every socket a connection opens with the running attempt's watchdog."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        create = self._create_connection  # set per instance by http.client, so wrapped here, not overridden
 
-        def watched(*a, **k):
-            sock = create(*a, **k)
+        def watched(address, timeout=None, source_address=None):  # http.client calls it per instance, so set here
+            sock = _connect(address, timeout, source_address)
             _register(sock)  # the plain socket; for https the context below registers the TLS one
             return sock
         self._create_connection = watched
@@ -162,13 +212,13 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
          deadline: float | None = None) -> tuple[bytes, object]:
     """One attempt: the whole answer within `limit` bytes, and by `deadline` (monotonic; default now + timeout).
     Returns the body and the response's headers (None from a test fake). A watchdog shuts the attempt's sockets
-    when the deadline passes, so the TLS handshake, the headers and the body are held to it. The name lookup is
-    bounded by the resolver alone and each address's connect by `timeout`, so a host with many dead addresses
-    can overrun the deadline. Raises urllib's own
+    when the deadline passes, so the TLS handshake, the headers and the body are held to it, and the name lookup
+    and each address's connect count against the same deadline. Raises urllib's own
     errors, TooLarge when the answer is too large and Offline when it is not complete in time or shorter than its
     Content-Length."""
     deadline = min(deadline, monotonic() + timeout) if deadline is not None else monotonic() + timeout
-    state = {"socks": [], "expired": False, "done": False, "lock": threading.Lock()}
+    state = {"socks": [], "expired": False, "done": False, "lock": threading.Lock(), "deadline": deadline,
+             "label": label}
 
     def expire():
         with state["lock"]:
