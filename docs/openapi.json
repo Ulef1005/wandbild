@@ -2614,7 +2614,7 @@
         "summary": "List Imports"
       },
       "post": {
-        "description": "Start an import (#282, art import): the body is one picture (JPEG, PNG, WebP, or HEIC when the server can read it)\nor one zip of pictures, at most 200 MB, whatever its `Content-Type`: the kind is read from the content, never\nfrom `name` or a header. `name` is the file's name, shown in the progress list (default `picture`). 202 with the\nimport as `GET /api/v1/imports/{id}` shows it; the work goes on in the background, also when the app is closed\nand after a restart. A picture that cannot be read does not refuse the upload: it is an item with an `error`.",
+        "description": "Start an import (#282, art import): the body is one picture (JPEG, PNG, WebP, or HEIC when the server can read it)\nor one zip of pictures, at most 200 MB, whatever its `Content-Type`: the kind is read from the content, never\nfrom `name` or a header. `name` is the file's name, shown in the progress list (default `picture`). `kind` (`poster`, `artwork`, `drawing` or `photo`, else 422) is set on every card of the import and wins over the tagger's proposal. 202 with the\nimport as `GET /api/v1/imports/{id}` shows it; the work goes on in the background, also when the app is closed\nand after a restart. A picture that cannot be read does not refuse the upload: it is an item with an `error`.",
         "operationId": "create_import_api_v1_imports_post",
         "parameters": [
           {
@@ -2625,6 +2625,22 @@
               "default": "picture",
               "title": "Name",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
             }
           }
         ],
@@ -2668,7 +2684,7 @@
     },
     "/api/v1/imports/{import_id}": {
       "get": {
-        "description": "One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, items}`. `state` is `queued`,\n`running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set` or `no_price`), `done` or `failed`;\n`counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,\n`error` and, once it has a card, `card_id`. Poll it for progress.",
+        "description": "One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, with_mat, to_review, items}`. `state` is `queued`,\n`running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set` or `no_price`), `done` or `failed`;\n`counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,\n`error` and, once it has a card, `card_id`. Poll it for progress.",
         "operationId": "get_import_api_v1_imports__import_id__get",
         "parameters": [
           {

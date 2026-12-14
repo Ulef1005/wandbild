@@ -177,6 +177,27 @@ def _home(import_id: int, state: Path | None = None) -> Path:
     return (state or store.state_dir()) / "imports" / str(int(import_id))
 
 
+KINDS = ("poster", "artwork", "drawing", "photo")
+
+
+def set_kind(import_id: int, kind: str, *, state: Path | None = None) -> None:
+    """Every card of this import gets `kind`, and it wins over the tagger's proposal (#377). Kept in the import's own
+    folder, so it survives a pause and a restart and goes with the import's files."""
+    if kind not in KINDS:
+        raise Refused("the kind is poster, artwork, drawing or photo")
+    place = _home(import_id, state)
+    place.mkdir(parents=True, exist_ok=True, mode=0o700)
+    (place / "kind").write_text(kind)
+
+
+def _kind(import_id: int, state: Path | None) -> str | None:
+    try:
+        found = (_home(import_id, state) / "kind").read_text().strip()
+    except OSError:
+        return None
+    return found if found in KINDS else None
+
+
 def begin(source: str, *, path: Path | None = None, now: datetime | None = None, staging: bool = False) -> int:
     """A new import, `queued`. `source` says where it came from (`upload`, `zip`, a plug-in's name); one short line.
     With `staging` it is `paused` for the reason `staging` while its pictures are being put in, so the worker leaves it
@@ -360,9 +381,24 @@ def status(import_id: int, *, path: Path | None = None) -> dict | None:
     counts = {name: 0 for name in ("waiting", "working", "done", "skipped", "failed")}
     for item in items:
         counts[item[2]] += 1
+    with_mat, to_review = _results([i[4] for i in items if i[2] == "done" and i[4]], path)
     return {"id": job[0], "source": job[1], "state": job[2], "pause_reason": job[3], "created_at": job[4],
-            "updated_at": job[5], "counts": counts,
+            "updated_at": job[5], "counts": counts, "with_mat": with_mat, "to_review": to_review,
             "items": [{"id": i[0], "name": i[1], "state": i[2], "error": i[3], "card_id": i[4]} for i in items]}
+
+
+def _results(card_ids: list[str], path: Path | None) -> tuple[int, int]:
+    """Of the cards this import made: how many have a mat colour, and how many wait in Art review (`review: needs`)."""
+    with_mat = to_review = 0
+    with closing(store.connect(path)) as connection:
+        for start in range(0, len(card_ids), 500):
+            chunk = card_ids[start:start + 500]
+            rows = connection.execute("SELECT card FROM vault_cards WHERE card_id IN (%s)" % ",".join("?" * len(chunk)), chunk).fetchall()
+            for (text,) in rows:
+                card = store._card(text)
+                with_mat += bool(isinstance(card.get("framing"), dict) and card["framing"].get("mat_colour"))
+                to_review += card.get("review") == "needs"
+    return with_mat, to_review
 
 
 def recent(limit: int = 20, *, path: Path | None = None) -> list[dict]:
@@ -431,6 +467,7 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         words = tagging.known_words(path)
     _set(import_id, "running", None, path, now)
     place = _home(import_id, state)
+    given = {"kind": _kind(import_id, state)} if _kind(import_id, state) else {}  # wins over what the tagger proposes
     for item, name, was in todo:
         files = sorted(place.glob(f"{item}.*"))
         if not files:
@@ -449,7 +486,7 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             found.setdefault("title", _title(shown))  # the provider's title when it gave one, else the name it came with
             return found
         try:
-            result = add_picture(files[0], {}, state=state, path=path, tag=tag, now=now)
+            result = add_picture(files[0], given, state=state, path=path, tag=tag, now=now)
         except tagging.CapReached:
             _mark(item, "waiting", path)
             _set(import_id, "paused", "cap", path, now)

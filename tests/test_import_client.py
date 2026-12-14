@@ -59,7 +59,7 @@ def browser():
 def job(number, state="running", reason=None, items=(("a.jpg", "done"), ("b.jpg", "waiting")), at=NOW):
     rows = [{"id": i, "name": n, "state": s, "error": "The picture cannot be read" if s == "failed" else None, "card_id": None} for i, (n, s) in enumerate(items, 1)]
     counts = {k: sum(r["state"] == k for r in rows) for k in ("waiting", "working", "done", "skipped", "failed")}
-    return {"id": number, "source": "upload", "state": state, "pause_reason": reason, "created_at": at, "updated_at": at, "counts": counts, "items": rows}
+    return {"id": number, "source": "upload", "state": state, "with_mat": sum(s == "done" for _, s in items), "to_review": 2, "pause_reason": reason, "created_at": at, "updated_at": at, "counts": counts, "items": rows}
 
 
 class Api:
@@ -266,3 +266,16 @@ def test_a_finished_import_opened_from_the_list_does_not_say_it_goes_on(show):
     page.click("text=Open")
     page.wait_for_selector("text=Running now")
     assert "You can close the app" not in text(page)
+
+
+def test_the_kind_is_chosen_sent_with_each_file_and_the_result_rows_read_the_counts(show):
+    page, api = show()
+    assert page.locator("[aria-labelledby=lKind] [aria-pressed=true]").inner_text() == "The AI decides per picture"
+    page.click("[aria-labelledby=lKind] >> text=All posters")
+    pick(page, "a.jpg", "b.jpg")
+    page.click("text=Start the import")
+    page.wait_for_selector("text=Running now")
+    assert [c for c in api.seen if c[0] == "POST"] == [("POST", "/imports?name=a.jpg&kind=poster"), ("POST", "/imports?name=b.jpg&kind=poster")]
+    page.wait_for_selector("text=Mat colour (on the server)")
+    row = page.locator("tr:has-text('Need you in Art review')").inner_text()
+    assert "4" in row  # two imports, 2 each

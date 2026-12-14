@@ -280,3 +280,39 @@ def _file(home, name, data):
     target = home / name
     target.write_bytes(data)
     return target
+
+
+def test_a_kind_on_the_import_reaches_every_card_and_beats_the_proposal(home):
+    job = imports.begin("upload", now=NOW)
+    imports.set_kind(job, "poster")
+    imports.stage(job, "a.jpg", jpeg((10, 20, 30)))
+    imports.stage(job, "b.jpg", jpeg((30, 20, 10)))
+    done = imports.run(job, transport=Provider(family="ok"), now=NOW)
+    kinds = [store.vault_cards()[item["card_id"]]["card"]["kind"] for item in done["items"]]
+    assert kinds == ["poster", "poster"]  # the provider said photo
+
+
+def test_without_a_kind_the_tagger_proposes_and_a_bad_kind_is_refused(home):
+    job = start(("a.jpg", jpeg()))
+    done = imports.run(job, transport=Provider(), now=NOW)
+    assert store.vault_cards()[done["items"][0]["card_id"]]["card"]["kind"] == "photo"
+    with pytest.raises(imports.Refused):
+        imports.set_kind(job, "painting")
+
+
+def test_the_kind_is_kept_with_the_import_until_it_is_done(home):
+    job = imports.begin("upload", now=NOW)
+    imports.set_kind(job, "drawing")
+    imports.stage(job, "a.jpg", jpeg())
+    assert imports._kind(job, None) == "drawing"  # a restart reads it again from the import's folder
+    imports.run(job, transport=Provider(), now=NOW)
+    assert imports._kind(job, None) is None and not (store.state_dir() / "imports" / str(job)).exists()
+
+
+def test_the_result_counts_match_the_cards_the_import_made(home):
+    job = start(("a.jpg", jpeg((1, 2, 3))), ("b.jpg", jpeg((3, 2, 1))), ("c.jpg", jpeg((9, 9, 9))))
+    done = imports.run(job, transport=Provider(family="ask"), now=NOW)
+    assert done["counts"]["done"] == 3 and done["with_mat"] == 3 and done["to_review"] == 3
+    again = start(("d.jpg", jpeg((5, 5, 5))))
+    assert imports.run(again, transport=Provider(family="ok"), now=NOW)["to_review"] == 0
+    assert imports.status(again)["with_mat"] == 1
