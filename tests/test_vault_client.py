@@ -147,17 +147,17 @@ def test_bulk_edit_sends_one_patch_for_the_selected_pictures(show):
     page.click("button:has-text('Add a tag')")
     page.select_option("#vl-value", "sea")
     page.click("button:text-is('Apply to 2')")
-    page.wait_for_timeout(200)
+    page.wait_for_function("() => !document.querySelector('form.bulk button[type=submit]')")
     assert ("PATCH", "/pictures", {"ids": ["a", "c"], "add_tags": ["sea"]}) in api.seen
     page.click("button:text-is('Change kind')")
     page.select_option("#vl-value", "none")
     page.click("button:text-is('Apply to 2')")
-    page.wait_for_timeout(200)
+    page.wait_for_function("() => !document.querySelector('form.bulk button[type=submit]')")
     assert ("PATCH", "/pictures", {"ids": ["a", "c"], "kind": None}) in api.seen
     page.click("button:text-is('Family friendly')")
     page.select_option("#vl-value", "ask")
     page.click("button:text-is('Apply to 2')")
-    page.wait_for_timeout(200)
+    page.wait_for_function("() => !document.querySelector('form.bulk button[type=submit]')")
     assert ("PATCH", "/pictures", {"ids": ["a", "c"], "family": "ask"}) in api.seen
 
 
@@ -186,4 +186,33 @@ def test_an_empty_vault_says_so_and_offers_the_import(show):
 
 def test_the_page_fits_a_phone(show):
     page, _ = show(width=390)
+    for css in ("web/app.css", "design/tokens/tokens.css", "design/tokens/wandbild-tokens.css", "design/components/components.css", "design/components/admin.css"):
+        page.add_style_tag(content=(ROOT / css).read_text())
+    page.evaluate("document.body.className = 'wb'")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_a_vanished_picture_leaves_the_selection(show):
+    page, api = show()
+    page.check("article:has-text('Evening Snow') input")
+    page.check("article:has-text('Mountain') input")
+    api.rows = [row for row in api.rows if row["card_id"] != "c"]
+    page.click("button:has-text('Add a tag')")
+    page.select_option("#vl-value", "sea")
+    page.click("button:text-is('Apply to 2')")
+    page.wait_for_function("() => document.querySelector('.bulk .muted').textContent === '1 selected'")
+    assert api.seen[-3][2]["ids"] == ["a", "c"]
+    page.click("button:has-text('Add a tag')")
+    page.select_option("#vl-value", "sea")
+    page.click("button:text-is('Apply to 1')")
+    page.wait_for_function("() => !document.querySelector('form.bulk button[type=submit]')")
+    assert [call for call in api.seen if call[0] == "PATCH"][-1][2]["ids"] == ["a"]
+
+
+def test_only_few_is_cleared_with_the_filters_and_a_damaged_row_is_skipped(show):
+    page, _ = show(rows=cards() + [{"card_id": "bad", "title": 5, "words": "winter", "kind": None}, "junk"])
+    page.check("text=Only Few tags")
+    page.click(".topic:has(h3:text-is('Family friendly')) .chip:has-text('No')")
+    page.click("button:text-is('Clear filters')")
+    assert not page.is_checked("text=Only Few tags") and page.locator("button:text-is('Clear filters')").count() == 0
+    assert page.inner_text("small") == "35 pictures"

@@ -34,7 +34,13 @@ export function Vault({ token, canEdit }) {
     try {
       const [listed, grouped] = await Promise.all([api(token, '/pictures'), api(token, '/topics')]);
       if (!Array.isArray(listed.pictures) || !Array.isArray(grouped.topics)) throw new Error('The server sent a list that cannot be read.');
-      if (mine === newest.current) { setCards(listed.pictures); setTopics(grouped.topics); setError(''); }
+      if (mine === newest.current) {
+        const rows = listed.pictures.filter(row => row && typeof row === 'object' && typeof row.card_id === 'string')
+          .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [], also: Array.isArray(row.also) ? row.also : [] }));
+        const ids = new Set(rows.map(row => row.card_id));
+        setCards(rows); setTopics(grouped.topics); setError('');
+        setChosen(before => before.filter(id => ids.has(id)));   // a picture that vanished is no longer selected
+      }
       return true;
     } catch (failure) { if (mine === newest.current) setError(say(failure)); return false; }
   }
@@ -54,9 +60,9 @@ export function Vault({ token, canEdit }) {
   const count = (test) => cards.filter(test).length;
   const shownCards = cards.filter(card => (!tag || has(card, tag)) && (!kind || (card.kind || 'none') === kind) && (!family || card.family === family));
   const visible = shownCards.slice(0, shown);
-  const filtered = tag || kind || family;
+  const filtered = tag || kind || family || onlyFew;
   const where = [kind && (KIND[kind] || 'No kind'), tag && (topicOf[tag] ? `${topicOf[tag]} › ${tag}` : tag), family && `Family friendly: ${FAMILY_NAME[family]}`].filter(Boolean).join(' · ');
-  const clear = () => { setTag(''); setKind(''); setFamily(''); setShown(PAGE); };
+  const clear = () => { setTag(''); setKind(''); setFamily(''); setOnlyFew(false); setShown(PAGE); };
   const pick = (setter, current, next) => { setter(current === next ? '' : next); setShown(PAGE); };
   const toggle = id => setChosen(before => before.includes(id) ? before.filter(item => item !== id) : [...before, id]);
   const openTool = name => { setTool(tool === name ? null : name); setValue(''); setError(''); };
@@ -66,10 +72,10 @@ export function Vault({ token, canEdit }) {
   const allTags = topics.flatMap(topic => topic.tags.map(item => item.name));
 
   async function apply(changes) {
-    if (busy || !chosen.length) return;
+    if (busy || !selected.length) return;
     setBusy(true);
     try {
-      await api(token, '/pictures', { method: 'PATCH', body: { ids: chosen, ...changes } });
+      await api(token, '/pictures', { method: 'PATCH', body: { ids: selected.map(card => card.card_id), ...changes } });
       setTool(null); setValue(''); setError('');
       if (!(await load())) setError('Done, but the list could not be reloaded. Reload the page.');
     } catch (failure) { setError(say(failure)); }
@@ -84,16 +90,17 @@ export function Vault({ token, canEdit }) {
   const form = tool && html`<form class="bulk inl" onSubmit=${event => { event.preventDefault(); if (value) apply(options[tool][3](value)); }}>
     <label class="f" for="vl-value">${options[tool][1]}</label><select id="vl-value" value=${value} onChange=${e => setValue(e.target.value)}>
       <option value="">Choose</option>${options[tool][2].map(([key, name]) => html`<option key=${key} value=${key}>${name}</option>`)}</select>
-    <button class="btn sm pri" type="submit" disabled=${busy || !value}>Apply to ${chosen.length}</button><button class="btn sm" type="button" onClick=${() => setTool(null)}>Cancel</button></form>`;
+    <button class="btn sm pri" type="submit" disabled=${busy || !value || !selected.length}>Apply to ${selected.length}</button><button class="btn sm" type="button" onClick=${() => setTool(null)}>Cancel</button></form>`;
 
   const few = item => item.few;
   const topicBlock = topic => {
-    const items = topic.tags.filter(item => !onlyFew || few(item));
+    if (topic.name === 'Family friendly') return null;  // the fixed block below owns that name
+    const items = topic.tags.filter(item => !onlyFew || few(item) || item.name === tag);
     if (!items.length) return null;
     return html`<div class="topic" key=${topic.id}><h3>${topic.name}</h3><div class="chips">${items.map(item => html`<button type="button" key=${item.id}
       class=${'chip tg ' + shade(topic.colour) + (few(item) ? ' few' : '')} aria-pressed=${tag === item.name} onClick=${() => pick(setTag, tag, item.name)}>${item.name} · ${item.pictures}${few(item) && html` · <em>Few</em>`}</button>`)}</div></div>`;
   };
-  const withKind = [...KINDS, ['none', 'No kind']].filter(([key]) => key !== 'none' || count(card => !card.kind) > 0);
+  const withKind = [...KINDS, ['none', 'No kind']].filter(([key]) => key !== 'none' || kind === 'none' || count(card => !card.kind) > 0);
 
   return html`<div class="wb"><div class="ad-main">${head(cards.length)}${problem}
     <div class="vault"><aside><h2 class="first">Kind</h2>
@@ -112,7 +119,7 @@ export function Vault({ token, canEdit }) {
           ${chosen.length > 0 && html`<button class="btn sm" onClick=${() => { setChosen([]); setTool(null); }}>Clear selection</button>`}</div>${form}`}
         ${shownCards.length === 0 && html`<div class="panel empty"><h3 class="first">No picture matches</h3><p>Try fewer filters.</p><button class="btn sm" onClick=${clear}>Clear filters</button></div>`}
         <div class="cards">${visible.map(card => html`<article class=${'card' + (card.kind ? ' k-' + card.kind : '')} key=${card.card_id} aria-label=${(KIND[card.kind] || 'Picture') + ': ' + card.title}>
-          ${canEdit && html`<label class="chk"><input type="checkbox" checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}
+          ${canEdit && html`<label class="chk"><input type="checkbox" aria-label=${'Select ' + card.title} checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}
           <div class="mount"><span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span></div>
           <h3>${card.title}</h3>
           <div class="tgs">${card.words.map(name => html`<span class=${'tg ' + shade(colourOf[name])} key=${name}>${name}</span>`)}</div></article>`)}</div>
