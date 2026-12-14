@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from wandbild import config_store, connections, imports, store
+from wandbild import ai, config_store, connections, imports, store
 from wandbild.app import app
 
 ADMIN = {"Authorization": "Bearer test-token"}
@@ -144,3 +144,81 @@ def test_a_crash_in_the_job_fails_that_import_and_removes_its_files(tmp_path, mo
     imports._worker and imports._worker.join(timeout=30)
     found = imports.status(job)
     assert found["state"] == "failed" and found["counts"]["failed"] == 1 and not (tmp_path / "state" / "imports" / str(job)).exists()
+
+
+@pytest.fixture
+def home_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "w.db"))
+    (tmp_path / "state").mkdir()
+    store.migrate()
+
+
+def _paused(reason, stamp="2026-12-14T12:00:00+01:00"):
+    job = imports.begin("upload")
+    imports.stage(job, "a.jpg", jpeg((job, 1, 1)))
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE imports SET state = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?", (reason, stamp, job))
+    return job
+
+
+def test_resume_queues_a_paused_import_and_refuses_the_others(client):
+    paused = _paused("key")
+    answer = client.post(f"/api/v1/imports/{paused}/resume", headers=ADMIN)
+    assert answer.status_code == 202 and answer.json()["state"] == "queued" and answer.json()["pause_reason"] is None
+    assert client.post(f"/api/v1/imports/{paused}/resume", headers=ADMIN).status_code == 409  # queued now
+    done = imports.begin("upload")
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE imports SET state = 'done' WHERE id = ?", (done,))
+    assert client.post(f"/api/v1/imports/{done}/resume", headers=ADMIN).status_code == 409
+    staging = imports.begin("upload", staging=True)
+    assert client.post(f"/api/v1/imports/{staging}/resume", headers=ADMIN).status_code == 409
+    assert client.post("/api/v1/imports/999/resume", headers=ADMIN).status_code == 404
+    assert client.post("/api/v1/imports/9223372036854775808/resume", headers=ADMIN).status_code == 404
+    assert client.post(f"/api/v1/imports/{paused}/resume").status_code in (401, 403)
+
+
+def test_resume_after_the_cap_is_raised_finishes_and_while_it_holds_pauses_again(tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("APP_DB", str(tmp_path / "w.db"))
+    (tmp_path / "state").mkdir()
+    store.migrate()
+    connections.save_ai("openrouter", "m/one", None)
+    config_store.put_secret(connections.AI_KEY, "sk-secret-key")
+    now = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
+    ai.record(now, 1, 1, 4.99)  # 4.99 of 5 spent: the next call would pass the cap
+    seen = []
+
+    def reply(url, headers, body):
+        seen.append(body)
+        text = json.dumps({"words": ["rain"], "family": "ok"})
+        return json.dumps({"choices": [{"message": {"content": text}}], "usage": {"cost": 0.01}}).encode()
+    job = imports.begin("upload")
+    imports.stage(job, "a.jpg", jpeg())
+    assert imports.run(job, transport=reply, now=now)["pause_reason"] == "cap"
+    imports.resume(job, now=now)
+    assert imports.run(job, transport=reply, now=now)["pause_reason"] == "cap" and not seen  # the cause still holds
+    connections.save_limits({"cap_eur": 20})
+    imports.resume(job, now=now)
+    assert imports.run(job, transport=reply, now=now)["state"] == "done" and len(seen) == 1
+
+
+def test_the_cap_pause_ends_by_itself_in_the_next_month_and_no_other_pause_does(home_db):
+    capped, keyed = _paused("cap", "2026-11-30T23:00:00+01:00"), _paused("key", "2026-11-30T23:00:00+01:00")
+    same_month = _paused("cap", "2026-12-02T10:00:00+01:00")
+    assert imports.resume_capped(now=datetime(2026, 12, 14, 12, tzinfo=timezone.utc)) == 1
+    assert imports.status(capped)["state"] == "queued" and imports.status(keyed)["state"] == "paused"
+    assert imports.status(same_month)["state"] == "paused"
+
+
+def test_cap_and_prices_are_read_and_set_by_name(client):
+    first = client.get("/api/v1/connections/ai", headers=ADMIN).json()["limits"]
+    assert first == {"cap_eur": 5.0, "price_in_eur": None, "price_out_eur": None}
+    answer = client.put("/api/v1/connections/ai/limits", json={"cap_eur": 12, "price_in_eur": 3, "price_out_eur": 15.5}, headers=ADMIN)
+    assert answer.status_code == 200 and answer.json()["limits"] == {"cap_eur": 12.0, "price_in_eur": 3.0, "price_out_eur": 15.5}
+    answer = client.put("/api/v1/connections/ai/limits", json={"price_in_eur": None}, headers=ADMIN)
+    assert answer.json()["limits"] == {"cap_eur": 12.0, "price_in_eur": None, "price_out_eur": 15.5}  # only what was sent changes
+    assert client.put("/api/v1/connections/ai/limits", json={"cap_eur": -1}, headers=ADMIN).status_code == 422
+    assert client.put("/api/v1/connections/ai/limits", json={"price_out_eur": 1e9}, headers=ADMIN).status_code == 422
+    assert client.put("/api/v1/connections/ai/limits", json={"cap": 1}, headers=ADMIN).status_code == 422
+    assert client.put("/api/v1/connections/ai/limits", json={"cap_eur": 1}).status_code in (401, 403)

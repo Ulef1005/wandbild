@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Resume, cap and prices (#373, slice 3b of #18): `POST /api/v1/imports/{id}/resume` takes a paused import up again (409 if not paused); the app queues an import the cap paused once the month turns; `GET /api/v1/connections/ai` adds `limits` and `PUT /api/v1/connections/ai/limits` sets the cap and the two prices.
 - Art import, routes (#282, slice 3 of #18): `POST /api/v1/imports?name=` takes one picture or one zip (200 MB at most, read by content) and answers 202 with the import; `GET /api/v1/imports/{id}` shows its progress. One background thread (`imports.kick`) works through the queued imports and goes on after a restart. A paused import is not resumed by any route yet.
 - The AI connection shows its price (#284, slice 1 of #61): `GET /api/v1/connections/ai` adds `cost_per_picture` = `{eur, basis, calls}`, the mean of the last 20 tagging calls, the 0.02 floor before any, 0 on-device.
 - HEIC is optional (#281): an import and a vault thumbnail read a HEIC picture only when `pillow-heif` is installed in the deployment (not in `requirements.txt`: its binary wheels are GPLv2, see THIRD-PARTY.md); without it the file is skipped with "the picture cannot be read" and the batch goes on. A zip may hold `.heic` and `.heif` files.
