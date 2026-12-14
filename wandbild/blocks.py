@@ -219,15 +219,17 @@ def artwork(data, params, day, art, block_id):
         return _section("wide picture", '<div class="nopic">Kein Bild</div>')
     framed = card.get("framing")
     mat = framing.mat_px(framed, ART_FRAME // 2)  # the frame's border: the design's 8 px, or the card's mat
-    border = f";border:{mat}px solid {framed['mat_colour']}" if framed else ""
+    border = f";border:{mat}px solid {framing.colour(framed)}" if framed else ""
+    room = 2 * max(0, mat - ART_FRAME // 2)  # a wide mat takes its width from the picture, the block keeps its size
+    area_w, area_h = max(ART_WIDTH - room, 100), max(ART_HEIGHT - room, 100)
     top, right, bottom, left = framing.trim_for(card)
     if framed and framed["mode"] == "fill":  # the whole area, the picture cropped to it
-        width, height = ART_WIDTH, ART_HEIGHT
+        width, height = area_w, area_h
         place = framing.cover(card, width, height)
         full_w, full_h, at_left, at_top = place["full_w"], place["full_h"], place["left"], place["top"]
     else:  # the whole picture (or its zoom window), never cropped further
         ratio = card["w"] * (1 - left - right) / (card["h"] * (1 - top - bottom))
-        height = round(min(ART_HEIGHT, ART_WIDTH / ratio))
+        height = round(min(area_h, area_w / ratio))
         width = round(height * ratio)
         full_w, full_h = width / (1 - left - right), height / (1 - top - bottom)
         at_left, at_top = -left * full_w, -top * full_h

@@ -7,6 +7,14 @@ never changed; every number here says what to show of it.
 from __future__ import annotations
 
 SCREEN_HEIGHT = 1080  # the design's screen height in pixels: the `mat` share is of this
+SAFE_COLOUR = "#f4efe6"  # the mat's colour when a stored value is not #rrggbb (it never is, after check_card)
+
+
+def colour(framing: dict) -> str:
+    """The mat colour, checked again where it enters a page's style: only #rrggbb passes."""
+    value = framing.get("mat_colour")
+    ok = isinstance(value, str) and len(value) == 7 and value[0] == "#" and not set(value[1:].lower()) - set("0123456789abcdef")
+    return value if ok else SAFE_COLOUR
 
 
 def window(framing: dict, focus: list[float]) -> tuple[float, float, float, float]:
@@ -48,17 +56,22 @@ def cover(card: dict, width: int, height: int) -> dict:
 
 def pic_style(card: dict) -> str:
     """The inline style of a small block's picture (a frame the design sizes, filled with `object-fit: cover`). Without
-    `framing` only the focal point; with it: fit shows the whole picture, zoom magnifies around the focal point, the mat
-    is a border in its colour."""
+    `framing` only the focal point. With it: fit shows the whole picture (`contain`), zoom cuts the window out of the
+    picture and the frame clips it (`object-view-box`), the focal point is then read inside the window, and the mat is a
+    border in its colour."""
     x, y = card["focus"]
     framing = card.get("framing")
-    style = f"object-position:{x * 100:g}% {y * 100:g}%"
     if not framing:
-        return style
-    if framing["mode"] == "fit":
-        style += ";object-fit:contain"
+        return f"object-position:{x * 100:g}% {y * 100:g}%"
+    parts = []
     if framing["zoom"] > 1:
-        style += f";transform:scale({framing['zoom']:g});transform-origin:{x * 100:g}% {y * 100:g}%"
+        top, right, bottom, left = window(framing, card["focus"])
+        x = min(max((x - left) / (1 - left - right), 0.0), 1.0)
+        y = min(max((y - top) / (1 - top - bottom), 0.0), 1.0)
+        parts.append(f"object-view-box:inset({top * 100:g}% {right * 100:g}% {bottom * 100:g}% {left * 100:g}%)")
+    parts.insert(0, f"object-position:{x * 100:g}% {y * 100:g}%")
+    if framing["mode"] == "fit":
+        parts.insert(1, "object-fit:contain")
     if framing["mat"] > 0:
-        style += f";border:{mat_px(framing)}px solid {framing['mat_colour']}"
-    return style
+        parts.append(f"border:{mat_px(framing)}px solid {colour(framing)}")
+    return ";".join(parts)

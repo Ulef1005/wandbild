@@ -44,7 +44,8 @@ def test_framing_replaces_trim_and_zoom_crops_the_picture():
 def test_the_mat_is_a_border_of_its_width_and_colour():
     markup = block({**CARD, "framing": {**FRAME, "mat": 0.05, "mat_colour": "#112233"}})
     assert framing.mat_px({**FRAME, "mat": 0.05}) == 54
-    assert "border:54px solid #112233" in markup and "width:323px;height:538px" in markup  # the whole 215 x 430 picture, framing replaces trim, plus 2 x 54
+    # the whole picture, framing replaces trim; the mat takes its width from the picture, so the box keeps its 446
+    assert "border:54px solid #112233" in markup and 'style="width:277px;height:446px;border' in markup
 
 
 def test_fill_crops_the_picture_to_the_whole_area_round_the_focus():
@@ -59,8 +60,16 @@ def test_fill_crops_the_picture_to_the_whole_area_round_the_focus():
 
 def test_a_small_block_picture_gets_fit_zoom_and_mat_in_its_style():
     style = framing.pic_style({"focus": [0.25, 0.5], "framing": {"mode": "fit", "zoom": 1.5, "mat": 0.02, "mat_colour": "#ffffff"}})
-    assert style == "object-position:25% 50%;object-fit:contain;transform:scale(1.5);transform-origin:25% 50%;border:22px solid #ffffff"
+    # zoom 1.5 round x 0.25: the window starts at the left edge and spans a third less; the focal point reads 37.5% of the way inside it
+    assert style == ("object-position:37.5% 50%;object-fit:contain;"
+                     "object-view-box:inset(16.6667% 33.3333% 16.6667% 0%);border:22px solid #ffffff")
     assert "object-fit" not in framing.pic_style({"focus": [0.5, 0.5], "framing": {**FRAME, "mode": "fill"}})
+
+
+def test_a_colour_that_is_not_a_hex_never_reaches_the_style():
+    bad = {"focus": [0.5, 0.5], "framing": {**FRAME, "mat": 0.05, "mat_colour": 'red" onerror="x'}}
+    assert 'onerror' not in framing.pic_style(bad) and framing.colour(bad["framing"]) == framing.SAFE_COLOUR
+    assert "onerror" not in block({**CARD, "framing": bad["framing"]})
 
 
 def test_pick_carries_framing_only_for_a_framed_card(tmp_path, monkeypatch):
