@@ -182,6 +182,34 @@ def test_a_hold_offers_merge_too_and_cancel_clears_a_refusal_and_focus_lands_on_
     assert page.locator("p.error").count() == 0
 
 
+def test_a_tag_a_rule_uses_cannot_be_removed_and_offers_merge_and_the_rules_page(show):
+    """#384 (frame 99): the answer names the rules; no remove button, the three offers instead."""
+    page, api = show()
+    api.answers[("DELETE", "/tags/10")] = (200, {"removed": False, "pictures": 214, "plans": 0, "holds": 0, "rules": 2})
+    page.click(".chip.tg:text-is('winter')")
+    page.click("button:text-is('Remove')")
+    page.wait_for_selector("text=winter cannot be removed yet")
+    note = page.inner_text(".note.err")
+    assert "2 rules or exceptions in Art selection use it. Take it out of them first, or merge it into another tag: they then use that tag." in note
+    assert "used in 2 art selection rules" in page.inner_text(".panel >> nth=-1")
+    assert page.locator("button:text-is('Remove the tag')").count() == 0
+    assert page.locator("a:text-is('Open Art selection')").get_attribute("href") == "#/art/selection"
+    page.click("button:text-is('Merge into')")
+    page.wait_for_selector("#tg-into")
+    assert page.locator(".note.err").count() == 0
+
+
+def test_one_rule_uses_the_singular_and_keep_it_closes_the_refusal(show):
+    page, api = show()
+    api.answers[("DELETE", "/tags/10")] = (200, {"removed": False, "pictures": 3, "plans": 0, "holds": 0, "rules": 1})
+    page.click(".chip.tg:text-is('winter')")
+    page.click("button:text-is('Remove')")
+    page.wait_for_selector("text=winter cannot be removed yet")
+    assert "1 rule or exception in Art selection uses it. Take it out of it first" in page.inner_text(".note.err")
+    page.click("button:text-is('Keep it')")
+    assert page.locator(".note.err").count() == 0
+
+
 def test_the_servers_sentence_shows_when_a_change_is_refused(show):
     page, api = show()
     api.answers[("POST", "/topics")] = (422, {"detail": "a topic named 'Moods' already exists"})

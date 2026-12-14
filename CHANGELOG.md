@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tags: a tag that a rule or exception in Art selection uses is no longer offered for removal and ends in an error; the screen says it cannot be removed yet and offers Merge into, Open Art selection and Keep it (#384, frame 99).
 - Art settings routes (#296, slice 2 of #23): `GET`/`PUT /api/v1/art-settings` and `/api/v1/displays/{id}/art-settings`; `null` gives a display the house's again.
 - Art selection at work (#289, slice 3 of #22): the composer asks the rules (a pin, then the matching rule's words, then the screen's own word, never-show tags held back) and `GET /api/v1/selection/check` shows the coming days' rule and picture count.
 - Art selection routes (#288, slice 2 of #22): `GET`/`PUT /api/v1/selection/rules` (the house's or one display's own rules and never-show exceptions, checked before they are stored) and `GET`/`POST`/`DELETE /api/v1/pins`.
