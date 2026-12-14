@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import store
 
+REVIEW = ("needs", "done", "refused")  # the card field `review` (#19): a missing value reads as done
 STATUSES = ("ok", "ask", "no", "template", "retired")  # the card field `family`; only ok is shown
 KINDS = ("poster", "artwork", "drawing", "photo")  # the card field `kind` (optional on a folder card, #20)
 PLACES = "wsjf"
@@ -99,6 +100,11 @@ def check_card(card, known: set[str]) -> None:
     for value in trim:
         _number(value, 0, 0.4, "trim", below=True)
     _check_framing(card.get("framing"))
+    if card.get("review") is not None and card["review"] not in REVIEW:
+        raise ValueError(f"review {card['review']!r} is not one of {', '.join(REVIEW)}")
+    drawn = card.get("drawn_by")
+    if drawn is not None and (isinstance(drawn, bool) or not isinstance(drawn, int) or drawn <= 0):
+        raise ValueError("drawn_by is a person's id")
     file = card.get("file")
     if not isinstance(file, str) or not file or "/" in file or "\\" in file or file.startswith("."):
         raise ValueError(f"file {file!r} is not a file name in pictures/")

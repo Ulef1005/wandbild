@@ -496,6 +496,15 @@ class PicturesChange(BaseModel):
     family: str | None = None
 
 
+class ReviewDecision(BaseModel):
+    """`POST /api/v1/review/decisions`: one decision on the cards by id."""
+    model_config = ConfigDict(extra="forbid")
+    ids: list[str | int] = Field(min_length=1, max_length=500)
+    decision: str
+    family: str | None = None
+    drawn_by: StrictInt | None = Field(None, ge=1, le=2**62)
+
+
 def _cards(call, *args, **kwargs):
     try:
         return call(*args, **kwargs)
@@ -503,6 +512,33 @@ def _cards(call, *args, **kwargs):
         raise HTTPException(status_code=error.status, detail=str(error)) from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read or written") from None
+
+
+@app.get("/api/v1/review", dependencies=[Depends(caller)])
+def get_review(tab: str = "needs") -> JSONResponse:
+    """The art review (any signed-in caller): `{tab, tabs: {needs, done, refused}, pictures}`. `tabs` counts every
+    picture that is not retired by its review state (a card with none is `done`); `pictures` are those of `tab`
+    (`needs`, `done` or `refused`; 422 otherwise) as the vault lists them plus `review` and `drawn_by`."""
+    return JSONResponse(_cards(cards.review_listing, tab), headers=NO_STORE)
+
+
+@app.post("/api/v1/review/decisions", dependencies=[Depends(require_role("admin"))],
+          responses={404: {"description": "A card is not in the vault or is retired."},
+                     409: {"description": "The vault is busy or a card changed meanwhile: try again."}})
+def decide_review(body: ReviewDecision) -> JSONResponse:
+    """Decide on several pictures at once (Admin only), all or nothing. `decision` is `keep` (review done and family
+    friendly Yes unless `family` says `ok`, `ask` or `no`), `refuse` (review refused and family No; the card stays) or
+    `bring_back` (review needs again). `drawn_by` is a person's id and may be sent with any decision; null clears it.
+    404 for a card that is not there, 422 for a value that is not allowed or a person that is not in the household,
+    409 while the vault is busy. Answer `{"changed": [card_id]}`: a card the decision would not alter is not listed."""
+    given = "drawn_by" in body.model_fields_set
+
+    def run():
+        with closing(store.connect()) as connection:
+            found = cards.decide(body.ids, body.decision, connection, body.family, body.drawn_by if given else ...)
+            connection.commit()
+            return found
+    return JSONResponse({"changed": _cards(run)}, headers=NO_STORE)
 
 
 @app.get("/api/v1/pictures", dependencies=[Depends(caller)])

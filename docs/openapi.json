@@ -623,6 +623,62 @@
         "title": "QuietHoursIn",
         "type": "object"
       },
+      "ReviewDecision": {
+        "additionalProperties": false,
+        "description": "`POST /api/v1/review/decisions`: one decision on the cards by id.",
+        "properties": {
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "drawn_by": {
+            "anyOf": [
+              {
+                "maximum": 4.611686018427388e+18,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawn By"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "ids": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids",
+          "decision"
+        ],
+        "title": "ReviewDecision",
+        "type": "object"
+      },
       "SecretValue": {
         "additionalProperties": false,
         "properties": {
@@ -3371,6 +3427,98 @@
           }
         ],
         "summary": "Put Quiet Hours"
+      }
+    },
+    "/api/v1/review": {
+      "get": {
+        "description": "The art review (any signed-in caller): `{tab, tabs: {needs, done, refused}, pictures}`. `tabs` counts every\npicture that is not retired by its review state (a card with none is `done`); `pictures` are those of `tab`\n(`needs`, `done` or `refused`; 422 otherwise) as the vault lists them plus `review` and `drawn_by`.",
+        "operationId": "get_review_api_v1_review_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "default": "needs",
+              "title": "Tab",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Review"
+      }
+    },
+    "/api/v1/review/decisions": {
+      "post": {
+        "description": "Decide on several pictures at once (Admin only), all or nothing. `decision` is `keep` (review done and family\nfriendly Yes unless `family` says `ok`, `ask` or `no`), `refuse` (review refused and family No; the card stays) or\n`bring_back` (review needs again). `drawn_by` is a person's id and may be sent with any decision; null clears it.\n404 for a card that is not there, 422 for a value that is not allowed or a person that is not in the household,\n409 while the vault is busy. Answer `{\"changed\": [card_id]}`: a card the decision would not alter is not listed.",
+        "operationId": "decide_review_api_v1_review_decisions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "A card is not in the vault or is retired."
+          },
+          "409": {
+            "description": "The vault is busy or a card changed meanwhile: try again."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide Review"
       }
     },
     "/api/v1/secrets": {
