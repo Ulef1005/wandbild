@@ -168,7 +168,11 @@ class Composer:
             else:
                 never, words = decided["never"], decided["words"]
                 if decided["pin"]:
-                    pinned = vault.card(decided["pin"], folder=self.folder, path=self.path)
+                    try:
+                        pinned = vault.card(decided["pin"], folder=self.folder, path=self.path)
+                    except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+                        log.warning("pinned card not read, the rules hold: %s: %s", type(error).__name__, error)
+                        pinned = None
                     if pinned:
                         self._used.add(pinned["card_id"])
                         return pinned

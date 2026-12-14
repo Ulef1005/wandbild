@@ -186,3 +186,66 @@ def test_a_day_with_only_the_tvs_own_art_mode_has_no_art_slot(monkeypatch):
     with TestClient(app) as client:
         day = check(client, WINTER, 1).json()["days"][0]
         assert day["slot"] is None and day["rule"] is None and day["pictures"] == 0 and day["none_left"] is None
+
+
+def test_when_no_rule_word_has_a_picture_the_check_counts_the_screens_own_word_like_the_renderer():
+    with TestClient(app) as client:
+        one = tags(1)[0]
+        card("own", ["sun"])
+        put(client, [{"name": "Winter", "words": [one], "when": {"season": "winter"}}])
+        day = check(client, WINTER, 1).json()["days"][0]
+        assert day["rule"]["name"] == "Winter" and day["word"] == "sun" and day["pictures"] == 1 and day["none_left"] is None
+
+
+def test_a_rule_that_only_hides_leaves_the_screens_word_and_still_counts_as_the_rule():
+    with TestClient(app) as client:
+        one = tags(1)[0]
+        card("own", ["sun", one])
+        put(client, [{"name": "Hide", "never": [one], "when": {"season": "winter"}}])
+        day = check(client, WINTER, 1).json()["days"][0]
+        assert day["rule"]["name"] == "Hide" and day["word"] == "sun" and day["pictures"] == 0
+
+
+def test_without_display_the_first_displays_own_rules_hold(monkeypatch):
+    from wandbild import displaysetup
+    monkeypatch.setattr(store, "display_playlist", lambda tv_id, path=None: store.preview_playlist())
+    with TestClient(app) as client:
+        one, two, _, _ = tags()
+        card("a", [one])
+        display, _token = displaysetup.create("Flur", "web", "1920x1080")
+        put(client, [{"name": "House", "words": [two]}])
+        client.put(RULES, headers=ADMIN, params={"display": display["id"]}, json={"rules": [{"name": "Own", "words": [one]}], "never": []})
+        assert check(client, WINTER, 1).json()["days"][0]["rule"]["name"] == "Own"
+        asked = check(client, WINTER, 1, display=display["id"]).json()["days"][0]
+        assert asked["rule"]["name"] == "Own" and asked["pictures"] == 1
+
+
+def test_a_leftover_template_on_a_screen_that_is_not_ours_is_no_art_slot(monkeypatch):
+    plan = store.preview_playlist()
+    for screen in plan["screens"].values():
+        screen["kind"] = "art-mode"
+    monkeypatch.setattr(store, "preview_playlist", lambda path=None: plan)
+    with TestClient(app) as client:
+        assert check(client, WINTER, 1).json()["days"][0]["slot"] is None
+
+
+def test_a_start_far_away_is_422_and_the_answer_says_when_it_is_the_sample(monkeypatch):
+    with TestClient(app) as client:
+        assert check(client, date(2031, 1, 1), 1).status_code == 422
+        monkeypatch.setattr(store, "preview_playlist", lambda path=None: None)
+        assert check(client, WINTER, 1).json()["sample"] is True
+
+
+def test_a_pinned_card_that_cannot_be_read_leaves_the_rules(tmp_path, monkeypatch):
+    with TestClient(app) as client:
+        one = tags(1)[0]
+        put(client, [{"name": "Winter", "words": [one], "when": {"season": "winter"}}])
+        card("p", [one])
+        client.post(PINS, headers=ADMIN, json={"card_id": "p", "from": "2026-12-14"})
+        import sqlite3
+
+        def broken(*args, **kwargs):
+            raise sqlite3.OperationalError("locked")
+        monkeypatch.setattr(vault, "card", broken)
+        monkeypatch.setattr(vault, "pick", Spy({one: "rule"}))
+        assert composer(tmp_path)._chosen("sun", WINTER, "s", ("Evening", "Free day", None))["card_id"] == "rule"

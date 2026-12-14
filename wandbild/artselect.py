@@ -68,20 +68,25 @@ def check(body: dict, display_id: int | None, start: date, days: int, lookup, pa
     out = []
     for offset in range(days):
         on = start + timedelta(days=offset)
-        slots = [entry for entry in playlist.day(body, on, lookup) if entry.get("template")]
+        slots = [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("kind") == "screen"]
         if not slots:
             out.append({"date": on.isoformat(), "slot": None, "rule": None, "word": None, "later": [], "pictures": 0,
                         "pinned": None, "none_left": None})
             continue
         entry = max(slots, key=lambda e: (datetime.fromisoformat(e["end"]) - datetime.fromisoformat(e["start"]), e["start"]))
         chosen = decide(display_id, on, entry["slot"], entry["day_type"], path)
-        words = chosen["words"] or ([entry["word"]] if entry.get("word") else [])
+        own = [entry["word"]] if entry.get("word") else []
+        words = asked = chosen["words"] or own  # `asked`: what the rule wants, named when nothing is left
         fitting = vault.fitting_cards(words, "f", rows, chosen["never"], on) if words else {}
+        fallback = False
+        if not fitting and chosen["words"] and own:  # the renderer then tries the screen's own word
+            fitting, words, fallback = vault.fitting_cards(own, "f", rows, chosen["never"], on), own, True
         rule = chosen["rule"]
         out.append({"date": on.isoformat(), "slot": entry["slot"], "day_type": entry["day_type"],
                     "rule": {"id": rule["id"], "name": rule["name"]} if rule else None,
-                    "word": None if rule else entry.get("word"), "later": chosen["later"], "pictures": len(fitting),
+                    "word": entry.get("word") if (not chosen["words"] or fallback) else None, "later": chosen["later"],
+                    "pictures": len(fitting),
                     "pinned": chosen["pin"],
-                    "none_left": None if fitting or chosen["pin"] else {"reason": _none_left(words, rows, chosen["never"], on) if words else "no_picture",
-                                                                       "words": words}})
+                    "none_left": None if fitting or chosen["pin"] else {"reason": _none_left(asked, rows, chosen["never"], on) if asked else "no_picture",
+                                                                       "words": asked}})
     return out
