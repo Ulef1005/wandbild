@@ -1546,7 +1546,7 @@
     },
     "/api/v1/displays/{tv_id}/plan/own": {
       "post": {
-        "description": "Copy the plan this display shows to \"<display> plan\" and show the copy, so a change to it leaves the other\ndisplays alone. 201 for a new copy; a repeat answers 200 with the same copy and changes nothing. A display with no\nplan starts from `from` (a plan name), or from the starter plan when no plan exists at all (#314).",
+        "description": "Copy the plan this display shows to \"<display> plan\" and show the copy, so a change to it leaves the other\ndisplays alone. 201 for a new copy; a repeat answers 200 with the same copy and changes nothing. A display with no\nplan starts from `from` (a plan name), or, with no `from`, from the starter plan (#314).",
         "operationId": "own_display_plan_api_v1_displays__tv_id__plan_own_post",
         "parameters": [
           {
@@ -1592,7 +1592,7 @@
             "description": "retired, a display name that cannot be a plan name, or the name is taken"
           },
           "422": {
-            "description": "`from` is not a plan, or no plan and no `from` while another plan exists"
+            "description": "`from` is not a plan"
           }
         },
         "security": [
