@@ -27,16 +27,18 @@ export function Tags({ token, canEdit }) {
     const mine = ++newest.current;  // only the newest answer counts
     try {
       const found = (await api(token, '/topics')).topics;
+      if (!Array.isArray(found)) throw new Error('The server sent a topic list that cannot be read.');
       if (mine === newest.current) { setTopics(found); setError(''); }
       return found;
     } catch (failure) { if (mine === newest.current) setError(say(failure)); return null; }
   }
   useEffect(() => { load(); }, [token, loadTry]);
 
+  useEffect(() => { if (asked) document.getElementById('tg-keep')?.focus(); }, [asked, busy]);  // the question has the focus
   const all = (topics || []).flatMap(topic => topic.tags.map(tag => ({ ...tag, topic })));
   const tag = all.find(item => item.id === picked) || null;
   const open = (kind, id = null, value = '') => { setTool({ kind, id }); setText(value); setTarget(''); setAsked(null); setError(''); };
-  const close = () => { setTool(null); setText(''); setAsked(null); };
+  const close = () => { setTool(null); setText(''); setAsked(null); setError(''); };
   const choose = id => { setPicked(id); close(); setError(''); };
 
   // One call, then the list again; a refused call keeps the form open with the server's sentence.
@@ -47,6 +49,7 @@ export function Tags({ token, canEdit }) {
       const answer = await api(token, path, options);
       const found = await load();
       if (after) after(answer, found);
+      if (found === null) setError('Done, but the list could not be reloaded. Reload the page.');
     } catch (failure) { setError(say(failure)); }
     setBusy(false);
   }
@@ -62,7 +65,7 @@ export function Tags({ token, canEdit }) {
     setBusy(true);
     try {
       const answer = await api(token, `/tags/${tag.id}${confirm ? '?confirm=true' : ''}`, { method: 'DELETE' });
-      if (answer.removed) { close(); setPicked(null); await load(); } else { setAsked(answer); setTool({ kind: 'tag-remove' }); }
+      if (answer.removed) { close(); setPicked(null); if (!(await load())) setError('Done, but the list could not be reloaded. Reload the page.'); } else { setAsked(answer); setTool({ kind: 'tag-remove' }); }
     } catch (failure) { setError(say(failure)); }
     setBusy(false);
   }
@@ -104,9 +107,9 @@ export function Tags({ token, canEdit }) {
           ${others.map(item => html`<option key=${item.id} value=${item.id}>${item.name} (${item.topic.name})</option>`)}</select>
         <button class="btn sm pri" type="submit" disabled=${busy || !target}>Merge</button><button class="btn sm" type="button" onClick=${close}>Cancel</button></form>`}
       ${tool && tool.kind === 'tag-remove' && asked && html`<div class="note err" role="status"><h3 class="first">Remove ${tag.name}?</h3>
-        <p>It comes off ${pictures(asked.pictures)}.${asked.plans ? ` ${asked.plans === 1 ? '1 plan screen uses' : asked.plans + ' plan screens use'} it for art: merge it into another tag instead.` : ''}</p>
-        <div class="row">${!asked.plans && html`<button class="btn sm del" disabled=${busy} onClick=${() => removeTag(true)}>Remove the tag</button>`}
-          <button class="btn sm" onClick=${close}>Keep it</button></div></div>`}</div>`
+        <p>It comes off ${pictures(asked.pictures)}.${asked.plans ? ` ${asked.plans === 1 ? '1 plan screen uses' : asked.plans + ' plan screens use'} it for art.` : ''}${asked.holds ? ` ${asked.holds === 1 ? '1 display is' : asked.holds + ' displays are'} showing it now.` : ''}${asked.plans || asked.holds ? ' Merge it into another tag instead.' : ''}</p>
+        <div class="row">${!asked.plans && !asked.holds && html`<button class="btn sm del" disabled=${busy} onClick=${() => removeTag(true)}>Remove the tag</button>`}
+          <button class="btn sm" id="tg-keep" onClick=${close}>Keep it</button></div></div>`}</div>`
     : html`<p class="muted">Pick a tag to see where it is used${canEdit ? ', and to rename, merge or remove it' : ''}.</p>`;
 
   return html`<div class="wb"><div class="ad-main">${head}${problem}

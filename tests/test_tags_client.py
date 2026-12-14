@@ -153,8 +153,26 @@ def test_a_tag_a_plan_uses_offers_merge_not_remove(show):
     page.click(".chip.tg:text-is('winter')")
     page.click("button:text-is('Remove')")
     page.wait_for_selector("text=Remove winter?")
-    assert "2 plan screens use it for art: merge it into another tag instead." in page.inner_text(".note.err")
+    assert "2 plan screens use it for art. Merge it into another tag instead." in page.inner_text(".note.err")
     assert page.locator("button:text-is('Remove the tag')").count() == 0
+
+
+def test_a_hold_offers_merge_too_and_cancel_clears_a_refusal_and_focus_lands_on_keep(show):
+    page, api = show()
+    api.answers[("DELETE", "/tags/10")] = (200, {"removed": False, "pictures": 0, "plans": 0, "holds": 1})
+    page.click(".chip.tg:text-is('winter')")
+    page.click("button:text-is('Remove')")
+    page.wait_for_selector("text=Remove winter?")
+    assert "1 display is showing it now." in page.inner_text(".note.err") and page.locator("button:text-is('Remove the tag')").count() == 0
+    page.wait_for_function("document.activeElement.id === 'tg-keep'")  # the question has the focus
+    page.click("button:text-is('Keep it')")
+    api.answers[("PUT", "/tags/10")] = (422, {"detail": "a tag named 'rain' already exists"})
+    page.click("button:text-is('Rename')")
+    page.fill("#tg-text", "rain")
+    page.click("button:text-is('Rename') >> nth=-1")
+    page.wait_for_selector("p.error")
+    page.click("button:text-is('Cancel')")
+    assert page.locator("p.error").count() == 0
 
 
 def test_the_servers_sentence_shows_when_a_change_is_refused(show):

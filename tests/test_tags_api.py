@@ -72,7 +72,7 @@ def test_a_hold_that_ran_out_or_belongs_to_a_retired_display_does_not_block_a_re
     hold = json.dumps({"inline": {"template": "art", "blocks": None, "word": "held"}})
     with closing(store.connect()) as db, db:
         db.execute("UPDATE tvs SET hold = ?, hold_until = ? WHERE id = ?", (hold, "2999-01-01T00:00:00+00:00", shown))
-    assert client.delete(f"/api/v1/tags/{held}", headers=ADMIN).json() == {"removed": False, "pictures": 0, "plans": 0}
+    assert client.delete(f"/api/v1/tags/{held}", headers=ADMIN).json() == {"removed": False, "pictures": 0, "plans": 0, "holds": 1}
     assert client.delete(f"/api/v1/tags/{held}?confirm=true", headers=ADMIN).status_code == 409
     with closing(store.connect()) as db, db:
         db.execute("UPDATE tvs SET hold_until = ?", ("2000-01-01T00:00:00+00:00",))
@@ -186,7 +186,7 @@ def test_a_merge_dedupes_cards_and_moves_plans(client):
 def test_a_remove_asks_first_with_the_counts_then_removes_from_cards(client):
     snow = tag_id(client, "snow")
     asked = client.delete(f"/api/v1/tags/{snow}", headers=ADMIN)
-    assert asked.json() == {"removed": False, "pictures": 1, "plans": 0}
+    assert asked.json() == {"removed": False, "pictures": 1, "plans": 0, "holds": 0}
     assert tag_id(client, "snow") == snow
     # card c has only this tag: refused with the counts, nothing written
     refused = client.delete(f"/api/v1/tags/{snow}?confirm=true", headers=ADMIN)
