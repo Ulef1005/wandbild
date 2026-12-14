@@ -153,8 +153,6 @@ def test_a_display_name_that_cannot_be_a_plan_name_is_409(client):
 
 
 def test_a_display_without_a_plan_or_retired_or_missing(client):
-    bare = client.post("/api/v1/displays", json=WEB, headers=ADMIN).json()
-    assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", headers=ADMIN).status_code == 409
     gone = display(client, name="Weg")
     client.delete(f"/api/v1/displays/{gone['id']}", headers=ADMIN)
     assert client.post(f"/api/v1/displays/{gone['id']}/plan/own", headers=ADMIN).status_code == 409
@@ -173,3 +171,54 @@ def test_templates_are_listed_with_their_shape_and_a_display_row_names_its_plan(
     first = display(client)
     rows = client.get("/api/v1/displays", headers=ADMIN).json()["displays"]
     assert [(row["id"], row["plan"]) for row in rows] == [(first["id"], "main")]
+
+
+def bare_display(client, **extra):
+    return client.post("/api/v1/displays", json={**WEB, **extra}, headers=ADMIN).json()
+
+
+def test_a_display_with_no_plan_starts_its_own_from_a_named_plan(client):
+    bare = bare_display(client)
+    made = client.post(f"/api/v1/displays/{bare['id']}/plan/own", json={"from": "main"}, headers=ADMIN)
+    assert made.status_code == 201 and made.json()["plan"] == f"{bare['name']} plan"
+    assert store.get_plan(f"{bare['name']} plan") == sample() and set(plans()) == {"main", f"{bare['name']} plan"}
+    again = client.post(f"/api/v1/displays/{bare['id']}/plan/own", json={"from": "main"}, headers=ADMIN)
+    assert again.status_code == 200 and again.json() == made.json() and len(plans()) == 2
+
+
+def test_a_display_with_no_plan_and_no_from_is_422_while_another_plan_exists(client):
+    bare = bare_display(client)
+    for body in (None, {}, {"from": "nope"}, {"from": 5}):
+        refused = client.post(f"/api/v1/displays/{bare['id']}/plan/own", json=body, headers=ADMIN) if body is not None \
+            else client.post(f"/api/v1/displays/{bare['id']}/plan/own", headers=ADMIN)
+        assert refused.status_code == 422, body
+    assert set(plans()) == {"main"}
+    assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", json={"x": 1}, headers=ADMIN).status_code == 422
+
+
+def test_with_no_plan_anywhere_the_starter_plan_is_copied(client):
+    bare = bare_display(client)
+    with closing(store.connect()) as connection, connection:
+        connection.execute("DELETE FROM playlists")
+    made = client.post(f"/api/v1/displays/{bare['id']}/plan/own", headers=ADMIN)
+    assert made.status_code == 201 and made.json()["plan"] == f"{bare['name']} plan"
+    assert store.get_plan(f"{bare['name']} plan") == playlist.load_sample()
+
+
+def test_a_name_clash_on_a_start_from_is_409_and_overwrites_nothing(client):
+    bare = bare_display(client)
+    other = sample()
+    other["note"] = "not yours"
+    store.put_plan(f"{bare['name']} plan", other)
+    refused = client.post(f"/api/v1/displays/{bare['id']}/plan/own", json={"from": "main"}, headers=ADMIN)
+    assert refused.status_code == 409 and store.get_plan(f"{bare['name']} plan")["note"] == "not yours"
+    assert client.get(f"/api/v1/displays/{bare['id']}", headers=ADMIN).json()["plan"] is None
+
+
+def test_a_display_with_a_plan_ignores_from_and_family_cannot_start_a_plan(client):
+    first = display(client)
+    made = client.post(f"/api/v1/displays/{first['id']}/plan/own", json={"from": "nope"}, headers=ADMIN)
+    assert made.status_code == 201 and made.json()["plan"] == "Flur plan"
+    family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
+    bare = bare_display(client, name="Bad")
+    assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", json={"from": "main"}, headers=family).status_code == 403
