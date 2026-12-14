@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, calendars, callers, cards, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload, vault
+from . import __version__, calendars, callers, cards, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -535,6 +535,102 @@ def change_pictures(body: PicturesChange) -> JSONResponse:
             connection.commit()
             return found
     return JSONResponse({"changed": _cards(run)}, headers=NO_STORE)
+
+
+class TopicIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    colour: str | None = None
+
+
+class TopicChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = None
+    colour: str | None = None
+
+
+class TagIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    topic_id: int
+
+
+class TagChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = None
+    topic_id: int | None = None
+
+
+class TagMerge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    into: int
+
+
+def _tags(call, *args, **kwargs):
+    try:
+        return call(*args, **kwargs)
+    except tags.TagsError as error:
+        body = {"detail": str(error), **error.detail}
+        raise HTTPException(status_code=error.status, detail=body if error.detail else str(error)) from None
+    except cards.CardsError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except OverflowError:
+        raise HTTPException(status_code=404, detail="no such topic or tag") from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read or written") from None
+
+
+_TAG_ERRORS = {404: {"description": "No such topic or tag."}, 409: {"description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."}}
+
+
+@app.get("/api/v1/topics", dependencies=[Depends(caller)])
+def list_topics() -> JSONResponse:
+    """The topics in their order, each with its colour token and its tags (`id`, `name`, `pictures`, `few`)."""
+    return JSONResponse({"topics": _tags(tags.listing)}, headers=NO_STORE)
+
+
+@app.post("/api/v1/topics", status_code=201, dependencies=[Depends(require_role("admin"))], responses={409: _TAG_ERRORS[409]})
+def create_topic(body: TopicIn) -> JSONResponse:
+    """Add a topic at the end (Admin only). Without `colour` it takes the next of the eight tokens. 422 for a name that is taken."""
+    return JSONResponse(_tags(tags.create_topic, body.name, body.colour), status_code=201, headers=NO_STORE)
+
+
+@app.put("/api/v1/topics/{topic_id}", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
+def change_topic(topic_id: int, body: TopicChange) -> JSONResponse:
+    """Rename a topic or change its colour token (Admin only); only the fields sent change."""
+    return JSONResponse(_tags(tags.change_topic, topic_id, body.model_dump(exclude_unset=True)), headers=NO_STORE)
+
+
+@app.delete("/api/v1/topics/{topic_id}", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
+def remove_topic(topic_id: int) -> JSONResponse:
+    """Remove a topic (Admin only). 409 with `tags` while it still holds tags."""
+    return JSONResponse({"removed": _tags(tags.remove_topic, topic_id)}, headers=NO_STORE)
+
+
+@app.post("/api/v1/tags", status_code=201, dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
+def create_tag(body: TagIn) -> JSONResponse:
+    """Add a tag to a topic (Admin only). 422 for a name that is not a vault word or is taken."""
+    return JSONResponse(_tags(tags.add_tag, body.name, body.topic_id), status_code=201, headers=NO_STORE)
+
+
+@app.put("/api/v1/tags/{tag_id}", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
+def change_tag(tag_id: int, body: TagChange) -> JSONResponse:
+    """Rename a tag and/or move it to another topic (Admin only). A rename rewrites every card, plan screen and hold
+    that names it, in one step; 422 when the new name is taken (use merge)."""
+    return JSONResponse(_tags(tags.change_tag, tag_id, body.model_dump(exclude_unset=True)), headers=NO_STORE)
+
+
+@app.post("/api/v1/tags/{tag_id}/merge", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
+def merge_tag(tag_id: int, body: TagMerge) -> JSONResponse:
+    """Fold the tag into `into` (Admin only): every card, plan screen and hold that named it names `into`, then it is gone."""
+    return JSONResponse(_tags(tags.merge_tag, tag_id, body.into), headers=NO_STORE)
+
+
+@app.delete("/api/v1/tags/{tag_id}", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
+def remove_tag(tag_id: int, confirm: bool = False) -> JSONResponse:
+    """Remove a tag (Admin only). A tag in use is not removed until `confirm=true`: the answer is `{removed: false,
+    pictures, plans}`, the counts to show first. 409 while a plan or a hold uses it for art or a card would be left with no tag."""
+    return JSONResponse(_tags(tags.remove_tag, tag_id, confirm), headers=NO_STORE)
 
 
 class SecretValue(BaseModel):

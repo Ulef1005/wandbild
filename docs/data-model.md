@@ -108,7 +108,7 @@ Writers: the vault import (`python -m wandbild.vault import [folder]`) and, for 
 
 ### topics and tags (migration 8)
 
-Writer: the admin app's Tags screen (routes in a later slice); migration 8 seeds them. The word list lives here, not in a file: `wandbild/vault-words.json` only seeds a new database (its five old groups become tags under the eight default topics). A card keeps tag names in `words` and `also`.
+Writers: `wandbild/tags.py` (the Tags routes, #267) and migration 8, which seeds them. The word list lives here, not in a file: `wandbild/vault-words.json` only seeds a new database (its five old groups become tags under the eight default topics). A card keeps tag names in `words` and `also`.
 
 - `topics.id`: INTEGER PRIMARY KEY AUTOINCREMENT; `name`: TEXT NOT NULL UNIQUE (case-insensitive, 1 to 60 characters); `colour`: TEXT NOT NULL, a design token (`tag-1` to `tag-8`); `position`: INTEGER NOT NULL, the order shown.
 - `tags.id`: INTEGER PRIMARY KEY AUTOINCREMENT; `name`: TEXT NOT NULL UNIQUE (1 to 30 characters; the word of a card, a screen and a block); `topic_id`: INTEGER NOT NULL, the topic it sits under.
