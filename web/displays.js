@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { api, when } from './api.js';
 import { describe } from './tv-status.js';
+import { ShowNow } from './show-now.js';
 
 // Displays (AD04 and AD11 to AD14): each screen with its state and the reason, what it shows now, its log, pairing.
 // An Admin changes them; Family reads and may press Try now. The server enforces both.
@@ -134,6 +135,7 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" onClick=${tryNow}>Try now</button><span class="muted">Checks the TV and shows the right picture at once.</span></div>`}
     ${found.mismatch && html`<p class="muted">Not as planned: the playlist says ${now && now.screen_expected || 'another screen'}.</p>`}
     ${note && html`<p class="muted" role="status">${note}</p>`}
+    ${canEdit && !state.error && html`<${ShowNow} token=${token} tv=${tv} plan=${tv.detail && tv.detail.plan} now=${now} onChange=${async () => { await look(); reload(); }} />`}
     <h2>What happened</h2>
     ${rows === null ? html`<p class="muted">Loading</p>` : rows.length === 0 ? html`<p class="muted">Nothing yet.</p>` : html`<table class="t"><tbody>${rows.map(row => html`<tr key=${row.id}>
       <td style="width:72px">${when(row.at)}</td><td>${row.reason || row.help || entry(row)}</td></tr>`)}</tbody></table>`}

@@ -7,6 +7,7 @@ import http.server
 import json
 import re
 import threading
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ import pytest
 from test_render import chromium_runs
 
 ROOT = Path(__file__).resolve().parent.parent
+TODAY = date.today().isoformat()
 PAGE = (ROOT / "web/displays.js").read_text()
 TYPES = [
     {"id": "frame-2022", "name": "Samsung The Frame (2022)", "capabilities": {"sizes": ["3840x2160"], "delivery": "push"}, "pairing": True},
@@ -31,11 +33,11 @@ def detail(id, name, adapter="frame-2022", address="192.0.2.60", resolution="384
     return {"id": id, "name": name, "adapter": adapter, "model": adapter, "address": address, "resolution": resolution, "retired_at": None, "plan": None, "quiet_hours": None}
 
 
-def rows():
+def rows(plan=None):
     return {
         "status": [status(1, "Hallway"), status(2, "Kitchen", shown="no-answer", since="2026-12-01T07:15:00+01:00", last_answer=None, screen_expected=None),
                    status(3, "Kitchen tablet", shown="never", since=None, checked_at=None, last_answer=None)],
-        "detail": {1: detail(1, "Hallway"), 2: detail(2, "Kitchen", address="192.0.2.61"), 3: detail(3, "Kitchen tablet", "web", None, "1920x1080")},
+        "detail": {1: {**detail(1, "Hallway"), "plan": plan}, 2: detail(2, "Kitchen", address="192.0.2.61"), 3: detail(3, "Kitchen tablet", "web", None, "1920x1080")},
     }
 
 
@@ -81,6 +83,7 @@ class Api:
     def __init__(self, data):
         self.data, self.seen, self.refuse, self.pair = data, [], None, ["idle"]
         self.refuse_delete = self.fail = self.fail_put = False
+        self.held, self.picture = None, None
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -91,8 +94,15 @@ class Api:
         request = route.request
         tail = request.url.split("/api/v1")[1]
         method = request.method
-        sent = json.loads(request.post_data) if request.post_data else None
+        sent = json.loads(request.post_data) if request.headers.get("content-type") == "application/json" and request.post_data else None
         self.seen.append((method, tail, sent))
+        if tail == "/plans/main":
+            return self.reply(route, {"screens": {"art": {"kind": "art-mode", "title": "Art Mode"}, "school-morning": {"kind": "screen", "title": "School morning"},
+                                                  "evening": {"kind": "screen", "title": "Evening"}}})
+        if tail.startswith("/displays/1/show/picture"):
+            self.picture = (request.headers.get("content-type"), request.post_data_buffer, tail)
+            self.held = {"until": f"{TODAY}T17:30:00", "kind": "picture"}
+            return self.reply(route, {"queued": True, "hold_until": f"{TODAY}T17:30:00"}, 202)
         if tail == "/quiet-hours":
             return self.reply(route, {"quiet_hours": self.house})
         if tail == "/display-types":
@@ -122,8 +132,12 @@ class Api:
         if part is None and method == "DELETE":
             self.data["status"] = [row for row in self.data["status"] if row["id"] != id]
             return self.reply(route, self.data["detail"][id])
+        if part == "/show":
+            self.held = None if method == "DELETE" else {"until": f"{TODAY}T17:30:00", "kind": "screen"}
+            return self.reply(route, {"queued": True, "hold_until": f"{TODAY}T17:30:00"}, 202)
         if part == "/now":
-            return self.reply(route, {**self.data["status"][id - 1], "slot": "Early", "day_type": "School day", "slot_start": "2026-12-01T06:00:00+01:00", "reason": None})
+            return self.reply(route, {**self.data["status"][id - 1], "slot": "Early", "day_type": "School day", "slot_start": "2026-12-01T06:00:00+01:00", "reason": None,
+                                      "hold": self.held, "hold_options": {"slot_end": f"{TODAY}T17:30:00", "tonight": f"{TODAY}T22:00:00"}})
         if part == "/log":
             count = 5 if "limit=5" in tail else 7
             return self.reply(route, {"rows": [{"id": 100 - i, "at": f"2026-12-01T07:{40 - i:02d}:00+01:00", "action": "check", "reason": f"Event {i}", "help": None} for i in range(count)], "next": None})
@@ -380,3 +394,60 @@ def test_unchanged_quiet_hours_are_not_sent_with_a_rename(show):
 def test_family_sees_no_quiet_hours_form(show):
     page, api = show(can_edit=False)
     assert page.locator("#dqs").count() == 0 and "Quiet hours" not in page.inner_text(".ad-main")
+
+
+def test_show_now_sends_a_screen_of_the_plan_and_the_hold_can_be_ended(show):
+    page, api = show(rows("main"))
+    page.wait_for_selector("text=Show now >> nth=0")
+    options = page.locator("#ps option").all_inner_texts()
+    assert options == ["School morning", "Evening"]  # screens only, no Art Mode
+    assert page.locator("#pl option").all_inner_texts() == ["Until this slot ends (17:30)", "30 minutes", "1 hour", "2 hours", "Until tonight (22:00)"]
+    page.select_option("#ps", "evening")
+    page.select_option("#pl", "60")
+    page.click("button.btn:text-is('Show now')")
+    page.wait_for_selector("text=Held until 17:30")
+    assert ("POST", "/displays/1/show", {"screen": "evening", "hold": 60}) in api.seen
+    assert "Quiet hours do not end a hold." in page.inner_text(".note")
+    page.click("text=End hold")
+    page.wait_for_selector("#ps")
+    assert ("DELETE", "/displays/1/show", None) in api.seen
+
+
+def test_show_now_until_the_slot_ends_sends_no_hold_and_tonight_sends_the_word(show):
+    page, api = show(rows("main"))
+    page.wait_for_selector("#ps")
+    page.click("button.btn:text-is('Show now')")
+    page.wait_for_selector("text=Held until")
+    assert ("POST", "/displays/1/show", {"screen": "school-morning"}) in api.seen
+    page.click("text=Show something else")
+    page.select_option("#pl", "tonight")
+    page.click("button.btn:text-is('Show now')")
+    page.wait_for_function("document.querySelector('.note')")
+    assert ("POST", "/displays/1/show", {"screen": "school-morning", "hold": "tonight"}) in api.seen
+
+
+def test_show_now_sends_a_chosen_picture_whole_and_refuses_other_kinds_before_sending(show, tmp_path):
+    page, api = show(rows("main"))
+    page.wait_for_selector("#ps")
+    page.click("button:text-is('Your picture')")
+    heic = tmp_path / "garden-party.heic"
+    heic.write_bytes(b"x")
+    page.set_input_files("#pf-file", str(heic))
+    page.wait_for_selector("#perr")
+    assert "Only JPEG and PNG. Convert it first, then choose it again." in page.inner_text("#perr")
+    assert page.locator("button.btn:text-is('Show now')").is_disabled() and api.picture is None
+    jpg = tmp_path / "garden-party.jpg"
+    jpg.write_bytes(b"\xff\xd8jpeg")
+    page.set_input_files("#pf-file", str(jpg))
+    page.wait_for_selector("text=garden-party.jpg")
+    page.select_option("#pl", "30")
+    page.click("button.btn:text-is('Show now')")
+    page.wait_for_selector("text=Held until 17:30")
+    assert api.picture[0] == "image/jpeg" and api.picture[1] == b"\xff\xd8jpeg" and api.picture[2].endswith("?hold=30")
+    assert "The display shows the picture you sent." in page.inner_text(".note")
+
+
+def test_the_family_has_no_show_now(show):
+    page, _ = show(rows("main"), can_edit=False)
+    page.wait_for_selector("text=Try now")
+    assert page.locator("text=Show now").count() == 0
