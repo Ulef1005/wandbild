@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- People (#321, text and layout of frames 27 to 29 and 77): "Add a person" ends the list; a save returns to the top with "Mia is saved." or the token note above the list; the word is Kid; Roles explains the three roles instead of comparing them; the list and the empty page say a signed-in Admin is not a person. The larger colour palette waits.
 - Own plan from the start (#314, changed): a display with no plan and no `from` always starts its own plan from the starter plan, whether or not another plan exists; `from` that is not a plan is still 422.
 - Topics and tags in the store (#266): the word list moves from `vault-words.json` into the `topics` and `tags` tables (migration 8; the file only seeds a new database), and vault cards get `origin` and `edited_at`, so the folder import never overwrites a card the app owns or edited.
 - Start its own plan (#315): a display with no plan on Slot plan can start its own plan, beside "Use this plan" (a copy of the plan chosen), or alone from the starter plan when no display has a plan.

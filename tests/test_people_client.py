@@ -115,7 +115,7 @@ ROWS = lambda: [person(1, "Alex", role="admin"), person(2, "Sam", role="family",
 def test_the_list_names_kind_and_sign_in(show):
     page, _ = show(ROWS())
     texts = page.locator(".dl").all_inner_texts()
-    assert [t.replace("\n", "") for t in texts] == ["AlexAdult · Admin", "SamAdult · Family", "MiaChild · no sign-in", "Oma LisiGuest · birthday only"]
+    assert [t.replace("\n", "") for t in texts] == ["AlexAdult · Admin", "SamAdult · Family", "MiaKid · no sign-in", "Oma LisiGuest · birthday only", "Add a person"]
     assert page.locator(".dl[aria-current=true]").count() == 1 and page.inner_text("h2.first") == "Alex"
 
 
@@ -213,3 +213,63 @@ def test_cancel_closes_the_removal_question(show):
     assert page.locator("text=Yes, remove").count() == 1
     page.click("text=Cancel")
     assert page.locator("text=Yes, remove").count() == 0
+
+
+def test_the_word_is_kid_and_the_roles_are_explained_not_compared(show):
+    page, _ = show(ROWS())
+    page.click("text=Mia")
+    assert "Child" not in page.inner_text(".ad-main") and page.locator("[aria-labelledby=lKind] >> text=Kid").count() == 1
+    text = page.inner_text(".ad-main")
+    assert "This only explains the roles. Nothing here changes a person." in text
+    assert "Usually no sign-in. The timetable, birthday and drawings show on the TV." in text
+    assert "Sees every screen except API access. Can use Try now on a display." in text
+    assert "Sees every screen. Can add, change or remove anything." in text and "At least one Admin always stays." in text
+
+
+def test_add_a_person_ends_the_list_for_an_admin_only(show):
+    page, _ = show(ROWS())
+    assert page.locator("aside .dl").last.inner_text() == "Add a person"
+    page.click("aside .dl.addp")
+    assert page.inner_text("h2.first") == "New person" and page.locator("aside .dl.addp[aria-current=true]").count() == 1
+    family, _ = show(ROWS(), can_edit=False)
+    assert family.locator("aside .dl.addp").count() == 0
+
+
+def test_a_save_without_a_token_says_who_is_saved_and_returns_to_the_top(show):
+    page, _ = show(ROWS())
+    page.click("text=Mia")
+    page.evaluate("document.body.style.minHeight = '4000px'; window.scrollTo(0, 800)")
+    page.fill("#pn", "Mia K")
+    page.click("button[type=submit]")
+    page.wait_for_selector("p.done")
+    assert page.inner_text("p.done") == "Mia K is saved." and page.evaluate("window.scrollY") == 0
+    assert page.locator(".note.once").count() == 0
+    page.click("text=Sam")
+    assert page.locator("p.done").count() == 0
+
+
+def test_a_token_note_takes_the_place_of_the_saved_note_and_stands_above_the_list(show):
+    page, _ = show(ROWS())
+    page.click("text=Mia")
+    page.click("[aria-labelledby=lSign-in] >> text=Family")
+    page.click("button[type=submit]")
+    page.wait_for_selector(".note.once")
+    assert page.locator("p.done").count() == 0
+    note, listing = page.locator(".note.once").bounding_box(), page.locator("aside").bounding_box()
+    assert note["y"] + note["height"] <= listing["y"] + 1
+
+
+def test_the_admin_that_is_not_a_person_is_named_when_no_adult_is_in_the_list(show):
+    page, _ = show([person(3, "Mia", "child")])
+    assert "That is not a person: add yourself too if your birthday should be on the TV." in page.inner_text("aside")
+    adults, _ = show(ROWS())
+    assert adults.locator("aside >> text=That is not a person").count() == 0
+    mine, _ = show([person(3, "Mia", "child")], self_id=3)
+    assert mine.locator("aside >> text=That is not a person").count() == 0
+    reader, _ = show([person(3, "Mia", "child")], can_edit=False)
+    assert reader.locator("aside >> text=That is not a person").count() == 0
+
+
+def test_the_empty_page_says_the_admin_is_not_a_person(show):
+    page, _ = show([])
+    assert "You are signed in as the first Admin. That is not a person: add yourself too if your birthday should be on the TV." in page.inner_text(".panel.empty")
