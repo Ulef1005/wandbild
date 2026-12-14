@@ -332,7 +332,7 @@ def test_a_refused_save_shows_the_servers_sentence_and_no_saved(show):
 
 def test_a_display_follows_the_house_window_until_it_gets_its_own(show):
     page, api = show()
-    page.wait_for_selector("text=Quiet hours")
+    page.wait_for_selector("text=The house window is 22:00 to 06:00")
     assert page.get_attribute("[aria-label='Quiet hours'] >> text=House window", "aria-pressed") == "true"
     assert page.locator("#dqs").count() == 0
     assert "The house window is 22:00 to 06:00 (Settings). An own window replaces it for Hallway." in page.inner_text(".disp section")

@@ -297,3 +297,20 @@ def test_cancel_returns_the_window(show):
 def test_family_sees_no_window_and_asks_for_none(show):
     page, api = show(can_edit=False)
     assert page.locator("#qs").count() == 0 and not [s for s in api.seen if "quiet" in s[1]]
+
+
+def test_an_admin_page_waits_for_the_window_and_a_window_it_cannot_show_is_not_wiped(show):
+    page, api = show(setup=lambda a: setattr(a, "quiet", {"quiet_hours": "9:00-17:00"}))
+    assert page.input_value("#qs") == "" and page.locator("button.btn.pri").is_disabled()  # nothing to save: not a change
+    assert not [s for s in api.seen if s[0] == "PUT"]
+
+
+def test_save_works_for_the_house_window_with_no_model_gate_on_other_fields(show):
+    page, api = show()
+    page.click("[aria-labelledby=lProvider] >> text=On the device")  # the model field is now empty
+    page.fill("#qs", "20:00")
+    assert page.locator("button.btn.pri").is_disabled()  # the AI change itself still needs a model
+    page.click("[aria-labelledby=lProvider] >> text=Anthropic")
+    page.click("text=Cancel >> nth=-1")
+    page.fill("#qs", "20:00")
+    assert not page.locator("button.btn.pri").is_disabled()

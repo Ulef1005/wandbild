@@ -227,7 +227,7 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
       ${own && html`<div class="row" style="margin-top:var(--tw-s-2)"><label for="dqs" class="muted">From</label><input type="time" id="dqs" value=${from} style="width:8em" aria-invalid=${same ? 'true' : null} aria-describedby=${same ? 'dqerr' : null} onInput=${e => setFrom(e.target.value)} />
         <label for="dqe" class="muted">To</label><input type="time" id="dqe" value=${to} style="width:8em" aria-invalid=${same ? 'true' : null} aria-describedby=${same ? 'dqerr' : null} onInput=${e => setTo(e.target.value)} /></div>`}
       ${same && html`<p class="errt" id="dqerr" role="alert" style="margin-top:var(--tw-s-2)"><b>From and To must differ.</b></p>`}</div>
-      <div>${house && html`<p class="muted">The house window is ${house.slice(0, 5)} to ${house.slice(6)} (Settings). An own window replaces it for ${current.name}.</p>`}</div></div>`}
+      <div>${parts(house)[0] && html`<p class="muted">The house window is ${parts(house)[0]} to ${parts(house)[1]} (Settings). An own window replaces it for ${current.name}.</p>`}</div></div>`}
     <div class="foot"><button class="btn pri" type="submit" disabled=${busy || !ready}>${current ? 'Save' : 'Add'}</button>
       <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); setOwn(!!current.quiet_hours); setFrom(parts(current.quiet_hours)[0]); setTo(parts(current.quiet_hours)[1]); } else onCancel(); }}>Cancel</button>
       ${current && saved && name.trim() === current.name && size === current.resolution && !dirtyQ && own === !!current.quiet_hours && html`<span class="muted" role="status">Saved</span>`}
