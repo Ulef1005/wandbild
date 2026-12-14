@@ -48,10 +48,11 @@ def migrated():
 # --- slice 1: the schema and the word list --------------------------------------------------------------------
 
 
-def test_the_word_list_is_in_the_repo():
+def test_the_word_list_is_in_the_store_and_seeded_from_the_repo():
     groups = vault.word_list()
-    assert set(groups) == {"Weather", "Nature", "Doing", "Family", "Places"}
+    assert list(groups) == ["Seasons", "Weather", "Occasions", "Places", "Subjects", "Moods", "Style", "Family friendly"]
     assert {"rain", "sun", "snow", "mountains", "flowers", "joke"} <= vault.words(groups)
+    assert "rain" in groups["Weather"].split() and "autumn" in groups["Subjects"].split() and groups["Family friendly"] == ""
 
 
 @pytest.mark.parametrize("change, reason", [
@@ -120,7 +121,7 @@ def test_the_import_names_word_list_differences(tmp_path):
     folder = make_vault(tmp_path, [card(1, "rain.jpg")])
     data = json.loads((folder / "cards.json").read_text())
     data["list"]["Weather"] += " drizzle"
-    data["list"]["Nature"] = data["list"]["Nature"].replace("mountains", "")
+    data["list"]["Subjects"] = data["list"]["Subjects"].replace("mountains", "")
     (folder / "cards.json").write_text(json.dumps(data))
     assert vault.import_(folder, now=NOW)["list_differences"] == ["only in the vault: drizzle",
                                                                   "only in the repo: mountains"]
@@ -484,7 +485,7 @@ def test_damaged_stored_rows_never_stop_a_pick(tmp_path):
     folder = make_vault(tmp_path, [card(1, "rain.jpg")])
     vault.import_(folder, now=NOW)
     with closing(store.connect()) as connection, connection:
-        connection.execute("INSERT INTO vault_cards VALUES ('8', 'not json', '', ?, NULL)", (NOW.isoformat(),))
+        connection.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at) VALUES ('8', 'not json', '', ?)", (NOW.isoformat(),))
         connection.execute("UPDATE vault_cards SET card=json_set(card, '$._file', 'x') WHERE card_id='1'")
     assert vault.pick("rain", "w", "weather", MONDAY, folder=folder)["card_id"] == "1"
 
@@ -571,9 +572,8 @@ def test_the_vault_plugin_imports_again_for_each_part_of_its_key(tmp_path, monke
     (folder / "pictures" / "new.jpg").write_bytes(b"arrived")  # a new picture
     tick()
     assert len(calls) == 3
-    words = tmp_path / "words.json"
-    words.write_text(json.dumps({**vault.word_list(), "Extra": "drizzle"}))
-    monkeypatch.setattr(vault, "WORDS_FILE", words)  # the word list only
+    with closing(store.connect()) as connection, connection:  # the word list only
+        connection.execute("INSERT INTO tags(name, topic_id) VALUES ('drizzle', 2)")
     tick()
     assert len(calls) == 4
     store.save_vault_cards([("2", store.vault_cards()["2"]["card"], "", NOW.isoformat(), NOW.isoformat())])

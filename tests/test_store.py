@@ -165,8 +165,8 @@ def test_everything_survives_a_restart(isolated_db):
     with connect_raw(store.database_path()) as connection:
         connection.execute("UPDATE tvs SET art_before='SAM-S0042' WHERE id=?", (tv,))
         connection.execute("INSERT INTO plugin_data VALUES ('hallway', '{\"t\": 4}', '2026-12-14T05:50:00+01:00')")
-        connection.execute("INSERT INTO vault_cards VALUES ('c1', '{}', 'aa', '2026-12-01', NULL)")
-        connection.execute("INSERT INTO vault_cards VALUES ('c2', '{}', 'bb', '2026-12-01', '2026-12-08')")
+        connection.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at, retired_at) VALUES ('c1', '{}', 'aa', '2026-12-01', NULL)")
+        connection.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at, retired_at) VALUES ('c2', '{}', 'bb', '2026-12-01', '2026-12-08')")
     store.migrate()  # a restart runs the migrations again
     [row] = store.tvs()
     assert (row["name"], row["address"], row["model"], row["adapter"], row["resolution"], row["art_before"]) == (
@@ -569,6 +569,6 @@ def test_schema_6_database_gets_the_quiet_hours_and_hold_columns(isolated_db):
     with sqlite3.connect(isolated_db) as connection:
         row = connection.execute("SELECT name, quiet_hours, hold, hold_until FROM tvs").fetchall()
         assert row == [("A", None, None, None)]
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
-    assert store.health() == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
+    assert store.health() == len(store.MIGRATIONS)
     assert "quiet_hours" in store.tvs()[0]

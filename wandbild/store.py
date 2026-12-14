@@ -223,7 +223,45 @@ def migration_7(connection: MigrationConnection) -> None:
         connection.execute(f"ALTER TABLE tvs ADD COLUMN {column} TEXT")
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7]
+# The default topics, each with one fixed colour from the design tokens (--wb-tag-N), and where the five old groups of
+# vault-words.json go (#17): a tag is a vault word, a topic is a heading over tags. "Family friendly" holds no tags: it
+# shows the card field `family`.
+TOPICS = [("Seasons", "tag-1"), ("Weather", "tag-2"), ("Occasions", "tag-3"), ("Places", "tag-4"), ("Subjects", "tag-5"),
+          ("Moods", "tag-6"), ("Style", "tag-7"), ("Family friendly", "tag-8")]
+OLD_GROUPS = {"Weather": "Weather", "Nature": "Subjects", "Doing": "Subjects", "Family": "Occasions", "Places": "Places"}
+
+
+def migration_8(connection: MigrationConnection) -> None:
+    """Topics and tags (#17): the vault's word list moves from wandbild/vault-words.json into the store, so the app can
+    rename, merge and remove tags. Cards keep tag names in `words` and `also`. `vault_cards.origin` says who owns a
+    card (`folder`, `app`) and `edited_at` when the app last changed it: the folder import leaves both kinds alone."""
+    connection.execute(
+        """CREATE TABLE topics(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK(length(name) BETWEEN 1 AND 60),
+            colour TEXT NOT NULL,
+            position INTEGER NOT NULL)""")
+    connection.execute(
+        """CREATE TABLE tags(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 30),
+            topic_id INTEGER NOT NULL REFERENCES topics(id))""")
+    for position, (name, colour) in enumerate(TOPICS, start=1):
+        connection.execute("INSERT INTO topics(name, colour, position) VALUES (?, ?, ?)", (name, colour, position))
+    try:
+        groups = json.loads(Path(__file__).with_name("vault-words.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:  # no seed: the tags are added in the app
+        print(f"migration 8: the word list was not copied: {error}", file=sys.stderr)
+        groups = {}
+    for group, text in groups.items():
+        topic = connection.execute("SELECT id FROM topics WHERE name=?", (OLD_GROUPS.get(group, "Subjects"),)).fetchone()[0]
+        for word in str(text).split():
+            connection.execute("INSERT OR IGNORE INTO tags(name, topic_id) VALUES (?, ?)", (word, topic))
+    connection.execute("ALTER TABLE vault_cards ADD COLUMN origin TEXT NOT NULL DEFAULT 'folder' CHECK(origin IN ('folder', 'app'))")
+    connection.execute("ALTER TABLE vault_cards ADD COLUMN edited_at TEXT")
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8]
 
 
 def migrate(path: Path | None = None) -> None:
@@ -822,11 +860,21 @@ def save_plugin(plugin: str, data: dict, fetched_at: str | datetime, path: Path 
 
 
 def vault_cards(path: Path | None = None) -> dict[str, dict]:
-    """Every imported vault card: card_id -> {card, sha256, imported_at, retired_at}."""
+    """Every vault card: card_id -> {card, sha256, imported_at, retired_at, origin, edited_at}."""
     with closing(connect(path)) as connection:
-        rows = connection.execute("SELECT card_id, card, sha256, imported_at, retired_at FROM vault_cards").fetchall()
-    return {row[0]: {"card": _card(row[1]), "sha256": row[2], "imported_at": row[3], "retired_at": row[4]}
-            for row in rows}
+        rows = connection.execute(
+            "SELECT card_id, card, sha256, imported_at, retired_at, origin, edited_at FROM vault_cards").fetchall()
+    return {row[0]: {"card": _card(row[1]), "sha256": row[2], "imported_at": row[3], "retired_at": row[4],
+                     "origin": row[5], "edited_at": row[6]} for row in rows}
+
+
+def tag_groups(path: Path | None = None) -> dict[str, str]:
+    """The word list: topic name -> its tags, separated by spaces, topics in their order (the shape of `list` in
+    cards.json). A topic with no tags is there with an empty string."""
+    with closing(connect(path)) as connection:
+        topics = connection.execute("SELECT id, name FROM topics ORDER BY position, id").fetchall()
+        tags = connection.execute("SELECT topic_id, name FROM tags ORDER BY id").fetchall()
+    return {name: " ".join(tag for topic_id, tag in tags if topic_id == id) for id, name in topics}
 
 
 def _card(text: str) -> dict:
@@ -845,7 +893,8 @@ def save_vault_cards(rows: list[tuple[str, dict, str, str, str | None]], path: P
         connection.executemany(
             "INSERT INTO vault_cards(card_id, card, sha256, imported_at, retired_at) VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT(card_id) DO UPDATE SET card=excluded.card, sha256=excluded.sha256, "
-            "imported_at=excluded.imported_at, retired_at=COALESCE(vault_cards.retired_at, excluded.retired_at)",
+            "imported_at=excluded.imported_at, retired_at=COALESCE(vault_cards.retired_at, excluded.retired_at) "
+            "WHERE vault_cards.origin = 'folder' AND vault_cards.edited_at IS NULL",  # the app's cards are the app's
             [(card_id, json.dumps(card, ensure_ascii=False), sha, at, retired) for card_id, card, sha, at, retired in rows])
 
 

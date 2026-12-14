@@ -22,16 +22,16 @@ from pathlib import Path
 
 from . import store
 
-WORDS_FILE = Path(__file__).with_name("vault-words.json")
 STATUSES = ("ok", "ask", "no", "template", "retired")  # the card field `family`; only ok is shown
 PLACES = "wsjf"
 _shown_lock = threading.Lock()
 log = logging.getLogger(__name__)
 
 
-def word_list(path: Path = WORDS_FILE) -> dict[str, str]:
-    """The word list, the master copy: group -> its words, separated by spaces (the shape of `list` in cards.json)."""
-    return json.loads(path.read_text(encoding="utf-8"))
+def word_list(path: Path | None = None) -> dict[str, str]:
+    """The word list, kept in the store (the tags table; `wandbild/vault-words.json` only seeds it): topic -> its tags,
+    separated by spaces (the shape of `list` in cards.json). `path` is the database."""
+    return store.tag_groups(path)
 
 
 def words(groups: dict[str, str]) -> set[str]:
@@ -113,7 +113,7 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
     vault = json.loads((folder / "cards.json").read_text(encoding="utf-8"))
     if not isinstance(vault, dict) or not isinstance(vault.get("cards"), list) or not vault["cards"]:
         raise ValueError("cards.json has no list of cards; nothing imported")  # never retire a whole vault
-    master = word_list()
+    master = word_list(path)
     known = words(master)
     groups = vault.get("list")
     theirs = words(groups) if isinstance(groups, dict) and all(isinstance(v, str) for v in groups.values()) else set()
@@ -121,7 +121,7 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
                    + [f"only in the repo: {word}" for word in sorted(known - theirs)])
     stored = store.vault_cards(path)
     rows, refused, seen, recognised, spared, marked = [], [], set(), set(), set(), set()
-    counts = {"added": 0, "updated": 0, "retired": 0}
+    counts = {"added": 0, "updated": 0, "retired": 0, "kept": 0}
     ids = [str(c.get("id")) for c in vault["cards"] if isinstance(c, dict) and isinstance(c.get("id"), (int, str))
            and not isinstance(c.get("id"), bool) and c.get("id") != ""]
     twice = {card_id for card_id in ids if ids.count(card_id) > 1}  # every entry of a repeated id is refused
@@ -135,6 +135,11 @@ def import_(folder: Path, *, now: datetime | None = None, path: Path | None = No
         if known_id and card_id in twice:
             refused.append([card_id, "id twice in cards.json"])
             spared.add(card_id)
+            continue
+        if old and (old["origin"] == "app" or old["edited_at"]):
+            recognised.add(card_id)  # the app's card: the folder does not change it, retire it or bring it back
+            spared.add(card_id)
+            counts["kept"] += 1
             continue
         if old and old["retired_at"]:
             continue  # seen, but not counted as recognised: only a live card shows the file is the vault's  # retired stays retired, whatever its card or picture now
