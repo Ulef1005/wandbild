@@ -41,22 +41,19 @@ def defaults() -> dict:
     return {**DEFAULTS, "label": dict(DEFAULTS["label"])}
 
 
-def check(settings, base: dict | None = None) -> dict:
-    """The whole, checked settings: `settings` laid over `base` (the defaults when none), every field validated.
-    Raises SettingsError for an unknown field, a value that is not allowed, a frame whose pack does not exist yet
-    (wood, carved, textures) or a label switch for an unknown kind. `base` itself is never changed."""
+def _apply(found: dict, settings) -> dict:
+    """`settings` checked field by field and laid over `found` (a whole object, changed in place and returned)."""
     if not isinstance(settings, dict):
         raise SettingsError("settings must be an object")
-    found = defaults() if base is None else {**base, "label": dict(base.get("label") or {})}
-    unknown = sorted(set(settings) - set(DEFAULTS))
+    unknown = sorted(repr(name) for name in settings if name not in DEFAULTS)
     if unknown:
-        raise SettingsError(f"unknown setting: {', '.join(str(name) for name in unknown)}")
+        raise SettingsError(f"unknown setting: {', '.join(unknown)}")
     for name, value in settings.items():
         if name == "wall":
             found[name] = _choice(name, value, WALLS)
         elif name == "frame":
             if value in PLANNED_FRAMES:
-                raise SettingsError(f"frame {value} is not available yet (the frame packs come with #24)")
+                raise SettingsError(f"frame {value!r} is not available yet (the frame packs come with #24)")
             found[name] = _choice(name, value, FRAMES)
         elif name == "frame_colour":
             if value != "mat" and not (isinstance(value, str) and HEX.fullmatch(value)):
@@ -68,16 +65,28 @@ def check(settings, base: dict | None = None) -> dict:
             found[name] = value
         elif name == "art_full":
             found[name] = _choice(name, value, ART_FULL)
-        else:  # label
+        elif name == "label":
             if not isinstance(value, dict):
                 raise SettingsError("label is an object with one switch per kind")
-            wrong = sorted(set(value) - set(KINDS))
+            wrong = sorted(repr(kind) for kind in value if kind not in KINDS)
             if wrong:
-                raise SettingsError(f"label has no kind {', '.join(str(kind) for kind in wrong)}")
+                raise SettingsError(f"label has no kind {', '.join(wrong)}")
             for kind, switch in value.items():
                 if not isinstance(switch, bool):
                     raise SettingsError(f"label {kind} is true or false")
                 found["label"][kind] = switch
-    for kind in KINDS:  # a stored base that lost a kind is made whole
-        found["label"].setdefault(kind, True)
+        else:  # a field added to DEFAULTS without a check here must fail loudly, never be read as another field
+            raise SettingsError(f"setting {name!r} has no check")
     return found
+
+
+def check(settings, base: dict | None = None) -> dict:
+    """The whole, checked settings: `settings` laid over `base` (the defaults when none), every field validated.
+    `base` is checked by the same rules (a stored row that holds wood, an unknown field or a missing one is refused or
+    made whole from the defaults, never passed on), and is never changed. Raises SettingsError for an unknown field, a
+    value that is not allowed, a frame whose pack does not exist yet (wood, carved, textures) or a label switch for an
+    unknown kind."""
+    found = defaults()
+    if base is not None:
+        _apply(found, base)
+    return _apply(found, settings)
