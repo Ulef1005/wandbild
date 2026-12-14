@@ -27,7 +27,7 @@ The check in the Definition of Done for any change to Wandbild's UI (App Design 
 
 ## The app's own rules
 
-- [ ] A wall colour is used only for its slot, plum and teal only for the children, and buttons are ink.
+- [ ] A wall colour is used only for its slot, a person colour only for its person, and buttons are ink.
 - [ ] A picture never touches a wall colour: it hangs in a TV frame or on a cream mount (20 px on the TV). It is never stretched, and on the art screen never cropped to fit.
 - [ ] No icon, no shadow (except CO27's shadow box and S7's hanging frame and sign), no round corner. One filled button per page at most.
 - [ ] TV: nothing is smaller than 36 px on the 1920 × 1080 page, except the museum label (22 px).

@@ -9,7 +9,7 @@ This guide follows the App Design Standard's order (P1). Every file it names is 
 Hichert's SUCCESS governs this whole design, not only its charts. How Wandbild meets each rule:
 
 - **Say:** one message per screen. The preview pane says what is on the TV now; School morning says what each child's day holds; Art only says nothing but the artwork. A block has one job.
-- **Unify:** a wall colour always means its slot, plum and teal always mean the same child, and "Showing now" marks only the screen on the TV. The words are those of the [terminology](../docs/reference/terminology.md).
+- **Unify:** a wall colour always means its slot, a person's colour always means that person, and "Showing now" marks only the screen on the TV. The words are those of the [terminology](../docs/reference/terminology.md).
 - **Condense:** on the TV the blocks fill the page, with 36 px between them. In the preview pane the rooms are the page. The admin app has one menu, CO28: five sections, the logo in the middle, the section's pages below.
 - **Check:** every text pair passes its contrast, the charge bar runs from 0 to 100 %, and old data show the time they are from. No data is said in words, never shown as a zero.
 - **Express:** rows for numbers, a list for lessons, a bar for the charge, a picture for the weather. The picture never stands alone: the word beside it says the same.
@@ -60,7 +60,8 @@ Approval: BA02. SUCCESS: Unify, Condense, Check.
 | Terracotta | `--wb-afternoon` | #A9503A | the slot Afternoon |
 | Navy | `--wb-evening` | #2E3A5C | the slot Evening |
 | Black | `--wb-night` | #0C0E16 | the slot Night, TV off; also the TV frame |
-| Plum, teal | `--wb-child-1`, `--wb-child-2` | #7A3B57, #1F5C70 | the first and the second child, on the TV |
+| Plum, teal | `--wb-child-1`, `--wb-child-2` | #7A3B57, #1F5C70 | the first and the second child in the samples, on the TV |
+| Person colours | `--wb-person-plum` to `--wb-person-stone` | Plum #7A3B57, Raspberry #B52B78, Magenta #A040A8, Violet #5F3DA8, Blue #1D66B5, Turquoise #00788F, Teal #1F5C70, Leaf #4A7A1C, Mustard #8A6200, Brown #6B4428, Stone #6E6862 | the colour a person can have on the TV, picked in People |
 | Cream | `--tw-bg`, `--wb-mount` | #FCF7EC | the page in light mode, and the mount around a picture |
 | Ink | `--tw-text`, `--tw-accent` | #1E2233 | text, buttons and switches in light mode |
 | Red | `--tw-danger` | #A8123A | an error, or deleting |
@@ -68,11 +69,11 @@ Approval: BA02. SUCCESS: Unify, Condense, Check.
 | Tag colours | `--wb-tag-1` to `--wb-tag-8` | #F5D9A8 to #F1E9D8 | a tag pill (CO29) by its topic, in the admin app; deeper in dark mode |
 
 - A wall colour always means its slot. It is the same in light and dark mode, like paint.
-- Plum and teal are never walls.
+- A person colour is never a wall. Each carries cream text at 4.5:1 or better and stays apart from the walls and from the other person colours. The app always shows it with its name, never the colour alone.
 - Buttons and switches are ink, never a wall colour.
 - The five default slots keep their walls. A renamed slot keeps its colour; a new slot has none and shows the neutral surface.
 - A kind tint and a tag colour carry ink text (cream in dark mode) and are never the only sign: the card names its kind for screen readers, and a tag says its word. They stay pale, away from the walls.
-- Tag colours are for the admin app only. They never reach the TV, so the deep dark-mode tags never stand beside the children's plum and teal. A topic picks one of the eight, and two topics may share one. The default topics are those of WF12 (Sports, Seasons, Weather, Occasions, Time of day, Places, Subjects, Moods, Style, Family friendly); a new topic takes the next colour in turn, from 1 again after 8. The topics on AD01 to AD04 are samples.
+- Tag colours are for the admin app only. They never reach the TV, so the deep dark-mode tags never stand beside a person's colour. A topic picks one of the eight, and two topics may share one. The default topics are those of WF12 (Sports, Seasons, Weather, Occasions, Time of day, Places, Subjects, Moods, Style, Family friendly); a new topic takes the next colour in turn, from 1 again after 8. The topics on AD01 to AD04 are samples.
 
 Approval: BA03, AD01 to AD04 for the kind tints and tag colours. SUCCESS: Unify, Check, Express.
 

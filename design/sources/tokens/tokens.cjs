@@ -5,6 +5,9 @@ const both = { // a wall is paint: the same in light and dark
   '--wb-afternoon': '#A9503A', '--wb-on-afternoon': '#FCF7EC', '--wb-evening': '#2E3A5C', '--wb-on-evening': '#FCF7EC',
   '--wb-night': '#0C0E16', '--wb-on-night': '#FCF7EC', '--wb-mount': '#FCF7EC', '--wb-on-mount': '#1E2233',
   '--wb-child-1': '#7A3B57', '--wb-child-2': '#1F5C70', '--wb-on-child': '#FCF7EC' };
+// A person's colour on the TV (#321): eleven fields for cream text, each apart from the walls and from one another. Plum and Teal are the two child tokens' values.
+const person = { '--wb-person-plum': '#7A3B57', '--wb-person-raspberry': '#B52B78', '--wb-person-magenta': '#A040A8', '--wb-person-violet': '#5F3DA8', '--wb-person-blue': '#1D66B5', '--wb-person-turquoise': '#00788F', '--wb-person-teal': '#1F5C70', '--wb-person-leaf': '#4A7A1C', '--wb-person-mustard': '#8A6200', '--wb-person-brown': '#6B4428', '--wb-person-stone': '#6E6862' };
+Object.assign(both, person);
 // Admin app (#108): a kind tints its vault card, a tag palette colours the tag pills (CO29). Ink text on each, both themes.
 const kindL = { '--wb-kind-artwork': '#F3E4E6', '--wb-kind-poster': '#E4E9F1', '--wb-kind-photo': '#E9E5F2', '--wb-kind-drawing': '#E2EFEA', '--wb-tag-1': '#F5D9A8', '--wb-tag-2': '#C3DDF0', '--wb-tag-3': '#CDE5C4', '--wb-tag-4': '#F4C9B4', '--wb-tag-5': '#EBC6DA', '--wb-tag-6': '#D9D0F0', '--wb-tag-7': '#E3E0DA', '--wb-tag-8': '#F1E9D8' };
 const kindD = { '--wb-kind-artwork': '#40292F', '--wb-kind-poster': '#26324A', '--wb-kind-photo': '#342D47', '--wb-kind-drawing': '#223B33', '--wb-tag-1': '#6B4E1A', '--wb-tag-2': '#1E4A66', '--wb-tag-3': '#2C5530', '--wb-tag-4': '#6B3826', '--wb-tag-5': '#5E2C47', '--wb-tag-6': '#45396E', '--wb-tag-7': '#47433C', '--wb-tag-8': '#3A3527' };
@@ -26,7 +29,7 @@ const refs = { '--tw-sheet-bg': 'var(--tw-bg)', '--tw-toast-bg': 'var(--tw-text)
 const rows = (o, n) => Object.entries(o).map(([k, v]) => `${' '.repeat(n)}${k}: ${v};`).join('\n');
 const css = `/* Wandbild token layer, loaded after the pinned base copy tokens.css. Written by design/sources/tokens/tokens.cjs
    together with wandbild-tokens.json; never edited by hand. Names starting with --wb- are Wandbild's own: the wall of
-   each slot, the picture mount, the two children and the TV type sizes (for a 1920 x 1080 page). */
+   each slot, the picture mount, the two children, the colours a person can have and the TV type sizes (for a 1920 x 1080 page). */
 
 :root {
 ${rows({ ...L, ...refs }, 2)}
@@ -55,6 +58,7 @@ const pairs = [];
 for (const g of ['bg', 'surface', 'surface-2']) for (const t of ['text', 'text-2', 'text-muted', 'danger']) pairs.push([`--tw-${t}`, `--tw-${g}`, 4.5]);
 pairs.push(['--tw-on-accent', '--tw-accent', 4.5], ['--tw-accent-text', '--tw-accent-soft', 4.5], ['--tw-danger', '--tw-danger-soft', 4.5], ['--tw-divider-strong', '--tw-bg', 3], ['--wb-on-mount', '--wb-mount', 4.5], ['--wb-child-1', '--wb-mount', 4.5], ['--wb-child-2', '--wb-mount', 4.5], ['--wb-on-child', '--wb-child-1', 4.5], ['--wb-on-child', '--wb-child-2', 4.5]);
 for (const k of Object.keys(kindL)) pairs.push(['--tw-text', k, 4.5]);
+for (const k of Object.keys(person)) pairs.push(['--wb-on-child', k, 4.5]);
 for (const s of ['early', 'day', 'afternoon', 'evening', 'night']) pairs.push([`--wb-on-${s}`, `--wb-${s}`, 4.5]);
 const contrast = {}; let bad = 0;
 for (const [n, t] of [['light', L], ['dark', D]]) contrast[n] = pairs.map(([a, b, min]) => { const r = cr(t[a], t[b]); if (r < min) { bad++; console.log('FAIL', n, a, 'on', b, r.toFixed(2)); } return [a, b, +(Math.floor(r * 10) / 10).toFixed(1)]; });
