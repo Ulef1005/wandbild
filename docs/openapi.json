@@ -1083,6 +1083,9 @@
           },
           "502": {
             "description": "the source cannot be reached"
+          },
+          "503": {
+            "description": "the store cannot be read"
           }
         },
         "security": [
@@ -1120,7 +1123,7 @@
             "description": "the picture is downloaded and queued as an import (source: the art source): the import, as `GET /api/v1/imports/{id}` shows it"
           },
           "422": {
-            "description": "a licence or an author the source does not allow, or a picture the vault cannot take"
+            "description": "a licence or an author the source does not allow, or an id the source does not know"
           },
           "429": {
             "description": "the source asks us to wait"

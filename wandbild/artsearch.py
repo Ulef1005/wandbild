@@ -84,12 +84,20 @@ def import_picture(name: str, id: str, path: Path | None = None, state: Path | N
         found = _ask(name, lambda: chosen.module.item(chosen.values(), id))
     except ValueError as error:  # Refused of the source, or an id it does not know
         raise imports.Refused(_plain(error, name)) from None
-    title = str(found["title"])[:TITLE] or "Untitled"
-    fields = {"title": title, "artist": found["author"], "source": found["source"], "licence": found["licence"],
-              "credit": found["credit"], "private": False}
+    try:
+        title = found["title"] if isinstance(found["title"], str) and found["title"].strip() and found["title"].isprintable() else "Untitled"
+        fields = {"title": title[:TITLE], "artist": found["author"], "source": found["source"], "licence": found["licence"],
+                  "credit": found["credit"], "private": False,
+                  "family": "ask", "review": "needs"}  # a person reviews a picture from outside; the tagger cannot clear it
+        data, again = found["bytes"], found["source"]["id"]
+    except (KeyError, TypeError):
+        raise imports.Refused("the source gave an incomplete picture") from None
+    held = in_vault(name, path).get(again)  # by the id the source itself gives: a request may spell it differently
+    if held:
+        return {"card_id": held, "added": False, "skipped": "duplicate"}
     job = imports.begin(name, path=path, staging=True)  # the worker leaves it alone while it is staged
     try:
-        imports.stage_with_fields(job, title if title.isprintable() else "picture", found["bytes"], fields, state=state, path=path)
+        imports.stage_with_fields(job, fields["title"], data, fields, state=state, path=path)
         imports.queue(job, path=path)
     except Exception:
         imports.discard(job, state=state, path=path)  # nothing half-staged is left to be run

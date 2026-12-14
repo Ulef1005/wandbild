@@ -52,7 +52,7 @@ class Fake:
             raise self.fail
         if id == "File:Bad.jpg":
             raise ValueError("fake: the licence cc-by is not one Wandbild imports")
-        return {**entry(id), "bytes": jpeg(self.colour)}
+        return {**entry(id.strip()), "bytes": jpeg(self.colour)}
 
 
 @pytest.fixture
@@ -159,7 +159,7 @@ def test_a_refused_licence_is_a_422_with_the_sources_sentence_and_adds_nothing(c
 def test_an_unknown_source_or_an_empty_search_is_a_422(client):
     assert client.get("/api/v1/art-search?source=nowhere&q=a", headers=ADMIN).status_code == 422
     assert client.post("/api/v1/art-search/import", json={"source": "nowhere", "id": "x"}, headers=ADMIN).status_code == 422
-    assert client.get("/api/v1/art-search?source=fake&q=%20", headers=ADMIN).json()["detail"] == "nothing to search for"
+    assert client.get("/api/v1/art-search?source=fake&q=%20", headers=ADMIN).json()["detail"].startswith("Search for")
     assert client.get("/api/v1/art-search?source=fake", headers=ADMIN).status_code == 422
     assert client.post("/api/v1/art-search/import", json={"source": "fake", "id": "x", "more": 1}, headers=ADMIN).status_code == 422
 
@@ -182,3 +182,35 @@ def test_only_an_admin_may_search_or_import(client, source):
 def test_a_search_goes_out_only_when_asked(client, source):
     client.get("/api/v1/me", headers=ADMIN)
     assert source.calls == []
+
+
+def test_the_card_stays_family_ask_and_needs_review_even_when_the_tagger_says_ok(client, source):
+    connections.save_ai("openrouter", "m/one", None)
+    config_store.put_secret(connections.AI_KEY, "sk-secret-key")
+
+    class Sure(Provider):
+        def __call__(self, url, headers, body):
+            return super().__call__(url, headers, body).replace(b'ask', b'ok')
+
+    done = imports.run(send(client).json()["id"], transport=Sure())
+    row = store.vault_cards()[done["items"][0]["card_id"]]["card"]
+    assert row["family"] == "ask" and row["review"] == "needs"
+
+
+def test_another_spelling_of_a_held_id_is_not_downloaded_twice_and_a_zip_or_a_broken_item_is_refused(client, source, ai_on):
+    first = imports.run(send(client).json()["id"], transport=Provider())
+    card_id = first["items"][0]["card_id"]
+    same = send(client, "File:Wave.jpg ")  # the source gives the id back as File:Wave.jpg
+    assert same.status_code == 200 and same.json()["card_id"] == card_id
+    import zipfile
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("a.jpg", jpeg())
+    original = source.item
+    source.item = lambda settings, id: {**entry("File:Zip.jpg"), "bytes": out.getvalue()}
+    source.module.item = source.item
+    assert send(client, "File:Zip.jpg").status_code == 422
+    source.item = lambda settings, id: {"title": "x"}
+    source.module.item = source.item
+    assert send(client, "File:Broken.jpg").json()["detail"] == "the source gave an incomplete picture"
+    source.module.item = original

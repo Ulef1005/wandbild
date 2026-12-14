@@ -328,13 +328,23 @@ def stage_with_fields(import_id: int, name: str, data: bytes, fields: dict, *, s
     unknown = sorted(set(fields) - set(GIVEN))
     if unknown:
         raise Refused(f"not a card field to pre-fill: {', '.join(unknown)}")
+    if data[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
+        raise Refused("one picture is expected, not a zip")
+    try:
+        text = json.dumps(fields)
+    except (TypeError, ValueError):
+        raise Refused("the card fields cannot be stored") from None
     found = stage(import_id, name, data, state=state, path=path)
     place = _home(import_id, state)
     for item in found:
         if any(file.suffix != FIELDS for file in place.glob(f"{item}.*")):  # an item that failed has no file
-            descriptor = os.open(place / f"{item}{FIELDS}", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            part = place / f"{item}{FIELDS}.part"
+            descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as out:
-                json.dump(fields, out)
+                out.write(text)
+                out.flush()
+                os.fsync(out.fileno())
+            part.replace(place / f"{item}{FIELDS}")  # whole or not there
     return found
 
 

@@ -1338,12 +1338,15 @@ class ArtImport(BaseModel):
 
 @app.get("/api/v1/art-search", dependencies=[Depends(require_role("admin"))],
          responses={422: {"description": "no such art source, or nothing to search for"},
-                    429: {"description": "the source asks us to wait"}, 502: {"description": "the source cannot be reached"}})
+                    429: {"description": "the source asks us to wait"}, 502: {"description": "the source cannot be reached"},
+                    503: {"description": "the store cannot be read"}})
 def art_search(source: str, q: str = Query(max_length=200)) -> JSONResponse:
     """Searches an art source (#300; `source=commons`, Wikimedia Commons) for pictures Wandbild may take: `{source, q, results}`,
     each result with its `id`, `title`, `author`, `credit`, `licence`, `source`, size and `thumb`, and `vault`: the id of the card
     that already holds it, else null. A search text, a `Category:` or a `File:` title. A request goes out only when this is
     called: nothing is searched or fetched by itself."""
+    if not q.strip():
+        raise HTTPException(status_code=422, detail="Search for a text, a Category: or a File: title")
     try:
         results = artsearch.search(source, q)
     except artsearch.NoSuchSource as error:
@@ -1360,7 +1363,7 @@ def art_search(source: str, q: str = Query(max_length=200)) -> JSONResponse:
 @app.post("/api/v1/art-search/import", dependencies=[Depends(require_role("admin"))],
           responses={200: {"description": "the vault already holds this picture: `{card_id, added: false, skipped: duplicate}`, nothing downloaded"},
                      202: {"description": "the picture is downloaded and queued as an import (source: the art source): the import, as `GET /api/v1/imports/{id}` shows it"},
-                     422: {"description": "a licence or an author the source does not allow, or a picture the vault cannot take"},
+                     422: {"description": "a licence or an author the source does not allow, or an id the source does not know"},
                      429: {"description": "the source asks us to wait"}, 502: {"description": "the source cannot be reached"},
                      503: {"description": "the store cannot be written"}})
 def art_import(body: ArtImport) -> JSONResponse:
