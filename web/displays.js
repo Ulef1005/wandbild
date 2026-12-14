@@ -143,6 +143,9 @@ function Detail({ token, tv, canEdit, types, reload, onGone, onSecret }) {
       : !canEdit && html`<p class="muted" style="margin-top:var(--tw-s-3)">You can see the displays and press Try now. An Admin changes them.</p>`}`;
 }
 
+// "22:00-06:00" as the two time fields; no window is two empty fields.
+const parts = text => (/^\d\d:\d\d-\d\d:\d\d$/.test(text || '') ? text.split('-') : ['', '']);
+
 // A log row with no reason of its own: what the engine did.
 const entry = row => ({ check: 'Checked the TV', upload: 'Uploaded a picture', show: 'Showed a picture', power: 'Switched the TV' }[row.action] || row.action || 'Event');
 
@@ -152,9 +155,23 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
   const [adapter, setAdapter] = useState(current ? current.adapter : '');
   const [size, setSize] = useState(current ? current.resolution : '');
   const [where, setWhere] = useState(current && current.address ? current.address : '');
+  const [own, setOwn] = useState(!!(current && current.quiet_hours));  // an own window replaces the house window for this display
+  const [from, setFrom] = useState(parts(current && current.quiet_hours)[0]);
+  const [to, setTo] = useState(parts(current && current.quiet_hours)[1]);
+  const [house, setHouse] = useState(null);  // the house window's text, for the line beside the choice
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    if (!current) return undefined;
+    let live = true;
+    api(token, '/quiet-hours').then(found => { if (live) setHouse((found && found.quiet_hours) || null); }, () => {});  // the line is left out when it cannot be read
+    return () => { live = false; };
+  }, [token, current && current.id]);
+  const same = own && !!from && from === to;
+  const half = own && !from !== !to;
+  const windowText = own && from && to && !same ? `${from}-${to}` : null;
+  const dirtyQ = !!current && !same && !half && (own ? windowText : null) !== (current.quiet_hours || null) && !(own && !windowText);
   const kind = types.find(type => type.id === adapter);
   const caps = (kind && kind.capabilities) || {};
   const pull = !!kind && caps.delivery === 'pull';
@@ -167,7 +184,7 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
     setBusy(true);
     if (onSaved) onSaved(false);
     try {
-      if (current) { await api(token, `/displays/${current.id}`, { method: 'PUT', body: { name: name.trim(), resolution: size } }); await onChange(current); if (onSaved) onSaved(true); }
+      if (current) { await api(token, `/displays/${current.id}`, { method: 'PUT', body: { name: name.trim(), resolution: size, ...(dirtyQ ? { quiet_hours: windowText } : {}) } }); await onChange(current); if (onSaved) onSaved(true); }
       else {
         const made = await api(token, '/displays', { method: 'POST', body: { name: name.trim(), adapter, resolution: size, ...(pull ? {} : { address: where.trim() }) } });
         if (made.token) onSecret(made, made.token);
@@ -188,7 +205,7 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
     catch (failure) { setProblem(say(failure)); }
     setBusy(false);
   }
-  const ready = name.trim() && adapter && size && (pull || where.trim());
+  const ready = name.trim() && adapter && size && (pull || where.trim()) && !same && !half && !(own && !windowText);
   return html`<form onSubmit=${save}>${!current && html`<h2 class="first">Add a display</h2>`}
     ${problem && html`<p class="error" role="alert">${problem}</p>`}
     <div class="two"><div>
@@ -205,9 +222,15 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
           ${current && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" type="button" disabled=${busy} onClick=${renew}>Make a new address</button></div>`}`
         : kind && kind.pairing && current ? html`<${Pairing} token=${token} id=${current.id} reload=${onChange} />`
         : kind && kind.pairing ? html`<p class="muted" style="margin-top:var(--tw-s-4)">Pairing takes three steps and the TV remote. Add the display first, then press Pair.</p>` : null}</div></div>
+    ${current && html`<h2>Quiet hours</h2><div class="two"><div><div class="range" role="group" aria-label="Quiet hours">
+        <button type="button" aria-pressed=${!own} onClick=${() => setOwn(false)}>House window</button><button type="button" aria-pressed=${own} onClick=${() => setOwn(true)}>Own window</button></div>
+      ${own && html`<div class="row" style="margin-top:var(--tw-s-2)"><label for="dqs" class="muted">From</label><input type="time" id="dqs" value=${from} style="width:8em" aria-invalid=${same ? 'true' : null} aria-describedby=${same ? 'dqerr' : null} onInput=${e => setFrom(e.target.value)} />
+        <label for="dqe" class="muted">To</label><input type="time" id="dqe" value=${to} style="width:8em" aria-invalid=${same ? 'true' : null} aria-describedby=${same ? 'dqerr' : null} onInput=${e => setTo(e.target.value)} /></div>`}
+      ${same && html`<p class="errt" id="dqerr" role="alert" style="margin-top:var(--tw-s-2)"><b>From and To must differ.</b></p>`}</div>
+      <div>${house && html`<p class="muted">The house window is ${house.slice(0, 5)} to ${house.slice(6)} (Settings). An own window replaces it for ${current.name}.</p>`}</div></div>`}
     <div class="foot"><button class="btn pri" type="submit" disabled=${busy || !ready}>${current ? 'Save' : 'Add'}</button>
-      <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); } else onCancel(); }}>Cancel</button>
-      ${current && saved && name.trim() === current.name && size === current.resolution && html`<span class="muted" role="status">Saved</span>`}
+      <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); setOwn(!!current.quiet_hours); setFrom(parts(current.quiet_hours)[0]); setTo(parts(current.quiet_hours)[1]); } else onCancel(); }}>Cancel</button>
+      ${current && saved && name.trim() === current.name && size === current.resolution && !dirtyQ && own === !!current.quiet_hours && html`<span class="muted" role="status">Saved</span>`}
       ${current && !removing && html`<button class="btn del" type="button" onClick=${() => setRemoving(true)}>Remove this display</button>`}
       ${current && removing && html`<span role="status">Remove ${current.name}? Its pictures and log stay.
         <button class="btn del" type="button" ref=${el => el && el.focus()} disabled=${busy} onClick=${remove}>Yes, remove</button>

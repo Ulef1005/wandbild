@@ -28,7 +28,7 @@ def status(id, name, **extra):
 
 
 def detail(id, name, adapter="frame-2022", address="192.0.2.60", resolution="3840x2160"):
-    return {"id": id, "name": name, "adapter": adapter, "model": adapter, "address": address, "resolution": resolution, "retired_at": None, "plan": None}
+    return {"id": id, "name": name, "adapter": adapter, "model": adapter, "address": address, "resolution": resolution, "retired_at": None, "plan": None, "quiet_hours": None}
 
 
 def rows():
@@ -41,7 +41,7 @@ def rows():
 
 def test_the_page_keeps_no_token_and_calls_only_the_display_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a screen address is shown once, never kept"
-    assert set(re.findall(r"api\(token, [`']([^`'$?]*)", PAGE)) == {"/displays", "/display-types", "/displays/"}
+    assert set(re.findall(r"api\(token, [`']([^`'$?]*)", PAGE)) == {"/displays", "/display-types", "/displays/", "/quiet-hours"}
 
 
 def test_the_menu_opens_it_and_the_shell_caches_it():
@@ -85,12 +85,16 @@ class Api:
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
 
+    house = "22:00-06:00"
+
     def handle(self, route):
         request = route.request
         tail = request.url.split("/api/v1")[1]
         method = request.method
         sent = json.loads(request.post_data) if request.post_data else None
         self.seen.append((method, tail, sent))
+        if tail == "/quiet-hours":
+            return self.reply(route, {"quiet_hours": self.house})
         if tail == "/display-types":
             return self.reply(route, {"display_types": TYPES})
         if tail == "/displays" and method == "GET":
@@ -324,3 +328,55 @@ def test_a_refused_save_shows_the_servers_sentence_and_no_saved(show):
     page.click("button[type=submit]")
     page.wait_for_selector("[role=alert]:has-text('A display has that name.')")
     assert page.locator("text=Saved").count() == 0
+
+
+def test_a_display_follows_the_house_window_until_it_gets_its_own(show):
+    page, api = show()
+    page.wait_for_selector("text=Quiet hours")
+    assert page.get_attribute("[aria-label='Quiet hours'] >> text=House window", "aria-pressed") == "true"
+    assert page.locator("#dqs").count() == 0
+    assert "The house window is 22:00 to 06:00 (Settings). An own window replaces it for Hallway." in page.inner_text(".disp section")
+    page.click("text=Own window")
+    page.fill("#dqs", "21:30")
+    page.fill("#dqe", "07:00")
+    page.click("button.btn.pri")
+    page.wait_for_selector("text=Saved")
+    assert [b for m, t, b in api.seen if m == "PUT"] == [{"name": "Hallway", "resolution": "3840x2160", "quiet_hours": "21:30-07:00"}]
+    assert api.data["detail"][1]["quiet_hours"] == "21:30-07:00"
+
+
+def test_going_back_to_the_house_window_clears_the_own_one(show):
+    def own(data):
+        data["detail"][1]["quiet_hours"] = "21:30-07:00"
+    data = rows()
+    own(data)
+    page, api = show(data)
+    page.wait_for_selector("#dqs")
+    assert page.input_value("#dqs") == "21:30"
+    page.click("text=House window")
+    page.click("button.btn.pri")
+    page.wait_for_selector("text=Saved")
+    assert [b for m, t, b in api.seen if m == "PUT"] == [{"name": "Hallway", "resolution": "3840x2160", "quiet_hours": None}]
+
+
+def test_an_own_window_needs_two_different_times(show):
+    page, api = show()
+    page.click("text=Own window")
+    assert page.locator("button.btn.pri").is_disabled()
+    page.fill("#dqs", "22:00")
+    page.fill("#dqe", "22:00")
+    assert page.inner_text("#dqerr") == "From and To must differ." and page.locator("button.btn.pri").is_disabled()
+    assert not [s for s in api.seen if s[0] == "PUT"]
+
+
+def test_unchanged_quiet_hours_are_not_sent_with_a_rename(show):
+    page, api = show()
+    page.fill("#dn", "Hall")
+    page.click("button.btn.pri")
+    page.wait_for_selector("text=Saved")
+    assert [b for m, t, b in api.seen if m == "PUT"] == [{"name": "Hall", "resolution": "3840x2160"}]
+
+
+def test_family_sees_no_quiet_hours_form(show):
+    page, api = show(can_edit=False)
+    assert page.locator("#dqs").count() == 0 and "Quiet hours" not in page.inner_text(".ad-main")
