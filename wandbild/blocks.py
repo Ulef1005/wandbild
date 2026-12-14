@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Callable
 
+from . import framing
+
 log = logging.getLogger(__name__)
 WALLS = ("early", "day", "afternoon", "evening", "night")  # the wall colours of design/components/components.css
 DAYS = ("today", "tomorrow")
@@ -215,14 +217,25 @@ def artwork(data, params, day, art, block_id):
     card = art(word, block_id) if word else None
     if not card:
         return _section("wide picture", '<div class="nopic">Kein Bild</div>')
-    top, right, bottom, left = (float(share) for share in card["trim"])
-    ratio = card["w"] * (1 - left - right) / (card["h"] * (1 - top - bottom))
-    height = round(min(ART_HEIGHT, ART_WIDTH / ratio))
-    width = round(height * ratio)
-    full_w, full_h = width / (1 - left - right), height / (1 - top - bottom)
-    box = (f'<div class="box" style="width:{width + ART_FRAME}px;height:{height + ART_FRAME}px"><img src="{e(card["uri"])}"'
+    framed = card.get("framing")
+    mat = framing.mat_px(framed, ART_FRAME // 2)  # the frame's border: the design's 8 px, or the card's mat
+    border = f";border:{mat}px solid {framing.colour(framed)}" if framed else ""
+    room = 2 * max(0, mat - ART_FRAME // 2)  # a wide mat takes its width from the picture, the block keeps its size
+    area_w, area_h = max(ART_WIDTH - room, 100), max(ART_HEIGHT - room, 100)
+    top, right, bottom, left = framing.trim_for(card)
+    if framed and framed["mode"] == "fill":  # the whole area, the picture cropped to it
+        width, height = area_w, area_h
+        place = framing.cover(card, width, height)
+        full_w, full_h, at_left, at_top = place["full_w"], place["full_h"], place["left"], place["top"]
+    else:  # the whole picture (or its zoom window), never cropped further
+        ratio = card["w"] * (1 - left - right) / (card["h"] * (1 - top - bottom))
+        height = round(min(area_h, area_w / ratio))
+        width = round(height * ratio)
+        full_w, full_h = width / (1 - left - right), height / (1 - top - bottom)
+        at_left, at_top = -left * full_w, -top * full_h
+    box = (f'<div class="box" style="width:{width + 2 * mat}px;height:{height + 2 * mat}px{border}"><img src="{e(card["uri"])}"'
            f' alt="" data-sha256="{e(card["sha256"])}" style="width:{full_w:.1f}px;height:{full_h:.1f}px;'
-           f'left:{-left * full_w + 0:.1f}px;top:{-top * full_h + 0:.1f}px"></div>')  # + 0: never "-0.0"
+           f'left:{at_left + 0:.1f}px;top:{at_top + 0:.1f}px"></div>')  # + 0: never "-0.0"
     what = ", ".join(part for part in (f"<i>{e(card['title'])}</i>" if card.get("title") else "", e(card.get("year")),
                                        e(card.get("technique"))) if part)
     label = (f"<p><b>{e(card['artist'])}</b></p>" if card.get("artist") else "") + (f"<p>{what}</p>" if what else "")

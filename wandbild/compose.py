@@ -22,7 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
-from . import blocks, people, playlist, store, templates, vault
+from . import blocks, framing, people, playlist, store, templates, vault
 
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
@@ -253,9 +253,8 @@ class Composer:
             found = self._pick(word, block_id, place, day)
             if not found:
                 return f'<div class="nopic">{blocks.e(word)}</div>'
-            x, y = found["focus"]
             return (f'<img class="pic" src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}"'
-                    f' style="object-position:{x * 100:g}% {y * 100:g}%">')
+                    f' style="{framing.pic_style(found)}">')
         return picture
 
 
