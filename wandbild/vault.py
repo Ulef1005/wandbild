@@ -311,6 +311,31 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
     return None
 
 
+# What `explain` says when a stage leaves no card: it finishes "the rule <word> finds none ..." (#201).
+_NONE = ("in the vault", "tagged with that word", "marked ok for the family", "that fit that place", "whose picture file can be read")
+_NONE_PLACE = {"f": "that is a whole poster"}
+
+
+def explain(word: str, place: str, *, folder: Path | None = None, path: Path | None = None) -> dict | None:
+    """None when `pick` would find a picture for the word and place, else `{rule, reason}` (#201): the word as the
+    rule and the first condition no card meets, in the words of `_NONE` (it finishes "the rule <rule> finds none ...").
+    The same conditions as `pick`, one after the other. It reads and remembers nothing, and which card comes next does
+    not matter here, only whether one is left."""
+    if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
+        raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
+    folder = Path(folder) if folder else vault_folder()
+    left = [row for row in store.vault_cards(path).values() if not row["retired_at"] and _whole(row["card"])]
+    for index, keep in enumerate((lambda row: True, lambda row: word in row["card"]["words"],
+                                  lambda row: row["card"]["family"] == "ok",
+                                  lambda row: place in set(row["card"]["places"]),
+                                  lambda row: _usable(row, folder) is not None)):
+        left = [row for row in left if keep(row)]
+        if not left:
+            reason = _NONE_PLACE.get(place, _NONE[3]) if index == 3 else _NONE[index]
+            return {"rule": word, "reason": reason}
+    return None
+
+
 def _line(text: str) -> str:
     """One output line: a newline from cards.json never forges a line of its own."""
     return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
