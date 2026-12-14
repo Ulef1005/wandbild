@@ -1,7 +1,7 @@
 """The vault plug-in: imports the picture vault's cards again when the vault changed.
 
 Every 10 minutes it hashes what the import reads: `cards.json`, the name, size and change time of every file in
-`pictures/`, and the repo's word list. It runs the import only when that key differs from its last good data, so an
+`pictures/`, and the store's word list. It runs the import only when that key differs from its last good data, so an
 unchanged vault costs one read and a folder listing. The import reads the folder in place and never writes it
 (wandbild.vault).
 
@@ -13,6 +13,7 @@ tick. An import that refuses the whole file (no accepted card), or would retire 
 `retired` marks, raises, so the data turns old and the notice says so.
 """
 import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -31,7 +32,7 @@ def folder_key(folder: Path) -> str:
             except OSError:
                 continue
             digest.update(b"\0" + os.fsencode(entry.name) + f"\0{info.st_size}\0{info.st_mtime_ns}\0{info.st_ctime_ns}".encode())
-    digest.update(b"\0words\0" + vault.WORDS_FILE.read_bytes())
+    digest.update(b"\0words\0" + json.dumps(vault.word_list(), sort_keys=True).encode())
     return digest.hexdigest()
 
 

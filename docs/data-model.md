@@ -83,13 +83,23 @@ The first row is `calendars`, written by the calendars plug-in, `wandbild/plugin
 
 ### vault_cards (migration 2)
 
-Writer: the vault import (`python -m wandbild.vault import [folder]`). Every card is checked against `vault.check_card` and the word list `wandbild/vault-words.json` (the master copy); a refused card is named and left as it was. A retired card is kept, and stays retired.
+Writer: the vault import (`python -m wandbild.vault import [folder]`). Every card is checked against `vault.check_card` and the word list in the `tags` table; a refused card is named and left as it was. A retired card is kept, and stays retired.
 
 - `card_id`: TEXT PRIMARY KEY; the card's ID in the vault.
 - `card`: TEXT NOT NULL; the card as JSON, plus `_file` (the picture's size and modification time at the import, so a lookup hashes the picture again only when they changed).
 - `sha256`: TEXT NOT NULL; the picture's hash.
 - `imported_at`: TEXT NOT NULL; when it was imported.
 - `retired_at`: TEXT; when the card was marked retired or left the vault. Set once, never cleared.
+- `origin`: TEXT NOT NULL DEFAULT `folder`, `folder` or `app` (migration 8); `app` cards were made in the admin app.
+- `edited_at`: TEXT (migration 8); when the app last changed the card. The folder import leaves a card with `origin = 'app'` or an `edited_at` as it is (it is counted in `kept`, never retired or brought back by the file).
+
+### topics and tags (migration 8)
+
+Writer: the admin app's Tags screen (routes in a later slice); migration 8 seeds them. The word list lives here, not in a file: `wandbild/vault-words.json` only seeds a new database (its five old groups become tags under the eight default topics). A card keeps tag names in `words` and `also`.
+
+- `topics.id`: INTEGER PRIMARY KEY AUTOINCREMENT; `name`: TEXT NOT NULL UNIQUE (case-insensitive, 1 to 60 characters); `colour`: TEXT NOT NULL, a design token (`tag-1` to `tag-8`); `position`: INTEGER NOT NULL, the order shown.
+- `tags.id`: INTEGER PRIMARY KEY AUTOINCREMENT; `name`: TEXT NOT NULL UNIQUE (1 to 30 characters; the word of a card, a screen and a block); `topic_id`: INTEGER NOT NULL, the topic it sits under.
+- Seeded topics: Seasons, Weather, Occasions, Places, Subjects, Moods, Style, Family friendly (the last holds no tags: it shows the card field `family`).
 
 ### daytypes (migration 5)
 
