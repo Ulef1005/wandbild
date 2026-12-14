@@ -150,6 +150,7 @@ def test_remove_asks_first_with_the_counts_then_confirms(show):
 def test_the_page_says_art_selection_picks_by_main_tags(show):
     """#365 (frames 62 and 63)."""
     page, _ = show()
+    page.get_by_text("Art selection picks pictures by their main tags.").wait_for()  # the page loads first: count() alone raced it
     assert page.get_by_text("Art selection picks pictures by their main tags.").count() == 1
 
 
