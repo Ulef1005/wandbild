@@ -132,7 +132,7 @@ def test_other_tags_are_outlined_and_say_so_and_the_bulk_label_says_main(show):
     card = page.locator("article:has-text('Evening Snow')")
     assert card.locator(".tgs .tg:not(.oth)").all_inner_texts() == ["winter", "snow"]
     other = card.locator(".tgs .tg.oth")
-    assert other.count() == 1 and other.text_content() == "sea, other tag"  # winter is main: not shown twice
+    assert other.count() == 1 and other.text_content() == "sea" and other.get_attribute("aria-label") == "sea, other tag"  # winter is main: not shown twice
     assert page.inner_text("p.muted:has-text('Filled tags')") == "Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture."
     assert page.locator("button:text-is('Add a main tag')").count() == 1 and page.locator("button:text-is('Add a tag')").count() == 0
 
@@ -171,7 +171,7 @@ def test_filters_combine_and_clear(show):
 def test_only_few_tags_and_show_more(show):
     page, _ = show()
     page.check("text=Only Few tags")
-    assert page.locator(".chip.tg:not(.few):not(.tg-8)").count() == 0
+    assert page.locator("aside .chip.tg:not(.few):not(.tg-8)").count() == 0
     assert page.locator("article").count() == 24
     page.click("button:text-is('Show more')")
     assert page.locator("article").count() == 34 and page.locator("button:text-is('Show more')").count() == 0
@@ -289,3 +289,38 @@ def test_a_thumbnail_is_fetched_only_for_cards_near_the_screen(show):
     assert 0 < len(asked) < 24 and "/pictures/c23/thumb" not in asked
     page.locator("article:has-text('Picture 23')").scroll_into_view_if_needed()
     page.wait_for_selector("article:has-text('Picture 23') img")
+
+
+def test_a_tag_on_a_card_sets_the_tag_filter_and_a_second_tap_clears_it_and_focus_goes_to_the_count_line(show):
+    """#398 (frame 105): the tag on a card is a button like the chip in the side list, main and other tags alike."""
+    page, _ = show([pic("a", "Evening Snow", ["winter", "snow"], "poster", also=["sea"]), pic("b", "Mountain", ["winter"], "poster"), pic("c", "The Wave", ["sea"], "artwork")])
+    page.wait_for_selector("article .tgs button.chip")
+    card = page.locator("article:has-text('Evening Snow')")
+    assert card.locator(".tgs button.chip").count() == 3 and card.locator("button.chip.oth").get_attribute("aria-label") == "sea, other tag"
+    card.locator("button.chip:text-is('snow')").click()
+    assert page.inner_text("section h2.first") == "1 picture · Weather › snow"
+    page.wait_for_function("document.activeElement.tagName === 'H2' && document.activeElement.textContent.startsWith('1 picture')")
+    assert page.locator("article button.chip[aria-pressed=true]").all_inner_texts() == ["snow"] and page.locator(".topic button.chip[aria-pressed=true]").count() == 1
+    card.locator("button.chip:text-is('snow')").click()
+    assert page.inner_text("section h2.first") == "3 pictures"
+    card.locator("button.chip.oth").click()  # an other tag filters too: has() counts both kinds
+    assert page.inner_text("section h2.first") == "2 pictures · Nature › sea"
+
+
+def test_a_card_tag_adds_to_the_kind_and_family_filters(show):
+    page, _ = show([pic("a", "Evening Snow", ["winter", "snow"], "poster"), pic("b", "Mountain", ["winter"], "artwork"), pic("c", "Hill", ["winter"], "poster", "ask")])
+    page.click(".kindkey .chip:has-text('Poster')")
+    page.locator("article:has-text('Evening Snow') button.chip:text-is('winter')").click()
+    assert page.inner_text("section h2.first") == "2 pictures · Poster · Seasons › winter"
+    page.click(".topic:has(h3:text-is('Family friendly')) .chip:has-text('Check first')")
+    assert page.inner_text("section h2.first") == "1 picture · Poster · Seasons › winter · Family friendly: Check first"
+
+
+def test_the_picture_and_the_title_both_open_the_picture_page(show):
+    page, _ = show([pic("a", "Evening Snow", ["winter"], "poster")])
+    links = page.locator("article a[href='#/art/vault/a']")
+    assert links.count() == 2 and links.nth(0).locator(".mount, img, span").count() >= 0 and page.locator("article h3 a[href='#/art/vault/a']").count() == 1
+
+
+def test_art_review_keeps_its_small_tags_as_labels():
+    assert "onPick" not in (ROOT / "web/review.js").read_text()

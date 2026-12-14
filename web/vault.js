@@ -28,6 +28,9 @@ export function Vault({ token, canEdit }) {
   const [tool, setTool] = useState(null);         // add, remove, kind or family: the bulk form that is open
   const [value, setValue] = useState('');
   const [shown, setShown] = useState(PAGE);
+  const [jump, setJump] = useState(0);            // a tag tapped on a card: focus goes to the line with the number of pictures
+  const countLine = useRef(null);
+  useEffect(() => { if (jump && countLine.current) countLine.current.focus(); }, [jump]);
   const [loadTry, setLoadTry] = useState(0);
   const newest = useRef(0);
 
@@ -115,7 +118,7 @@ export function Vault({ token, canEdit }) {
       <div class="topic"><h3>Family friendly</h3><div class="chips">${FAMILY.map(([key, name]) => html`<button type="button" key=${key} class="chip tg tg-8" aria-pressed=${family === key}
         onClick=${() => pick(setFamily, family, key)}>${name} · ${count(card => card.family === key)}</button>`)}</div></div>
       <label class="chk"><input type="checkbox" checked=${onlyFew} onChange=${e => setOnlyFew(e.target.checked)} /> Only Few tags</label></aside>
-      <section><div class="ad-h" style="margin-bottom:0"><h2 class="first">${shownCards.length} ${shownCards.length === 1 ? 'picture' : 'pictures'}${where && ' · ' + where}</h2>
+      <section><div class="ad-h" style="margin-bottom:0"><h2 class="first" ref=${countLine} tabindex="-1">${shownCards.length} ${shownCards.length === 1 ? 'picture' : 'pictures'}${where && ' · ' + where}</h2>
           ${filtered && html`<button class="btn sm" onClick=${clear}>Clear filters</button>`}</div>
         ${canEdit && html`<div class="bulk"><span class="muted">${chosen.length} selected</span>
           ${Object.entries(options).map(([name, [label]]) => html`<button class="btn sm" key=${name} disabled=${busy || !chosen.length} aria-expanded=${tool === name} onClick=${() => openTool(name)}>${name === 'add' && PLUS}${label}</button>`)}
@@ -124,10 +127,10 @@ export function Vault({ token, canEdit }) {
         <p class="muted" style="margin-bottom:var(--tw-s-2)">Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture.</p>
         <div class="cards">${visible.map(card => html`<article class=${'card' + (card.kind ? ' k-' + card.kind : '')} key=${card.card_id} aria-label=${(KIND[card.kind] || 'Picture') + ': ' + card.title}>
           ${canEdit && html`<label class="chk"><input type="checkbox" aria-label=${'Select ' + card.title} checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}
-          <${Mount} token=${token} id=${card.card_id} alt=${card.title}
-            fallback=${html`<span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span>`} />
+          <a class="mountlink" style="display:block" href=${`#/art/vault/${encodeURIComponent(card.card_id)}`} tabindex="-1" aria-hidden="true"><${Mount} token=${token} id=${card.card_id} alt=${card.title}
+            fallback=${html`<span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span>`} /></a>
           <h3><a href=${`#/art/vault/${encodeURIComponent(card.card_id)}`}>${card.title}</a></h3>
-          <${TagChips} card=${card} shade=${shade} colourOf=${colourOf} /></article>`)}</div>
+          <${TagChips} card=${card} shade=${shade} colourOf=${colourOf} active=${tag} onPick=${name => { pick(setTag, tag, name); setJump(n => n + 1); }} /></article>`)}</div>
         ${shownCards.length > shown && html`<button class="btn" style="margin-top:var(--tw-s-4)" onClick=${() => setShown(n => n + PAGE)}>Show more</button>`}
       </section></div></div></div>`;
 }
