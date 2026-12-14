@@ -7,6 +7,7 @@ non-empty). Creating a pull display also mints its display caller (ADR 0014) and
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -123,10 +124,12 @@ def create(name: object, adapter: object, resolution: object, address: object = 
         return _row(connection, tv_id), token
 
 
-def own_plan(tv_id: int, path: Path | None = None) -> tuple[dict, bool]:
+def own_plan(tv_id: int, path: Path | None = None, source: str | None = None) -> tuple[dict, bool]:
     """Give the display its own copy of the plan it shows, named "<display> plan", and show that copy. Returns the
     display and whether a copy was made: a repeat finds the display already on its copy and changes nothing. 409
-    for a retired display, one with no plan, or another plan that already has the name (nothing is overwritten)."""
+    for a retired display or another plan that already has the name (nothing is overwritten). A display with no plan
+    starts from the plan `source` (422 when it is not one), or from the starter plan when no plan exists at all; with
+    no `source` while another plan exists, that is 422 too. A display that has a plan copies it and ignores `source`."""
     with closing(store.connect(path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         connection.execute("BEGIN IMMEDIATE")  # the write lock first: two calls cannot both copy
@@ -135,8 +138,6 @@ def own_plan(tv_id: int, path: Path | None = None) -> tuple[dict, bool]:
             raise DisplayError("no such display", 404)
         if current["retired_at"]:
             raise DisplayError("this display is retired; restore it first", 409)
-        if current["plan"] is None:
-            raise DisplayError("this display has no plan to copy", 409)
         own = f"{current['name']} plan"
         try:
             store.check_plan_name(own)
@@ -146,7 +147,23 @@ def own_plan(tv_id: int, path: Path | None = None) -> tuple[dict, bool]:
             return current, False
         if connection.execute("SELECT 1 FROM playlists WHERE name=?", (own,)).fetchone():
             raise DisplayError(f"a plan named {own!r} exists already; this display does not use it", 409)
-        body = connection.execute("SELECT body FROM playlists WHERE name=?", (current["plan"],)).fetchone()[0]
+        if current["plan"] is not None:
+            body = connection.execute("SELECT body FROM playlists WHERE name=?", (current["plan"],)).fetchone()[0]
+        elif source is not None:
+            try:
+                found = connection.execute("SELECT body FROM playlists WHERE name=?", (source,)).fetchone() if isinstance(source, str) else None
+            except (ValueError, UnicodeError):  # a name SQLite cannot store is not a plan
+                found = None
+            if found is None:
+                raise DisplayError(f"plan {source!r} is not a plan to start from")
+            body = found[0]
+        elif connection.execute("SELECT 1 FROM playlists LIMIT 1").fetchone():
+            raise DisplayError("this display has no plan: say which plan to start from (`from`)")
+        else:
+            try:
+                body = json.dumps(playlist.load_sample(), ensure_ascii=False, allow_nan=False)  # the starter plan the seed ships
+            except (OSError, ValueError):
+                raise DisplayError("the starter plan cannot be read", 503) from None
         copy_id = connection.execute("INSERT INTO playlists(name, body) VALUES (?, ?)", (own, body)).lastrowid
         connection.execute("UPDATE tvs SET playlist_id=? WHERE id=?", (copy_id, tv_id))
         return _row(connection, tv_id), True

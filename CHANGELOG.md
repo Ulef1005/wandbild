@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Show now (#197): an Admin sends one screen of the display's plan or one JPEG or PNG picture by hand on the Displays page, picks how long it is held (until the slot ends, 30 minutes to 2 hours, until tonight), sees the hold and ends it. The unused TV status bar component is removed.
+- Own plan from the start (#314): `POST /api/v1/displays/{id}/plan/own` takes an optional `from`, so a display with no plan can start its own plan from a named plan, or from the starter plan when no plan exists.
 - Quiet hours (#265): a held-back slot is a plain quiet skip: the display keeps its last known screen, no "fixed" notice follows from it, and the measure leaves that slot out.
 - Preview (#202): choose a display and a date (today, tomorrow or any day up to 62 ahead); each slot shows its picture, why it was chosen, and the quiet-hours or hold note. The TV status bar is no longer part of Preview.
 - Preview slot with no picture (#201): `GET /api/v1/preview` entries carry `empty`, the art word as the rule and why the vault has no card left for it; Preview shows it in place of the picture.

@@ -204,7 +204,7 @@ A picture of what a display shows, for the editor to look at; stored nowhere (no
 
 - `GET /api/v1/plans/{name}` (admin, family): the stored plan as the playlist file reads it (`slots`, `screens`, `playlist`, `note`); 404 for an unknown name. `Cache-Control: no-store`.
 - `PUT /api/v1/plans/{name}` (admin) with the plan as the body: creates or replaces it and answers with it. The plan is checked as a stored plan always is (every slot of every day type resolves to a screen, each template loads, an `html` page is a file under `design/`); a body the check refuses is 422 with the reason and nothing is stored. A display that uses the plan shows the new one at its next check. A name is 1 to 80 characters with no slash, no control character and no space at either end (422).
-- `POST /api/v1/displays/{id}/plan/own` (admin): copies the plan the display shows to `"<display name> plan"` and makes the display use the copy, so changing it leaves the other displays alone. 201 with the display for a new copy; a repeat finds the display already on its copy and answers 200 with the same display and changes nothing. 409 for a retired display, a display with no plan, a display name that cannot be a plan name (a slash, over 75 characters), or when another plan already has that name (nothing is overwritten; no route deletes or renames a plan, so rename the display); 404 for an unknown display. A screen's `kind` is `screen`, `art-mode` or `off`: any other is 422 on a `PUT` and in the seed.
+- `POST /api/v1/displays/{id}/plan/own` (admin), body optional `{"from": "<plan name>"}` (any other key is 422): copies the plan the display shows to `"<display name> plan"` and makes the display use the copy, so changing it leaves the other displays alone. A display with no plan starts from `from` instead (422 when it is not a plan); with no `from` it copies the starter plan the seed ships when no plan exists at all, and is 422 when another plan exists, as the caller has to say which one. A display with a plan ignores `from`. 201 with the display for a new copy; a repeat finds the display already on its copy and answers 200 with the same display and changes nothing. 409 for a retired display, a display name that cannot be a plan name (a slash, over 75 characters), or when another plan already has that name (nothing is overwritten; no route deletes or renames a plan, so rename the display); 404 for an unknown display. A screen's `kind` is `screen`, `art-mode` or `off`: any other is 422 on a `PUT` and in the seed.
 - Family gets 403 on both writes.
 
 ## GET and PUT /api/v1/daytypes/rules
@@ -239,6 +239,10 @@ Returns the caller behind the token: `{"name", "role", "person_id"}`. 401 for a 
 Under `/api/v1` a change only adds: a new route, a new optional field, a new allowed value. A rename, a removal or a stricter rule needs `/api/v2` or, before the first public release, a dated addendum in this file and a line in `CHANGELOG.md`. Unknown newer database schemas refuse startup.
 
 ## Dated addenda
+
+### 2026-12-14 (#314)
+
+`POST /api/v1/displays/{id}/plan/own` takes an optional body `{"from"}` and refuses any other key with 422, and a display with no plan no longer answers 409 but starts its own plan: from `from`, or from the starter plan when no plan exists at all (422 when another plan exists and `from` is missing). The route had no body contract before.
 
 ### 2026-12-13 (#13 slice 2)
 
