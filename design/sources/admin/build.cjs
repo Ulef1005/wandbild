@@ -275,17 +275,19 @@ const peopleEmpty = () => empty('People', 'People', 'No people yet', 'Timetables
 
 // People: the role lives on the person's caller; choosing Family or Admin makes a token, shown once. After a Save the page goes
 // back to the top: a new token stands above the list, otherwise one line says who is saved (#321).
-const psw = c => `<span class="sw" style="background:var(--wb-child-${c === 'Plum' ? 1 : 2})"></span>${c}`;
-const PEOPLE = [['Alex', 'Adult · Admin'], ['Sam', 'Adult · Family'], ['Mia', 'Kid · no sign-in', 'Plum'], ['Jonas', 'Kid · no sign-in', 'Teal'], ['Oma Lisi', 'Guest · birthday only']];
+const PCOL = ['Plum', 'Raspberry', 'Magenta', 'Violet', 'Blue', 'Turquoise', 'Teal', 'Leaf', 'Mustard', 'Brown', 'Stone'];
+const pc = c => `style="--c:var(--wb-person-${c.toLowerCase()})"`;
+const psw = c => `<span class="sw" style="background:var(--wb-person-${c.toLowerCase()})"></span>${c}`;
+const PEOPLE = [['Alex', 'Adult · Admin', 'Blue'], ['Sam', 'Adult · Family'], ['Mia', 'Kid · no sign-in', 'Plum'], ['Jonas', 'Kid · no sign-in', 'Teal'], ['Oma Lisi', 'Guest · birthday only']];
 const addPerson = `<button class="dl addp">${ic('add')}<b>Add a person</b></button>`;
-const plist = (cur, list, after = '') => `<aside>${list.map(([n, d, c]) => `<button class="dl"${n === cur ? ' aria-current="true"' : ''}><b>${n}</b><span class="muted">${d}${c ? ` · ${psw(c)}` : ''}</span></button>`).join('')}${after}</aside>`;
+const plist = (cur, list, after = '') => `<aside>${list.map(([n, d, c]) => `<button class="dl${c ? ' pc' : ''}"${n === cur ? ' aria-current="true"' : ''}><span><b>${n}</b><span class="muted">${d}</span></span>${c ? `<span class="col" ${pc(c)}>${c}</span>` : ''}</button>`).join('')}${after}</aside>`;
 const rng = (label, xs, on) => `<div class="range" role="group" aria-label="${label}">${xs.map(x => `<button aria-pressed="${x === on}">${x}</button>`).join('')}</div>`;
 const ROLES = `<h2>Roles</h2><p class="muted">This only explains the roles. Nothing here changes a person.</p><table class="t" style="margin-top:var(--tw-s-2)"><tbody>${[['Kid', 'Usually no sign-in. The timetable, birthday and drawings show on the TV.'], ['Family', 'Sees every screen except API access. Can use Try now on a display.'], ['Admin', 'Sees every screen. Can add, change or remove anything.']].map(([k, v]) => `<tr><td style="width:84px"><b>${k}</b></td><td>${v}</td></tr>`).join('')}</tbody></table><p class="muted" style="margin-top:var(--tw-s-2)">At least one Admin always stays.</p>`;
 const person = ({ list, n, kind, colour, birthday, sign, top, hint = '' }) => `${menu('People')}<main class="ad-main"><div class="ad-h"><h1>People</h1><button class="btn sm">Add a person</button></div>
 ${top}<div class="disp">${plist(n, list, addPerson + hint)}<section><h2 class="first">${n}</h2>
 <div class="two"><div><label class="f" for="n">Name on the TV</label><input type="text" id="n" value="${n}">
 <label class="f">Kind</label>${rng('Kind', ['Kid', 'Adult', 'Guest'], kind)}
-<label class="f" for="c">Colour on the TV</label><select id="c">${['None', 'Plum', 'Teal'].map(c => `<option${c === colour ? ' selected' : ''}>${c}</option>`).join('')}</select>
+<label class="f">Colour on the TV</label><div class="pal" role="group" aria-label="Colour on the TV">${['None', ...PCOL].map(c => `<button aria-pressed="${c === colour}"${c === 'None' ? '' : ` class="c" ${pc(c)}`}>${c}${c === colour ? ic('done') : ''}</button>`).join('')}</div>
 <label class="f" for="bd">Birthday</label><input type="text" id="bd" value="${birthday}">
 <label class="f">Sign-in</label>${rng('Sign-in', ['No sign-in', 'Family', 'Admin'], sign)}</div><div>${ROLES}</div></div>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Remove ${n}</button></div></section></div></main>`;

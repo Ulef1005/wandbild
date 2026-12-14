@@ -44,6 +44,17 @@
       "--wb-child-1": "#7A3B57",
       "--wb-child-2": "#1F5C70",
       "--wb-on-child": "#FCF7EC",
+      "--wb-person-plum": "#7A3B57",
+      "--wb-person-raspberry": "#B52B78",
+      "--wb-person-magenta": "#A040A8",
+      "--wb-person-violet": "#5F3DA8",
+      "--wb-person-blue": "#1D66B5",
+      "--wb-person-turquoise": "#00788F",
+      "--wb-person-teal": "#1F5C70",
+      "--wb-person-leaf": "#4A7A1C",
+      "--wb-person-mustard": "#8A6200",
+      "--wb-person-brown": "#6B4428",
+      "--wb-person-stone": "#6E6862",
       "--wb-kind-artwork": "#F3E4E6",
       "--wb-kind-poster": "#E4E9F1",
       "--wb-kind-photo": "#E9E5F2",
@@ -99,6 +110,17 @@
       "--wb-child-1": "#7A3B57",
       "--wb-child-2": "#1F5C70",
       "--wb-on-child": "#FCF7EC",
+      "--wb-person-plum": "#7A3B57",
+      "--wb-person-raspberry": "#B52B78",
+      "--wb-person-magenta": "#A040A8",
+      "--wb-person-violet": "#5F3DA8",
+      "--wb-person-blue": "#1D66B5",
+      "--wb-person-turquoise": "#00788F",
+      "--wb-person-teal": "#1F5C70",
+      "--wb-person-leaf": "#4A7A1C",
+      "--wb-person-mustard": "#8A6200",
+      "--wb-person-brown": "#6B4428",
+      "--wb-person-stone": "#6E6862",
       "--wb-kind-artwork": "#40292F",
       "--wb-kind-poster": "#26324A",
       "--wb-kind-photo": "#342D47",
@@ -279,6 +301,61 @@
         "--tw-text",
         "--wb-tag-8",
         13
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-plum",
+        7.5
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-raspberry",
+        5.4
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-magenta",
+        5.1
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-violet",
+        7.2
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-blue",
+        5.4
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-turquoise",
+        4.8
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-teal",
+        6.9
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-leaf",
+        4.8
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-mustard",
+        5.1
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-brown",
+        7.9
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-stone",
+        5.1
       ],
       [
         "--wb-on-early",
@@ -471,6 +548,61 @@
         "--tw-text",
         "--wb-tag-8",
         11.4
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-plum",
+        7.5
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-raspberry",
+        5.4
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-magenta",
+        5.1
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-violet",
+        7.2
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-blue",
+        5.4
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-turquoise",
+        4.8
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-teal",
+        6.9
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-leaf",
+        4.8
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-mustard",
+        5.1
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-brown",
+        7.9
+      ],
+      [
+        "--wb-on-child",
+        "--wb-person-stone",
+        5.1
       ],
       [
         "--wb-on-early",

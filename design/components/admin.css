@@ -213,5 +213,12 @@ tr.gone td{color:var(--tw-text-muted)}
 @media (prefers-color-scheme: dark){html:not(.tw-light) .ad-mark .on-light{display:none}html:not(.tw-light) .ad-mark .on-dark{display:block}}
 .tw-dark .ad-mark .on-light{display:none}.tw-dark .ad-mark .on-dark{display:block}
 
-/* people (#321): the add entry at the end of the list */
+/* people (#321): the add entry at the end of the list, the colour half of a person's box, and the colour picker */
 .wb .dl.addp{display:flex;align-items:center;gap:var(--tw-s-2);min-height:var(--tw-hit)}
+.wb .dl.pc{display:grid;grid-template-columns:1fr 1fr;padding:0}
+.dl.pc>span{padding:var(--tw-s-3)}
+.dl.pc .col{display:flex;align-items:center;background:var(--c);color:var(--wb-on-child);font-weight:600}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:var(--tw-s-2)}
+.wb .pal button{display:flex;align-items:center;justify-content:space-between;min-height:var(--tw-hit);padding:0 var(--tw-s-2);border:1px solid var(--tw-divider-strong);background:var(--tw-surface);text-align:left;font-size:var(--tw-fs-small);font-weight:600}
+.wb .pal .c{background:var(--c);border-color:var(--c);color:var(--wb-on-child)}
+.wb .pal [aria-pressed=true]{font-weight:800;box-shadow:0 0 0 2px var(--tw-bg),0 0 0 4px var(--tw-accent)}
