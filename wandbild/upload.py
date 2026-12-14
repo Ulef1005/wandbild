@@ -280,10 +280,12 @@ def _probe(data: bytes) -> dict:
             raise ValueError("animated")
         if source.width * source.height > (WEBP_PIXELS if kind == "webp" else MAX_PIXELS):
             raise ValueError("pixels")
+        full = source.size  # a JPEG's draft below shrinks `size`: the card needs the real one
         source.draft("RGB", (256, 256))
         source.load()
         picture = ImageOps.exif_transpose(source)
-    width, height = picture.size
+        turned = picture.size != source.size and picture.size == source.size[::-1]  # the camera's rotation swapped it
+    width, height = full[::-1] if turned else full
     small = picture.convert("RGBA")
     flat = Image.alpha_composite(Image.new("RGBA", small.size, (255, 255, 255, 255)), small).convert("RGB")
     flat.thumbnail((64, 64), Image.Resampling.BOX)

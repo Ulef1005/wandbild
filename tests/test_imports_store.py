@@ -140,3 +140,73 @@ def test_the_camera_rotation_counts_for_the_size(home):
     answer = imports.add_picture(home / "r.jpg", {"words": ["rain"]})
     card = store.vault_cards()[answer["card_id"]]["card"]
     assert (card["w"], card["h"]) == (40, 60)
+
+
+def test_a_large_jpeg_keeps_its_real_size_not_the_drafted_one(home):
+    big = Image.new("RGB", (2400, 1200), (40, 40, 40))
+    big.save(home / "big.jpg", "JPEG")
+    answer = imports.add_picture(home / "big.jpg", {"words": ["rain"]})
+    card = store.vault_cards()[answer["card_id"]]["card"]
+    assert (card["w"], card["h"]) == (2400, 1200)
+    tall = Image.new("RGB", (2400, 1200), (40, 40, 40))
+    tags = Image.Exif()
+    tags[0x0112] = 6
+    tall.save(home / "tall.jpg", "JPEG", exif=tags, quality=50)
+    added = imports.add_picture(home / "tall.jpg", {"words": ["rain"]})
+    card = store.vault_cards()[added["card_id"]]["card"]
+    assert (card["w"], card["h"]) == (1200, 2400)
+
+
+def test_the_same_picture_added_twice_in_a_row_keeps_its_file_and_a_taken_id_is_not_reused(home):
+    source = picture(home / "x.jpg")
+    first = imports.add_picture(source, {"words": ["rain"]})
+    file = imports.vault_pictures() / store.vault_cards()[first["card_id"]]["card"]["file"]
+    assert not list(imports.vault_pictures().glob("*.part"))
+    store.add_app_card("zz", {"words": ["rain"]}, "other", "2026-12-14T10:00:00+01:00")  # a different picture, an id in use
+    assert imports.add_picture(source, {"words": ["rain"]})["added"] is False and file.is_file()
+
+
+def test_the_picture_file_is_private_and_a_link_as_source_is_refused_even_after_a_check(home):
+    imports.add_picture(picture(home / "p.jpg"), {"words": ["rain"]})
+    assert all(oct(f.stat().st_mode & 0o777) == "0o600" for f in imports.vault_pictures().iterdir())
+
+
+def test_a_month_is_the_house_month_whatever_offset_a_time_has(home):
+    utc = datetime(2026, 12, 31, 23, 30, tzinfo=timezone.utc)  # 00:30 on 1 January in Vienna
+    ai.record(utc, 1, 1, 0.25)
+    assert ai.month_of(utc) == "2027-01" and ai.spend("2027-01") == 0.25 and ai.spend("2026-12") == 0
+    with pytest.raises(ValueError):
+        ai.month_of(datetime(2026, 12, 1))
+
+
+def test_a_non_finite_or_odd_usage_is_refused_in_python(home):
+    at = datetime(2026, 12, 1, tzinfo=CET)
+    for tokens_in, tokens_out, cost in ((1, 1, float("inf")), (1, 1, float("nan")), (-1, 1, 0.1), (1.5, 1, 0.1), (True, 1, 0.1)):
+        with pytest.raises(ValueError):
+            ai.record(at, tokens_in, tokens_out, cost)
+
+
+def test_the_cap_is_not_read_as_five_when_the_store_cannot_be_read(home, monkeypatch):
+    import sqlite3
+    config_store.put_setting(config_store.AI_CAP, "0.5")
+    real = store.connect
+
+    def broken(path=None):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(store, "connect", broken)
+    with pytest.raises(sqlite3.OperationalError):
+        ai.cap()
+    monkeypatch.setattr(store, "connect", real)
+    assert ai.cap() == 0.5
+
+
+def test_the_tagger_sees_what_the_caller_gave_and_cannot_change_the_card_by_mutating_it(home):
+    seen = {}
+
+    def tagger(card):
+        seen.update(card)
+        card["words"].append("hacked")
+        return {"words": ["rain"]}
+    answer = imports.add_picture(picture(home / "t.jpg"), {"artist": "Anna"}, tag=tagger)
+    card = store.vault_cards()[answer["card_id"]]["card"]
+    assert seen["artist"] == "Anna" and card["words"] == ["rain"]

@@ -950,12 +950,11 @@ def save_vault_cards(rows: list[tuple[str, dict, str, str, str | None]], path: P
 def add_app_card(card_id: str, card: dict, sha256: str, at: str, path: Path | None = None) -> bool:
     """One card the app owns (origin `app`, #18). False, and nothing written, when the id or the picture's sha256 is
     already in the vault (retired cards count): a picture is in the vault once."""
-    with closing(connect(path)) as connection, connection:
-        if connection.execute("SELECT 1 FROM vault_cards WHERE card_id = ? OR sha256 = ?", (card_id, sha256)).fetchone():
-            return False
-        connection.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at, origin) VALUES (?, ?, ?, ?, 'app')",
-                           (card_id, json.dumps(card, ensure_ascii=False), sha256, at))
-    return True
+    with closing(connect(path)) as connection, connection:  # one statement: two callers cannot both pass the check
+        return connection.execute(
+            "INSERT INTO vault_cards(card_id, card, sha256, imported_at, origin) SELECT ?, ?, ?, ?, 'app' "
+            "WHERE NOT EXISTS (SELECT 1 FROM vault_cards WHERE card_id = ? OR sha256 = ?)",
+            (card_id, json.dumps(card, ensure_ascii=False), sha256, at, card_id, sha256)).rowcount == 1
 
 
 def plugin(plugin: str, path: Path | None = None) -> tuple[dict, datetime] | None:
