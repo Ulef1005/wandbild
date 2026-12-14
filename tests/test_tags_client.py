@@ -205,7 +205,7 @@ def test_one_rule_uses_the_singular_and_keep_it_closes_the_refusal(show):
     page.click(".chip.tg:text-is('winter')")
     page.click("button:text-is('Remove')")
     page.wait_for_selector("text=winter cannot be removed yet")
-    assert "1 rule or exception in Art selection uses it. Take it out of it first" in page.inner_text(".note.err")
+    assert "1 rule or exception in Art selection uses it. Take the tag out of it first, or merge it into another tag: it then uses that tag." in page.inner_text(".note.err")
     page.click("button:text-is('Keep it')")
     assert page.locator(".note.err").count() == 0
 

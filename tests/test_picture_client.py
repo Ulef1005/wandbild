@@ -343,7 +343,7 @@ def test_the_question_takes_focus_and_escape_keeps_the_picture(show):
     page, _ = show()
     page.click("button:text-is('Delete from the vault')")
     page.wait_for_selector("[role=alertdialog]")
-    assert page.evaluate("document.activeElement.getAttribute('role')") == "alertdialog"
+    page.wait_for_function("document.activeElement && document.activeElement.getAttribute('role') === 'alertdialog'")  # focus follows the render by a frame
     page.keyboard.press("Escape")
     assert page.locator("[role=alertdialog]").count() == 0
     page.wait_for_function("() => document.activeElement.textContent === 'Delete from the vault'")

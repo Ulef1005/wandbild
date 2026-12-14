@@ -39,6 +39,9 @@ export function rangeText(from, to) {
     if (a && b && a[1] === b[1]) return `${dayText(from).replace(/ \d{4}$/, '')} to ${dayText(to)}`;
     return `${dayText(from)} to ${dayText(to)}`;
   }
+  const yearly = text => /^\d\d-\d\d$/.test(text || '');
+  if (yearly(from)) return `${dayText(from)} to 31 Dec`;  // a yearly range with one end: the server starts at 1 Jan and ends at 31 Dec
+  if (yearly(to)) return `1 Jan to ${dayText(to)}`;
   return from ? `From ${dayText(from)}` : to ? `Until ${dayText(to)}` : '';
 }
 // The conditions of a rule as a sentence: "Evening on a Free day", "School holidays, 24 Dec to 28 Dec", "In winter".
@@ -85,6 +88,7 @@ export function Selection({ token, canEdit }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
+  const [askShared, setAskShared] = useState(false);  // the question before a display goes back to the shared rules
   const [stale, setStale] = useState(false);     // a read after a saved change failed: Try again reloads
   const newest = useRef(0);
   const current = useRef('');                    // the display on screen: an answer for another one is dropped
@@ -230,6 +234,7 @@ export function Selection({ token, canEdit }) {
       <div><label class="f" for=${id + 'f'}>From</label><input type="date" id=${id + 'f'} value=${form.from} onInput=${event => patch({ from: event.target.value })} /></div>
       <div><label class="f" for=${id + 'u'}>To</label><input type="date" id=${id + 'u'} value=${form.to} onInput=${event => patch({ to: event.target.value })} /></div></div>
     <label class="chk" style="margin-top:var(--tw-s-1)"><input type="checkbox" checked=${form.yearly} onChange=${event => patch({ yearly: event.target.checked })} /> Every year</label>
+    <p class="muted">Without From there is no start, without To no end. With Every year, they count as 1 Jan and 31 Dec.</p>
     <label class="f" for=${id + 'z'}>Season</label><select id=${id + 'z'} value=${form.season} onChange=${event => patch({ season: event.target.value })}><option value="">Any season</option>${SEASONS.map(([key, text]) => html`<option value=${key}>${text}</option>`)}</select>`;
 
   const picker = html`<${PicturePicker} token=${token} pictures=${pictures} label="Choose a picture" onPick=${card => { setAdding(null); if (!form.never.includes(card.card_id)) patch({ never: [...form.never, card.card_id] }); }} onCancel=${() => setAdding(null)} />`;
@@ -267,8 +272,32 @@ export function Selection({ token, canEdit }) {
   const rulesList = html`<ol class="rules" style="list-style:none;padding:0">${state.rules.map((item, index) => form && form.kind === 'rule' && form.id === item.id
       ? html`<li style="margin-bottom:var(--tw-s-2)" key=${item.id}>${ruleForm}</li>`
       : html`<li class="panel" style="margin-bottom:var(--tw-s-2)" key=${item.id}><h3 class="first">${item.name}</h3><p><b>When:</b> ${whenText(item.when)}</p><p><b>Show:</b> ${showText(item, name)}</p>
-        ${editable && rowButtons(item, index, state.rules.length)}</li>`)}
+        ${editable ? rowButtons(item, index, state.rules.length) : item.on === false && html`<p class="muted">This rule is off.</p>`}</li>`)}
     <li class="panel" style="margin-bottom:var(--tw-s-2)"><p><b>When:</b> Otherwise</p><p><b>Show:</b> Pictures with the tag set in the Slot plan</p></li></ol>`;
+
+  // A display's own rules (frames 100 to 102): it uses the shared rules until it is given its own; going back deletes its list.
+  const shownName = (displays.find(item => String(item.id) === String(display)) || {}).name || '';
+  const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
+  async function useShared() {
+    if (busy) return;
+    const shownFor = display;
+    setBusy(true);
+    try {
+      await api(token, '/selection/rules' + query, { method: 'PUT', body: { shared: true } });
+      setAskShared(false); setForm(null);
+      if (current.current === shownFor) await load();
+    } catch (failure) { if (current.current === shownFor) setError(say(failure)); }
+    finally { setBusy(false); }
+  }
+  const displayPanel = !state.own ? html`<div class="panel" style="margin-top:var(--tw-s-3)"><h3 class="first">${shownName} uses the shared rules</h3>
+      <p class="muted">Its own rules would start as a copy and change only this display.</p>
+      ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => write(state.rules.map(strip), state.never.map(strip))}>Make own rules for ${shownName}</button></div>`}</div>`
+    : askShared ? html`<div class="panel" style="margin-top:var(--tw-s-3)" role="alertdialog" aria-label=${'Use the shared rules for ' + shownName}><h3 class="first">Use the shared rules for ${shownName}?</h3>
+      <p>This deletes its ${plural(state.rules.length, 'own rule')} and ${plural(state.never.length, 'own exception')}.</p>
+      <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn pri" disabled=${busy} onClick=${useShared}>Use the shared rules</button><button class="btn" onClick=${() => setAskShared(false)}>Keep its own rules</button></div></div>`
+    : html`<div class="panel" style="margin-top:var(--tw-s-3)"><h3 class="first">${shownName} has its own rules</h3>
+      <p class="muted">The shared rules do not count here. Pinned pictures still show.</p>
+      ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => { setAskShared(true); setForm(null); }}>Use the shared rules</button></div>`}</div>`;
 
   const dayRow = day => {
     let text;
@@ -282,15 +311,16 @@ export function Selection({ token, canEdit }) {
   };
 
   return html`<div class="wb"><div class="ad-main">${head}${!form && problem}
-    <div class="row"><label for="sd" class="muted">Display</label><select id="sd" style="width:auto" value=${display} onChange=${event => { setDisplay(event.target.value); setState(null); setCheck(null); setPlan(null); setForm(null); setPinForm(null); setError(''); }}>
+    <div class="row"><label for="sd" class="muted">Display</label><select id="sd" style="width:auto" value=${display} onChange=${event => { setDisplay(event.target.value); setState(null); setCheck(null); setPlan(null); setForm(null); setAskShared(false); setPinForm(null); setError(''); }}>
       <option value="">All displays (shared)</option>${displays.map(item => html`<option value=${item.id}>${item.name}</option>`)}</select>
-      ${!display && html`<span class="muted">Shared by all displays. Choose Own in Art settings to change one.</span>`}</div>
+      ${!display && html`<span class="muted">For every display without its own rules. Choose a display to make own rules for it.</span>`}</div>
+    ${display && displayPanel}
     <div class="two" style="margin-top:var(--tw-s-4)"><section><h2 class="first">Rules</h2>
       ${state.rules.length === 0 && !(form && form.kind === 'rule') && html`<div class="panel empty" style="margin-bottom:var(--tw-s-2)"><h3 class="first">No rule yet</h3><p>Each slot shows pictures with the tag set in the Slot plan. Add a rule for certain dates, a day type, a slot or a season.</p>
         ${editable && html`<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => open('rule')}>Add a rule</button></div>`}</div>`}
       ${form && form.kind === 'rule' && !form.id && ruleForm}
       ${rulesList}
-      <p class="muted">The first rule that matches picks the pictures. Up and Down change the order. A rule matches on dates, a day type, a slot or the season.</p>
+      <p class="muted">${editable ? 'The first rule that matches picks the pictures. Up and Down change the order. A rule matches on dates, a day type, a slot or the season.' : 'The first rule that matches picks the pictures.'}</p>
       <h2>Never show</h2><div class="tgs"><span class="tg tg-8">Family friendly: No</span><span class="tg tg-8">Family friendly: Check first</span></div><p class="muted" style="margin-top:var(--tw-s-1)">These two always hold.</p>
       ${state.never.map((item, index) => form && form.kind === 'exception' && form.id === item.id ? html`<div key=${item.id}>${exceptionForm}</div>`
         : html`<div class="panel" style="margin-top:var(--tw-s-2)" key=${item.id}><p><b>Never:</b> ${(item.never || []).map(name).join(', ')}</p><p><b>When:</b> ${whenText(item.when)}</p>

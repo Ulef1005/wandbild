@@ -105,6 +105,11 @@ class Api:
             if request.method == "PUT":
                 if self.refuse:
                     return self.reply(route, {"detail": self.refuse}, 422)
+                if sent.get("shared"):  # back to the shared rules: the own list is deleted
+                    self.own, self.rules, self.never = False, start_rules(), start_never()
+                    return self.reply(route, {"rules": self.rules, "never": self.never, "own": self.own})
+                if "display=" in tail:
+                    self.own = True
                 made = 0
                 for key in ("rules", "never"):
                     for index, item in enumerate(sent[key]):
@@ -175,7 +180,8 @@ def test_the_rules_read_as_the_frames_say(show):
     assert "Family friendly: No" in page.inner_text("body") and "These two always hold." in page.inner_text("body")
     assert "Never: halloween" in page.inner_text("body") and "When: 1 Nov to 30 Sep" in page.inner_text("body")
     assert "Never: Storm Clouds (picture)" in page.inner_text("body") and "When: Every day" in page.inner_text("body")
-    assert "Shared by all displays. Choose Own in Art settings to change one." in page.inner_text("body")
+    assert "For every display without its own rules. Choose a display to make own rules for it." in page.inner_text("body")
+    assert "Without From there is no start" not in page.inner_text("body")
 
 
 def test_the_next_7_days_say_the_rule_the_later_ones_and_why_nothing_is_left(show):
@@ -312,7 +318,7 @@ def test_family_reads_and_a_display_without_its_own_rules_is_read_only(show):
     assert page.locator("button:text-is('Pin a picture')").count() == 0 and page.locator("button:text-is('Add an exception')").count() == 0
     page, api = show(own=False)
     page.select_option("#sd", "1")
-    page.wait_for_function("!document.body.innerText.includes('Shared by all displays')")
+    page.wait_for_selector("text=Hallway uses the shared rules")
     assert page.locator("button:text-is('Add a rule')").count() == 0 and page.locator("button:text-is('Delete Christmas')").count() == 0
     assert any(tail.startswith("/selection/rules?display=1") for _, tail, _ in api.seen)
 
@@ -334,7 +340,7 @@ def test_the_page_says_so_when_the_server_cannot_be_reached(browser, server):
 
 def test_an_open_ended_yearly_rule_opens_with_its_one_date_and_saves_again(show):
     page, api = show(rules=[rule("r1", "From Advent", ["snow"], when={"from": "12-01"})], never=[])
-    assert "When: From 1 Dec" in page.inner_text("body")
+    assert "When: 1 Dec to 31 Dec" in page.inner_text("body")
     page.click("button[aria-label='Edit From Advent']")
     assert page.input_value("#rf") != "" and page.input_value("#ru") == ""
     page.click("button:text-is('Save')")
@@ -355,3 +361,44 @@ def test_switching_the_display_drops_the_old_lists_until_the_new_ones_arrive(sho
     page.wait_for_selector("ol.rules")
     rules_reads = [tail for method, tail, _ in api.seen if method == "GET" and tail.startswith("/selection/rules")]
     assert rules_reads[-1] == "/selection/rules?display=1"
+
+
+def test_the_yearly_ranges_with_one_end_are_written_out(show):
+    page, _ = show(rules=[rule("a", "Advent", ["snow"], when={"from": "12-01"}), rule("b", "Early", ["snow"], when={"to": "12-26"}),
+                          rule("c", "Dated", ["snow"], when={"from": "2026-12-24"}), rule("d", "Dated end", ["snow"], when={"to": "2026-12-26"})], never=[])
+    text = page.inner_text("ol.rules")
+    for line in ["When: 1 Dec to 31 Dec", "When: 1 Jan to 26 Dec", "When: From 24 Dec 2026", "When: Until 26 Dec 2026"]:
+        assert line in text, line
+    page.click("button[aria-label='Edit Advent']")
+    assert "Without From there is no start, without To no end. With Every year, they count as 1 Jan and 31 Dec." in page.inner_text("body")
+
+
+def test_a_display_without_own_rules_reads_them_and_makes_its_own_as_a_copy(show):
+    page, api = show(own=False, rules=[rule("a", "Winter", ["snow"]), rule("b", "Off one", ["snow"], on=False)], never=[])
+    page.select_option("#sd", "1")
+    page.wait_for_selector("text=Hallway uses the shared rules")
+    body = page.inner_text("body")
+    assert "Its own rules would start as a copy and change only this display." in body and "This rule is off." in body
+    assert "The first rule that matches picks the pictures." in body and "Up and Down change the order" not in body
+    assert page.locator("button:text-is('Up')").count() == 0 and page.locator("input[type=checkbox]").count() == 0
+    page.click("button:text-is('Make own rules for Hallway')")
+    page.wait_for_selector("text=Hallway has its own rules")
+    sent = puts(api)[-1]
+    assert [r["name"] for r in sent["rules"]] == ["Winter", "Off one"] and ("PUT", "/selection/rules?display=1") in [(m, t) for m, t, _ in api.seen]
+    assert "The shared rules do not count here. Pinned pictures still show." in page.inner_text("body")
+    assert page.locator("button:text-is('Up')").count() == 2
+
+
+def test_going_back_to_the_shared_rules_asks_first_and_deletes_only_after_yes(show):
+    page, api = show(own=True)
+    page.select_option("#sd", "1")
+    page.wait_for_selector("text=Hallway has its own rules")
+    page.click("button:text-is('Use the shared rules')")
+    assert "Use the shared rules for Hallway?" in page.inner_text("body")
+    assert "This deletes its 4 own rules and 2 own exceptions." in page.inner_text("body")
+    page.click("button:text-is('Keep its own rules')")
+    assert page.locator("text=Use the shared rules for Hallway?").count() == 0 and not any(sent and sent.get("shared") for _, _, sent in api.seen)
+    page.click("button:text-is('Use the shared rules')")
+    page.click("button.pri:text-is('Use the shared rules')")
+    page.wait_for_selector("text=Hallway uses the shared rules")
+    assert any(sent == {"shared": True} for _, _, sent in api.seen)
