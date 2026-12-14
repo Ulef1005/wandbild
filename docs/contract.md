@@ -170,6 +170,10 @@ Both need the admin role. Only a display whose module has a `pair` (today the Fr
 
 `DELETE` (Admin) ends the hold and makes one pass: 202 `{queued: true}`, also when nothing is held; 404, 503 as above.
 
+## Show now with a picture: POST /api/v1/displays/{id}/show/picture
+
+`POST` (Admin only, as `/show`) puts an uploaded picture on the display. The body is the raw image, with `Content-Type: image/jpeg` or `image/png`; query `hold` is as in `/show` (1 to 1440 minutes, `tonight`, or none for until the slot ends). The picture is read as a stream and stopped at 20 MB, decoded in a child process (30 s, 40 megapixels, no animation) and saved as a new JPEG of exactly the display's size on black, never cropped, with no EXIF, GPS or colour profile. It goes through the normal slot path, so the display's check and its log show it like any screen. A new picture or `/show` replaces the hold; the older file is removed after ten minutes. 202 with `{queued: true, hold_until}`. Every check that needs no body runs first: 415 for another `Content-Type` (and for bytes that are not a JPEG or PNG), 413 for over 20 MB (by `Content-Length` or by the stream), 404, 409 (no plan, or the slot now on is an off slot), 422 for a bad `hold` or a display with no usable size, 503 while the engine is off or the store fails. 422 also for a picture that cannot be read, is animated, is over 40 megapixels or takes over 30 s.
+
 ## GET /api/v1/preview/gallery
 
 Read-only. 200 `text/html`: every plug-in folder as a card with its sizes, `hosts`, `reads` and sample data. It is never composed from live data, so no vault picture reaches it.
