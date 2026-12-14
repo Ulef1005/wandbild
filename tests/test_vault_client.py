@@ -74,7 +74,7 @@ def topics():
 
 class Api:
     def __init__(self, rows):
-        self.rows, self.seen, self.refuse, self.no_thumb = rows, [], None, set()
+        self.rows, self.seen, self.refuse, self.no_thumb, self.topics = rows, [], None, set(), topics()
 
     def handle(self, route):
         request = route.request
@@ -85,7 +85,7 @@ class Api:
                 return route.fulfill(status=404, content_type="application/json", body=json.dumps({"detail": "No picture to show"}))
             return route.fulfill(status=200, content_type="image/png", body=PNG)
         if request.method == "GET" and tail == "/topics":
-            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"topics": topics()}))
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"topics": self.topics}))
         if request.method == "GET":
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"pictures": self.rows}))
         if self.refuse:
@@ -126,6 +126,36 @@ def test_counts_kinds_and_the_few_marker(show):
     assert page.locator(".topic:has(h3:text-is('Family friendly')) .chip").all_inner_texts() == ["Yes · 32", "Check first · 1", "No · 1"]
 
 
+def test_other_tags_are_outlined_and_say_so_and_the_bulk_label_says_main(show):
+    """#365 (frame 14): the card shows both kinds; an outlined tag says "other tag" to a screen reader."""
+    page, _ = show([pic("a", "Evening Snow", ["winter", "snow"], "poster", also=["sea", "winter"])])
+    card = page.locator("article:has-text('Evening Snow')")
+    assert card.locator(".tgs .tg:not(.oth)").all_inner_texts() == ["winter", "snow"]
+    other = card.locator(".tgs .tg.oth")
+    assert other.count() == 1 and other.text_content() == "sea, other tag"  # winter is main: not shown twice
+    assert page.inner_text("p.muted:has-text('Filled tags')") == "Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture."
+    assert page.locator("button:text-is('Add a main tag')").count() == 1 and page.locator("button:text-is('Add a tag')").count() == 0
+
+
+def test_few_is_by_main_tags_when_the_server_says_how_many(show):
+    """#365 (frame 14): 10 pictures carry `sea`, 2 as a main tag: Few, with "2 main". Without `main` the picture count is used."""
+    page, api = show([pic("a", "Evening Snow", ["sea"])])
+    api.topics = [{"id": 3, "name": "Nature", "colour": "tag-3", "position": 3, "tags": [
+        {"id": 30, "name": "sea", "pictures": 10, "main": 2, "few": False}, {"id": 31, "name": "lake", "pictures": 2, "few": True},
+        {"id": 32, "name": "river", "pictures": 9, "main": 7, "few": True}]}]
+    page.reload()
+    page.evaluate("""async () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        const {Vault} = await import('/vault.js');
+        render(html`<${Vault} token="tok" canEdit=${true} />`, document.getElementById('root'));
+    }""")
+    page.wait_for_selector(".chip.few")
+    assert page.locator(".chip.few").all_inner_texts() == ["sea · 10 · Few: 2 main", "lake · 2 · Few"]
+    assert page.locator(".chip.few span").count() == 2 and page.locator("em").count() == 2  # one span each, as frame 14
+    assert page.get_by_text("is a main tag on fewer than 5 pictures", exact=False).count() == 1
+
+
 def test_filters_combine_and_clear(show):
     page, _ = show()
     page.click(".chip:has-text('winter ·')")
@@ -153,7 +183,7 @@ def test_bulk_edit_sends_one_patch_for_the_selected_pictures(show):
     page.check("article:has-text('Evening Snow') input")
     page.check("article:has-text('Mountain') input")
     assert page.inner_text(".bulk .muted") == "2 selected"
-    page.click("button:has-text('Add a tag')")
+    page.click("button:has-text('Add a main tag')")
     page.select_option("#vl-value", "sea")
     page.click("button:text-is('Apply to 2')")
     page.wait_for_function("() => !document.querySelector('form.bulk button[type=submit]')")
@@ -206,12 +236,12 @@ def test_a_vanished_picture_leaves_the_selection(show):
     page.check("article:has-text('Evening Snow') input")
     page.check("article:has-text('Mountain') input")
     api.rows = [row for row in api.rows if row["card_id"] != "c"]
-    page.click("button:has-text('Add a tag')")
+    page.click("button:has-text('Add a main tag')")
     page.select_option("#vl-value", "sea")
     page.click("button:text-is('Apply to 2')")
     page.wait_for_function("() => document.querySelector('.bulk .muted').textContent === '1 selected'")
     assert [call for call in api.seen if call[0] == "PATCH"][0][2]["ids"] == ["a", "c"]
-    page.click("button:has-text('Add a tag')")
+    page.click("button:has-text('Add a main tag')")
     page.select_option("#vl-value", "sea")
     page.click("button:text-is('Apply to 1')")
     page.wait_for_function("() => !document.querySelector('form.bulk button[type=submit]')")

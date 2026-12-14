@@ -148,7 +148,8 @@ export function Picture({ token, id, canEdit }) {
   const [error, setError] = useState('');
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(null);   // which group a tag is being added to: 'words' (main) or 'also' (other)
+  const [pressed, setPressed] = useState(null);  // the tag whose Move button is open
   const [asking, setAsking] = useState(false);
   const [hexText, setHexText] = useState(null);
   const [fromPicture, setFromPicture] = useState('');
@@ -162,7 +163,7 @@ export function Picture({ token, id, canEdit }) {
 
   useEffect(() => {
     let live = true;
-    setCard(null); setDraft(null); setError(''); setGone(false); setAsking(false); setAdding(false); setFromPicture(''); setHexText(null);
+    setCard(null); setDraft(null); setError(''); setGone(false); setAsking(false); setAdding(null); setPressed(null); setFromPicture(''); setHexText(null);
     Promise.all([api(token, `/pictures/${encodeURIComponent(id)}`), api(token, '/topics')]).then(([found, grouped]) => {
       if (!live) return;
       if (!found || typeof found.picture !== 'object' || !Array.isArray(grouped.topics)) throw new Error('The server sent a picture that cannot be read.');
@@ -221,8 +222,18 @@ export function Picture({ token, id, canEdit }) {
       location.hash = '#/art/vault';
     } catch (failure) { setError(say(failure)); setBusy(false); }
   }
-  const addTag = name => { if (name && !draft.words.includes(name)) set({ words: [...draft.words, name], also: draft.also.filter(item => item !== name) }); setAdding(false); };
-  const dropTag = name => set({ words: draft.words.filter(item => item !== name), also: draft.also.filter(item => item !== name) });
+  const addTag = name => {
+    if (name && !draft.words.includes(name) && !draft.also.includes(name))
+      set(adding === 'also' ? { also: [...draft.also, name] } : { words: [...draft.words, name] });
+    setAdding(null);
+  };
+  const lastMain = name => draft.words.length === 1 && draft.words[0] === name;  // a picture needs one main tag
+  const dropTag = name => { if (!lastMain(name)) set({ words: draft.words.filter(item => item !== name), also: draft.also.filter(item => item !== name) }); setPressed(null); };
+  const moveTag = name => {
+    if (draft.words.includes(name)) { if (!lastMain(name)) set({ words: draft.words.filter(item => item !== name), also: [...draft.also, name] }); }
+    else set({ also: draft.also.filter(item => item !== name), words: [...draft.words, name] });
+    setPressed(null);
+  };
   const choices = allTags.filter(name => !draft.words.includes(name) && !draft.also.includes(name));
   const field = (name, label, inputId) => html`<label class="f" for=${inputId}>${label}</label>
     <input type="text" id=${inputId} value=${draft[name]} disabled=${!canEdit} onInput=${event => set({ [name]: event.target.value })} />`;
@@ -277,15 +288,20 @@ export function Picture({ token, id, canEdit }) {
         ${field('artist', 'Artist', 'ar')}
         <div class="two yt"><div>${field('year', 'Year', 'yr')}</div><div>${field('technique', 'Technique', 'te')}</div></div>
         ${field('source', 'Source', 'so')}
-        <label class="f">Tags</label>
-        <div class="chips">
-          ${draft.words.map(name => html`<span class=${'tg ' + shade(colourOf[name])} key=${name}>${name}${canEdit && html`<button type="button" class="icbtn" aria-label=${'Remove ' + name} onClick=${() => dropTag(name)}>${CROSS}</button>`}</span>`)}
-          ${draft.also.map(name => html`<span class=${'tg ' + shade(colourOf[name])} key=${'also-' + name}>${name} · also${canEdit && html`<button type="button" class="icbtn" aria-label=${'Remove ' + name} onClick=${() => dropTag(name)}>${CROSS}</button>`}</span>`)}
-          ${canEdit && !adding && html`<button type="button" class="chip add" onClick=${() => setAdding(true)}>${PLUS} Add a tag</button>`}
+        ${[['words', 'Main tags', 'Wandbild picks the picture for these tags. Press a tag to move it.', 'Move to other tags'],
+          ['also', 'Other tags', 'You can see these in the picture, but Wandbild does not pick it for them.', 'Move to main tags']].map(([group, heading, hint, moveLabel]) => html`<h3 class="tgh" key=${group}>${heading}</h3><p class="muted">${hint}</p>
+        <div class="chips" key=${group + '-chips'}>
+          ${draft[group].map(name => html`<span class=${'tg ' + (group === 'also' ? 'oth ' : '') + shade(colourOf[name])} key=${name}>
+            ${canEdit ? html`<button type="button" class="tgb" aria-expanded=${pressed === name} onClick=${() => setPressed(pressed === name ? null : name)}>${name}</button>
+              <button type="button" class="icbtn" aria-label=${'Remove ' + name} disabled=${lastMain(name)} onClick=${() => dropTag(name)}>${CROSS}</button>` : name}</span>`)}
+          ${canEdit && adding !== group && html`<button type="button" class="chip add" onClick=${() => { setAdding(group); setPressed(null); }}>${PLUS} Add a tag</button>`}
         </div>
-        ${canEdit && adding && html`<div class="row inl"><label class="f" for="pt-add">Tag</label>
+        ${canEdit && draft[group].includes(pressed) && html`<div class="bulk inl"><b>${pressed}</b>
+          <button type="button" class="btn sm" disabled=${lastMain(pressed)} onClick=${() => moveTag(pressed)}>${moveLabel}</button>
+          ${lastMain(pressed) && html`<span class="muted" role="status">A picture needs at least one main tag.</span>`}</div>`}
+        ${canEdit && adding === group && html`<div class="bulk inl"><label class="f" for="pt-add">Tag</label>
           <select id="pt-add" onChange=${event => addTag(event.target.value)}><option value="">Choose a tag</option>${choices.map(name => html`<option value=${name} key=${name}>${name}</option>`)}</select>
-          <button type="button" class="btn sm" onClick=${() => setAdding(false)}>Cancel</button></div>`}
+          <button type="button" class="btn sm" onClick=${() => setAdding(null)}>Cancel</button></div>`}`)}
         ${range('Family friendly', FAMILY, draft.family, value => set({ family: value }))}
         <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox" checked=${draft.utility} disabled=${!canEdit} onChange=${event => set({ utility: event.target.checked })} /> Screenshot or order template (never shown)</label>
         ${canEdit && !asking && html`<div class="foot">

@@ -133,6 +133,17 @@ def test_tabs_with_counts_and_the_three_questions(show):
     assert page.locator("img").first.get_attribute("src").startswith("blob:")
 
 
+def test_other_tags_are_outlined_with_the_words_other_tag(show):
+    """#365 (frame 58): the card shows both kinds."""
+    api = Api()
+    api.cards[0]["also"] = ["sea", "winter"]
+    page, _ = show(api=api)
+    page.wait_for_selector("article")
+    card = page.locator("article[aria-label^=Poster]")
+    assert card.locator(".tg:not(.oth)").all_inner_texts() == ["winter"]
+    assert card.locator(".tg.oth").text_content() == "sea, other tag"
+
+
 def test_keep_sends_one_decision_and_the_picture_leaves_the_tab(show):
     page, api = show()
     page.wait_for_selector("article")

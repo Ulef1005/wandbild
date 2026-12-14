@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
 import { Mount } from './thumb.js';
+import { TagChips } from './tag-chips.js';
 
 // Vault (AD02, screen 14): the pictures with filters by kind, tag and family friendly, and, for an Admin, bulk edits.
 // One list from the server; the filters and counts are worked out here. Each card shows its thumbnail (thumb.js).
@@ -83,7 +84,7 @@ export function Vault({ token, canEdit }) {
     setBusy(false);
   }
   const options = {
-    add: ['Add a tag', 'Tag', allTags.map(name => [name, name]), v => ({ add_tags: [v] })],
+    add: ['Add a main tag', 'Tag', allTags.map(name => [name, name]), v => ({ add_tags: [v] })],
     remove: ['Remove a tag', 'Tag', onSelected.map(name => [name, name]), v => ({ remove_tags: [v] })],
     kind: ['Change kind', 'Kind', [...KINDS, ['none', 'No kind']], v => ({ kind: v === 'none' ? null : v })],
     family: ['Family friendly', 'Family friendly', FAMILY.map(([key, name]) => [key, name]), v => ({ family: v })],
@@ -93,13 +94,14 @@ export function Vault({ token, canEdit }) {
       <option value="">Choose</option>${options[tool][2].map(([key, name]) => html`<option key=${key} value=${key}>${name}</option>`)}</select>
     <button class="btn sm pri" type="submit" disabled=${busy || !value || !selected.length}>Apply to ${selected.length}</button><button class="btn sm" type="button" onClick=${() => setTool(null)}>Cancel</button></form>`;
 
-  const few = item => item.few;
+  const main = item => typeof item.main === 'number' ? item.main : item.pictures;  // a rule picks only by main tags (#365)
+  const few = item => main(item) < 5;  // not the server's `few`, which counts both kinds
   const topicBlock = topic => {
     if (topic.name === 'Family friendly') return null;  // the fixed block below owns that name
     const items = topic.tags.filter(item => !onlyFew || few(item) || item.name === tag);
     if (!items.length) return null;
     return html`<div class="topic" key=${topic.id}><h3>${topic.name}</h3><div class="chips">${items.map(item => html`<button type="button" key=${item.id}
-      class=${'chip tg ' + shade(topic.colour) + (few(item) ? ' few' : '')} aria-pressed=${tag === item.name} onClick=${() => pick(setTag, tag, item.name)}>${item.name} · ${item.pictures}${few(item) && html` · <em>Few</em>`}</button>`)}</div></div>`;
+      class=${'chip tg ' + shade(topic.colour) + (few(item) ? ' few' : '')} aria-pressed=${tag === item.name} onClick=${() => pick(setTag, tag, item.name)}><span>${item.name} · ${item.pictures}${few(item) && html` · <em>Few</em>${main(item) < item.pictures ? `: ${main(item)} main` : ''}`}</span></button>`)}</div></div>`;
   };
   const withKind = [...KINDS, ['none', 'No kind']].filter(([key]) => key !== 'none' || kind === 'none' || count(card => !card.kind) > 0);
 
@@ -108,7 +110,7 @@ export function Vault({ token, canEdit }) {
       <div class="kindkey">${withKind.map(([key, name]) => html`<button type="button" key=${key} class=${'chip k-' + key} aria-pressed=${kind === key}
         onClick=${() => pick(setKind, kind, key)}>${name} · ${count(card => (card.kind || 'none') === key)}</button>`)}</div>
       <p class="muted" style="margin-top:var(--tw-s-1)">Photo: family photos from Immich. Drawing: the children's drawings.</p>
-      <h2>Filter by tag</h2><p class="muted">The number is how many pictures have the tag. <b>Few</b> marks a tag with fewer than 5: rules that use it soon repeat a picture.</p>
+      <h2>Filter by tag</h2><p class="muted">The number is how many pictures have the tag. <b>Few</b> marks a tag that is a main tag on fewer than 5 pictures: rules that use it soon repeat a picture.</p>
       ${topics.map(topicBlock)}
       <div class="topic"><h3>Family friendly</h3><div class="chips">${FAMILY.map(([key, name]) => html`<button type="button" key=${key} class="chip tg tg-8" aria-pressed=${family === key}
         onClick=${() => pick(setFamily, family, key)}>${name} · ${count(card => card.family === key)}</button>`)}</div></div>
@@ -119,12 +121,13 @@ export function Vault({ token, canEdit }) {
           ${Object.entries(options).map(([name, [label]]) => html`<button class="btn sm" key=${name} disabled=${busy || !chosen.length} aria-expanded=${tool === name} onClick=${() => openTool(name)}>${name === 'add' && PLUS}${label}</button>`)}
           ${chosen.length > 0 && html`<button class="btn sm" onClick=${() => { setChosen([]); setTool(null); }}>Clear selection</button>`}</div>${form}`}
         ${shownCards.length === 0 && html`<div class="panel empty"><h3 class="first">No picture matches</h3><p>Try fewer filters.</p><button class="btn sm" onClick=${clear}>Clear filters</button></div>`}
+        <p class="muted" style="margin-bottom:var(--tw-s-2)">Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture.</p>
         <div class="cards">${visible.map(card => html`<article class=${'card' + (card.kind ? ' k-' + card.kind : '')} key=${card.card_id} aria-label=${(KIND[card.kind] || 'Picture') + ': ' + card.title}>
           ${canEdit && html`<label class="chk"><input type="checkbox" aria-label=${'Select ' + card.title} checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}
           <${Mount} token=${token} id=${card.card_id} alt=${card.title}
             fallback=${html`<span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span>`} />
           <h3><a href=${`#/art/vault/${encodeURIComponent(card.card_id)}`}>${card.title}</a></h3>
-          <div class="tgs">${card.words.map(name => html`<span class=${'tg ' + shade(colourOf[name])} key=${name}>${name}</span>`)}</div></article>`)}</div>
+          <${TagChips} card=${card} shade=${shade} colourOf=${colourOf} /></article>`)}</div>
         ${shownCards.length > shown && html`<button class="btn" style="margin-top:var(--tw-s-4)" onClick=${() => setShown(n => n + PAGE)}>Show more</button>`}
       </section></div></div></div>`;
 }

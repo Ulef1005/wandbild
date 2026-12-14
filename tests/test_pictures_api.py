@@ -64,6 +64,18 @@ def test_the_counts_name_every_tag_with_few(client):
     assert client.get("/api/v1/tags/counts").status_code == 401
 
 
+def test_main_counts_only_the_pictures_that_carry_the_tag_as_a_main_tag(client):
+    """#365: `count` and `few` keep their meaning; `main` is what a rule can pick by. 10 pictures, 2 of them main."""
+    when = "2026-12-14T00:00:00+01:00"
+    store.save_vault_cards([(f"m{n}", card(f"m{n}", ["sea"]) if n < 2 else card(f"m{n}", ["rain"], ["sea"]), "0" * 64, when, None)
+                            for n in range(10)])
+    found = {row["tag"]: row for row in client.get("/api/v1/tags/counts", headers=ADMIN).json()["tags"]}
+    assert found["sea"]["count"] == 10 and found["sea"]["main"] == 2 and found["sea"]["few"] is False
+    assert found["rain"]["main"] == 2 + 8 and found["rain"]["count"] == 3 + 8  # a and b and eight new; c has it as an other tag
+    listed = {tag["name"]: tag for topic in client.get("/api/v1/topics", headers=ADMIN).json()["topics"] for tag in topic["tags"]}
+    assert listed["sea"]["pictures"] == 10 and listed["sea"]["main"] == 2
+
+
 def test_family_reads_but_cannot_change(client):
     family = family_headers(client)
     assert client.get("/api/v1/pictures", headers=family).status_code == 200

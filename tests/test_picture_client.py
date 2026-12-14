@@ -217,9 +217,39 @@ def test_a_hex_colour_is_taken_when_valid_and_ignored_while_not(show):
     assert "#112233" in page.get_attribute("[data-testid=preview]", "style")
 
 
+def test_tags_show_as_main_and_other_with_a_move_between_them(show):
+    """#365 (frames 15, 85, 86): two groups; a pressed tag offers its move; adding goes to the group it was opened in."""
+    page, api = show(card(words=["winter", "snow"], also=["village"]))
+    assert page.locator("h3.tgh").all_inner_texts() == ["Main tags", "Other tags"]
+    assert page.get_by_text("Wandbild picks the picture for these tags. Press a tag to move it.").count() == 1
+    assert page.get_by_text("You can see these in the picture, but Wandbild does not pick it for them.").count() == 1
+    assert page.locator(".chips").nth(0).locator(".tg").all_inner_texts() == ["winter", "snow"]
+    assert page.locator(".chips").nth(1).locator(".tg.oth").all_inner_texts() == ["village"] and "also" not in page.inner_text(".panel")
+    page.click("button.tgb:text-is('snow')")
+    assert page.locator("button.tgb:text-is('snow')").get_attribute("aria-expanded") == "true"
+    page.click("button:text-is('Move to other tags')")
+    assert page.locator(".chips").nth(0).locator(".tg").all_inner_texts() == ["winter"]
+    assert page.locator(".chips").nth(1).locator(".tg").all_inner_texts() == ["village", "snow"]
+    page.click("button.tgb:text-is('village')")
+    page.click("button:text-is('Move to main tags')")
+    page.click(".chips >> nth=1 >> button:has-text('Add a tag')")
+    page.select_option("#pt-add", "evening")
+    page.click("button:text-is('Save')")
+    assert sent(page, api)[2] == {"words": ["winter", "village"], "also": ["snow", "evening"]}
+
+
+def test_the_last_main_tag_cannot_be_moved_or_removed(show):
+    page, _ = show(card(words=["winter"], also=["village"]))
+    page.click("button.tgb:text-is('winter')")
+    assert page.is_disabled("button:text-is('Move to other tags')") and page.is_disabled("button[aria-label='Remove winter']")
+    assert page.inner_text("[role=status]") == "A picture needs at least one main tag."
+    page.click("button.tgb:text-is('village')")
+    assert page.locator("[role=status]").count() == 0 and not page.is_disabled("button:text-is('Move to main tags')")
+
+
 def test_tags_can_be_added_and_removed_and_a_server_refusal_is_shown(show):
     page, api = show()
-    page.click("button:has-text('Add a tag')")
+    page.click(".chips >> nth=0 >> button:has-text('Add a tag')")
     page.select_option("#pt-add", "evening")
     page.click("button[aria-label='Remove snow']")
     assert page.locator(".chips .tg").all_inner_texts() == ["winter", "evening"]
@@ -259,7 +289,7 @@ def test_keep_closes_the_question_and_remove_deletes(show):
 def test_family_reads_only(show):
     page, _ = show(can_edit=False)
     assert page.locator("button:text-is('Save')").count() == 0 and page.locator("button:text-is('Delete from the vault')").count() == 0
-    assert page.is_disabled("#ti") and page.is_disabled("#fz") and page.locator("button:has-text('Add a tag')").count() == 0
+    assert page.is_disabled("#ti") and page.is_disabled("#fz") and page.locator("button:has-text('Add a tag')").count() == 0 and page.locator(".tgb").count() == 0
 
 
 def test_a_picture_that_is_gone_says_so(show):

@@ -103,14 +103,15 @@ def decide(ids: list, decision: str, connection: sqlite3.Connection, family: str
 
 
 def counts(path: Path | None = None) -> list[dict]:
-    """Every tag of the word list, in its topic's order: `{tag, topic, count, few}`, the count of cards that are not
-    retired with the tag in `words` or `also`. "Family friendly" holds no tags, so it is never marked."""
+    """Every tag of the word list, in its topic's order: `{tag, topic, count, main, few}`, `count` the cards that are not
+    retired with the tag in `words` or `also`, `main` those with it in `words` (a rule picks only by main tags, #365).
+    `few` stays under 5 of `count`. "Family friendly" holds no tags, so it is never marked."""
     with closing(store.connect(path)) as connection:
         tags = connection.execute("SELECT tags.name, topics.name FROM tags JOIN topics ON topics.id = tags.topic_id "
                                   "ORDER BY topics.position, topics.id, tags.id").fetchall()
     cards = [row["card"] for row in store.vault_cards(path).values() if not row["retired_at"] and vault._whole(row["card"])]
     return [{"tag": name, "topic": topic, "count": (count := sum(name in card["words"] or name in card["also"] for card in cards)),
-             "few": count < FEW} for name, topic in tags]
+             "main": sum(name in card["words"] for card in cards), "few": count < FEW} for name, topic in tags]
 
 
 FIELDS = {"title": 200, "artist": 120, "year": 20, "technique": 120}  # text fields of the card and their longest length

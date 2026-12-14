@@ -117,5 +117,5 @@ export function Tags({ token, canEdit }) {
     <div class="two"><section><h2 class="first">Topics and their tags</h2>${topics.map(topicPanel)}
         <p class="muted">Each topic has its own colour, and its tags show in that colour everywhere: art review, art selection, the vault. A renamed tag stays on every picture that has it.</p></section>
       <section><h2 class="first">Where tags are used</h2><p>Art import tags every new picture from this list and asks in the art review when it is unsure.</p>
-        <p>Art selection picks pictures by tag.</p>${side}</section></div></div></div>`;
+        <p>Art selection picks pictures by their main tags.</p>${side}</section></div></div></div>`;
 }
