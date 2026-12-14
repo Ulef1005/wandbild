@@ -1018,6 +1018,13 @@ def picture_files(path: Path | None = None) -> set[str]:
         return {row[0] for row in connection.execute("SELECT DISTINCT file FROM pictures") if row[0]}
 
 
+def live_picture_files(path: Path | None = None) -> set[str]:
+    """The files of the pictures still on a TV (not marked deleted)."""
+    with closing(connect(path)) as connection:
+        return {row[0] for row in connection.execute("SELECT DISTINCT file FROM pictures WHERE deleted_at IS NULL")
+                if row[0]}
+
+
 def picture_file(tv_id: int, content_id: str, path: Path | None = None) -> Path | None:
     """The rendered file of one of our pictures, only if it lies under APP_STATE/pictures and still exists."""
     with closing(connect(path)) as connection:
