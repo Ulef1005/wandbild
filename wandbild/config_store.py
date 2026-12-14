@@ -206,11 +206,19 @@ def delete_secret(name: str, path: Path | None = None) -> bool:
         return connection.execute("DELETE FROM secrets WHERE name=?", (check_name(name),)).rowcount > 0
 
 
+AI_CAP = "AI_CAP_EUR"  # the monthly cap for the outside tagging calls, in EUR (#18)
 QUIET_HOURS = "APP_QUIET_HOURS"  # the house's quiet-hours window, HH:MM-HH:MM (#83)
 
 
 def _check_setting(key: str, value: str) -> None:
     """A setting with a shape is refused in that shape, whoever writes it (#83: the quiet-hours window)."""
+    if key == AI_CAP:
+        try:
+            ok = 0 <= float(value) <= 10000
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ConfigError("the monthly cap is an amount in EUR from 0 to 10000")
     if key == QUIET_HOURS:
         try:
             playlist.parse_window(value)

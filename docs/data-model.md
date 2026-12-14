@@ -50,6 +50,15 @@ Writer: none yet; the art routes of #22 and #23 write it. One row (`id` must be 
 - `settings`: TEXT NOT NULL; the house art settings as JSON.
 - `updated_at`: TEXT NOT NULL; ISO-8601 with an offset.
 
+### imports, import_items and ai_usage (migration 10, #18)
+
+An art import is a job in the store: a restart resumes it. Nothing writes these tables yet except `ai.record`; the job (slice 2) and the routes (slice 3) do.
+
+- `imports`: `id`, `created_at`, `source` (`upload`), `state` (`queued`, `running`, `paused`, `done`, `failed`), `pause_reason` (TEXT, nullable: a refused key, the monthly cap), `updated_at`.
+- `import_items`: one row per picture of an import: `import_id` (deleted with the import), `name` (the name it came with, shown to the person, never sent anywhere), `state` (`waiting`, `working`, `done`, `skipped`, `failed`), `error`, `sha256`, `card_id`.
+- `ai_usage`: one row per outside tagging call: `at` (ISO-8601 with an offset), `import_id` (null when the import is gone), `tokens_in`, `tokens_out`, `cost` (EUR, REAL). `ai.spend(month)` sums `cost` by the month of `at`. The monthly cap is the plain setting `AI_CAP_EUR` (EUR, default 5; the issue wrote `ai_cap_eur`, setting names here are upper case like `AI_PROVIDER`).
+- A card the import adds is written by `imports.add_picture` (`store.add_app_card`): `origin = 'app'`, file `APP_STATE/vault/pictures/<sha256>.<ext>`, `family: ask` unless told. Which root an `app` card's file is read from is slice 2's.
+
 ### pictures (migration 2)
 
 Writer: the engine, right after an upload returns and before the select. A delete takes its IDs only from here (`own_ids`), so a picture the TV holds from anyone else is never deleted (ADR 0001). If the process dies between an upload and this row, the TV keeps one picture the app does not know; the app never deletes it, and a person can remove it on the TV.

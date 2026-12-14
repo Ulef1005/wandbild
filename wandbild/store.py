@@ -278,7 +278,39 @@ def migration_9(connection: MigrationConnection) -> None:
         connection.execute(f"ALTER TABLE tvs ADD COLUMN {column} TEXT")
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8, migration_9]
+def migration_10(connection: MigrationConnection) -> None:
+    """Art import (#18 slice 1): a job per import, one row per picture in it, and what each outside tagging call cost
+    (EUR) so the monthly cap can be read. Nothing is copied; the routes and the worker read them in later slices."""
+    connection.execute(
+        """CREATE TABLE imports(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'upload',
+            state TEXT NOT NULL DEFAULT 'queued' CHECK(state IN ('queued', 'running', 'paused', 'done', 'failed')),
+            pause_reason TEXT,
+            updated_at TEXT NOT NULL)""")
+    connection.execute(
+        """CREATE TABLE import_items(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            import_id INTEGER NOT NULL REFERENCES imports(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'waiting' CHECK(state IN ('waiting', 'working', 'done', 'skipped', 'failed')),
+            error TEXT,
+            sha256 TEXT,
+            card_id TEXT)""")
+    connection.execute("CREATE INDEX import_items_import ON import_items(import_id, state)")
+    connection.execute(
+        """CREATE TABLE ai_usage(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at TEXT NOT NULL,
+            import_id INTEGER REFERENCES imports(id) ON DELETE SET NULL,
+            tokens_in INTEGER NOT NULL CHECK(tokens_in >= 0),
+            tokens_out INTEGER NOT NULL CHECK(tokens_out >= 0),
+            cost REAL NOT NULL CHECK(cost >= 0))""")
+    connection.execute("CREATE INDEX ai_usage_at ON ai_usage(at)")
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8, migration_9, migration_10]
 
 
 def migrate(path: Path | None = None) -> None:
@@ -913,6 +945,17 @@ def save_vault_cards(rows: list[tuple[str, dict, str, str, str | None]], path: P
             "imported_at=excluded.imported_at, retired_at=COALESCE(vault_cards.retired_at, excluded.retired_at) "
             "WHERE vault_cards.origin = 'folder' AND vault_cards.edited_at IS NULL",  # the app's cards are the app's
             [(card_id, json.dumps(card, ensure_ascii=False), sha, at, retired) for card_id, card, sha, at, retired in rows])
+
+
+def add_app_card(card_id: str, card: dict, sha256: str, at: str, path: Path | None = None) -> bool:
+    """One card the app owns (origin `app`, #18). False, and nothing written, when the id or the picture's sha256 is
+    already in the vault (retired cards count): a picture is in the vault once."""
+    with closing(connect(path)) as connection, connection:
+        if connection.execute("SELECT 1 FROM vault_cards WHERE card_id = ? OR sha256 = ?", (card_id, sha256)).fetchone():
+            return False
+        connection.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at, origin) VALUES (?, ?, ?, ?, 'app')",
+                           (card_id, json.dumps(card, ensure_ascii=False), sha256, at))
+    return True
 
 
 def plugin(plugin: str, path: Path | None = None) -> tuple[dict, datetime] | None:
