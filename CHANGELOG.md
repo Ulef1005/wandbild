@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art selection: the question before a display goes back to the shared rules names only what it deletes ("1 own rule", "1 own exception"), and with nothing to delete the display switches at once (#392).
 - Art settings page (#298, slice 4 of #23, frame 64): the wall, the frame colour, the shadow box, the Art 100 % choice and the museum label per kind for the house or one display, with a preview that follows the choices; Wood, Carved and wall textures are drawn and wait for their packs.
 - Wikimedia Commons as a source of pictures (#299, slice 1 of #85): a plug-in with the new manifest role `art` (searched, never fetched) that lists public-domain and CC0 pictures with licence, author and credit, and refuses a missing or unknown licence or a missing author.
 - Art selection: a display gets its own rules on the page (Make own rules, Use the shared rules after a question), a shared view is read-only and says which rule is off; a yearly range with one end is written out; the Tags refusal for one rule has its own wording (#392).
