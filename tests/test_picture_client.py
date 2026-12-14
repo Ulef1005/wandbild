@@ -438,3 +438,10 @@ def test_a_licence_without_an_address_or_an_unsafe_one_is_plain_text_and_a_text_
     assert page.locator("dl.meta.credit a").count() == 0 and page.locator("dl.meta.credit dd").nth(1).inner_text() == "Public domain"
     page2, _ = show(card())
     assert page2.locator("#so").count() == 1 and page2.locator("dl.meta.credit").count() == 0
+
+
+def test_a_blank_credit_or_a_site_named_like_an_object_property_breaks_nothing(show):
+    origin = {"site": "constructor", "id": "x", "url": "https://example.org/x"}
+    page, _ = show(card(source=origin, licence={"name": " ", "url": ""}, credit="   "))
+    lines = page.locator("dl.meta.credit")
+    assert lines.locator("dt").all_inner_texts() == ["Source"] and lines.locator("dd").all_inner_texts() == ["constructor"]

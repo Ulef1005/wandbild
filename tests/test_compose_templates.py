@@ -152,6 +152,7 @@ def test_a_credit_with_no_artist_shows_no_sign_and_a_number_or_markup_in_it_is_s
     assert sign_of(tmp_path, artist="", credit="x, Public domain") is None
     assert "<script>" not in sign_of(tmp_path, artist="A", credit="<script>x</script>")
     assert "<p class=\"cr\">" not in sign_of(tmp_path, artist="A", credit=["x"])
+    assert "<p class=\"cr\">" not in sign_of(tmp_path, artist="A", credit=5)  # a number is no credit, as on the wide block and the page
 
 
 def test_the_sign_escapes_what_the_card_says(tmp_path):

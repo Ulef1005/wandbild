@@ -250,7 +250,7 @@ class Composer:
     @classmethod
     def _credit(cls, found: dict) -> str:
         """The stored credit line of a picture from an art source (#301), as it is: the last, grey line of the sign."""
-        return cls._text(found, "credit")
+        return cls._text(found, "credit") if isinstance(found.get("credit"), str) else ""
 
     @classmethod
     def _sign(cls, found: dict) -> str:
