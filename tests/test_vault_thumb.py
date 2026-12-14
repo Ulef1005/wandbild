@@ -26,6 +26,12 @@ def jpeg(size, exif=False):
     return out.getvalue()
 
 
+def _exif():
+    tags = Image.Exif()
+    tags[0x010F] = "Invented Camera Maker"
+    return tags
+
+
 def card(card_id, file):
     return {"id": card_id, "title": card_id, "words": ["rain"], "also": [], "family": "ok", "places": "w", "focus": [0.5, 0.5],
             "trim": [0, 0, 0, 0], "file": file, "private": False, "w": 8, "h": 6}
@@ -40,12 +46,16 @@ def client(tmp_path, monkeypatch):
     (pictures / "tiny.jpg").write_bytes(jpeg((100, 50)))
     (pictures / "tall.jpg").write_bytes(jpeg((300, 900)))
     (pictures / "bad.jpg").write_bytes(b"not a picture")
+    webp = io.BytesIO()
+    Image.new("RGB", (1200, 600), (30, 30, 200)).save(webp, "WEBP", exif=_exif())
+    (pictures / "poster.webp").write_bytes(webp.getvalue())
     outside = tmp_path / "outside.jpg"
     outside.write_bytes(jpeg((50, 50)))
     (pictures / "link.jpg").symlink_to(outside)
     store.migrate()
     rows = [(name, card(name, f"{name}.jpg"), vault._sha256(pictures / f"{name}.jpg"), "2026-12-14T00:00:00+01:00", "2026-12-14" if name == "gone" else None)
             for name in ("wide", "tiny", "tall", "bad", "link")]
+    rows.append(("poster", card("poster", "poster.webp"), vault._sha256(pictures / "poster.webp"), "2026-12-14T00:00:00+01:00", None))
     (pictures / "gone.jpg").write_bytes(jpeg((60, 60)))
     rows.append(("gone", card("gone", "gone.jpg"), vault._sha256(pictures / "gone.jpg"), "2026-12-14T00:00:00+01:00", "2026-12-14"))
     store.save_vault_cards(rows)
@@ -65,6 +75,25 @@ def test_a_wide_picture_is_shrunk_to_400_on_its_long_edge_without_exif(client):
     image = Image.open(io.BytesIO(answer.content))
     assert image.format == "JPEG" and image.size == (400, 200) and not image.getexif() and "exif" not in image.info
     assert b"Invented Camera Maker" not in answer.content
+
+
+def test_a_webp_picture_gets_a_thumbnail_as_most_of_the_live_vault_is_webp(client):
+    """#357: 990 of the 1138 files on the live vault are WebP; every one of them was a 404 and an empty box."""
+    answer = thumb(client, "poster")
+    assert answer.status_code == 200 and answer.headers["content-type"] == "image/jpeg"
+    image = Image.open(io.BytesIO(answer.content))
+    assert image.format == "JPEG" and image.size == (400, 200) and b"Invented Camera Maker" not in answer.content
+
+
+def test_a_display_upload_still_takes_only_jpeg_and_png():
+    from wandbild import upload
+    assert upload.sniff(Image_bytes("WEBP")) is None and upload.sniff_vault(Image_bytes("WEBP")) == "webp"
+
+
+def Image_bytes(kind):
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(out, kind)
+    return out.getvalue()
 
 
 def test_a_tall_picture_is_limited_on_its_height_and_a_small_one_is_not_enlarged(client):

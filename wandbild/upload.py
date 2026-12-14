@@ -54,6 +54,14 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
+def sniff_vault(data: bytes) -> str | None:
+    """`sniff`, plus "webp": the formats a vault picture may have for its thumbnail. Uploads to a display stay with
+    `sniff`: a TV is sent only what the screen render can take (#357: 990 of the live vault's 1138 files are WebP)."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return sniff(data)
+
+
 def size_of(resolution: object) -> tuple[int, int]:
     found = RESOLUTION.fullmatch(resolution) if isinstance(resolution, str) else None
     if not found or max(int(found[1]), int(found[2])) > MAX_SIDE:
@@ -224,10 +232,10 @@ def _thumb(data: bytes, side: int, quality: int, out: str) -> None:
 
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     warnings.simplefilter("error", Image.DecompressionBombWarning)
-    kind = sniff(data)
+    kind = sniff_vault(data)
     if kind is None:
         raise ValueError("format")
-    with Image.open(io.BytesIO(data), formats=["JPEG" if kind == "jpeg" else "PNG"]) as source:
+    with Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}[kind]]) as source:
         if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
             raise ValueError("animated")
         if source.width * source.height > MAX_PIXELS:
