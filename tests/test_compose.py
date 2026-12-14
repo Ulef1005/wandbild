@@ -96,3 +96,13 @@ def test_a_childs_stored_colour_reaches_the_timetable_card_and_an_adult_is_ignor
     html = page.read_text()
     assert 'style="background:var(--wb-person-raspberry)"' in html 
     assert html.count("--wb-person-") == 1 and 'class="block none plan two">' in html  # the second child has none: unchanged
+
+
+def test_two_children_with_one_name_take_the_first_added_and_an_unmatched_card_keeps_the_alternation():
+    from wandbild import people
+    people.create({"name": "Mia", "kind": "child", "colour": "#B52B78"})
+    people.create({"name": "MIA", "kind": "child", "colour": "#1F5C70"})
+    assert compose.child_colours() == {"mia": "#b52b78"}
+    out = blocks.render({"block": "timetable", "child": 0, "day": "today"}, blocks.Part(SAMPLE), DAY,
+                        lambda word, at, place: "", "s/1", colours={"someone else": "#b52b78"})
+    assert "style=" not in out

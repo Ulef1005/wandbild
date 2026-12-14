@@ -240,6 +240,9 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-14 (the TV's person cards, #333)
+A timetable card is drawn in the colour stored on the person of kind child whose name matches the card's name (any case): the design's token (`--wb-person-plum` to `--wb-person-stone`) when the stored `#rrggbb` is one of the eleven, else that hex. A child with no colour, or a name with no person, keeps today's look (`plan` and `plan two` by the child's number). No route changes: the children of `GET /daytypes` and `GET /preview` are still a name-to-day-type map and carry no colour; the colour is read from People when the screen is composed.
+
 ### 2026-12-14 (#314)
 
 `POST /api/v1/displays/{id}/plan/own` takes an optional body `{"from"}` and refuses any other key with 422, and a display with no plan no longer answers 409 but starts its own plan: from `from`, or from the starter plan when no plan exists at all (422 when another plan exists and `from` is missing). The route had no body contract before.
@@ -325,6 +328,3 @@ Read-only `GET /preview` for the preview pane, serving sample data.
 ### 2026-10-12
 
 Initial authenticated health endpoint and static PWA shell.
-
-### 2026-12-14 (the TV's person cards, #333)
-A timetable card is drawn in the colour stored on the person of kind child whose name matches the card's name (any case): the design's token (`--wb-person-plum` to `--wb-person-stone`) when the stored `#rrggbb` is one of the eleven, else that hex. A child with no colour, or a name with no person, keeps today's look (`plan` and `plan two` by the child's number). No route changes: the children of `GET /daytypes` and `GET /preview` are still a name-to-day-type map and carry no colour; the colour is read from People when the screen is composed.

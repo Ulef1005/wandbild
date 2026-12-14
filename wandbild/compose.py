@@ -92,9 +92,13 @@ def child_colours(path=None) -> dict[str, str]:
     """The stored colour of each person of kind child, by name casefolded (#333); a child with none is left out and
     its card keeps the alternation. Never raises: a store that cannot be read means no colours."""
     try:
-        return {person["name"].casefold(): person["colour"] for person in people.listing(path)
-                if person.get("kind") == "child" and person.get("colour")}
-    except (sqlite3.Error, OSError, KeyError, TypeError, AttributeError):
+        found: dict[str, str] = {}
+        for person in people.listing(path):  # in the order added: the first of two with one name wins
+            if person.get("kind") == "child":
+                found.setdefault(person["name"].casefold(), person.get("colour"))
+        return {name: colour for name, colour in found.items() if colour}
+    except (sqlite3.Error, OSError, RuntimeError, KeyError, TypeError, AttributeError) as error:
+        log.warning("person colours not read, the timetable cards keep their own: %s: %s", type(error).__name__, error)
         return {}
 
 
@@ -123,7 +127,7 @@ class Composer:
         design = self.root / store.PAGES
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
         cache: dict[str, blocks.Part] = {}
-        colours = child_colours()
+        colours = child_colours(self.path) if any(entry['block'] == 'timetable' for column in columns for entry in column) else {}
         framed = share != "1"
         art = self._template_art(template, word, day, key, framed)
         data = ""
