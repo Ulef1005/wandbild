@@ -89,7 +89,7 @@ class Renderer:
                 html = str(self.composer.template_page(slot["template"], slot.get("blocks"), slot.get("word"),
                                                        str(slot.get("screen")), slot_day(slot), slot.get("card"),
                                                        slot.get("slot"), slot.get("day_type"),
-                                                       tv.get("id", slot.get("display_id"))))
+                                                       tv.get("id", slot.get("display_id")), slot.get("period")))
             except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as error:  # a TemplateError is a ValueError
                 raise RenderError(f"screen {slot.get('screen')!r}: template not composed: {error}"[:300]) from None
         if not html:

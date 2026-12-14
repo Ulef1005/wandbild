@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from . import calendars, config_store, playlist, store
+from . import calendars, config_store, playlist, refresh, store
 from .render import RenderError
 from .tv import BLACK_ID, BLACK_SCREEN, Factory, Reading, TvError, TvState, implements, is_local
 
@@ -269,6 +269,10 @@ class Engine:
             slot = playlist.showing(body, now, self.lookup(now))
             slot, ended = playlist.effective(slot, tv, now, body)  # a hold puts its screen in the plan's place
             held = bool(tv.get("hold")) and not ended
+            if not held:  # a hold shows its screen as it is; otherwise the refresh rate names the period (#293)
+                hours = refresh.effective(tv.get("refresh"), config_store.get(refresh.SETTING, self.path))
+                if (period := refresh.period(now, hours)):
+                    slot = {**slot, "period": period}
             if ended:
                 store.clear_hold(tv["id"], self.path, tv.get("hold"), tv.get("hold_until"))
                 tv["hold"] = tv["hold_until"] = None

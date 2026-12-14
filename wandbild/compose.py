@@ -111,9 +111,11 @@ class Composer:
         self.data_for, self.state, self.root = data_for, state, Path(root).resolve()
         self.remember, self.folder, self.path = remember, folder, path
         self._used: set[str] = set()  # the cards already on the page being composed
+        self._period: tuple[str | None, int | None] = (None, None)  # (refresh period key, display) of the page being composed (#293)
 
     def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template", card: str | None = None,
-                      slot: str | None = None, day_type: str | None = None, display_id: int | None = None) -> str:
+                      slot: str | None = None, day_type: str | None = None, display_id: int | None = None,
+                      period: str | None = None) -> str:
         """One screen from a template (#14): the art on its side at its share, the cell's blocks in the data columns.
         `columns` is one list of blocks per data column (`templates.check_blocks`); `word` is the art's vault word and
         `key` names the screen, so each block keeps its card for the day (the vault's own record is the one file this
@@ -128,6 +130,7 @@ class Composer:
         if share not in ART_SHARE:  # the two lists must agree: a new fraction is added to both
             raise templates.TemplateError(f"template: art {share} has no width in compose.ART_SHARE")
         self._used = set()
+        self._period = (period, display_id)
         design = self.root / store.PAGES
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
         cache: dict[str, blocks.Part] = {}
@@ -272,7 +275,8 @@ class Composer:
                 f'{f"<p class=\"cr\">{blocks.e(credit)}</p>" if credit else ""}</div>')
 
     def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date, card: str | None = None,
-                      slot: str | None = None, day_type: str | None = None, display_id: int | None = None) -> Path:
+                      slot: str | None = None, day_type: str | None = None, display_id: int | None = None,
+                      period: str | None = None) -> Path:
         """The page of a template screen (#14), written to APP_STATE/pages/. The template is the file
         `wandbild/templates/<template_id>.json` or, for `my-<n>`, a saved row of the composer's own database; `columns`
         and `word` are the cell's."""
@@ -281,7 +285,7 @@ class Composer:
         else:
             with closing(store.connect(self.path)) as connection:
                 template = templates.load(template_id, connection)
-        return self._write(self.template_html(template, columns, word, day, screen, card, slot, day_type, display_id), screen)
+        return self._write(self.template_html(template, columns, word, day, screen, card, slot, day_type, display_id, period), screen)
 
     def _write(self, html: str, screen: str) -> Path:
         text = html.encode("utf-8")
@@ -322,7 +326,7 @@ class Composer:
             return None
         try:
             found = vault.pick(word, place, block_id, day, remember=self.remember, folder=self.folder, path=self.path,
-                               avoid=self._used, never=never)
+                               avoid=self._used, never=never, period=self._period[0], owner=self._period[1])
         except (OSError, ValueError, sqlite3.Error) as error:
             log.warning("no vault picture for %s (%s): %s", block_id, word, error)
             return None

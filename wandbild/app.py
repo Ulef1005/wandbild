@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, artrules, artsearch, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
+from . import __version__, artrules, artsearch, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, refresh, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -1490,11 +1490,17 @@ class DisplayChange(BaseModel):
     resolution: str | None = None
     plan: str | None = None
     quiet_hours: str | None = None  # HH:MM-HH:MM; null clears the display's own window
+    refresh: StrictInt | None = None  # 1, 3, 6 or 24 hours between pictures; null: the house's rate (#293)
 
 
 class OwnPlanIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source: str | None = Field(None, alias="from")  # the plan a display with no plan starts from
+
+
+class RefreshIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    refresh: StrictInt | None
 
 
 class QuietHoursIn(BaseModel):
@@ -1553,6 +1559,40 @@ def put_quiet_hours(body: QuietHoursIn) -> JSONResponse:
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be written") from None
     return JSONResponse({"quiet_hours": config_store.get(config_store.QUIET_HOURS)}, headers=NO_STORE)
+
+
+def _house_refresh() -> JSONResponse:
+    return JSONResponse({"refresh": refresh.effective(None, config_store.get(refresh.SETTING))}, headers=NO_STORE)
+
+
+@app.get("/api/v1/refresh", dependencies=[Depends(require_role("admin", "family"))])
+def get_refresh() -> JSONResponse:
+    """The house's refresh rate (#293): `{refresh}`, hours between pictures on a display with no rate of its own: 1, 3, 6 or 24 (the default)."""
+    try:
+        return _house_refresh()
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+@app.put("/api/v1/refresh", dependencies=[Depends(require_role("admin"))])
+def put_refresh(body: RefreshIn) -> JSONResponse:
+    """Set the house's rate to 1, 3, 6 or 24 hours; `null` returns it to the default, 24. A display's own rate replaces it for that display."""
+    try:
+        if body.refresh is None:
+            config_store.delete_setting(refresh.SETTING)
+        else:
+            try:
+                refresh.check(body.refresh)
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from None
+            config_store.put_setting(refresh.SETTING, str(body.refresh))
+        return _house_refresh()
+    except config_store.Unavailable as error:  # first: it is a ConfigError too
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except config_store.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
 
 
 @app.put("/api/v1/displays/{tv_id}", dependencies=[Depends(require_role("admin"))])
