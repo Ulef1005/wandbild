@@ -12,7 +12,7 @@ from datetime import UTC, date as date_type, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -854,10 +854,11 @@ class AiConnection(BaseModel):
 
 
 @app.get("/api/v1/connections/ai", dependencies=[Depends(require_role("admin", "family"))])
-def get_ai_connection() -> JSONResponse:
+def get_ai_connection(pictures: int | None = Query(default=None, ge=0, le=100000)) -> JSONResponse:
     """The AI provider, model and address, whether its key is set, the last test, `cost_per_picture`, `estimate_per_picture_eur`,
-    `spent` (this month) and `limits` (cap and prices); never the key."""
-    return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
+    `spent` (this month) and `limits` (cap and prices); never the key. With `?pictures=N`, `estimate_eur` is N times the price
+    of one picture (null when there is no price: no connection or on-device), the expected cost before an import starts."""
+    return JSONResponse(_connection(connections.ai_status, None, pictures), headers=NO_STORE)
 
 
 @app.put("/api/v1/connections/ai", dependencies=[Depends(require_role("admin"))])

@@ -146,17 +146,20 @@ def _number(text: str | None) -> float | None:
     return found if found is not None and math.isfinite(found) and 0 <= found <= 100000 else None
 
 
-def ai_status(path: Path | None = None) -> dict:
+def ai_status(path: Path | None = None, pictures: int | None = None) -> dict:
     try:
         last = json.loads(config_store.get(AI_RESULT, path) or "null")
     except ValueError:
         last = None
     provider = config_store.get(AI_PROVIDER, path)
     cost = {"eur": 0.0, "basis": "on-device", "calls": 0} if provider == "on-device" else ai.per_picture(path)
+    per = None if provider in (None, "on-device") else cost["eur"]
     return {"provider": provider, "model": config_store.get(AI_MODEL, path),
             "base_url": config_store.get(AI_BASE_URL, path), "key": _state(AI_KEY, path),
             "last_test": last, "cost_per_picture": cost,
-            "estimate_per_picture_eur": None if provider in (None, "on-device") else cost["eur"], "spent": ai.spent_this_month(path),
+            "estimate_per_picture_eur": per,
+            "estimate_eur": None if per is None or pictures is None else round(per * pictures, 4),  # count x per-picture, before an import starts
+            "spent": ai.spent_this_month(path),
             "limits": {"cap_eur": ai.cap(path), **{name: _number(config_store.get(key, path)) for name, key in LIMITS.items()
                                                    if name != "cap_eur"}}}
 
