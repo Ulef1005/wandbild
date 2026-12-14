@@ -69,3 +69,32 @@ def test_fitting_drops_a_card_by_id_and_keeps_the_old_filters():
             "d": row("d", ["rain"], retired="x"), "e": row("e", ["rain"])}
     assert set(vault.fitting_cards(["rain"], "w", rows)) == {"a", "e"}
     assert set(vault.fitting_cards(["rain"], "w", rows, ["e"], DAY)) == {"a"}
+
+
+def test_bad_conditions_never_match_and_are_never_raised():
+    def one(**when):
+        return selection.resolve([{"id": "x", "on": True, "when": when, "words": ["rain"]}], DAY, "m", "school")
+    for bad in ({"from": "13-01"}, {"from": "00-00"}, {"to": "02-31"}, {"from": "2026-12-01", "to": "01-15"}, {"seasons": "winter"},
+                {"day_type": "school", "daytype": "x"}, {"from": "nonsense"}):
+        assert one(**bad) is None, bad
+    assert one(from_="x") is None
+    assert selection.resolve([{"id": "x", "when": ["winter"], "words": ["rain"]}], DAY, "m", "school") is None
+    assert selection.resolve([{"id": "x", "words": "rain"}], DAY, "m", "school") is None
+    assert selection.resolve([{"id": "x", "words": ["rain"], "never": "Halloween"}], DAY, "m", "school") is None
+
+
+def test_an_empty_bound_is_no_bound_a_datetime_day_works_and_leap_day_is_a_date():
+    from datetime import datetime
+    assert selection.resolve([rule("a", from_="")], DAY, "m", "school") is None  # from_ is not a condition
+    open_end = rule("a")
+    open_end["when"] = {"from": "2026-12-01", "to": ""}
+    assert selection.resolve([open_end], datetime(2026, 12, 14, 8, 0), "m", "school")
+    leap = rule("l")
+    leap["when"] = {"from": "02-29", "to": "03-15"}
+    assert selection.resolve([leap], date(2028, 2, 29), "m", "school") and not selection.resolve([leap], date(2026, 2, 28), "m", "school")
+
+
+def test_never_also_hides_a_card_whose_also_tag_is_named():
+    card = row("c", ["Family"])
+    card["card"]["also"] = ["Halloween"]
+    assert vault.fitting_cards(["Family"], "w", {"c": card}, ["Halloween"]) == {}

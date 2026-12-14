@@ -4,13 +4,12 @@ A rule is `{id, name, on, order, when: {from, to, day_type, slot, season}, words
 never are tag names (never may also hold card ids). `when` holds only the conditions the rule cares about; all must
 hold. `from` and `to` are dates, `YYYY-MM-DD` (both ends included) or `MM-DD` (every year; `from` after `to` wraps
 over New Year, so "11-01" to "09-30" is every day outside October). `day_type` is one of the day types of the display
-(`context["day_types"]` is the list for that day), `slot` is one of the slots on that day type (`context["slot"]` is
-the slot's name, and `when["day_type"]` goes with it), `season` is a meteorological one. The resolver reads nothing
+and `slot` is the name of a slot on that day type (`when["day_type"]` goes with it), `season` is a meteorological one. The resolver reads nothing
 from the store and writes nothing.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 SEASONS = ("spring", "summer", "autumn", "winter")
 _SEASON_OF_MONTH = {3: "spring", 4: "spring", 5: "spring", 6: "summer", 7: "summer", 8: "summer",
@@ -22,45 +21,70 @@ def season_of(day: date) -> str:
     return _SEASON_OF_MONTH[day.month]
 
 
-def _bound(text: str, day: date) -> tuple[int, int, int] | tuple[int, int]:
+def _bound(text: str):
+    """`YYYY-MM-DD` as a date, `MM-DD` as a (month, day) tuple, "" or None as None; ValueError for anything else."""
+    if text is None or text == "":
+        return None
     parts = text.split("-")
-    return (int(parts[0]), int(parts[1]), int(parts[2])) if len(parts) == 3 else (int(parts[0]), int(parts[1]))
+    if len(parts) == 3:
+        return date.fromisoformat(text)
+    if len(parts) == 2 and all(part.isdigit() for part in parts):
+        month, day = int(parts[0]), int(parts[1])
+        date(2000, month, day)  # 2000 is a leap year: 02-29 is allowed; a month or day out of range raises
+        return (month, day)
+    raise ValueError(f"not a date: {text!r}")
 
 
 def _in_range(when: dict, day: date) -> bool:
-    start, end = when.get("from"), when.get("to")
+    if isinstance(day, datetime):
+        day = day.date()
     try:
-        if start is not None and len(start.split("-")) == 3 or end is not None and len(end.split("-")) == 3:
-            return (start is None or day >= date.fromisoformat(start)) and (end is None or day <= date.fromisoformat(end))
+        low, high = _bound(when.get("from")), _bound(when.get("to"))
         here = (day.month, day.day)
-        low = _bound(start, day) if start is not None else None
-        high = _bound(end, day) if end is not None else None
+        if len({type(bound) for bound in (low, high) if bound is not None}) > 1:
+            raise ValueError("one range cannot mix a date with a month and day")
+        if isinstance(low, date) or isinstance(high, date):
+            return (low is None or day >= low) and (high is None or day <= high)
         if low is not None and high is not None and low > high:  # wraps over New Year
             return here >= low or here <= high
         return (low is None or here >= low) and (high is None or here <= high)
-    except (ValueError, AttributeError, TypeError, IndexError):
+    except (ValueError, AttributeError, TypeError):
         return False  # a rule with a bad date never matches; the routes refuse it before it is stored
 
 
+KEYS = ("from", "to", "day_type", "slot", "season")
+
+
 def matches(rule: dict, day: date, slot: str, day_type: str) -> bool:
-    """Whether the rule's conditions all hold for this day, slot and day type."""
+    """Whether the rule's conditions all hold for this day, slot and day type. A `when` that is not an object, or
+    that has a key this version does not know, never matches (a typo must not turn a rule into "always")."""
     when = rule.get("when") or {}
+    if not isinstance(when, dict) or set(when) - set(KEYS):
+        return False
     if not _in_range(when, day):
         return False
     if when.get("day_type") is not None and when["day_type"] != day_type:
         return False
     if when.get("slot") is not None and when["slot"] != slot:
         return False
-    return when.get("season") is None or when["season"] == season_of(day)
+    return when.get("season") is None or when["season"] == season_of(day.date() if isinstance(day, datetime) else day)
+
+
+def _words(value) -> list[str] | None:
+    return [word for word in value if isinstance(word, str)] if isinstance(value, list) else None
 
 
 def resolve(rules: list[dict], day: date, slot: str, day_type: str, context: dict | None = None) -> dict | None:
-    """`{rule, words, never}` for the first rule, in the order of the list, that is on and whose conditions hold;
-    None when none does (the screen's own word then holds, as before rules existed). `context` is
+    """`{rule, words, never}` for the first rule, in the order of the list (the caller hands it over in the order the
+    admin set), that is on and whose conditions hold; None when none does (the screen's own word then holds, as
+    before rules existed). A rule whose `words` or `never` is not a list never matches. `context` is
     `{today, display_id}`, kept for the slices that need it; it does not change the answer here."""
     for rule in rules or []:
         if not isinstance(rule, dict) or not rule.get("on", True):
             continue
+        words, never = _words(rule.get("words") or []), _words(rule.get("never") or [])
+        if words is None or never is None:
+            continue
         if matches(rule, day, slot, day_type):
-            return {"rule": rule, "words": list(rule.get("words") or []), "never": list(rule.get("never") or [])}
+            return {"rule": rule, "words": words, "never": never}
     return None
