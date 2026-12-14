@@ -19,6 +19,11 @@ const SAYS = {
 // The server's plain sentence when it sent one, else a sentence for a call that never arrived.
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
 const who = secret => (secret.used_by || []).map(use => use.plugin).join(', ');
+// A number as typed ("2", "0,5"): null for empty, NaN for text or a value out of range.
+const num = (text, top) => { const t = String(text).trim().replace(',', '.'); if (!t) return null; const n = /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; return n <= top ? n : NaN; };
+const show = n => n === null || n === undefined ? '' : String(n);
+const eur = n => String(Number(n.toFixed(n < 0.1 ? 3 : 2)));
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const stopped = secret => (secret.used_by || []).some(use => use.stopped);
 
 export function Settings({ token, canEdit, children }) {
@@ -97,6 +102,10 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
   const [provider, setProvider] = useState(ai.provider || 'anthropic');
   const [model, setModel] = useState(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : ''));
   const [baseUrl, setBaseUrl] = useState(ai.base_url || '');
+  const lim = ai.limits || {};
+  const [priceIn, setPriceIn] = useState(show(lim.price_in_eur));
+  const [priceOut, setPriceOut] = useState(show(lim.price_out_eur));
+  const [cap, setCap] = useState(show(lim.cap_eur));
   const [from, setFrom] = useState(parts(quiet.quiet_hours)[0]);
   const [to, setTo] = useState(parts(quiet.quiet_hours)[1]);
   const [busy, setBusy] = useState('');
@@ -108,6 +117,17 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
   const asText = from && to && !same ? `${from}-${to}` : null;
   const was = parts(quiet.quiet_hours)[0] ? quiet.quiet_hours : null;  // a stored text the fields cannot show counts as none
   const dirtyQ = !same && !half && asText !== was;
+  const nIn = num(priceIn, 100000), nOut = num(priceOut, 100000), nCap = num(cap, 10000);
+  const priced = provider === 'anthropic';  // OpenRouter reports its cost and the device costs nothing
+  const capped = provider !== 'on-device';
+  // Only the fields on screen count: a value in a hidden field neither blocks Save nor is sent.
+  const badLimit = (priced && (Number.isNaN(nIn) || Number.isNaN(nOut))) || (capped && Number.isNaN(nCap));
+  const changes = {};
+  if (priced && nIn !== (lim.price_in_eur ?? null) && !Number.isNaN(nIn)) changes.price_in_eur = nIn;
+  if (priced && nOut !== (lim.price_out_eur ?? null) && !Number.isNaN(nOut)) changes.price_out_eur = nOut;
+  if (capped && nCap !== (lim.cap_eur ?? null) && !Number.isNaN(nCap)) changes.cap_eur = nCap;  // empty clears it: the default 5
+  const dirtyLimits = Object.keys(changes).length > 0;
+  const pricesMissing = priced && (lim.price_in_eur == null || lim.price_out_eur == null);
   const dirtyAi = provider !== ai.provider || model.trim() !== (ai.model || '') || (provider !== 'anthropic' && baseUrl.trim() !== (ai.base_url || ''));
   // The server replaces the whole AI setting: an address no longer shown (Anthropic has none) or cleared is left out, so it goes.
   const aiBody = () => ({ provider, model: model.trim(), ...(provider !== 'anthropic' && baseUrl.trim() ? { base_url: baseUrl.trim() } : {}) });
@@ -115,13 +135,20 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
   async function saveHa() { if (dirtyHa) setHa(await api(token, '/connections/ha', { method: 'PUT', body: { url: url.trim() } })); }
   async function saveQuiet() { if (dirtyQ) { const next = await api(token, '/quiet-hours', { method: 'PUT', body: { quiet_hours: asText } }); setQuiet(next && typeof next === 'object' ? next : { quiet_hours: asText }); } }
   async function saveAi() { if (dirtyAi) setAi(await api(token, '/connections/ai', { method: 'PUT', body: aiBody() })); }
+  async function saveLimits() {
+    if (!dirtyLimits) return;
+    const next = await api(token, '/connections/ai/limits', { method: 'PUT', body: changes });
+    setAi(next);
+    const now = (next && next.limits) || {};  // what the server keeps: an emptied cap comes back as the default
+    setPriceIn(show(now.price_in_eur)); setPriceOut(show(now.price_out_eur)); setCap(show(now.cap_eur));
+  }
   async function run(label, work) {
     if (busy) return;
     setBusy(label);
     try { if (await work() !== false) setError(''); } catch (failure) { setError(say(failure)); }
     setBusy('');
   }
-  const save = () => run('save', async () => { await saveHa(); await saveAi(); await saveQuiet(); return reload(); });  // a failed refresh keeps its own error
+  const save = () => run('save', async () => { await saveHa(); await saveAi(); await saveLimits(); await saveQuiet(); return reload(); });  // a failed refresh keeps its own error
   const test = (which) => run(which, async () => {
     if (which === 'ha') { await saveHa(); setHa({ ...(await api(token, '/connections/ha')), last_test: await api(token, '/connections/ha/test', { method: 'POST' }) }); }
     else { await saveAi(); setAi({ ...(await api(token, '/connections/ai')), last_test: await api(token, '/connections/ai/test', { method: 'POST' }) }); }
@@ -149,16 +176,25 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
       ${provider !== 'anthropic' && html`<label class="f" for="bu">Server address${provider === 'openrouter' ? ' (optional)' : ''}</label>
         <input type="text" id="bu" value=${baseUrl} onInput=${e => setBaseUrl(e.target.value)} />`}
       ${provider !== 'on-device' && html`<p class="muted" style="margin-top:var(--tw-s-2)">Key: ${AI_KEY} from Secrets${aiKey && aiKey.state === 'missing' ? ' (not set yet)' : ''}.</p>`}
+      ${pricesMissing && html`<div class="note err" role="status" style="margin-top:var(--tw-s-3)"><p><b>The prices of this model are missing</b></p>
+        <p class="muted">Art import does not tag pictures until both are set. Without them, Wandbild cannot keep the monthly cap.</p></div>`}
+      ${priced && html`<div class="two" style="row-gap:0"><div><label class="f" for="pi">Input price</label><input type="text" id="pi" value=${priceIn} inputmode="decimal" aria-describedby="pn" aria-invalid=${Number.isNaN(nIn) ? 'true' : null} onInput=${e => setPriceIn(e.target.value)} /></div>
+        <div><label class="f" for="po">Output price</label><input type="text" id="po" value=${priceOut} inputmode="decimal" aria-describedby="pn" aria-invalid=${Number.isNaN(nOut) ? 'true' : null} onInput=${e => setPriceOut(e.target.value)} /></div></div>
+        <p class="muted" id="pn">EUR per million tokens. Anthropic lists them in US dollars, so convert them first.</p>`}
+      ${provider !== 'on-device' && !pricesMissing && ai.estimate_per_picture_eur != null && html`<p style="margin-top:var(--tw-s-2)"><b>About ${eur(ai.estimate_per_picture_eur)} EUR a picture</b> with this model.</p>`}
+      ${provider !== 'on-device' && ai.spent && html`<p><b>Spent in ${MONTHS[Number(String(ai.spent.month).slice(5, 7)) - 1] || ai.spent.month}: ${eur(ai.spent.eur)} EUR of ${eur(lim.cap_eur ?? 5)} EUR</b> <span class="muted">on ${ai.spent.pictures} pictures</span></p>`}
+      ${provider !== 'on-device' && html`<label class="f" for="cap">Monthly cap (EUR)</label><input type="text" id="cap" value=${cap} inputmode="decimal" style="max-width:8rem" aria-invalid=${Number.isNaN(nCap) ? 'true' : null} onInput=${e => setCap(e.target.value)} />
+        <p class="muted">Default 5 EUR. At the cap, tagging pauses until next month or until you raise it.</p>`}
       <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${!!busy} onClick=${() => test('ai')}>Test the connection</button></div></div>
-      <div><h2 class="first">Where the pictures go</h2><p>With Anthropic or OpenRouter, each new picture is sent to that provider to be tagged.</p>
+      <div><h2 class="first">Where the pictures go</h2><p>With Anthropic or OpenRouter, one 1024 px copy of each picture, EXIF removed, goes to the provider named here. Private cards are included.</p>
         <p class="muted" style="margin-top:var(--tw-s-2)">On the device: no picture leaves the house. It needs a Mac running the Wandbild helper.</p></div></div></section>
     <section style="grid-column:1 / -1"><h2 class="first">Quiet hours</h2><p>No automatic sends in this window. The TV stays as it is and nothing wakes it. Show now still works.</p>
       <div class="row" style="margin-top:var(--tw-s-2)"><label for="qs" class="muted">From</label><input type="time" id="qs" value=${from} style="width:8em" aria-invalid=${same ? 'true' : null} aria-describedby=${same ? 'qerr' : null} onInput=${e => setFrom(e.target.value)} />
         <label for="qe" class="muted">To</label><input type="time" id="qe" value=${to} style="width:8em" aria-invalid=${same ? 'true' : null} aria-describedby=${same ? 'qerr' : null} onInput=${e => setTo(e.target.value)} /></div>
       ${same && html`<p class="errt" id="qerr" role="alert" style="margin-top:var(--tw-s-2)"><b>From and To must differ.</b></p>`}
       <p class="muted" style="margin-top:var(--tw-s-2)">Vienna time. A window can cross midnight: 22:00 to 06:00 runs overnight. Leave both empty for no quiet hours. A display can have its own window, which replaces this one for that display.</p></section>
-      <div class="foot" style="grid-column:1 / -1"><button class="btn pri" disabled=${!!busy || !(dirtyHa || dirtyAi || dirtyQ) || (dirtyAi && !model.trim()) || same || half} onClick=${save}>Save</button>
-        <button class="btn" disabled=${!!busy} onClick=${() => { setUrl(ha.url || ''); setProvider(ai.provider || 'anthropic'); setModel(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : '')); setBaseUrl(ai.base_url || ''); setFrom(parts(quiet.quiet_hours)[0]); setTo(parts(quiet.quiet_hours)[1]); }}>Cancel</button></div>`;
+      <div class="foot" style="grid-column:1 / -1"><button class="btn pri" disabled=${!!busy || !(dirtyHa || dirtyAi || dirtyQ || dirtyLimits) || (dirtyAi && !model.trim()) || same || half || badLimit} onClick=${save}>Save</button>
+        <button class="btn" disabled=${!!busy} onClick=${() => { setUrl(ha.url || ''); setProvider(ai.provider || 'anthropic'); setModel(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : '')); setBaseUrl(ai.base_url || ''); setPriceIn(show(lim.price_in_eur)); setPriceOut(show(lim.price_out_eur)); setCap(show(lim.cap_eur)); setFrom(parts(quiet.quiet_hours)[0]); setTo(parts(quiet.quiet_hours)[1]); }}>Cancel</button></div>`;
 }
 
 function ReadOnly({ ha, ai }) {

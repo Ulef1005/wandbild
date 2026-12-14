@@ -240,3 +240,19 @@ def test_a_price_in_the_environment_that_is_not_a_number_does_not_break_the_stat
     monkeypatch.setenv("AI_PRICE_OUT_EUR", "-5")
     answer = client.get("/api/v1/connections/ai", headers=ADMIN)
     assert answer.status_code == 200 and answer.json()["limits"]["price_in_eur"] is None and answer.json()["limits"]["price_out_eur"] is None
+
+
+def test_the_list_has_the_last_twenty_newest_first_without_one_still_being_put_in(client):
+    first = client.post("/api/v1/imports?name=a.jpg", content=jpeg(), headers=ADMIN).json()["id"]
+    staging = imports.begin("upload", staging=True)
+    for number in range(2, 25):
+        client.post("/api/v1/imports?name=b.jpg", content=jpeg((number, 9, 9)), headers=ADMIN)
+    listed = client.get("/api/v1/imports", headers=ADMIN).json()["imports"]
+    ids = [row["id"] for row in listed]
+    assert len(ids) == 20 and ids == sorted(ids, reverse=True) and first not in ids and staging not in ids
+    assert set(listed[0]) == {"id", "source", "state", "pause_reason", "created_at", "updated_at", "counts", "total"}
+    assert listed[0]["total"] == 1 and listed[0]["counts"]["waiting"] == 1
+
+
+def test_only_an_admin_lists_imports(client):
+    assert client.get("/api/v1/imports").status_code == 401

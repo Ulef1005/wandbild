@@ -44,3 +44,15 @@ def test_the_route_carries_it_for_admin_and_family(home):
     with TestClient(app) as client:
         found = client.get("/api/v1/connections/ai", headers=ADMIN).json()
     assert found["cost_per_picture"]["basis"] == "estimate" and found["cost_per_picture"]["eur"] == ai.FLOOR
+
+
+def test_the_status_has_the_estimate_and_what_the_month_has_spent(home):
+    connections.save_ai("openrouter", "m/one", None)
+    assert connections.ai_status()["estimate_per_picture_eur"] == ai.FLOOR
+    ai.record(datetime.now(timezone.utc), 10, 5, 0.25)
+    ai.record(datetime.now(timezone.utc), 10, 5, 0.5)
+    spent = ai.spent_this_month()
+    assert spent["eur"] == 0.75 and spent["pictures"] == 2 and len(spent["month"]) == 7
+    assert connections.ai_status()["spent"] == spent
+    connections.save_ai("on-device", "m", "http://127.0.0.1:1")
+    assert connections.ai_status()["estimate_per_picture_eur"] is None

@@ -855,7 +855,8 @@ class AiConnection(BaseModel):
 
 @app.get("/api/v1/connections/ai", dependencies=[Depends(require_role("admin", "family"))])
 def get_ai_connection() -> JSONResponse:
-    """The AI provider, model and address, whether its key is set, and the last test; never the key."""
+    """The AI provider, model and address, whether its key is set, the last test, `cost_per_picture`, `estimate_per_picture_eur`,
+    `spent` (this month) and `limits` (cap and prices); never the key."""
     return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
 
 
@@ -1293,6 +1294,17 @@ def resume_import(import_id: int) -> JSONResponse:
         raise HTTPException(status_code=404, detail="No such import")
     imports.kick()
     return JSONResponse(found, status_code=202, headers=NO_STORE)
+
+
+@app.get("/api/v1/imports", dependencies=[Depends(require_role("admin"))],
+         responses={503: {"description": "the store cannot be read"}})
+def list_imports() -> JSONResponse:
+    """The last 20 imports, newest first (#283): `{imports: [{id, source, state, pause_reason, created_at, updated_at,
+    counts, total}]}`. An import still being put in is not listed; `GET /api/v1/imports/{id}` has the items."""
+    try:
+        return JSONResponse({"imports": imports.recent(20)}, headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
 
 
 @app.get("/api/v1/imports/{import_id}", dependencies=[Depends(require_role("admin"))],

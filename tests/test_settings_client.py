@@ -70,7 +70,9 @@ class Api:
         ]
         self.ha = {"url": "http://192.0.2.10:8123", "token": "set", "last_test": {"at": NOW, "ok": True, "version": "2026.12.1", "error": None}}
         self.ai = {"provider": "anthropic", "model": "claude-sonnet-5-5", "base_url": None, "key": "set",
-                   "last_test": {"at": NOW, "ok": True, "model_listed": True, "error": None}}
+                   "last_test": {"at": NOW, "ok": True, "model_listed": True, "error": None},
+                   "limits": {"cap_eur": 5.0, "price_in_eur": 2.0, "price_out_eur": 10.0}, "estimate_per_picture_eur": 0.007,
+                   "spent": {"month": "2026-12", "eur": 1.84, "pictures": 263}}
         self.quiet = {"quiet_hours": "22:00-06:00"}
         self.fail = {}
 
@@ -97,6 +99,9 @@ class Api:
         elif tail == "/connections/ai":
             if request.method == "PUT":
                 self.ai.update(body, last_test=None)
+            answer = self.ai
+        elif tail == "/connections/ai/limits":
+            self.ai["limits"].update({k: (5.0 if v is None and k == "cap_eur" else v) for k, v in body.items()})
             answer = self.ai
         elif tail == "/quiet-hours":
             if request.method == "PUT":
@@ -178,11 +183,11 @@ def test_a_changed_address_is_saved_before_the_test_and_a_failure_is_named(show)
     page, api = show()
     page.fill("#ha", "http://192.0.2.99:8123")
     page.click("text=Test the connection >> nth=0")
-    page.wait_for_selector(".note.err")
+    page.wait_for_selector(".note.err:has-text('Offline')")
     writes = [(m, t) for m, t, _ in api.seen if m != "GET"]
     assert writes == [("PUT", "/connections/ha"), ("POST", "/connections/ha/test")]  # saved first, then tested
     assert api.ha["url"] == "http://192.0.2.99:8123"
-    assert "Offline: it does not answer" in page.inner_text(".note.err")
+    assert "Offline: it does not answer" in page.inner_text(".note.err:has-text('Offline')")
 
 
 def test_save_sends_only_what_changed(show):
@@ -314,3 +319,53 @@ def test_save_works_for_the_house_window_with_no_model_gate_on_other_fields(show
     page.click("text=Cancel >> nth=-1")
     page.fill("#qs", "20:00")
     assert not page.locator("button.btn.pri").is_disabled()
+
+
+def test_anthropic_shows_its_prices_the_cost_and_the_cap_and_save_sends_only_what_changed(show):
+    page, api = show()
+    assert page.input_value("#pi") == "2" and page.input_value("#po") == "10" and page.input_value("#cap") == "5"
+    text = page.inner_text("body")
+    assert "About 0.007 EUR a picture" in text and "Spent in December: 1.84 EUR of 5 EUR" in text and "on 263 pictures" in text
+    assert "The prices of this model are missing" not in text
+    page.fill("#po", "9,5")
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('button.btn.pri').disabled")
+    assert [(m, t, b) for m, t, b in api.seen if m == "PUT"] == [("PUT", "/connections/ai/limits", {"price_out_eur": 9.5})]
+
+
+def test_missing_prices_are_named_and_a_value_that_is_not_a_number_blocks_save(show):
+    page, api = show(setup=lambda a: a.ai["limits"].update(price_in_eur=None, price_out_eur=None))
+    assert "The prices of this model are missing" in page.inner_text("body") and "About 0.007 EUR" not in page.inner_text("body")
+    page.fill("#pi", "two")
+    assert page.locator("button.btn.pri").is_disabled()
+    page.fill("#pi", "2")
+    page.fill("#po", "10")
+    assert not page.locator("button.btn.pri").is_disabled()
+
+
+def test_openrouter_and_the_device_ask_for_no_prices(show):
+    page, api = show()
+    page.click("[aria-labelledby=lProvider] >> text=OpenRouter")
+    assert page.locator("#pi").count() == 0 and page.locator("#cap").count() == 1
+    page.click("[aria-labelledby=lProvider] >> text=On the device")
+    assert page.locator("#pi").count() == 0 and page.locator("#cap").count() == 0
+
+
+def test_a_bad_value_in_a_hidden_field_does_not_block_save_and_is_not_sent(show):
+    page, api = show()
+    page.fill("#pi", "two")
+    page.click("[aria-labelledby=lProvider] >> text=OpenRouter")
+    page.fill("#m", "anthropic/claude-sonnet-5.5")
+    assert not page.locator("button.btn.pri").is_disabled()
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('button.btn.pri').disabled")
+    assert [t for m, t, b in api.seen if m == "PUT"] == ["/connections/ai"]
+
+
+def test_an_emptied_cap_goes_back_to_the_default(show):
+    page, api = show(setup=lambda a: a.ai["limits"].update(cap_eur=12.0))
+    page.fill("#cap", "")
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('#cap').value === '5'")
+    assert [(m, t, b) for m, t, b in api.seen if m == "PUT"] == [("PUT", "/connections/ai/limits", {"cap_eur": None})]
+    assert page.input_value("#cap") == "5"

@@ -156,6 +156,7 @@ def ai_status(path: Path | None = None) -> dict:
     return {"provider": provider, "model": config_store.get(AI_MODEL, path),
             "base_url": config_store.get(AI_BASE_URL, path), "key": _state(AI_KEY, path),
             "last_test": last, "cost_per_picture": cost,
+            "estimate_per_picture_eur": None if provider in (None, "on-device") else cost["eur"], "spent": ai.spent_this_month(path),
             "limits": {"cap_eur": ai.cap(path), **{name: _number(config_store.get(key, path)) for name, key in LIMITS.items()
                                                    if name != "cap_eur"}}}
 
