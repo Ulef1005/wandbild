@@ -5,6 +5,7 @@ import base64
 import functools
 import http.server
 import json
+from datetime import datetime
 import re
 import threading
 from pathlib import Path
@@ -69,6 +70,10 @@ TOPICS = [{"id": 1, "name": "Seasons", "colour": "tag-1", "position": 1, "tags":
 class Api:
     def __init__(self, row):
         self.row, self.seen, self.refuse, self.missing = row, [], None, False
+        self.displays = [{"id": 1, "name": "Hallway"}]
+        today = datetime.now().astimezone().replace(second=0, microsecond=0)
+        self.options = {"slot_end": today.replace(hour=17, minute=30).isoformat(), "tonight": today.replace(hour=22, minute=0).isoformat()}
+        self.show = (202, {"queued": True, "hold_until": datetime.now().astimezone().replace(hour=17, minute=30).isoformat()})
 
     def handle(self, route):
         request = route.request
@@ -79,6 +84,13 @@ class Api:
             return route.fulfill(status=200, content_type="image/png", body=PNG)
         if request.method == "GET" and tail == "/topics":
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"topics": TOPICS}))
+        if tail == "/displays":
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"displays": self.displays}))
+        if tail.endswith("/now"):
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"hold": None, "hold_options": self.options}))
+        if tail.endswith("/show"):
+            status, answer = self.show
+            return route.fulfill(status=status, content_type="application/json", body=json.dumps(answer if status < 300 else {"detail": answer}))
         if self.missing:
             return route.fulfill(status=404, content_type="application/json", body=json.dumps({"detail": "gone"}))
         if request.method == "GET":
@@ -105,12 +117,16 @@ def sent(page, api):
 def show(browser, server):
     pages = []
 
-    def make(row=None, can_edit=True, width=1440, missing=False):
+    def make(row=None, can_edit=True, width=1440, missing=False, displays=None, options=None):
         page = browser.new_page(viewport={"width": width, "height": 1000})
         pages.append(page)
         api = Api(card() if row is None else row)
         api.missing = missing
-        page.route(re.compile(r".*/api/v1/(pictures|topics).*"), api.handle)
+        if displays is not None:
+            api.displays = displays
+        if options is not None:
+            api.options = options
+        page.route(re.compile(r".*/api/v1/(pictures|topics|displays).*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
         page.evaluate("""async (canEdit) => {
             document.body.innerHTML = '<div id="root"></div>';
@@ -161,7 +177,7 @@ def test_the_page_shows_the_card_the_wall_line_and_the_file(show):
 
 def test_a_picture_never_shown_says_so(show):
     page, _ = show(card(shown={"count": 0, "last": None}))
-    assert page.locator("text=Not shown yet.").count() == 1
+    page.wait_for_selector("text=Not shown yet.")
 
 
 def test_moving_a_slider_moves_the_preview_and_nothing_is_sent_until_save(show):
@@ -248,7 +264,7 @@ def test_family_reads_only(show):
 
 def test_a_picture_that_is_gone_says_so(show):
     page, _ = show(missing=True)
-    assert page.locator("text=This picture is not in the vault any more.").count() == 1
+    assert page.locator("text=This picture is no longer in the vault.").count() == 1
 
 
 def test_it_fits_a_phone(show):
@@ -288,3 +304,65 @@ def test_the_question_takes_focus_and_escape_keeps_the_picture(show):
     page.keyboard.press("Escape")
     assert page.locator("[role=alertdialog]").count() == 0
     page.wait_for_function("() => document.activeElement.textContent === 'Delete from the vault'")
+
+
+def shown(api):
+    return [call for call in api.seen if call[0] == "POST" and call[1].endswith("/show")]
+
+
+def test_show_it_now_with_one_display_has_no_picker_and_says_where_and_until_when(show):
+    page, api = show()
+    page.wait_for_selector("#pl option:has-text('Until this slot ends')", state="attached")
+    assert page.locator("#sd").count() == 0
+    assert [o.inner_text() for o in page.locator("#pl option").all()][:2] == ["Until this slot ends (17:30)", "30 minutes"]
+    page.click("button:text-is('Show it now')")
+    page.wait_for_selector("[role=status]")
+    assert page.locator("[role=status]").inner_text() == "Showing on Hallway until 17:30."
+    assert shown(api) == [("POST", "/displays/1/show", {"card": "a"})]
+
+
+def test_two_displays_get_a_picker_and_a_chosen_hold_is_sent(show):
+    page, api = show(displays=[{"id": 1, "name": "Hallway"}, {"id": 2, "name": "Kitchen"}])
+    page.wait_for_selector("#sd")
+    page.select_option("#sd", "2")
+    page.wait_for_function("() => document.querySelectorAll('#pl option').length > 0")
+    page.select_option("#pl", "30")
+    page.click("button:text-is('Show it now')")
+    page.wait_for_selector("[role=status]")
+    assert shown(api)[0][1:] == ("/displays/2/show", {"card": "a", "hold": 30})
+    assert page.locator("[role=status]").inner_text().startswith("Showing on Kitchen until")
+
+
+def test_in_a_switched_off_slot_only_the_three_lengths_of_time_are_offered(show):
+    page, api = show(options={})
+    page.wait_for_selector("#pl")
+    assert [o.inner_text() for o in page.locator("#pl option").all()] == ["30 minutes", "1 hour", "2 hours"]
+
+
+@pytest.mark.parametrize("status, detail, sentence", [
+    (409, "The display has no plan to show a screen in", "The display has no plan to show a picture in."),
+    (409, "The slot now on is an off slot, switched off", "The display is switched off in this slot."),
+    (503, "The engine is off", "The engine is off."),
+    (404, "This picture is not in the vault", "This picture is no longer in the vault."),
+    (404, "No such display", "No such display")])
+def test_the_four_refusals_say_their_sentence(show, status, detail, sentence):
+    page, api = show()
+    api.show = (status, detail)
+    page.click("button:text-is('Show it now')")
+    page.wait_for_selector("[role=alert]")
+    assert page.locator("[role=alert]").inner_text() == sentence and page.locator("[role=status]").count() == 0
+
+
+def test_show_it_now_waits_for_unsaved_changes(show):
+    page, api = show()
+    page.wait_for_function("() => { const b = Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Show it now'); return b && !b.disabled; }")
+    page.fill("#ti", "A new title")
+    assert page.locator("button:text-is('Show it now')").is_disabled()
+    page.click("button:text-is('Save')")
+    page.wait_for_function("() => !document.querySelector('button.pri') || document.querySelector('button.pri').disabled")
+    page.wait_for_function("() => !Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Show it now').disabled")
+
+
+def test_family_has_no_show_it_now(show):
+    page, _ = show(can_edit=False)
+    assert page.locator("button:text-is('Show it now')").count() == 0 and page.locator("#pl").count() == 0

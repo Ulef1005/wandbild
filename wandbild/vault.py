@@ -384,12 +384,33 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
                     _save_shown(shown)
                 except OSError as error:  # the block still gets its picture; the next pick may differ
                     log.warning("vault-shown.json not saved: %s", error)
-            return {"card_id": card_id, "file": str(picture), "sha256": fitting[card_id]["sha256"],
-                    "focus": card["focus"], "trim": card["trim"], "title": card.get("title", ""),
-                    "w": card["w"], "h": card["h"], "artist": card.get("artist") or "",
-                    "year": card.get("year") or "", "technique": card.get("technique") or "",
-                    **({"framing": card["framing"]} if card.get("framing") else {})}  # only a framed card carries the key (#21)
+            return _found(card_id, card, picture, fitting[card_id]["sha256"])
     return None
+
+
+def _found(card_id: str, card: dict, picture: Path, sha256: str) -> dict:
+    return {"card_id": card_id, "file": str(picture), "sha256": sha256,
+            "focus": card["focus"], "trim": card["trim"], "title": card.get("title", ""),
+            "w": card["w"], "h": card["h"], "artist": card.get("artist") or "",
+            "year": card.get("year") or "", "technique": card.get("technique") or "",
+            **({"framing": card["framing"]} if card.get("framing") else {})}  # only a framed card carries the key (#21)
+
+
+def exists(card_id: str, path: Path | None = None) -> bool:
+    """Whether the vault has this card, not retired and whole (what Show it now may name, whatever its family state)."""
+    row = store.vault_cards(path).get(card_id)
+    return bool(row) and not row["retired_at"] and _whole(row["card"])
+
+
+def card(card_id: str, *, folder: Path | None = None, path: Path | None = None) -> dict | None:
+    """One named card as `pick` returns a picture (Show it now): not retired and whole, its file there and unchanged;
+    its family state, words and places are not asked, a person chose it. Nothing is written: a held picture is not
+    counted as shown. None when the card or its file is not usable."""
+    row = store.vault_cards(path).get(card_id)
+    if not row or row["retired_at"] or not _whole(row["card"]):
+        return None
+    picture = _usable(row, Path(folder) if folder else vault_folder())
+    return None if picture is None else _found(card_id, row["card"], picture, row["sha256"])
 
 
 # What `explain` says when a stage leaves no card: it finishes "the rule <word> finds none ..." (#201).

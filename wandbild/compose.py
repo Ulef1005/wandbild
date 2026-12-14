@@ -109,7 +109,7 @@ class Composer:
         self.remember, self.folder, self.path = remember, folder, path
         self._used: set[str] = set()  # the cards already on the page being composed
 
-    def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template") -> str:
+    def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template", card: str | None = None) -> str:
         """One screen from a template (#14): the art on its side at its share, the cell's blocks in the data columns.
         `columns` is one list of blocks per data column (`templates.check_blocks`); `word` is the art's vault word and
         `key` names the screen, so each block keeps its card for the day (the vault's own record is the one file this
@@ -129,7 +129,7 @@ class Composer:
         cache: dict[str, blocks.Part] = {}
         colours = child_colours(self.path) if any(entry['block'] == 'timetable' for column in columns for entry in column) else {}
         framed = share != "1"
-        art = self._template_art(template, word, day, key, framed)
+        art = self._template_art(template, word, day, key, framed, card)
         data = ""
         if columns:
             parts = []
@@ -153,8 +153,14 @@ class Composer:
                 f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}</head><body class="wb">'
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
 
-    def _template_art(self, template: dict, word: str, day: date, key: str, framed: bool = False) -> str:
-        found = self._pick(word, f"{key}/art", "f", day)
+    def _template_art(self, template: dict, word: str, day: date, key: str, framed: bool = False, card: str | None = None) -> str:
+        if card:  # Show it now: the named card, not the word's pick (a card that cannot be shown fails the page, the hold is dropped)
+            found = vault.card(card, folder=self.folder, path=self.path)
+            if found is None:
+                raise ValueError(f"card {card} cannot be shown")
+            self._used.add(found["card_id"])  # a block of the same screen picks another card, as for any art
+        else:
+            found = self._pick(word, f"{key}/art", "f", day)
         if not found:
             log.warning("screen %s, template %s: no vault picture for %r, the art area stays empty", key,
                         json.dumps(template, sort_keys=True), word)
@@ -188,7 +194,7 @@ class Composer:
             second += (", " if second else "") + blocks.e(rest)
         return f'<div class="sign"><p><b>{blocks.e(artist)}</b></p>{f"<p>{second}</p>" if second else ""}</div>'
 
-    def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date) -> Path:
+    def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date, card: str | None = None) -> Path:
         """The page of a template screen (#14), written to APP_STATE/pages/. The template is the file
         `wandbild/templates/<template_id>.json` or, for `my-<n>`, a saved row of the composer's own database; `columns`
         and `word` are the cell's."""
@@ -197,7 +203,7 @@ class Composer:
         else:
             with closing(store.connect(self.path)) as connection:
                 template = templates.load(template_id, connection)
-        return self._write(self.template_html(template, columns, word, day, screen), screen)
+        return self._write(self.template_html(template, columns, word, day, screen, card), screen)
 
     def _write(self, html: str, screen: str) -> Path:
         text = html.encode("utf-8")

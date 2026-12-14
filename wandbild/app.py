@@ -992,7 +992,7 @@ def display_now(tv_id: int) -> dict:
 
 
 def _hold_now(tv_id: int) -> tuple[dict | None, dict]:
-    """The display's hold while it lasts, `{until, kind}` (kind `picture` for an uploaded picture, else `screen`), and
+    """The display's hold while it lasts, `{until, kind}` (kind `picture` for an uploaded picture or a held vault card, else `screen`), and
     when "until this slot ends" and "until tonight" would end a hold started now (#310): the values `POST /show`
     computes. Nothing is written; what cannot be worked out (no plan, an off slot now, a damaged plan or window) is null."""
     held, options = None, {"slot_end": None, "tonight": None}
@@ -1002,7 +1002,8 @@ def _hold_now(tv_id: int) -> tuple[dict | None, dict]:
             return held, options
         until = datetime.fromisoformat(tv["hold_until"]) if tv.get("hold") and tv.get("hold_until") else None
         if until is not None and until > datetime.now(UTC):
-            kind = "picture" if "upload" in (json.loads(tv["hold"]) or {}) else "screen"
+            text = json.loads(tv["hold"])
+            kind = "picture" if isinstance(text, dict) and {"upload", "card"} & set(text) else "screen"
             held = {"until": until.astimezone(playlist.TZ).isoformat(), "kind": kind}
         if tv.get("playlist"):
             windows = store.display_gate_inputs(tv_id)[0]
@@ -1049,11 +1050,13 @@ class ShowIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     screen: str | None = None      # a screen of the display's own plan
     inline: dict | None = None     # or {template, blocks, word}
+    card: str | None = Field(None, max_length=200)  # or one vault card, in the art area of the slot's screen (#353)
     hold: StrictInt | Literal["tonight"] | None = None  # minutes (1 to 1440), "tonight", or None: until the slot ends
 
 
 @app.post("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],
-          responses={409: {"description": "no plan, or switched off in this slot"}, 503: {"description": "the engine is off"}})
+          responses={404: {"description": "no such display, or a `card` that is not in the vault or is retired"},
+                      409: {"description": "no plan, or switched off in this slot"}, 503: {"description": "the engine is off"}})
 def show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
     try:
         return _show_now(tv_id, body, request)
@@ -1093,13 +1096,16 @@ def _hold_until(tv: dict, machine, hold) -> datetime:
 
 def _show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
     """Show now (#84): put a screen on the display in place of the plan's, until `hold` is over, and make one pass for
-    it at once (quiet hours do not hold it back). `screen` names a screen of the display's own plan, or `inline` gives
-    `{template, blocks, word}`, checked as a plan screen is. `hold` is 1 to 1440 minutes or `"tonight"` (the display's
+    it at once (quiet hours do not hold it back). `screen` names a screen of the display's own plan, `inline` gives
+    `{template, blocks, word}`, checked as a plan screen is, or `card` names one vault card (404 when it is not there),
+    shown in the art area of the slot's template framed as the card says (#353); exactly one of the three. `hold` is 1 to 1440 minutes or `"tonight"` (the display's
     quiet window or its next off slot, whichever comes first, else midnight); without it the screen stays until the
     slot now on ends. A new hold replaces the old one. 202 with `{queued, hold_until}`."""
-    if (body.screen is None) == (body.inline is None):
-        raise HTTPException(status_code=422, detail="give screen or inline, not both and not neither")
+    if sum(value is not None for value in (body.screen, body.inline, body.card)) != 1:
+        raise HTTPException(status_code=422, detail="give screen, inline or card, one of them")
     _live_display(tv_id)
+    if body.card is not None and not vault.exists(body.card):
+        raise HTTPException(status_code=404, detail="This picture is not in the vault")
     tv = next((row for row in store.tvs() if row["id"] == tv_id), None)
     if tv is None or not tv["playlist"]:
         raise HTTPException(status_code=409, detail="The display has no plan to show a screen in")
@@ -1112,6 +1118,8 @@ def _show_now(tv_id: int, body: ShowIn, request: Request) -> JSONResponse:
         if screen is None or screen.get("kind") != "screen":
             raise HTTPException(status_code=422, detail="No such screen in the display's plan")
         held = {"screen": body.screen}
+    elif body.card is not None:
+        held = {"card": body.card}
     else:
         try:
             with closing(store.connect()) as connection:

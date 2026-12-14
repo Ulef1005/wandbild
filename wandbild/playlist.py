@@ -197,7 +197,8 @@ HELD_KEYS = ("title", "sources", "picture", "html", "template", "blocks", "word"
 def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> tuple[dict, bool]:
     """The slot to show: the plan's `slot`, or, while the display's hold lasts, the held screen in its place (the slot's
     own name and start stay, so a picture and a check row are recorded as for any screen). The hold is the JSON in
-    `tv["hold"]`, one of `{"screen": <id of the display's plan>}`, `{"inline": {template, blocks, word}}` and
+    `tv["hold"]`, one of `{"screen": <id of the display's plan>}`, `{"inline": {template, blocks, word}}`,
+    `{"card": <vault card id>}` (the slot's own template with that card as the art, #353) and
     `{"upload": <sha256 of a stored picture>}`, and `tv["hold_until"]` its end (ISO-8601 with an offset).
     Returns `(slot, clear)`; `clear` is True when a hold is stored that no longer holds (ended, an off slot, a screen
     the plan no longer has, damaged text) and the caller should remove it. An off slot always wins."""
@@ -218,6 +219,14 @@ def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> t
             inline = held["inline"]
             shown = {"screen": "hold", "title": "Show now", "sources": [], "picture": None, "html": None,
                      "template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
+        elif "card" in held:  # Show it now (#353): one vault card in the art area of the slot's own screen
+            card = held["card"]
+            if not (isinstance(card, str) and card):
+                return slot, True
+            template = slot.get("template") or "art"  # a slot with no template screen shows the card on the art-only one
+            shown = {"screen": f"card-{re.sub('[^0-9A-Za-z-]', '_', card)[:30]}", "title": "Show now", "sources": [], "picture": None, "html": None,
+                     "template": template, "blocks": slot.get("blocks") if slot.get("template") else None,
+                     "word": slot.get("word") or "", "card": card}
         elif "upload" in held:
             sha = held["upload"]
             if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):
