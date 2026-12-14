@@ -9,6 +9,7 @@ import { Start } from './start.js';
 import { People } from './people.js';
 import { Tags } from './tags.js';
 import { Vault } from './vault.js';
+import { Review } from './review.js';
 import { Picture } from './picture.js';
 import { Settings } from './settings.js';
 import { loadMenu, visibleGroups, resolve, route } from './menu.js';
@@ -70,6 +71,7 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
   if (group.id === 'look' && page.id === 'templates') return html`<${Templates} token=${token} canEdit=${role === 'admin'} />`;
   const picture = String(hash || '').replace(/^#\/?/, '').split('/')[2];  // #/art/vault/<picture id>: one picture's page
   if (group.id === 'art' && page.id === 'vault' && picture) return html`<${Picture} token=${token} id=${(() => { try { return decodeURIComponent(picture); } catch (_) { return picture; } })()} canEdit=${role === 'admin'} />`;
+  if (group.id === 'art' && page.id === 'review') return html`<${Review} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'art' && page.id === 'vault') return html`<${Vault} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'art' && page.id === 'tags') return html`<${Tags} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'setup' && page.id === 'people') return html`<${People} token=${token} canEdit=${role === 'admin'} selfId=${personId} />`;

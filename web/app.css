@@ -38,3 +38,6 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
   .week b { white-space: nowrap; }
   .app-page .ad-main { padding: 0; }  /* the screens that bring their own .ad-main sit in the same padding */
 }
+
+/* A picture card's title links to its page (Vault, Art review) in the text colour. */
+.wb .card h3 a{color:inherit}
