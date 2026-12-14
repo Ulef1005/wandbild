@@ -4361,7 +4361,7 @@
               "items": {
                 "type": "string"
               },
-              "maxItems": 50,
+              "maxItems": 200,
               "title": "Words",
               "type": "array"
             }
@@ -4375,7 +4375,7 @@
               "items": {
                 "type": "string"
               },
-              "maxItems": 50,
+              "maxItems": 200,
               "title": "Never",
               "type": "array"
             }

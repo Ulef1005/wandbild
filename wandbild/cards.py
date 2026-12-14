@@ -36,7 +36,7 @@ def _summary(card_id: str, row: dict) -> dict:
     card = row["card"]
     return {"card_id": card_id, "title": str(card.get("title") or ""), "words": list(card.get("words") or []),
             "also": list(card.get("also") or []), "kind": card.get("kind") or None, "family": card.get("family"),
-            "places": card.get("places"), "private": bool(card.get("private")), "origin": row["origin"]}
+            "places": card.get("places"), "artist": str(card.get("artist") or ""), "private": bool(card.get("private")), "origin": row["origin"]}
 
 
 def listing(tag: str | None = None, kind: str | None = None, review: bool = False, path: Path | None = None) -> list[dict]:

@@ -59,12 +59,12 @@ const dayName = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', 
 const emptyForm = (kind, item = null) => {
   const when = (item && item.when) || {};
   const yearly = /^\d\d-\d\d$/.test(when.from || '') || /^\d\d-\d\d$/.test(when.to || '');
-  const date = text => yearly ? `${new Date().getFullYear()}-${text}` : (text || '');  // the date input holds a full date; "every year" keeps its month and day
-  return { kind, id: item ? item.id : null, name: item && kind === 'rule' ? item.name : '', day_type: when.day_type || '', slot: when.slot || '',
+  const date = text => text && yearly && /^\d\d-\d\d$/.test(text) ? `${new Date().getFullYear()}-${text}` : (text || '');  // the date input holds a full date; "every year" keeps its month and day
+  return { kind, id: item ? item.id : null, name: item ? item.name : '', day_type: when.day_type || '', slot: when.slot || '',
     from: date(when.from), to: date(when.to), yearly, season: when.season || '', words: item && item.words ? [...item.words] : [], never: item ? [...(item.never || [])] : [] };
 };
 const whenOf = form => {
-  const cut = text => form.yearly && text ? text.slice(5) : text;
+  const cut = text => form.yearly && text ? text.slice(5) : text;  // a full date keeps its month and day
   return { ...(form.day_type ? { day_type: form.day_type } : {}), ...(form.day_type && form.slot ? { slot: form.slot } : {}),
     ...(form.from ? { from: cut(form.from) } : {}), ...(form.to ? { to: cut(form.to) } : {}), ...(form.season ? { season: form.season } : {}) };
 };
@@ -85,7 +85,10 @@ export function Selection({ token, canEdit }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
+  const [stale, setStale] = useState(false);     // a read after a saved change failed: Try again reloads
   const newest = useRef(0);
+  const current = useRef('');                    // the display on screen: an answer for another one is dropped
+  current.current = display;
 
   const query = display ? `?display=${display}` : '';
   const editable = canEdit && (!display || (state && state.own));
@@ -104,9 +107,9 @@ export function Selection({ token, canEdit }) {
       if (mine !== newest.current) return null;
       setState(rules); setPins(listed.pins); setTopics(grouped.topics); setCheck(shown); setPictures(Array.isArray(found.pictures) ? found.pictures : []);
       setDisplays(Array.isArray(houses.displays) ? houses.displays : []);
-      setError('');
+      setError(''); setStale(false);
       const chosen = (houses.displays || []).find(item => String(item.id) === String(display)) || (houses.displays || [])[0];
-      if (chosen && chosen.plan) api(token, '/plans/' + encodeURIComponent(chosen.plan)).then(body => { if (mine === newest.current) setPlan(body); }, () => setPlan(null));
+      if (chosen && chosen.plan) api(token, '/plans/' + encodeURIComponent(chosen.plan)).then(body => { if (mine === newest.current) setPlan(body); }, () => { if (mine === newest.current) setPlan(null); });
       else setPlan(null);
       return rules;
     } catch (failure) { if (mine === newest.current) setError(say(failure)); return null; }
@@ -123,21 +126,31 @@ export function Selection({ token, canEdit }) {
     form.never.forEach(item => params.append('never', item));
     const timer = setTimeout(() => api(token, '/selection/matches?' + params).then(found => { if (live) setCount(found.pictures); }, () => { if (live) setCount(null); }), 150);
     return () => { live = false; clearTimeout(timer); };
-  }, [formTags, !!form]);
+  }, [formTags, form ? form.kind : '', form ? form.id : '']);
 
   // One write: the whole list goes back, in the order that holds; the server answers with the lists it kept.
   async function write(rules, never, after) {
     if (busy) return;
+    const shownFor = display;
     setBusy(true);
     try {
       const kept = await api(token, '/selection/rules' + query, { method: 'PUT', body: { rules, never } });
+      if (current.current !== shownFor) return;
+      newest.current += 1;  // a read that started before this write must not bring the old lists back
       setState(kept);
       if (after) after();
-      const shown = await api(token, '/selection/check?days=7' + (display ? `&display=${display}` : '')).catch(() => null);
-      if (shown) setCheck(shown);
       setError('');
-    } catch (failure) { setError(say(failure)); }
-    setBusy(false);
+      await refresh(shownFor);
+    } catch (failure) { if (current.current === shownFor) setError(say(failure)); }
+    finally { setBusy(false); }
+  }
+  // The reads after a saved change: the next 7 days and the pins. A failure says the change is saved and offers Try again.
+  async function refresh(shownFor) {
+    try {
+      const [listed, shown] = await Promise.all([api(token, '/pins'), api(token, '/selection/check?days=7' + (shownFor ? `&display=${shownFor}` : ''))]);
+      if (current.current !== shownFor) return;
+      setPins(listed.pins); setCheck(shown); setStale(false);
+    } catch (failure) { if (current.current === shownFor) { setStale(true); setError('Saved, but the page could not be refreshed. ' + say(failure)); } }
   }
   const strip = item => ({ id: item.id, name: item.name, on: item.on, when: item.when, ...(item.words ? { words: item.words } : {}), never: item.never });
   const moved = (index, by) => {
@@ -163,38 +176,40 @@ export function Selection({ token, canEdit }) {
       write(form.id ? state.rules.map(item => item.id === form.id ? rule : strip(item)) : [...rest(state.rules), rule], rest(state.never), close);
     } else {
       const label = `Never: ${form.never.map(name).join(', ')}`.slice(0, 80);
-      const exception = { ...(form.id ? { id: form.id } : {}), name: label || 'Never', when, never: form.never };
+      const kept = form.id && form.name && !form.name.startsWith('Never:') ? form.name : label;  // a name Ulf typed elsewhere stays
+      const exception = { ...(form.id ? { id: form.id } : {}), name: kept || 'Never', when, never: form.never };
       write(rest(state.rules), form.id ? state.never.map(item => item.id === form.id ? exception : strip(item)) : [...rest(state.never), exception], close);
     }
   }
 
   async function pin() {
     if (busy || !pinForm || !pinForm.card_id || !pinForm.from) return;
+    const shownFor = display;
     setBusy(true);
     try {
       await api(token, '/pins', { method: 'POST', body: { card_id: pinForm.card_id, from: pinForm.from, ...(pinForm.to ? { to: pinForm.to } : {}), ...(pinForm.slot ? { slot: pinForm.slot } : {}) } });
       setPinForm(null); setError('');
-      const [listed, shown] = await Promise.all([api(token, '/pins'), api(token, '/selection/check?days=7' + (display ? `&display=${display}` : ''))]);
-      setPins(listed.pins); setCheck(shown);
+      await refresh(shownFor);
     } catch (failure) { setError(say(failure)); }
-    setBusy(false);
+    finally { setBusy(false); }
   }
   async function unpin(id) {
     if (busy) return;
+    const shownFor = display;
     setBusy(true);
     try {
       await api(token, `/pins/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const [listed, shown] = await Promise.all([api(token, '/pins'), api(token, '/selection/check?days=7' + (display ? `&display=${display}` : ''))]);
-      setPins(listed.pins); setCheck(shown); setError('');
+      setError('');
+      await refresh(shownFor);
     } catch (failure) { setError(say(failure)); }
-    setBusy(false);
+    finally { setBusy(false); }
   }
 
   const slotsFor = type => { try { return plan && type ? slotsOf(plan, type).map(item => item.slot) : []; } catch (_) { return []; } };
   const allSlots = (() => { try { return plan ? [...new Set(typesOf(plan).flatMap(type => slotsOf(plan, type).map(item => item.slot)))] : []; } catch (_) { return []; } })();
 
   const head = html`<div class="ad-h"><h1>Art selection</h1>${editable && state && state.rules.length > 0 && !form && html`<button class="btn sm" disabled=${busy} onClick=${() => open('rule')}>Add a rule</button>`}</div>`;
-  const problem = error && html`<p class="error" role="alert">${error}${!state && html` <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>`}</p>`;
+  const problem = error && html`<p class="error" role="alert">${error}${(!state || stale) && html` <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>`}</p>`;
   if (!state) return html`<div class="wb"><div class="ad-main">${head}${problem}${!error && html`<p class="muted">Loading</p>`}</div></div>`;
 
   // The tags of one list of the form (`words` or `never`); an exception's `never` also holds picture ids, which the tag row leaves out.
@@ -215,7 +230,7 @@ export function Selection({ token, canEdit }) {
       <div><label class="f" for=${id + 'f'}>From</label><input type="date" id=${id + 'f'} value=${form.from} onInput=${event => patch({ from: event.target.value })} /></div>
       <div><label class="f" for=${id + 'u'}>To</label><input type="date" id=${id + 'u'} value=${form.to} onInput=${event => patch({ to: event.target.value })} /></div></div>
     <label class="chk" style="margin-top:var(--tw-s-1)"><input type="checkbox" checked=${form.yearly} onChange=${event => patch({ yearly: event.target.checked })} /> Every year</label>
-    <label class="f" for=${id + 'n'}>Season</label><select id=${id + 'n'} value=${form.season} onChange=${event => patch({ season: event.target.value })}><option value="">Any season</option>${SEASONS.map(([key, text]) => html`<option value=${key}>${text}</option>`)}</select>`;
+    <label class="f" for=${id + 'z'}>Season</label><select id=${id + 'z'} value=${form.season} onChange=${event => patch({ season: event.target.value })}><option value="">Any season</option>${SEASONS.map(([key, text]) => html`<option value=${key}>${text}</option>`)}</select>`;
 
   const picker = html`<${PicturePicker} token=${token} pictures=${pictures} label="Choose a picture" onPick=${card => { setAdding(null); if (!form.never.includes(card.card_id)) patch({ never: [...form.never, card.card_id] }); }} onCancel=${() => setAdding(null)} />`;
 
@@ -227,7 +242,7 @@ export function Selection({ token, canEdit }) {
     <h3 style="margin-top:var(--tw-s-4)">Never show pictures tagged</h3>${form && tagChooser('never')}
     <p class="muted" style="margin-top:var(--tw-s-1)">Main tags and other tags count.</p>
     ${incomplete ? html`<p class="muted" style="margin-top:var(--tw-s-3)" role="status">Give the rule a name and at least one tag, to show or never to show.</p>`
-      : count !== null && html`<p class="muted" style="margin-top:var(--tw-s-3)" role="status">${count === 1 ? '1 picture matches.' : `${count} pictures match.`}</p>`}
+      : count !== null && form && form.words.length > 0 && html`<p class="muted" style="margin-top:var(--tw-s-3)" role="status">${count === 1 ? '1 picture matches.' : `${count} pictures match.`}</p>`}
     ${error && html`<p class="error" role="alert">${error}</p>`}
     <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn pri" disabled=${busy} onClick=${save}>Save</button><button class="btn" onClick=${close}>Cancel</button></div></div>`;
 
@@ -267,7 +282,7 @@ export function Selection({ token, canEdit }) {
   };
 
   return html`<div class="wb"><div class="ad-main">${head}${!form && problem}
-    <div class="row"><label for="sd" class="muted">Display</label><select id="sd" style="width:auto" value=${display} onChange=${event => { setDisplay(event.target.value); setForm(null); setPinForm(null); }}>
+    <div class="row"><label for="sd" class="muted">Display</label><select id="sd" style="width:auto" value=${display} onChange=${event => { setDisplay(event.target.value); setState(null); setCheck(null); setPlan(null); setForm(null); setPinForm(null); setError(''); }}>
       <option value="">All displays (shared)</option>${displays.map(item => html`<option value=${item.id}>${item.name}</option>`)}</select>
       ${!display && html`<span class="muted">Shared by all displays. Choose Own in Art settings to change one.</span>`}</div>
     <div class="two" style="margin-top:var(--tw-s-4)"><section><h2 class="first">Rules</h2>
@@ -294,7 +309,7 @@ export function Selection({ token, canEdit }) {
           <label class="f" for="ps">Slot</label><select id="ps" value=${pinForm.slot} onChange=${event => setPinForm({ ...pinForm, slot: event.target.value })}><option value="">All day</option>${allSlots.map(slot => html`<option value=${slot}>${slot}</option>`)}</select>
           ${error && html`<p class="error" role="alert">${error}</p>`}
           <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${pin}>Pin it</button><button class="btn" onClick=${() => { setPinForm(null); setError(''); }}>Cancel</button></div></div>`
-        : canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => { setPinForm({ card_id: '', from: new Date().toISOString().slice(0, 10), to: '', slot: '' }); setForm(null); setError(''); }}>Pin a picture</button>${pins.length === 0 && html`<span class="muted">No pins</span>`}</div>`}</section></div></div></div>`;
+        : canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => { setPinForm({ card_id: '', from: new Date().toLocaleDateString('sv-SE'), to: '', slot: '' }); setForm(null); setError(''); }}>Pin a picture</button>${pins.length === 0 && html`<span class="muted">No pins</span>`}</div>`}</section></div></div></div>`;
 }
 
 // Choose a picture (frame 97): a search over title, artist and tags, the hits as a radio list.

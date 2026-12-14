@@ -330,3 +330,28 @@ def test_the_page_says_so_when_the_server_cannot_be_reached(browser, server):
     page.wait_for_selector("p.error")
     assert "Cannot reach the server" in page.inner_text("p.error") and page.locator("button:text-is('Try again')").count() == 1
     page.close()
+
+
+def test_an_open_ended_yearly_rule_opens_with_its_one_date_and_saves_again(show):
+    page, api = show(rules=[rule("r1", "From Advent", ["snow"], when={"from": "12-01"})], never=[])
+    assert "When: From 1 Dec" in page.inner_text("body")
+    page.click("button[aria-label='Edit From Advent']")
+    assert page.input_value("#rf") != "" and page.input_value("#ru") == ""
+    page.click("button:text-is('Save')")
+    page.wait_for_function("document.querySelector('h3')?.textContent === 'From Advent'")
+    assert puts(api)[-1]["rules"][0]["when"] == {"from": "12-01"}
+
+
+def test_the_season_label_belongs_to_the_season_list(show):
+    page, _ = show()
+    page.click("button:text-is('Add a rule')")
+    page.click("label:text-is('Season')")
+    assert page.evaluate("document.activeElement.tagName") == "SELECT"
+
+
+def test_switching_the_display_drops_the_old_lists_until_the_new_ones_arrive(show):
+    page, api = show()
+    page.select_option("#sd", "1")
+    page.wait_for_selector("ol.rules")
+    rules_reads = [tail for method, tail, _ in api.seen if method == "GET" and tail.startswith("/selection/rules")]
+    assert rules_reads[-1] == "/selection/rules?display=1"
