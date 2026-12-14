@@ -249,3 +249,27 @@ def test_a_pinned_card_that_cannot_be_read_leaves_the_rules(tmp_path, monkeypatc
         monkeypatch.setattr(vault, "card", broken)
         monkeypatch.setattr(vault, "pick", Spy({one: "rule"}))
         assert composer(tmp_path)._chosen("sun", WINTER, "s", ("Evening", "Free day", None))["card_id"] == "rule"
+
+
+MATCHES = "/api/v1/selection/matches"
+
+
+def test_matches_counts_the_pictures_a_rule_would_pick_from():
+    """#291: the edit panel's "N pictures match"."""
+    with TestClient(app) as client:
+        one, two, three, _ = tags()
+        card("a", [one])
+        card("b", [one, two])
+        card("c", [two])
+        card("d", [three], family="ask")
+        card("e", [one], places="w")
+        ask = lambda **params: client.get(MATCHES, headers=ADMIN, params=params).json()["pictures"]
+        assert ask() == 3  # no tag: every picture that is Family friendly and fits counts
+        assert ask(words=[one]) == 2
+        assert ask(words=[one, two]) == 3
+        assert ask(words=[one], never=[two]) == 1
+        assert ask(never=["a"]) == 2  # a card id holds back that card
+        assert ask(words=["nosuchtag"]) == 0
+        assert client.get(MATCHES).status_code in (401, 403)
+        family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
+        assert client.get(MATCHES, headers=family).status_code == 200

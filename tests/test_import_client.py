@@ -27,7 +27,7 @@ def test_the_page_keeps_no_token_and_calls_only_its_routes():
 
 def test_the_shell_routes_and_caches_it():
     app = (ROOT / "web/app.js").read_text()
-    assert "from './import.js'" in app and "{ import: Import }" in app and "'/import.js'" in (ROOT / "web/sw.js").read_text()
+    assert "from './import.js'" in app and "import: Import" in app and "'/import.js'" in (ROOT / "web/sw.js").read_text()
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):

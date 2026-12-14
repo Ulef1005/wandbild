@@ -8,6 +8,7 @@ import { Templates } from './templates.js';
 import { Start } from './start.js';
 import { People } from './people.js';
 import { Tags } from './tags.js';
+import { Selection } from './selection.js';
 import { Vault } from './vault.js';
 import { Review } from './review.js';
 import { Import } from './import.js';
@@ -54,7 +55,7 @@ function Menu({ groups, hash, name, role, onSignOut }) {
     aria-current=${item === page ? 'page' : undefined}>${item.label}</a>`)}</nav></div>`;
 }
 
-const ART_SCREENS = { import: Import };  // keyed so the precache check does not read the page id as an import statement
+const ART_SCREENS = { import: Import, selection: Selection };  // keyed so the precache check does not read the page id as an import statement
 
 // A page with no screen yet shows a placeholder; Preview and Settings are the screens that exist.
 function Page({ groups, hash, token, name, role, personId, version, theme, chooseTheme, retry }) {

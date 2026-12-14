@@ -1855,6 +1855,21 @@ def put_selection_rules(body: SelectionRules, display: int | None = Query(defaul
     return JSONResponse(_selection(artrules.put, body.rules, body.never, display), headers=NO_STORE)
 
 
+@app.get("/api/v1/selection/matches", dependencies=[Depends(require_role("admin", "family"))])
+def get_selection_matches(words: list[str] = Query(default=[], max_length=50), never: list[str] = Query(default=[], max_length=50)) -> JSONResponse:
+    """How many pictures a rule with these tags would pick from (#291, the edit panel's "N pictures match"): `{pictures}`.
+    `words` are the tags to show (main tags; none: every picture counts), `never` the tags or card ids that are held back
+    (main and other tags). Pictures that are not retired, are Family friendly and fit the whole screen count; it is the
+    count `GET /selection/check` makes for a rule, without its dates. Nothing is stored."""
+    try:
+        rows = store.vault_cards()
+    except (sqlite3.Error, OSError) as error:
+        log.warning("selection matches: the vault could not be read: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="The pictures could not be read") from None
+    wanted = list(words) or sorted({word for row in rows.values() for word in (row["card"].get("words") or []) if isinstance(word, str)})
+    return JSONResponse({"pictures": len(vault.fitting_cards(wanted, "f", rows, list(never)))}, headers=NO_STORE)
+
+
 @app.get("/api/v1/selection/check", dependencies=[Depends(require_role("admin", "family"))])
 def get_selection_check(days: int = Query(default=7, ge=1, le=14), display: int | None = Query(default=None, ge=1, le=2**31),
                         start: date_type | None = None) -> JSONResponse:

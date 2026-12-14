@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art selection page (#291, slice 4 of #22): rules with Up and Down, the rule and exception forms, pins and the next 7 days; `GET /api/v1/selection/matches` counts the pictures a rule would pick from.
 - Slot plan: a template slot has a Picture tag list (the house's tags by topic) that sets the screen's `word`; a plan write whose template screen names a tag that is not there is 422 (#385, frame 13).
 - Tags: a tag that a rule or exception in Art selection uses is no longer offered for removal and ends in an error; the screen says it cannot be removed yet and offers Merge into, Open Art selection and Keep it (#384, frame 99).
 - Art settings routes (#296, slice 2 of #23): `GET`/`PUT /api/v1/art-settings` and `/api/v1/displays/{id}/art-settings`; `null` gives a display the house's again.
