@@ -274,3 +274,5 @@ table.sp.eq{table-layout:fixed}
 /* a choice whose words need two lines on a phone grows instead of cutting them off */
 .wb .range button{height:auto;min-height:var(--tw-hit);line-height:var(--tw-lh-small)}
 .cell+.cell{margin-top:var(--tw-s-4)}
+/* #301: source, licence and credit of a picture from an art source, read only in the card form */
+.meta.credit{margin-top:var(--tw-s-4);gap:0 var(--tw-s-4);align-items:center}.meta.credit dd{min-height:var(--tw-hit);display:flex;align-items:center}.meta.credit .link{display:inline-flex;align-items:center;color:inherit}

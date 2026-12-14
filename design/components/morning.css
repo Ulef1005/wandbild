@@ -8,6 +8,8 @@
 .sm-frame .in{position:absolute;inset:0;overflow:hidden}.sm-frame img{position:absolute;max-width:none}
 .sm-frame .in::after{content:"";position:absolute;inset:0;box-shadow:inset 8px 12px 22px rgba(0,0,0,.55),inset -2px -2px 6px rgba(0,0,0,.18)}
 .sm-sign{background:#fbfaf6;border:1px solid #d8d4ca;box-shadow:0 2px 3px rgba(0,0,0,.10);font-size:22px;line-height:28px;padding:10px 16px;color:#222}.sm-sign p{margin:0}.sm-sign b{font-weight:800}
+/* #301: the credit of a picture from an art source, the last line of the sign */
+.sm-sign:has(.cr){max-width:calc(100% - 100px);box-sizing:border-box}.sm-sign .cr{color:#555}
 .sm-info{position:absolute;left:1280px;top:0;width:640px;height:1080px;padding:48px 52px 40px 44px;box-sizing:border-box;border-left:3px solid #000;display:flex;flex-direction:column;gap:22px;font-size:36px;line-height:44px}
 .sm-info h1{margin:0;font-size:60px;line-height:62px;font-weight:800}.sm-info h1 span{display:block;font-size:36px;line-height:44px;font-weight:600}
 .sm-info .wx{font-weight:800;margin:0}

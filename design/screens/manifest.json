@@ -1826,6 +1826,23 @@
       ],
       "approved": "2026-12-14",
       "built": false
+    },
+    {
+      "id": "AD97",
+      "folder": "110-admin-picture-credit",
+      "screen": "Admin app: Picture",
+      "state": "a picture from Wikimedia Commons: source, licence and credit are read only",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
     }
   ]
 }
