@@ -167,6 +167,8 @@ def fixed(key: str, now: datetime, path: Path | None = None, started: datetime |
     checked = _at(status["checked_at"])
     if started is not None and (checked is None or checked < started):
         return False
+    if status["result"] == "skipped" and store.is_quiet(status["reason"]):
+        return False  # nothing was read while the quiet hours held the slot back: that proves nothing (#265)
     return status["result"] in ("ok", "skipped")
 
 
