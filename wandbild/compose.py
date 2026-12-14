@@ -168,7 +168,10 @@ class Composer:
         """The art settings that hold for a display (its own, else the house's, else the defaults, #23). Trouble reading
         them leaves the defaults, the look the screens always had."""
         try:
-            return artsettings.get(display_id, self.path)["settings"]
+            try:
+                return artsettings.get(display_id, self.path)["settings"]
+            except artsettings.NoDisplay:  # a display retired since the plan was read: the house's settings hold
+                return artsettings.get(None, self.path)["settings"]
         except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, AttributeError, artsettings.NoDisplay, artsettings.Damaged) as error:
             log.warning("art settings not read, the defaults hold: %s: %s", type(error).__name__, error)
             return artsettings.defaults()

@@ -106,3 +106,8 @@ def test_settings_that_cannot_be_read_leave_the_defaults(tmp_path, monkeypatch):
         raise OSError("gone")
     monkeypatch.setattr(artsettings, "get", broken)
     assert "wall-day" in classes(page(tmp_path, "1"))
+
+
+def test_a_display_that_is_gone_uses_the_houses_settings(tmp_path):
+    artsettings.put({"wall": "white"})
+    assert "wall-white" in classes(page(tmp_path, display_id=9999))
