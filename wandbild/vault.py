@@ -271,23 +271,33 @@ def vault_folder() -> Path:
     return Path(os.environ.get("APP_VAULT") or "~/wandbild-vault").expanduser()
 
 
+def fitting_cards(words: list[str], place: str, rows: dict, never: list[str] = (), day: date | None = None) -> dict:
+    """The stored rows `pick` may choose from: not retired, in the shape check_card wants, `family` ok, one of `words`
+    in `words` (not `also`) and the place in `places`. `never` is a list of tag names or card ids that hold for `day`
+    (the caller has already applied the rules' own dates): a card with such a tag or id is dropped. `day` is the
+    day those entries were chosen for; it changes nothing here."""
+    wanted, kept_out = set(words), {str(item) for item in never or ()}
+    return {card_id: row for card_id, row in rows.items()
+            if not row["retired_at"] and _whole(row["card"]) and row["card"]["family"] == "ok"
+            and wanted & set(row["card"]["words"]) and place in set(row["card"]["places"])
+            and str(card_id) not in kept_out and not kept_out & set(row["card"]["words"])}
+
+
 def pick(word: str, place: str, block: str, day: date, *, remember: bool = True, folder: Path | None = None,
-         path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset()) -> dict | None:
+         path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset(), never: list[str] = ()) -> dict | None:
     """The picture for a block: an ok card, not retired, with the word in `words` (not `also`: those words are visible
     but not the subject, as the poster-cards instruction says) and the place in `places`. A block
     keeps its card for that word all day; on a new day it gets the fitting card shown longest ago (never shown first,
     ties by id). A card in `avoid` (already on the same screen) comes last, so two blocks show one card only when
     nothing else fits. None: no picture fits, and the block shows the word. remember=False (the preview) writes
-    nothing."""
+    nothing. `never`: see `fitting_cards`."""
     if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
         raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
     folder = Path(folder) if folder else vault_folder()
     with _shown_lock:
         shown = _shown()
         rows = store.vault_cards(path)
-        fitting = {card_id: row for card_id, row in rows.items()
-                   if not row["retired_at"] and _whole(row["card"]) and row["card"]["family"] == "ok"
-                   and word in row["card"]["words"] and place in set(row["card"]["places"])}
+        fitting = fitting_cards([word], place, rows, never, day)
         today = day.isoformat()
         kept = shown["blocks"].get(block)
         order = sorted(fitting, key=lambda card_id: (shown["cards"].get(card_id, ""), card_id))
