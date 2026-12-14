@@ -119,6 +119,7 @@ def show(browser, server):
             render(html`<${Picture} token="tok" id="a" canEdit=${canEdit} />`, document.getElementById('root'));
         }""", can_edit)
         page.wait_for_selector("h1")
+        page.wait_for_function("() => !document.body.innerText.includes('Loading')")
         return page, api
     yield make
     for page in pages:
