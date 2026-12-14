@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Vault cards, slice 1 (#269): a card may carry `kind` (poster, artwork, drawing or photo); `cards.listing` filters by tag, kind and Check first, `cards.counts` gives each tag's count with `few` under 5, and `cards.edit` changes several cards at once (tags, kind, family) all-or-nothing and stamps `edited_at`. No route or screen yet.
 - Art settings, slice 1 (#295): `artsettings.check` makes one settings object whole (wall, frame, frame colour, shadow box, Art 100 % choice, a museum-label switch per kind) and refuses wood, carved and textures until their packs exist; the defaults are today's look. Nothing stores or applies it yet.
 - The TV's timetable cards use the colour stored on the child in People (#333): the design's person token for one of the eleven colours, the hex itself for another, and today's two-colour alternation for a child with none.
 - Art rules, slice 1 (#287): a pure resolver `selection.resolve` turns a day, slot and day type into the words of the first rule that is on and matches (date range, day type, slot, season), and `vault.fitting_cards` is pulled out of `pick` with a `never` list of tags or card ids. Nothing reads rules yet; `pick` is unchanged without them.

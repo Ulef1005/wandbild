@@ -104,6 +104,7 @@ Writer: the vault import (`python -m wandbild.vault import [folder]`). Every car
 - `retired_at`: TEXT; when the card was marked retired or left the vault. Set once, never cleared.
 - `origin`: TEXT NOT NULL DEFAULT `folder`, `folder` or `app` (migration 8); `app` cards were made in the admin app.
 - `edited_at`: TEXT (migration 8); when the app last changed the card. The folder import leaves a card with `origin = 'app'` or an `edited_at` as it is (it is counted in `kept`, never retired or brought back by the file).
+- A stored card may carry `kind` (#20): `poster`, `artwork`, `drawing` or `photo`; it is optional. `cards.edit` is the one writer of tags, `kind` and `family` for the app (it sets `edited_at`); `cards.listing` and `cards.counts` read.
 
 ### topics and tags (migration 8)
 
