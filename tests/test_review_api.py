@@ -106,3 +106,12 @@ def test_check_card_takes_review_and_drawn_by_and_nothing_else_odd():
     for extra in ({"review": "maybe"}, {"drawn_by": 0}, {"drawn_by": "a"}, {"drawn_by": True}):
         with pytest.raises(ValueError):
             vault.check_card({**base, **extra}, {"rain"})
+
+
+def test_keep_on_a_card_that_already_reads_done_changes_nothing(client):
+    assert decide(client, {"ids": ["d1"], "decision": "keep"}).json() == {"changed": []}
+
+
+def test_a_huge_person_id_is_422_not_500(client):
+    assert decide(client, {"ids": ["n1"], "decision": "keep", "drawn_by": 10**20}).status_code == 422
+    assert decide(client, {"ids": ["n1"], "decision": "keep", "family": ""}).status_code == 422

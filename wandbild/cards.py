@@ -94,7 +94,7 @@ def decide(ids: list, decision: str, connection: sqlite3.Connection, family: str
         raise CardsError("family is chosen with keep only")
     changes: dict = {"review": {"keep": "done", "refuse": "refused", "bring_back": "needs"}[decision]}
     if decision == "keep":
-        changes["family"] = family or "ok"
+        changes["family"] = "ok" if family is None else family
     elif decision == "refuse":
         changes["family"] = "no"
     if drawn_by is not ...:
@@ -273,10 +273,9 @@ def edit(ids: list, changes: dict, connection: sqlite3.Connection, now: datetime
         raise CardsError(f"family is one of {', '.join(FAMILY)}")
     if "review" in changes and changes["review"] not in vault.REVIEW:
         raise CardsError(f"review is one of {', '.join(vault.REVIEW)}")
-    if changes.get("drawn_by") is not None:
-        who = changes["drawn_by"]
-        if isinstance(who, bool) or not isinstance(who, int) or not connection.execute("SELECT 1 FROM people WHERE id = ?", (who,)).fetchone():
-            raise CardsError("drawn_by is the id of a person in the household")
+    who = changes.get("drawn_by")
+    if who is not None and (isinstance(who, bool) or not isinstance(who, int) or not 0 < who < 2**62):
+        raise CardsError("drawn_by is the id of a person in the household")
     if now is not None and now.tzinfo is None:
         raise CardsError("now must carry its offset")
     stamp = (now or datetime.now().astimezone()).isoformat()
@@ -286,6 +285,8 @@ def edit(ids: list, changes: dict, connection: sqlite3.Connection, now: datetime
     try:
         if own:
             connection.execute("BEGIN IMMEDIATE")  # the reads and writes below are one step: no other writer in between
+        if who is not None and not connection.execute("SELECT 1 FROM people WHERE id = ?", (who,)).fetchone():
+            raise CardsError("drawn_by is the id of a person in the household")  # checked inside the transaction
         return _write(connection, wanted, changes, add, remove, stamp)
     except sqlite3.OperationalError as error:
         if own and connection.in_transaction:
@@ -317,6 +318,8 @@ def _write(connection: sqlite3.Connection, wanted: list[str], changes: dict, add
         edited = {**card, "words": words, "also": also}
         for field in ("kind", "family", "review", "drawn_by"):
             if field in changes:
+                if field == "review" and changes[field] == "done" and "review" not in card:
+                    continue  # a card with no review already reads done: keep leaves a folder card as the folder's
                 edited[field] = changes[field]
         for field in ("kind", "drawn_by"):
             if edited.get(field) is None:

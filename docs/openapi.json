@@ -634,6 +634,8 @@
           "drawn_by": {
             "anyOf": [
               {
+                "maximum": 4.611686018427388e+18,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {

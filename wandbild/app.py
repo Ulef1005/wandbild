@@ -502,7 +502,7 @@ class ReviewDecision(BaseModel):
     ids: list[str | int] = Field(min_length=1, max_length=500)
     decision: str
     family: str | None = None
-    drawn_by: int | None = None
+    drawn_by: StrictInt | None = Field(None, ge=1, le=2**62)
 
 
 def _cards(call, *args, **kwargs):
