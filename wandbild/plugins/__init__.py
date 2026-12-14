@@ -44,8 +44,13 @@ class Plugin:
     folder: Path
 
     @property
+    def art(self) -> bool:
+        """An art source (role "art"): searched and read on demand, never fetched on an interval (#85)."""
+        return self.manifest.role == "art"
+
+    @property
     def interval(self) -> timedelta:
-        return timedelta(seconds=self.manifest.interval)
+        return timedelta(seconds=self.manifest.interval or 0)
 
     @property
     def timeout(self) -> float:
@@ -87,7 +92,10 @@ def load(folder: Path, package: str = __name__) -> Plugin:
     if not isinstance(json.loads(sample.read_text(encoding="utf-8")), dict):
         raise ValueError(f"{folder}: {checked.sample} is not an object")
     module = importlib.import_module(f"{package}.{folder.name}")
-    if not callable(getattr(module, "fetch", None)):
+    if checked.role == "art":
+        if not all(callable(getattr(module, name, None)) for name in ("search", "item")):
+            raise ValueError(f"{folder}: an art source needs search(settings, query) and item(settings, id)")
+    elif not callable(getattr(module, "fetch", None)):
         raise ValueError(f"{folder}: no fetch(settings, now)")
     return Plugin(folder.name, module, checked, Path(module.__file__).parent)
 
@@ -126,7 +134,7 @@ class _State:
 
 class Runner:
     def __init__(self, plugins: list[Plugin], *, path: Path | None = None, clock=None):
-        self.plugins = {plugin.name: plugin for plugin in plugins}
+        self.plugins = {plugin.name: plugin for plugin in plugins if not plugin.art}  # art sources are never fetched
         self.path = path
         self.clock = clock or (lambda: datetime.now().astimezone())
         self._state = {name: _State() for name in self.plugins}
@@ -272,3 +280,8 @@ def _failing(data, now: datetime, old_after: timedelta) -> list[dict]:
         found.append({"name": name, "fetched_at": fetched.isoformat() if fetched else None, "error": error,
                       "old": fetched is None or now - fetched > old_after})
     return found
+
+
+def art_sources(found: list[Plugin] | None = None) -> dict[str, Plugin]:
+    """The art sources (role "art") by name: what the pictures can be searched and imported from (#85)."""
+    return {plugin.name: plugin for plugin in (discover() if found is None else found) if plugin.art}

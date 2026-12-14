@@ -36,3 +36,8 @@ A plug-in brings one data source to Wandbild: a folder with a manifest (`plugin.
 A setting's value comes from the environment variable `APP_<ID>_<KEY>` in capitals, for example `APP_WEATHER_CITY`; unset, the default applies. Tests never see the host's values: `tests/conftest.py` clears every plug-in setting's variable before each test. Set one in a test with `monkeypatch.setenv`.
 
 The hallway plug-in, `wandbild/plugins/hallway/`, is a short real example. A plug-in shows on the TV only through a block; until blocks for plug-ins come, the preview route is where its data is checked.
+
+## A source of pictures
+
+A plug-in that finds pictures to import instead of data to show sets `"role": "art"` in `plugin.json`. It has no `fetch`, `interval` or `sizes` (the runner never calls it); it exports `search(settings, query)`, which lists pictures, and `item(settings, id)`, which returns one picture with its bytes. Each picture carries its `licence` (`code`, `name`, `url`), its `author`, a `credit` line and its `source` (`site`, `id`, `url`). Refuse a picture whose licence or author is missing rather than guessing. Its `sample.json` is `{"results": [...]}`, invented pictures of the shape `search` returns. `wandbild/plugins/commons/` is the example: one request at a time, a User-Agent that names the repository, and only the hosts its manifest lists.
+
