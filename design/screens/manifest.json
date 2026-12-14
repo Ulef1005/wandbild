@@ -556,6 +556,39 @@
       "built": false
     },
     {
+      "id": "AD65",
+      "folder": "78-admin-phone-account",
+      "screen": "Admin app: header on the phone",
+      "state": "installed app with its safe area, account panel open",
+      "surface": "web",
+      "sizes": [
+        390
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD66",
+      "folder": "79-admin-server-error",
+      "screen": "Admin app: server error",
+      "state": "the server answers with an error: one line under the menu",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD23",
       "folder": "35-admin-slot-plan-shared",
       "screen": "Admin app: Slot plan",

@@ -185,3 +185,30 @@ tr.gone td{color:var(--tw-text-muted)}
 .pv{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--tw-s-3);padding:var(--tw-s-3);background:var(--tw-surface);border:1px solid var(--tw-divider)}
 @media(min-width:900px){.pv{grid-template-columns:320px minmax(0,1fr)}}
 .pv h3{margin:0 0 var(--tw-s-1);font-size:var(--tw-fs-h3,1.125rem)}.pv p{margin:0 0 var(--tw-s-1)}.pv.off{border-style:dashed}
+
+/* CO28 on a phone (#323): one row with the mark, the five sections and the account box; the pages below, always one row. The header carries
+   the class slim once it has the mark and the account box. --ad-safe stands in for the installed app's safe area in a frame. */
+.ad-mark,.wb .ad-me,.ad-mepanel{display:none}
+.ad-mark .on-dark{display:none}
+@media (max-width:999px){
+  .ad-top.slim{position:relative;grid-template-columns:auto 1fr auto;gap:0 var(--tw-s-1);padding:var(--ad-safe,env(safe-area-inset-top,0px)) var(--tw-s-3) 0 var(--tw-gutter)}
+  .slim .ad-logo,.wb .slim .ad-acct{display:none}
+  .slim .ad-mark{display:flex}.ad-mark img{height:28px;width:auto}
+  .slim .ad-groups{grid-column:2;grid-row:auto;max-width:440px;width:100%;flex-wrap:nowrap;gap:0;justify-content:space-around}
+  .wb .slim .ad-groups :is(button,.ad-link){min-height:48px;padding:3px var(--tw-s-1) 0;border-bottom-width:3px}
+  .wb .slim .ad-me{display:flex;align-items:center;justify-content:center;width:var(--tw-hit);height:48px}
+  .ad-me span{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:2px solid var(--tw-accent);font-size:var(--tw-fs-small);line-height:1;font-weight:800}
+  .wb .ad-me[aria-expanded=true] span{background:var(--tw-accent);color:var(--tw-on-accent)}
+  .slim .ad-mepanel{display:flex;flex-direction:column;position:absolute;z-index:1;top:100%;right:var(--tw-s-3);width:220px;padding:var(--tw-s-4);background:var(--tw-surface);border:2px solid var(--tw-accent)}
+  .ad-mepanel b{overflow-wrap:anywhere}.ad-mepanel .btn{margin-top:var(--tw-s-3);justify-content:center;text-align:center}
+  .slim + .ad-sub{flex-wrap:nowrap;gap:0;padding:0 var(--tw-s-3);overflow-x:auto}
+  .wb .slim + .ad-sub :is(button,.ad-link){flex:none;padding:3px var(--tw-s-2) 0}
+}
+@media (max-width:374px){
+  .ad-top.slim{padding-left:var(--tw-s-3);padding-right:var(--tw-s-1)}
+  .wb .slim .ad-groups :is(button,.ad-link){font-size:var(--tw-fs-small)}
+  .slim + .ad-sub{padding:0 var(--tw-s-2);justify-content:space-between}
+  .wb .slim + .ad-sub :is(button,.ad-link){padding:3px var(--tw-s-1) 0}
+}
+@media (prefers-color-scheme: dark){html:not(.tw-light) .ad-mark .on-light{display:none}html:not(.tw-light) .ad-mark .on-dark{display:block}}
+.tw-dark .ad-mark .on-light{display:none}.tw-dark .ad-mark .on-dark{display:block}
