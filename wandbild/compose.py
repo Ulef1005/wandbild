@@ -22,7 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
-from . import artselect, blocks, framing, people, playlist, store, templates, vault
+from . import artselect, artsettings, blocks, framing, people, playlist, store, templates, vault
 
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,6 +54,8 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     "line-height:28px;padding:10px 16px;color:#222;max-width:calc(100% - 100px);max-height:112px;overflow:hidden}.tpl .sign p{margin:0}"
     ".tpl .sign b{font-weight:800}</style>")
 MAT = ("--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)")
+WALL_PAINT = {"white": "#FFFFFF", "warm-grey": "#E4E0DA"}  # the art-settings walls of design/components/components.css
+LABEL_KIND = {"poster": "posters", "artwork": "artworks", "drawing": "drawings", "photo": "photos"}  # a card's kind -> the label switch
 GAP, CONTENT_W, CONTENT_H = 36, 1848, 1008  # the wall's gap and the room inside its padding (design/components/blocks.css)
 BLOCK_W, WIDE_W, BLOCK_H = 592, 1220, 486  # a block's own size there: the blocks are drawn at it and never reflow
 
@@ -129,8 +131,9 @@ class Composer:
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
         cache: dict[str, blocks.Part] = {}
         colours = child_colours(self.path) if any(entry['block'] == 'timetable' for column in columns for entry in column) else {}
-        framed = share != "1"
-        art = self._template_art(template, word, day, key, framed, card, (slot, day_type, display_id))
+        look = self._settings(display_id)
+        framed = share != "1" or look["art_full"] == "white-wall"  # Art 100 %: the approved look, or framed on the white wall
+        art = self._template_art(template, word, day, key, framed, card, (slot, day_type, display_id), look)
         data = ""
         if columns:
             parts = []
@@ -145,14 +148,38 @@ class Composer:
                                                   f"{key}/{number}.{index}", self._art(day), colours))
                 parts.append(f'<div class="col" style="width:{widths[number - 1]}px">{"".join(sections)}</div>')
             data = f'<div class="data"><div class="cols" style="zoom:{zoom:.4f}">{"".join(parts)}</div></div>'
-        classes = ["wall", f"wall-{template.get('wall', 'day')}", "tpl", f"art-{share.replace('/', '-')}"]
+        wall = look["wall"] if look["wall"] in WALL_PAINT else template.get("wall", "day")  # "slot": the template's own wall
+        classes = ["wall", f"wall-{wall}", "tpl", f"art-{share.replace('/', '-')}"]
         classes.append("art-all" if share == "1" else f"side-{template['side']}")
         if framed:
             classes.append("framed")
         classes.append(f"cols-{len(columns)}")
+        extra = ""  # only a non-default setting adds CSS: the defaults write the page they always did
+        if look["wall"] == "warm-grey" and framed:
+            extra += f".tpl.framed.wall-warm-grey{{--w:{WALL_PAINT['warm-grey']}}}"
+        if not look["shadow_box"]:
+            extra += ".tpl .hang::after{display:none}"  # the picture is not set back
+        extra = f"<style>{extra}</style>" if extra else ""
         return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
-                f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}</head><body class="wb">'
+                f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}{extra}</head><body class="wb">'
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
+
+    def _settings(self, display_id: int | None) -> dict:
+        """The art settings that hold for a display (its own, else the house's, else the defaults, #23). Trouble reading
+        them leaves the defaults, the look the screens always had."""
+        try:
+            return artsettings.get(display_id, self.path)["settings"]
+        except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, AttributeError, artsettings.NoDisplay, artsettings.Damaged) as error:
+            log.warning("art settings not read, the defaults hold: %s: %s", type(error).__name__, error)
+            return artsettings.defaults()
+
+    @staticmethod
+    def _frame(look: dict) -> str:
+        """The frame's colours: the approved mat, or one colour with its dark and light edge mixed from it."""
+        colour = look["frame_colour"]
+        if colour == "mat" or not artsettings.HEX.fullmatch(str(colour)):
+            return MAT
+        return f"--fc:{colour};--dk:color-mix(in oklch,{colour},#000 22%);--lt:color-mix(in oklch,{colour},#fff 55%)"
 
     def _chosen(self, word: str, day: date, key: str, where: tuple) -> dict | None:
         """The art by the art selection (#22): a pin for the day, else the first matching rule's words in turn, else the
@@ -183,7 +210,9 @@ class Composer:
         return None
 
     def _template_art(self, template: dict, word: str, day: date, key: str, framed: bool = False, card: str | None = None,
-                      where: tuple = (None, None, None)) -> str:
+                      where: tuple = (None, None, None), look: dict | None = None) -> str:
+        look = look or artsettings.defaults()
+        mat = self._frame(look)
         if card:  # Show it now: the named card, not the word's pick (a card that cannot be shown fails the page, the hold is dropped)
             found = vault.card(card, folder=self.folder, path=self.path)
             if found is None:
@@ -195,16 +224,17 @@ class Composer:
             log.warning("screen %s, template %s: no vault picture for %r, the art area stays empty", key,
                         json.dumps(template, sort_keys=True), word)
             if framed:
-                return f'<div class="art"><div class="hang empty" style="{MAT}"><div class="nopic">Kein Bild</div></div></div>'
+                return f'<div class="art"><div class="hang empty" style="{mat}"><div class="nopic">Kein Bild</div></div></div>'
             return '<div class="art"><div class="nopic">Kein Bild</div></div>'
-        look = framing.art_style(found, framed) if found.get("framing") else None  # a card's own framing wins (#346)
-        style = f' style="{look["img"]}"' if look else ""
+        framed_look = framing.art_style(found, framed) if found.get("framing") else None  # a card's own framing wins (#346)
+        style = f' style="{framed_look["img"]}"' if framed_look else ""
         image = f'<img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}"{style}>'
-        wrap = f' style="{look["art"]}"' if look else ""
+        wrap = f' style="{framed_look["art"]}"' if framed_look else ""
         if not framed:
             return f'<div class="art"{wrap}>{image}</div>'
-        hang = f"{MAT};{look['hang']}" if look else MAT
-        return f'<div class="art"{wrap}><div class="hang" style="{hang}">{image}</div>{self._sign(found)}</div>'
+        hang = f"{mat};{framed_look['hang']}" if framed_look else mat
+        label = look["label"].get(LABEL_KIND.get(found.get("kind"), "artworks"), True)  # one switch per kind of picture
+        return f'<div class="art"{wrap}><div class="hang" style="{hang}">{image}</div>{self._sign(found) if label else ""}</div>'
 
     @staticmethod
     def _sign(found: dict) -> str:
