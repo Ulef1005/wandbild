@@ -21,7 +21,7 @@ JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
 
 def test_the_page_keeps_no_token_and_calls_only_its_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE
-    assert set(re.findall(r"api\(token, [`']/([a-z]+)", PAGE)) == {"imports", "connections"}
+    assert set(re.findall(r"api\(token, [`']/([a-z-]+)", PAGE)) == {"imports", "connections", "art-search"}
     assert "/api/v1/imports?name=" in PAGE and 'capture="environment"' in PAGE
 
 

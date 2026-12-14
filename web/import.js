@@ -52,6 +52,14 @@ export function Import({ token, canEdit }) {
   const [tries, setTries] = useState(0);
   const seq = useRef(0);                          // a poll answer older than the last Resume or new batch is dropped
   const [drag, setDrag] = useState(false);
+  const [tab, setTab] = useState('files');        // 'files' or 'commons' (frame 68)
+  const [query, setQuery] = useState('');         // the Commons search text, a Category: or a File: title
+  const [hits, setHits] = useState(null);         // {q, results} as the server answered, or null before a search
+  const [looking, setLooking] = useState(false);
+  const [lookError, setLookError] = useState(null);  // {title, text} when Commons did not answer
+  const [off, setOff] = useState({});             // id -> true for a result the person unchecked
+  const [held, setHeld] = useState({});           // id -> true for a result the server found already in the vault while importing
+  const looks = useRef(0);                        // a search answer older than the last search is dropped
   const picker = useRef(null), camera = useRef(null), mine = useRef(true);
   useEffect(() => () => { mine.current = false; }, []);
 
@@ -126,6 +134,43 @@ export function Import({ token, canEdit }) {
     seq.current += 1;
     if (mine.current) setBusy(false);
   }
+  async function look(event) {
+    if (event) event.preventDefault();
+    if (looking || busy || !query.trim()) return;
+    const turn = ++looks.current;
+    setLooking(true); setLookError(null); setHits(null);  // the old pictures never stay beside a new question
+    try {
+      const answer = await api(token, `/art-search?source=commons&q=${encodeURIComponent(query.trim())}`);
+      if (!mine.current || turn !== looks.current) return;
+      setHits({ q: answer.q, results: Array.isArray(answer.results) ? answer.results : [] }); setOff({}); setHeld({});
+    } catch (failure) {
+      if (!mine.current || turn !== looks.current) return;
+      const status = failure.status;
+      setLookError(status === 429 ? { title: failure.message, text: 'Try again in a minute.' } : status === 422 || status === 401 || status === 403 ? { title: failure.message, text: '' } : { title: 'Wikimedia Commons does not answer.', text: 'Try again later.' });
+    }
+    if (mine.current && turn === looks.current) setLooking(false);
+  }
+  async function bring() {
+    const wanted = hits.results.filter(hit => !hit.vault && !held[hit.id] && !off[hit.id]);
+    if (busy || !wanted.length) return;
+    setBusy(true);
+    const ids = [], bad = [], already = {};
+    for (const hit of wanted) {
+      try {
+        const response = await fetch(`/api/v1/art-search/import`, { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'commons', id: hit.id }) });
+        const data = await response.json().catch(() => null);
+        if (response.ok && data && data.id) ids.push(data.id);
+        else if (response.ok && data && data.skipped === 'duplicate') already[hit.id] = true;  // the vault holds it since the search
+        else { const detail = data && data.detail; bad.push({ name: hit.title, error: !response.ok && typeof detail === 'string' ? detail : `The server answered ${response.status}` }); }
+      } catch (_) { bad.push({ name: hit.title, error: 'Cannot reach the server. Try again when connected.' }); }
+    }
+    if (!mine.current) return;
+    seq.current += 1;
+    setBusy(false); setBatch(ids); setJobs({}); setRefused(bad); setResumed(null); setShowFiles(false);
+    setOff(before => ({ ...before, ...Object.fromEntries(wanted.map(hit => [hit.id, true])) }));  // sent: not asked for again by the same click
+    setHeld(before => ({ ...before, ...already }));
+    try { await loadRecent(false); } catch (_) { /* the list is refreshed at the next visit */ }
+  }
   function openOne(id) { seq.current += 1; setBatch([id]); setJobs({}); setRefused([]); setResumed(null); setShowFiles(false); }
 
   const head = html`<div class="ad-h"><h1>Art import</h1></div>`;
@@ -162,10 +207,49 @@ export function Import({ token, canEdit }) {
     }
   };
 
+  const running = (batch.length > 0 || refused.length > 0) && html`<h2>Running now</h2>
+        <table class="t"><thead><tr><td><b>Step</b></td><td><b>Pictures</b></td></tr></thead><tbody>
+          <tr><td>Uploaded</td><td>${sum.all + refused.length}</td></tr>
+          <tr><td>Already in the vault, skipped</td><td>${sum.skipped}</td></tr>
+          <tr><td>Mat colour (on the server)</td><td>${sum.mat} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
+          <tr><td>Tags, title, artist, Family friendly (AI)</td><td>${sum.done} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
+          <tr><td>Need you in Art review</td><td>${sum.review}</td></tr></tbody></table>
+        ${!pausedJob && batch.some(id => jobs[id] && ACTIVE.includes(jobs[id].state)) && html`<p class="muted" style="margin-top:var(--tw-s-1)">You can close the app. The import goes on and Art review shows what needs you.</p>`}
+        ${failed.length > 0 && html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>${failed.length} ${plural(failed.length, 'picture', 'pictures')} could not be read</b></p>
+          <p class="muted">${failed[0].name}${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}. The rest went on.</p>
+          <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" aria-expanded=${showFiles} onClick=${() => setShowFiles(!showFiles)}>Show the files</button></div>
+          ${showFiles && html`<ul>${failed.map(item => html`<li>${item.name}${item.error ? html` <span class="muted">${item.error}</span>` : ''}</li>`)}</ul>`}</div>`}
+        ${pause()}
+        ${goesOn && html`<p class="done" role="status" style="margin-top:var(--tw-s-3)"><span class="done"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>Resumed · ${waits} ${plural(waits, 'picture', 'pictures')} to go</b></p>`}`;
   const model = MODEL[ai.model] || ai.model || '';
   const per = ai.estimate_per_picture_eur;
   const used = ai.spent ? ai.spent.eur : 0;
-  return html`<div class="wb"><div class="ad-main">${head}${problem}
+  const tabs = html`<div class="range" role="tablist" aria-label="Source">${[['files', 'Your files'], ['commons', 'Wikimedia Commons']].map(([key, label]) => html`<button type="button" role="tab" key=${key}
+    aria-selected=${tab === key} aria-pressed=${tab === key} onClick=${() => setTab(key)}>${label}</button>`)}</div>`;
+  if (tab === 'commons') {
+    const results = hits ? hits.results : [];
+    const chosenHits = results.filter(hit => !hit.vault && !held[hit.id] && !off[hit.id]);
+    const cost = per != null && !pricesMissing ? ` Expected cost: about ${eur(chosenHits.length * per)} EUR.` : '';
+    return html`<div class="wb"><div class="ad-main">${head}${tabs}${problem}
+      <div class="two" style="margin-top:var(--tw-s-4)"><section><h2 class="first">Find pictures</h2>
+        <form onSubmit=${look}><label class="f" for="cq">A file title or a category</label>
+          <input type="text" id="cq" value=${query} maxlength="200" onInput=${e => setQuery(e.target.value)} />
+          <div class="row" style="margin-top:var(--tw-s-2)"><button type="submit" class="btn sm" disabled=${!canEdit || looking || busy || !query.trim()}>Search</button></div></form>
+        <p class="muted" style="margin-top:var(--tw-s-1)">Only public-domain pictures and licences that allow showing them are offered. Each card keeps its licence, author and source link.</p></section>
+        <section><h2 class="first">Credit</h2><p>The picture page shows the credit. A template with room shows it on the screen.</p></section></div>
+      ${lookError && html`<div class="note err" role="status" style="margin-top:var(--tw-s-3)"><p><b>${lookError.title}</b></p>${lookError.text && html`<p class="muted">${lookError.text}</p>`}</div>`}
+      ${hits && html`<h2>${results.length} ${plural(results.length, 'picture', 'pictures')} found</h2>
+        <div class="cards">${results.map(hit => html`<article class="card" key=${hit.id}>
+          <div class="mount"><img src=${/^https:\/\//.test(hit.thumb || '') ? hit.thumb : undefined} alt=${hit.title || ''} loading="lazy" referrerpolicy="no-referrer" /></div>
+          <h3>${hit.title || ''}</h3><p class="muted">${hit.author || ''}</p>
+          <p><b>${(hit.licence && hit.licence.name) || ''}</b> · ${hit.author || ''} · Wikimedia Commons</p>
+          <div class="row">${hit.vault || held[hit.id] ? html`<span class="muted">Already in the vault</span>`
+            : html`<label class="chk"><input type="checkbox" checked=${!off[hit.id]} disabled=${!canEdit || busy} onChange=${e => setOff(before => ({ ...before, [hit.id]: !e.target.checked }))} /> Import</label>`}</div></article>`)}</div>
+        ${chosenHits.length > 0 && html`<div class="note" style="margin-top:var(--tw-s-3)"><p><b>${chosenHits.length} selected.${cost}</b></p>
+          <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" disabled=${!canEdit || busy} onClick=${bring}>${chosenHits.length === 1 ? 'Import the picture' : `Import the ${chosenHits.length} pictures`}</button></div></div>`}`}
+      ${running}</div></div>`;
+  }
+  return html`<div class="wb"><div class="ad-main">${head}${tabs}${problem}
     <div class="two" style="margin-top:var(--tw-s-4)"><section><h2 class="first">Add pictures</h2>
       <div class="panel" style=${drag ? 'outline:2px solid currentColor' : ''} onDragOver=${e => { e.preventDefault(); setDrag(true); }} onDragLeave=${() => setDrag(false)}
         onDrop=${e => { e.preventDefault(); setDrag(false); if (canEdit) take(e.dataTransfer && e.dataTransfer.files); }}>
@@ -181,20 +265,7 @@ export function Import({ token, canEdit }) {
         ${provider && provider !== 'on-device' && html`<p class="muted">One 1024 px copy of each, EXIF removed, goes to ${name}, private cards included. ${eur(used)} of ${eur(lim.cap_eur ?? 5)} EUR are used this month.</p>`}
         <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" disabled=${busy} onClick=${start}>Start the import</button>
           <button type="button" class="btn sm" disabled=${busy} onClick=${() => setChosen([])}>Cancel</button></div></div>`}
-      ${(batch.length > 0 || refused.length > 0) && html`<h2>Running now</h2>
-        <table class="t"><thead><tr><td><b>Step</b></td><td><b>Pictures</b></td></tr></thead><tbody>
-          <tr><td>Uploaded</td><td>${sum.all + refused.length}</td></tr>
-          <tr><td>Already in the vault, skipped</td><td>${sum.skipped}</td></tr>
-          <tr><td>Mat colour (on the server)</td><td>${sum.mat} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
-          <tr><td>Tags, title, artist, Family friendly (AI)</td><td>${sum.done} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
-          <tr><td>Need you in Art review</td><td>${sum.review}</td></tr></tbody></table>
-        ${!pausedJob && batch.some(id => jobs[id] && ACTIVE.includes(jobs[id].state)) && html`<p class="muted" style="margin-top:var(--tw-s-1)">You can close the app. The import goes on and Art review shows what needs you.</p>`}
-        ${failed.length > 0 && html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>${failed.length} ${plural(failed.length, 'picture', 'pictures')} could not be read</b></p>
-          <p class="muted">${failed[0].name}${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}. The rest went on.</p>
-          <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" aria-expanded=${showFiles} onClick=${() => setShowFiles(!showFiles)}>Show the files</button></div>
-          ${showFiles && html`<ul>${failed.map(item => html`<li>${item.name}${item.error ? html` <span class="muted">${item.error}</span>` : ''}</li>`)}</ul>`}</div>`}
-        ${pause()}
-        ${goesOn && html`<p class="done" role="status" style="margin-top:var(--tw-s-3)"><span class="done"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>Resumed · ${waits} ${plural(waits, 'picture', 'pictures')} to go</b></p>`}`}
+      ${running}
     </section>
     <section><h2 class="first">How it works</h2><ol><li>Wandbild skips pictures the vault already has.</li><li>The server finds the mat colour for the frame. A picture always hangs whole.</li>
       <li>The AI writes the tags from your tag list, the title, artist and year, a Family friendly tag, and a proposal for the framing.</li>
