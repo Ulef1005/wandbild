@@ -222,3 +222,21 @@ def test_cap_and_prices_are_read_and_set_by_name(client):
     assert client.put("/api/v1/connections/ai/limits", json={"price_out_eur": 1e9}, headers=ADMIN).status_code == 422
     assert client.put("/api/v1/connections/ai/limits", json={"cap": 1}, headers=ADMIN).status_code == 422
     assert client.put("/api/v1/connections/ai/limits", json={"cap_eur": 1}).status_code in (401, 403)
+
+
+def test_a_cap_pause_a_click_already_took_is_not_queued_again_by_the_watch(home_db):
+    job = _paused("cap", "2026-11-30T23:00:00+01:00")
+    imports.resume(job)
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE imports SET state = 'paused', pause_reason = 'key' WHERE id = ?", (job,))  # the worker paused it anew
+    assert imports.resume_capped(now=datetime(2026, 12, 14, 12, tzinfo=timezone.utc)) == 0
+    assert imports.status(job)["pause_reason"] == "key"
+    with pytest.raises(imports.NotPaused):
+        imports.resume(imports.begin("upload"))  # queued, not paused
+
+
+def test_a_price_in_the_environment_that_is_not_a_number_does_not_break_the_status(client, monkeypatch):
+    monkeypatch.setenv("AI_PRICE_IN_EUR", "nan")
+    monkeypatch.setenv("AI_PRICE_OUT_EUR", "-5")
+    answer = client.get("/api/v1/connections/ai", headers=ADMIN)
+    assert answer.status_code == 200 and answer.json()["limits"]["price_in_eur"] is None and answer.json()["limits"]["price_out_eur"] is None

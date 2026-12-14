@@ -77,18 +77,19 @@ async def lifespan(app: FastAPI):
         log.warning("APP_TRUSTED_PROXIES is empty: the home-network rule sees the address of the peer. Behind a reverse "
                     "on this host that is 127.0.0.1, so every request counts as home: set it to the proxy's address")
     runner = start_plugins(app)
-    machine = notifier = watching = None
+    machine = notifier = watching = watch = None
     try:
         notifier = start_notice(app, runner)
         machine = app.state.engine = start_engine(app)
         await asyncio.to_thread(imports.sweep_staging)  # an upload a restart cut off is forgotten
         imports.kick()  # an import a restart cut short goes on
         watching = threading.Event()
-        imports.watch(watching)  # the 1st of the next month wakes an import the cap paused
+        watch = imports.watch(watching)  # the 1st of the next month wakes an import the cap paused
         yield
     finally:
         if watching is not None:
             watching.set()
+            await asyncio.to_thread(watch.join, 10)  # it may be mid-round: wait before the rest stops
         if notifier:
             await asyncio.to_thread(notifier.stop)
         app.state.engine = None  # nothing to wake once it stops: Try now answers 503

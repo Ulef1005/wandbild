@@ -8,6 +8,7 @@ never the address or the token.
 from __future__ import annotations
 
 import json
+import math
 import re
 import urllib.parse
 from datetime import datetime, timezone
@@ -139,9 +140,10 @@ def save_limits(values: dict, path: Path | None = None) -> None:
 
 def _number(text: str | None) -> float | None:
     try:
-        return float(text) if text is not None else None
+        found = float(text) if text is not None else None
     except ValueError:
         return None
+    return found if found is not None and math.isfinite(found) and 0 <= found <= 100000 else None
 
 
 def ai_status(path: Path | None = None) -> dict:
