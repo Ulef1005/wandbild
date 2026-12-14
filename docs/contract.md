@@ -249,6 +249,9 @@ Add-only. `GET /api/v1/pictures?tag=&kind=&review=` (any signed-in caller): `{"p
 ### 2026-12-14 (thumbnails of WebP pictures, #357)
 
 Add-only. `GET /api/v1/pictures/{card_id}/thumb` also reads a WebP original (a still one; an animated WebP stays a 404). The answer is the same JPEG. Uploads to a display (`POST /displays/{id}/show` with a body) still take only JPEG and PNG.
+### 2026-12-14 (Show it now with a card, #353)
+
+Add-only. `POST /api/v1/displays/{id}/show` also accepts `card` (a card id), exclusive with `screen` and `inline`: none or two of the three is 422. The display shows that card in the art area of the template of the slot now on (the art-only template when the slot's screen has none), framed as the card says (#346), held as for `screen` (`hold` minutes, `"tonight"`, else until the slot ends). 404 for a card that is not in the vault or is retired, 409 and 503 as before. A card marked private, Check first or No is shown like any other: a person chose it. A held card is not counted as shown. A card whose file cannot be read when the page is drawn drops the hold, as any hold that cannot be drawn does. `GET /displays/{id}/now` reports a held card as `hold.kind` `picture`.
 
 ### 2026-12-14 (shown and file_shared on one picture, #278)
 Add-only. `GET /api/v1/pictures/{card_id}` also answers `shown` (`{count, last}`: the number of days the card was shown and the latest day, `0` and `null` for a card never shown) and `file_shared` (`true` when another live card names the same picture file, the test the delete uses to decide whether the file goes). The answers of `PUT` and the list do not carry them.

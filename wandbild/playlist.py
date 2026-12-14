@@ -218,6 +218,14 @@ def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> t
             inline = held["inline"]
             shown = {"screen": "hold", "title": "Show now", "sources": [], "picture": None, "html": None,
                      "template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
+        elif "card" in held:  # Show it now (#353): one vault card in the art area of the slot's own screen
+            card = held["card"]
+            if not (isinstance(card, str) and card):
+                return slot, True
+            template = slot.get("template") or "art"  # a slot with no template screen shows the card on the art-only one
+            shown = {"screen": f"card-{re.sub('[^0-9A-Za-z-]', '_', card)[:30]}", "title": "Show now", "sources": [], "picture": None, "html": None,
+                     "template": template, "blocks": slot.get("blocks") if slot.get("template") else None,
+                     "word": slot.get("word") or "", "card": card}
         elif "upload" in held:
             sha = held["upload"]
             if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):

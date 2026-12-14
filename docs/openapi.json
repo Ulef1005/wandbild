@@ -696,6 +696,18 @@
       "ShowIn": {
         "additionalProperties": false,
         "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card"
+          },
           "hold": {
             "anyOf": [
               {

@@ -161,7 +161,7 @@ def test_the_page_shows_the_card_the_wall_line_and_the_file(show):
 
 def test_a_picture_never_shown_says_so(show):
     page, _ = show(card(shown={"count": 0, "last": None}))
-    assert page.locator("text=Not shown yet.").count() == 1
+    page.wait_for_selector("text=Not shown yet.")
 
 
 def test_moving_a_slider_moves_the_preview_and_nothing_is_sent_until_save(show):
