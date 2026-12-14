@@ -411,3 +411,25 @@ def test_the_question_closes_when_a_rule_is_opened_and_the_shared_answer_replace
     page.click("button:text-is('Use the shared rules')")
     page.click("button[aria-label='Edit Christmas']")
     assert page.locator("text=Use the shared rules for Hallway?").count() == 0
+
+
+@pytest.mark.parametrize("rules, never, said", [
+    ([rule("a", "Winter", ["snow"])], [], "This deletes its 1 own rule."),
+    ([], [{"id": "n", "words": ["x"]}], "This deletes its 1 own exception."),
+    ([rule("a", "Winter", ["snow"]), rule("b", "Spring", ["snow"])], [{"id": "n", "words": ["x"]}], "This deletes its 2 own rules and 1 own exception."),
+])
+def test_the_question_leaves_out_a_part_that_is_zero(show, rules, never, said):
+    page, api = show(own=True, rules=rules, never=never)
+    page.select_option("#sd", "1")
+    page.wait_for_selector("text=Hallway has its own rules")
+    page.click("button:text-is('Use the shared rules')")
+    assert said in page.inner_text("body") and "0 own" not in page.inner_text("body")
+
+
+def test_with_nothing_to_delete_there_is_no_question_and_the_display_switches_at_once(show):
+    page, api = show(own=True, rules=[], never=[])
+    page.select_option("#sd", "1")
+    page.wait_for_selector("text=Hallway has its own rules")
+    page.click("button:text-is('Use the shared rules')")
+    page.wait_for_selector("text=Hallway uses the shared rules")
+    assert page.locator("text=Use the shared rules for Hallway?").count() == 0 and any(sent == {"shared": True} for _, _, sent in api.seen)

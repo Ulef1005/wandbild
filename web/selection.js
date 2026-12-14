@@ -279,6 +279,8 @@ export function Selection({ token, canEdit }) {
   // A display's own rules (frames 100 to 102): it uses the shared rules until it is given its own; going back deletes its list.
   const shownName = (displays.find(item => String(item.id) === String(display)) || {}).name || '';
   const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
+  // What going back deletes, a part that is 0 left out (frame text of PR 399); nothing to delete means no question.
+  const deletes = state ? [state.rules.length && plural(state.rules.length, 'own rule'), state.never.length && plural(state.never.length, 'own exception')].filter(Boolean) : [];
   async function useShared() {
     if (busy) return;
     const shownFor = display;
@@ -296,11 +298,11 @@ export function Selection({ token, canEdit }) {
       <p class="muted">Its own rules would start as a copy and change only this display.</p>
       ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => write(state.rules.map(strip), state.never.map(strip))}>Make own rules for ${shownName}</button></div>`}</div>`
     : askShared ? html`<div class="panel" style="margin-top:var(--tw-s-3)" role="alertdialog" aria-label=${'Use the shared rules for ' + shownName}><h3 class="first">Use the shared rules for ${shownName}?</h3>
-      <p>This deletes its ${plural(state.rules.length, 'own rule')} and ${plural(state.never.length, 'own exception')}.</p>
+      <p>This deletes its ${deletes.join(' and ')}.</p>
       <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn pri" disabled=${busy} onClick=${useShared}>Use the shared rules</button><button class="btn" onClick=${() => { setAskShared(false); setError(''); }}>Keep its own rules</button></div></div>`
     : html`<div class="panel" style="margin-top:var(--tw-s-3)"><h3 class="first">${shownName} has its own rules</h3>
       <p class="muted">The shared rules do not count here. Pinned pictures still show.</p>
-      ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => { setAskShared(true); setForm(null); setPinForm(null); setError(''); }}>Use the shared rules</button></div>`}</div>`;
+      ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => { setForm(null); setPinForm(null); setError(''); if (deletes.length) setAskShared(true); else useShared(); }}>Use the shared rules</button></div>`}</div>`;
 
   const dayRow = day => {
     let text;
