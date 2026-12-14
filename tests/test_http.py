@@ -469,3 +469,110 @@ def test_a_callers_own_if_none_match_bypasses_the_kept_answer(server):
 def test_importing_builds_no_tls_context():
     handler = next(h for h in http.opener().handlers if isinstance(h, http._HTTPSHandler))
     assert handler._context is None
+
+
+def test_a_name_lookup_that_never_answers_ends_at_the_deadline(monkeypatch):
+    import socket
+    import threading
+    release = threading.Event()
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: release.wait(30))
+    try:
+        took, raised = _timed("http://no-answer.test/", match="name lookup")
+    finally:
+        release.set()
+    assert 0.9 < took < 3
+
+
+def test_a_connect_that_never_answers_ends_at_the_deadline_over_several_addresses(monkeypatch):
+    import socket
+    import time
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (f"192.0.2.{n}", 80)) for n in (1, 2, 3)]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: addresses)
+    waits = []
+
+    def connect(self, target):  # a dead address: answers nothing until its own timeout runs out
+        waits.append(self.gettimeout())
+        time.sleep(self.gettimeout())
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    took, _ = _timed("http://dead.test/", match="deadline")
+    assert 0.9 < took < 3 and len(waits) == 1 and waits[0] <= 1  # the first address used the whole deadline
+
+
+def test_each_connect_gets_only_the_time_left(monkeypatch):
+    import socket
+    import time
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (f"192.0.2.{n}", 80)) for n in (1, 2, 3)]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: addresses)
+    waits = []
+
+    def connect(self, target):
+        waits.append(self.gettimeout())
+        time.sleep(0.15)
+        raise ConnectionRefusedError("refused")
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    took, _ = _timed("http://refused.test/", match=None)  # the last refusal, as a lost connection
+    assert len(waits) == 3 and all(a >= b for a, b in zip(waits, waits[1:])) and waits[2] < waits[0] and took < 3
+
+
+def test_a_lookup_error_is_a_lost_connection(monkeypatch):
+    import socket
+
+    def fail(*args, **kwargs):
+        raise socket.gaierror(-2, "unknown")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fail)
+    _timed("http://nowhere.test/", match=None)
+
+
+def test_outside_an_attempt_the_connect_is_the_plain_call(monkeypatch):
+    import socket
+    seen = []
+    monkeypatch.setattr(socket, "create_connection", lambda *args: seen.append(args) or "sock")
+    assert http._connect(("x.test", 80), 3, None) == "sock" and seen == [(("x.test", 80), 3, None)]
+
+
+def test_lookups_that_never_answer_are_capped_and_a_spent_deadline_starts_none(monkeypatch):
+    import socket
+    import threading
+    release = threading.Event()
+    started = []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: started.append(1) or release.wait(30))
+    monkeypatch.setattr(http, "_lookups", threading.BoundedSemaphore(2))
+    try:
+        for _ in range(2):
+            _timed("http://hung.test/", match="name lookup")
+        took, _ = _timed("http://hung.test/", match="name lookup")  # both slots held: no third thread
+        assert len(started) == 2 and took < 0.5
+        with pytest.raises(http.Offline):
+            http._resolve("hung.test", 80, http.monotonic() - 1, "x")
+        assert len(started) == 2
+    finally:
+        release.set()
+
+
+def test_a_socket_that_cannot_be_made_for_one_address_tries_the_next(monkeypatch):
+    import socket
+    addresses = [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", 80, 0, 0)),
+                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 80))]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: addresses)
+    real = socket.socket
+    made = []
+
+    def maker(family, kind, proto):
+        made.append(family)
+        if family == socket.AF_INET6:
+            raise OSError("no ipv6")
+        return real(family, kind, proto)
+
+    monkeypatch.setattr(socket, "socket", maker)
+    monkeypatch.setattr(real, "connect", lambda self, target: None)
+    http._watch.state = {"deadline": http.monotonic() + 5, "label": "x"}
+    try:
+        sock = http._connect(("x.test", 80), 3)
+    finally:
+        http._watch.state = None
+    sock.close()
+    assert made == [socket.AF_INET6, socket.AF_INET]
