@@ -580,6 +580,11 @@ def _tags(call, *args, **kwargs):
         raise HTTPException(status_code=503, detail="The store could not be read or written") from None
 
 
+def _sent(body: BaseModel) -> dict:
+    """What a PUT body changes: the fields sent with a value (a null is not a change)."""
+    return {key: value for key, value in body.model_dump(exclude_unset=True).items() if value is not None}
+
+
 _TAG_ERRORS = {404: {"description": "No such topic or tag."}, 409: {"description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."}}
 
 
@@ -598,7 +603,7 @@ def create_topic(body: TopicIn) -> JSONResponse:
 @app.put("/api/v1/topics/{topic_id}", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
 def change_topic(topic_id: int, body: TopicChange) -> JSONResponse:
     """Rename a topic or change its colour token (Admin only); only the fields sent change."""
-    return JSONResponse(_tags(tags.change_topic, topic_id, body.model_dump(exclude_unset=True)), headers=NO_STORE)
+    return JSONResponse(_tags(tags.change_topic, topic_id, _sent(body)), headers=NO_STORE)
 
 
 @app.delete("/api/v1/topics/{topic_id}", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)
@@ -617,7 +622,7 @@ def create_tag(body: TagIn) -> JSONResponse:
 def change_tag(tag_id: int, body: TagChange) -> JSONResponse:
     """Rename a tag and/or move it to another topic (Admin only). A rename rewrites every card, plan screen and hold
     that names it, in one step; 422 when the new name is taken (use merge)."""
-    return JSONResponse(_tags(tags.change_tag, tag_id, body.model_dump(exclude_unset=True)), headers=NO_STORE)
+    return JSONResponse(_tags(tags.change_tag, tag_id, _sent(body)), headers=NO_STORE)
 
 
 @app.post("/api/v1/tags/{tag_id}/merge", dependencies=[Depends(require_role("admin"))], responses=_TAG_ERRORS)

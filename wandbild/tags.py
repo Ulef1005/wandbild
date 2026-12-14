@@ -2,16 +2,17 @@
 
 A tag is a vault word; a topic is a heading over tags. A card keeps tag names in `words` and `also`, a plan screen
 keeps one in its `word`, a display's hold may keep one in `hold.inline.word`. A rename or merge rewrites all of them
-in one `BEGIN IMMEDIATE`, so no card, plan or hold names a word that is gone; every card it rewrites gets `edited_at`
+in one `BEGIN IMMEDIATE`, so no card, plan or hold that the app can read names a word that is gone (a card the vault
+import adds from a folder while a rename runs can still name the old word: the next import reports it); every card it rewrites gets `edited_at`
 (the folder import then leaves it alone). A remove is refused while a plan or a hold still names the word or a card
 would be left with no tag: merge into another tag instead. Saved templates hold no words, so they need no rewrite."""
 import json
 import sqlite3
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
-from . import blocks, cards, store
+from . import blocks, cards, store, vault
 
 COLOURS = tuple(colour for _, colour in store.TOPICS)  # the design tokens of the topics (tag-1 … tag-8)
 
@@ -33,8 +34,8 @@ def _word(name) -> str:
 
 
 def _topic_name(name) -> str:
-    if not (isinstance(name, str) and len(name) <= 60 and name == name.strip() and "  " not in name and name):
-        raise TagsError("a topic's name is 1 to 60 characters, with no blank at either end")
+    if not (isinstance(name, str) and len(name) <= 60 and name == name.strip() and "  " not in name and name and name.isprintable()):
+        raise TagsError("a topic's name is 1 to 60 printable characters, with no blank at either end")
     return name
 
 
@@ -79,31 +80,43 @@ def _plans_using(connection: sqlite3.Connection, word: str) -> list[tuple[str, d
     return found
 
 
-def _holds_using(connection: sqlite3.Connection, word: str) -> list[tuple[int, dict]]:
+def _holds_using(connection: sqlite3.Connection, word: str, lasting: bool = False) -> list[tuple[int, dict]]:
+    """The displays whose hold names `word`; with `lasting`, only a live display's hold that has not run out (what
+    blocks a remove: a retired display's or an expired hold shows nothing any more)."""
     found = []
-    for tv_id, text in connection.execute("SELECT id, hold FROM tvs WHERE hold IS NOT NULL").fetchall():
+    now = datetime.now(UTC)
+    for tv_id, text, until, retired in connection.execute("SELECT id, hold, hold_until, retired_at FROM tvs WHERE hold IS NOT NULL").fetchall():
         try:
             hold = json.loads(text)
         except (TypeError, ValueError):
             continue
+        if lasting:
+            try:
+                over = not until or datetime.fromisoformat(until) <= now
+            except (TypeError, ValueError):  # a hold_until that cannot be read: treat it as running, never remove under it
+                over = False
+            if retired or over:
+                continue
         if isinstance(hold, dict) and isinstance(hold.get("inline"), dict) and hold["inline"].get("word") == word:
             found.append((tv_id, hold))
     return found
 
 
 def _cards_using(connection: sqlite3.Connection, word: str) -> list[tuple[str, dict, str, bool]]:
-    """(card id, card, stored text, retired) for every card that names `word` in `words` or `also`."""
+    """(card id, card, stored text, retired) for every card that names `word` in `words` or `also`. A row whose
+    `words` or `also` is not a list is damaged: it is left as it is (the import replaces it)."""
     found = []
     for card_id, text, retired in connection.execute("SELECT card_id, card, retired_at FROM vault_cards").fetchall():
         card = store._card(text)
-        if word in (card.get("words") or []) or word in (card.get("also") or []):
+        lists = [card.get(key) or [] for key in ("words", "also")]
+        if all(isinstance(each, list) for each in lists) and any(word in each for each in lists):
             found.append((card_id, card, text, bool(retired)))
     return found
 
 
 def usage(connection: sqlite3.Connection, word: str) -> dict:
     """`{pictures, plans}`: how many live pictures carry the word and how many plans use it for a screen's art."""
-    live = [found for found in _cards_using(connection, word) if not found[3]]
+    live = [found for found in _cards_using(connection, word) if not found[3] and vault._whole(found[1])]  # as cards.counts
     return {"pictures": len(live), "plans": len(_plans_using(connection, word))}
 
 
@@ -189,13 +202,17 @@ def add_tag(name, topic_id, path: Path | None = None) -> dict:
     return _use(run, path)
 
 
-def _rewrite(connection: sqlite3.Connection, old: str, new: str, now: datetime | None) -> dict:
-    """Every place that names `old` names `new` instead (cards, plans, holds), in the caller's transaction."""
+def _rewrite(connection: sqlite3.Connection, old: str, new: str, now: datetime | None, merge: bool = False) -> dict:
+    """Every place that names `old` names `new` instead (cards, plans, holds), in the caller's transaction. A merge
+    drops a word a card then has twice; a rename to a name nobody has creates no duplicate and leaves the lists as they are."""
     stamp = (now or datetime.now().astimezone()).isoformat()
     done = {"pictures": 0, "plans": 0}
     for card_id, card, text, retired in _cards_using(connection, old):
-        words = list(dict.fromkeys(new if tag == old else tag for tag in card.get("words") or []))
-        also = [tag for tag in dict.fromkeys(new if tag == old else tag for tag in card.get("also") or []) if tag not in words]
+        words = [new if tag == old else tag for tag in card.get("words") or []]
+        also = [new if tag == old else tag for tag in card.get("also") or []]
+        if merge:
+            words = list(dict.fromkeys(words))
+            also = [tag for tag in dict.fromkeys(also) if tag not in words]
         edited = {**card, "words": words, "also": also}
         changed = connection.execute("UPDATE vault_cards SET card = ?, edited_at = ? WHERE card_id = ? AND card = ?",
                                      (json.dumps(edited), stamp, card_id, text)).rowcount
@@ -208,7 +225,11 @@ def _rewrite(connection: sqlite3.Connection, old: str, new: str, now: datetime |
         for screen in body["screens"].values():
             if isinstance(screen, dict) and screen.get("word") == old:
                 screen["word"] = new
-        connection.execute("UPDATE playlists SET body = ? WHERE name = ?", (json.dumps(body, ensure_ascii=False, allow_nan=False), name))
+        try:
+            text = json.dumps(body, ensure_ascii=False, allow_nan=False)
+        except ValueError:
+            raise TagsError(f"the plan {name!r} cannot be written back (a number that is not valid JSON)", 409) from None
+        connection.execute("UPDATE playlists SET body = ? WHERE name = ?", (text, name))
         done["plans"] += 1
     for tv_id, hold in _holds_using(connection, old):
         hold["inline"]["word"] = new
@@ -248,7 +269,7 @@ def merge_tag(tag_id, into, path: Path | None = None, now: datetime | None = Non
             raise TagsError("into is the id of the tag to keep")
         if target[0] == source[0]:
             raise TagsError("a tag cannot be merged into itself")
-        _rewrite(connection, source[1], target[1], now)
+        _rewrite(connection, source[1], target[1], now, merge=True)
         connection.execute("DELETE FROM tags WHERE id = ?", (tag_id,))
         return {"merged": tag_id, "into": {"id": target[0], "name": target[1], **usage(connection, target[1])}}
     return _use(run, path)
@@ -261,7 +282,7 @@ def remove_tag(tag_id, confirm: bool = False, path: Path | None = None, now: dat
     def run(connection):
         found = _tag(connection, tag_id)
         counts = usage(connection, found[1])
-        holds = _holds_using(connection, found[1])
+        holds = _holds_using(connection, found[1], lasting=True)
         if (counts["pictures"] or counts["plans"] or holds) and not confirm:
             return {"removed": False, **counts}
         if counts["plans"] or holds:

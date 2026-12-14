@@ -52,6 +52,53 @@ def words_of(card_id):
     return found["words"], found["also"]
 
 
+def test_a_damaged_card_is_left_alone_and_a_rename_keeps_duplicates(client):
+    with closing(store.connect()) as db, db:
+        db.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at) VALUES ('x', ?, ?, ?)",
+                   (json.dumps({"id": "x", "words": "sunshine", "also": []}), "0" * 64, "2026-12-14T00:00:00+01:00"))
+        db.execute("INSERT INTO vault_cards(card_id, card, sha256, imported_at) VALUES ('y', ?, ?, ?)",
+                   (json.dumps({"id": "y", "words": 5}), "0" * 64, "2026-12-14T00:00:00+01:00"))
+    before = stored("SELECT card FROM vault_cards WHERE card_id IN ('x', 'y') ORDER BY card_id")
+    assert client.put(f"/api/v1/tags/{tag_id(client, 'sun')}", json={"name": "solar"}, headers=ADMIN).status_code == 200
+    assert stored("SELECT card FROM vault_cards WHERE card_id IN ('x', 'y') ORDER BY card_id") == before
+    assert client.delete(f"/api/v1/tags/{tag_id(client, 'snow')}?confirm=true", headers=ADMIN).status_code == 409
+
+
+def test_a_hold_that_ran_out_or_belongs_to_a_retired_display_does_not_block_a_remove(client):
+    shown = client.post("/api/v1/displays", json={**WEB, "plan": "main"}, headers=ADMIN).json()["id"]
+    sun = tag_id(client, "sun")
+    client.post("/api/v1/tags", json={"name": "held", "topic_id": 1}, headers=ADMIN)
+    held = tag_id(client, "held")
+    hold = json.dumps({"inline": {"template": "art", "blocks": None, "word": "held"}})
+    with closing(store.connect()) as db, db:
+        db.execute("UPDATE tvs SET hold = ?, hold_until = ? WHERE id = ?", (hold, "2999-01-01T00:00:00+00:00", shown))
+    assert client.delete(f"/api/v1/tags/{held}", headers=ADMIN).json() == {"removed": False, "pictures": 0, "plans": 0}
+    assert client.delete(f"/api/v1/tags/{held}?confirm=true", headers=ADMIN).status_code == 409
+    with closing(store.connect()) as db, db:
+        db.execute("UPDATE tvs SET hold_until = ?", ("2000-01-01T00:00:00+00:00",))
+    assert client.delete(f"/api/v1/tags/{held}?confirm=true", headers=ADMIN).json()["removed"] is True
+    assert sun  # the plan's tag is untouched
+
+
+def test_nulls_in_a_put_are_no_change_and_a_topic_name_has_no_control_characters(client):
+    sun = tag_id(client, "sun")
+    topics = client.get("/api/v1/topics", headers=ADMIN).json()["topics"]
+    moved = client.put(f"/api/v1/tags/{sun}", json={"name": None, "topic_id": topics[5]["id"]}, headers=ADMIN)
+    assert moved.status_code == 200 and moved.json()["name"] == "sun" and moved.json()["topic_id"] == topics[5]["id"]
+    recoloured = client.put(f"/api/v1/topics/{topics[0]['id']}", json={"name": None, "colour": "tag-8"}, headers=ADMIN)
+    assert recoloured.json()["name"] == "Seasons" and recoloured.json()["colour"] == "tag-8"
+    for name in ("\u0000", "a\nb", "a\tb"):
+        assert client.post("/api/v1/topics", json={"name": name}, headers=ADMIN).status_code == 422, repr(name)
+
+
+def test_a_plan_with_a_number_that_is_not_json_refuses_the_rename_with_409(client):
+    with closing(store.connect()) as db, db:
+        text = db.execute("SELECT body FROM playlists").fetchone()[0]
+        db.execute("UPDATE playlists SET body = ?", (text.replace('"sources": []', '"sources": [], "x": NaN', 1),))
+    assert client.put(f"/api/v1/tags/{tag_id(client, 'sun')}", json={"name": "solar"}, headers=ADMIN).status_code == 409
+    assert words_of("a") == (["rain", "sun"], [])
+
+
 def test_the_list_has_the_eight_topics_their_tags_and_counts(client):
     topics = client.get("/api/v1/topics", headers=ADMIN).json()["topics"]
     assert [t["name"] for t in topics][:2] == ["Seasons", "Weather"] and len(topics) == 8 and topics[0]["colour"] == "tag-1"
