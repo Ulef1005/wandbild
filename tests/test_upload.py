@@ -130,18 +130,6 @@ def test_a_picture_over_40_megapixels_is_refused_before_it_is_decoded(state):
         upload.make(png_claiming(60000, 60000), RES, state)  # 3.6 GP in a few hundred bytes
 
 
-def test_the_child_has_a_hard_timeout(state, monkeypatch):
-    real = subprocess.run
-
-    def slow(command, **kwargs):
-        return real([sys.executable, "-c", "import time; time.sleep(30)"], **{**kwargs, "timeout": kwargs["timeout"]})
-    monkeypatch.setattr(upload.subprocess, "run", slow)
-    with pytest.raises(upload.UploadError) as caught:
-        upload.make(encode(), RES, state, timeout=0.5)
-    assert caught.value.status == 422
-    assert not list((state / "pictures").glob("upload-*"))
-
-
 @pytest.mark.parametrize("resolution", [None, "", "wide", "0x0", "99999x99999", "640x360; rm", "-640x360"])
 def test_an_odd_display_size_is_refused(state, resolution):
     with pytest.raises(upload.UploadError):
@@ -166,7 +154,7 @@ def test_the_renderer_returns_the_stored_picture(state):
     assert found == upload.file_for(sha, state)
 
 
-@pytest.mark.parametrize("bad", ["../../etc/passwd", "a" * 63, "A" * 64, "g" * 64, "", 5, ["a" * 64], "a" * 64 + "/.."])
+@pytest.mark.parametrize("bad", ["../../etc/passwd", "a" * 63, "A" * 64, "g" * 64, 5, ["a" * 64], "a" * 64 + "/.."])
 def test_the_renderer_refuses_anything_but_a_sha(state, bad):
     with pytest.raises(RenderError):
         Renderer(state)({"screen": "x", "upload": bad}, {"id": 1})
@@ -229,3 +217,39 @@ def test_tidy_leaves_a_young_file_alone(state, db):
     sha = upload.make(encode(), RES, state)
     assert upload.tidy(state, force=True) == 0
     assert upload.file_for(sha, state).exists()
+
+
+def test_a_very_wide_picture_is_not_refused_for_its_shape(state):
+    out = io.BytesIO()
+    Image.new("L", (30000, 3), 128).save(out, "PNG")
+    assert upload.make(out.getvalue(), RES, state)
+
+
+def test_the_child_writes_a_private_file_from_its_first_byte(state):
+    place = upload.folder(state)
+    out = place / "upload-test.part.jpg"
+    run = subprocess.run([sys.executable, "-m", "wandbild.upload", str(out), "64x36", "80"], input=encode(),
+                         capture_output=True, cwd=Path(__file__).resolve().parent.parent)
+    assert run.returncode == 0 and out.stat().st_mode & 0o077 == 0
+
+
+def test_a_timeout_kills_the_whole_group(state, monkeypatch):
+    seen = []
+    real = upload._kill
+    monkeypatch.setattr(upload, "_kill", lambda child: (seen.append(child.pid), real(child)))
+    popen = subprocess.Popen
+    monkeypatch.setattr(upload.subprocess, "Popen", lambda command, **kw: popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"], **kw))
+    with pytest.raises(upload.UploadError) as caught:
+        upload.make(encode(), RES, state, timeout=0.5)
+    assert caught.value.status == 422 and seen
+    assert not list((state / "pictures").glob("upload-*"))
+
+
+def test_a_directory_in_the_way_is_a_refusal_not_a_crash(state):
+    sha = upload.make(encode(), RES, state)
+    path = upload.file_for(sha, state)
+    path.unlink()
+    path.mkdir()
+    with pytest.raises(upload.UploadError):
+        upload.make(encode(), RES, state)

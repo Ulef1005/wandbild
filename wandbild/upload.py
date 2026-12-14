@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -84,26 +85,51 @@ def make(data: bytes, resolution: str, state: Path | None = None, *, timeout: fl
     command = [sys.executable, "-m", "wandbild.upload", str(part), f"{width}x{height}",
                str(quality or default_quality())]
     try:
-        done = subprocess.run(command, input=bytes(data), capture_output=True, timeout=timeout,
-                              start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
-    except subprocess.TimeoutExpired:
-        part.unlink(missing_ok=True)
-        raise UploadError("the picture took too long to read", 422) from None
+        child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
     except OSError as error:
-        part.unlink(missing_ok=True)
         log.warning("upload child not started: %s", error)
         raise UploadError("the picture could not be read", 422) from None
+    finished = False
     try:
-        if done.returncode != 0 or not part.is_file():
-            last = (done.stderr.decode("utf-8", "replace").strip().splitlines() or ["no output"])[-1]
-            log.info("upload refused: %s", last[:200])
+        try:
+            _, stderr = child.communicate(bytes(data), timeout=timeout)
+            finished = True
+        except subprocess.TimeoutExpired:
+            raise UploadError("the picture took too long to read", 422) from None
+        except OSError as error:  # the child closed its input early
+            log.warning("upload child: %s", error)
+            raise UploadError("the picture could not be read", 422) from None
+        finally:
+            if not finished:  # a timeout or an interrupt: the whole group goes, never an unbounded wait
+                _kill(child)
+        if child.returncode != 0 or not part.is_file():
+            last = (stderr.decode("utf-8", "replace").strip().splitlines() or ["no output"])[-1]
+            # a decode error is the sender's; anything else (a missing Pillow) is ours and is logged as such
+            (log.info if last.startswith(("UnidentifiedImageError", "ValueError", "DecompressionBomb", "OSError",
+                                          "SyntaxError", "Image")) else log.warning)("upload refused: %s", last[:200])
             raise UploadError("the picture could not be read", 422)
-        sha = hashlib.sha256(part.read_bytes()).hexdigest()
-        os.chmod(part, 0o600)  # a family picture
-        part.replace(place / f"upload-{sha[:16]}.jpg")
+        try:
+            sha = hashlib.sha256(part.read_bytes()).hexdigest()
+            os.chmod(part, 0o600)
+            part.replace(place / f"upload-{sha[:16]}.jpg")
+        except OSError as error:
+            log.warning("upload not stored: %s", error)
+            raise UploadError("the picture could not be stored", 422) from None
         return sha
     finally:
         part.unlink(missing_ok=True)
+
+
+def _kill(child: subprocess.Popen) -> None:
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        child.communicate(timeout=5)
+    except (subprocess.TimeoutExpired, OSError):
+        child.kill()
 
 
 def file_for(sha: object, state: Path | None = None) -> Path:
@@ -133,10 +159,10 @@ def tidy(state: Path | None = None, *, now: float | None = None, force: bool = F
     try:
         named = {str(Path(os.path.realpath(row))) for row in store.live_picture_files()}
         for tv in store.tvs():
-            if tv.get("hold") and '"upload"' in tv["hold"]:
+            if tv.get("hold") and '"upload"' in str(tv["hold"]):
                 try:
                     named.add(str(file_for(json.loads(tv["hold"]).get("upload"), state)))
-                except (ValueError, TypeError, AttributeError):
+                except (ValueError, TypeError, AttributeError, OSError):
                     pass
     except Exception as error:  # noqa: BLE001 - nothing is removed when the store cannot say what is named
         log.warning("uploaded pictures kept: %s", error)
@@ -181,7 +207,9 @@ def _convert(data: bytes, width: int, height: int, quality: int, out: str) -> No
         picture = Image.alpha_composite(black, flat).convert("RGB")
     else:
         picture = picture.convert("RGB")
-    fitted = ImageOps.contain(picture, (width, height), Image.Resampling.LANCZOS)
+    scale = min(width / picture.width, height / picture.height)
+    fitted = picture.resize((max(1, round(picture.width * scale)), max(1, round(picture.height * scale))),
+                            Image.Resampling.LANCZOS)
     canvas = Image.new("RGB", (width, height), (0, 0, 0))  # a fresh canvas: no metadata comes along
     canvas.paste(fitted, ((width - fitted.width) // 2, (height - fitted.height) // 2))
     canvas.save(out, "JPEG", quality=quality, optimize=True)
@@ -193,6 +221,7 @@ def main(argv: list[str]) -> int:
         resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))  # a bomb that slips past the checks still ends here
     except (ImportError, ValueError, OSError):
         pass
+    os.umask(0o077)  # the picture is private from its first byte
     out, size, quality = argv[1], argv[2], int(argv[3])
     width, height = (int(part) for part in size.split("x"))
     try:
