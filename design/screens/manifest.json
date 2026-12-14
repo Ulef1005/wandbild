@@ -1168,6 +1168,40 @@
       "built": false
     },
     {
+      "id": "AD60",
+      "folder": "73-admin-displays-pictures",
+      "screen": "Admin app: Displays",
+      "state": "Hallway: how often the picture changes and which art it may show",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD61",
+      "folder": "74-admin-displays-web-pictures",
+      "screen": "Admin app: Displays",
+      "state": "Kitchen tablet: house default rate, photos only",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD30",
       "folder": "42-admin-templates-remove",
       "screen": "Admin app: Templates",
