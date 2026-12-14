@@ -23,7 +23,7 @@ def test_the_bar_only_reads():
     assert not re.search(r"method\s*:", BAR), "the bar may only GET"
     assert "'/api/v1/displays'" in BAR and "Authorization" in BAR
     assert "trmnl" not in BAR.lower()
-    assert "from './tv-status.js'" in (ROOT / "web/preview-pane.js").read_text()
+    assert "from './tv-status.js'" in (ROOT / "web/displays.js").read_text()
     assert "'/tv-status.js'" in (ROOT / "web/sw.js").read_text()
     css = (ROOT / "design/components/components.css").read_text()
     assert ".status{" in css and ".status.err{" in css and ".tvstate{" in css, "the bar's look is CO25's"

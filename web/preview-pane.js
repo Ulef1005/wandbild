@@ -1,102 +1,126 @@
-// The preview pane: the coming slots, the screen showing now and a large preview in a TV frame.
-// Read-only: it only GETs /api/v1/preview, and the TV status on top (tv-status.js) only GETs /api/v1/displays. Its own module, so the admin PWA can embed it.
-// Art Mode and the switched-off TV have no picture of ours: their rooms draw the approved states of CO03 and CO04.
-// Only a slot with the TV switched off cannot be chosen.
+// Preview (WF09, frames 45 to 48): what each slot of one display shows on one date, and why. Read-only: it only GETs
+// /displays, /displays/{id}/now and /preview, and the slot pictures, which are read with the token (an <img src> cannot
+// send it) one after the other: the server draws one picture at a time.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
-import { TvStatus } from './tv-status.js';
+import { api } from './api.js';
 
-const RANGES = [3, 12, 24];
 const time = iso => iso.slice(11, 16);
-const dayOf = (iso, opts) => new Date(iso.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
-const headDate = iso => `${dayOf(iso, { weekday: 'short' })}, ${dayOf(iso, { day: 'numeric', month: 'short' })}`;
+const vienna = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna' });  // 2026-12-14
+const plus = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const longDate = day => {
+  const d = new Date(day + 'T12:00:00Z');
+  const f = o => d.toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
+  return `${f({ weekday: 'long' })}, ${f({ day: 'numeric' })} ${f({ month: 'long' })}`;
+};
+// The token goes only to this app's own origin.
+const ours = src => { try { return new URL(src, location.origin).origin === location.origin; } catch { return false; } };
 
-function Picture({ src, alt, words }) {
-  // The result belongs to one src: a cached picture can load before any effect runs, so nothing resets it.
-  const [result, setResult] = useState({ src: null, state: 'loading' });
-  const state = result.src === src ? result.state : 'loading';
-  if (!src) return html`<span class="ph">${words}</span>`;
-  return html`
-    ${state !== 'loaded' && html`<span class="ph">${state === 'failed' ? 'No picture' : 'Loading'}</span>`}
-    <img src=${src} alt=${alt} style=${state === 'loaded' ? '' : 'display:none'}
-      onLoad=${() => setResult({ src, state: 'loaded' })} onError=${() => setResult({ src, state: 'failed' })} />`;
+function Shot({ token, src, turn, settle }) {
+  const [url, setUrl] = useState(null);  // null: waiting or loading; '': it could not be read
+  useEffect(() => {
+    if (!turn) return undefined;
+    if (!ours(src)) { setUrl(''); settle(); return undefined; }
+    const controller = new AbortController();
+    let made = null;
+    let live = true;
+    fetch(src, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error('No picture'); return response.blob(); })
+      .then(blob => { if (live) { made = URL.createObjectURL(blob); setUrl(made); } })
+      .catch(() => { if (live) setUrl(''); })
+      .finally(() => { if (live) settle(); });
+    return () => { live = false; controller.abort(); if (made) URL.revokeObjectURL(made); };
+  }, [token, src, turn]);
+  if (url) return html`<div class="tv"><img src=${url} alt="" /></div>`;
+  return html`<div class="tv"><div class="tv-off" style="aspect-ratio:16/9">${url === '' ? 'No picture' : 'Loading'}</div></div>`;
 }
 
-function slotLabel(entry, today) {
-  return entry.date === today ? entry.slot : `${entry.slot}, ${dayOf(entry.date, { weekday: 'long' })}`;
-}
+// The sentences of frame 46 (a sent picture) and frame 75 (a held plan screen).
+const holdNote = hold => html`<p class="note" style="margin:0"><b>Hold.</b> The display shows ${hold.kind === 'picture' ? 'the picture you sent' : 'the screen you chose'} until ${time(hold.until)}. This screen follows after it.</p>`;
 
-function OpenRoom({ entry, today }) {
-  const slot = html`<div><dt>Slot</dt><dd>${slotLabel(entry, today)}</dd></div>`;
-  if (entry.kind === 'off') {
-    return html`<section class=${`open wall-${entry.slot.toLowerCase()}`} aria-label="Preview">
-      <p>Until ${time(entry.end)}</p>
-      <h2>${entry.title}</h2>
-      <div class="tv"><span class="tv-off">Off</span></div>
-      <dl class="facts">${slot}</dl>
-    </section>`;
-  }
-  const tag = entry.now ? `Showing now, until ${time(entry.end)}` : `${time(entry.start)} to ${time(entry.end)}`;
+function Slot({ entry, name, hold, now, token, turn, settle }) {
+  const off = entry.kind === 'off';
   const art = entry.kind === 'art-mode';
-  return html`<section class=${`open wall-${entry.slot.toLowerCase()}`} aria-label="Preview">
-    <span class="tag">${tag}</span>
-    <h2>${entry.title}</h2>
-    <div class="tv">${art ? html`<span class="art-mode">The TV shows its own art</span>`
-      : html`<${Picture} src=${entry.picture} alt=${entry.title} words=${entry.title} />`}</div>
-    <dl class="facts">
-      ${slot}
-      ${art ? html`<div><dt>Source</dt><dd>The TV's Art Mode</dd></div>` : html`
-      <div><dt>Day type</dt><dd>${entry.day_type}</dd></div>
-      <div><dt>Sources</dt><dd>${entry.sources.join(', ') || '—'}</dd></div>`}
-    </dl>
-  </section>`;
+  const own = !off && !art;
+  useEffect(() => { if (!own) settle(); }, [own]);
+  const held = hold && new Date(entry.end) > now && new Date(entry.start) < new Date(hold.until);
+  const quiet = !held && entry.gate;
+  return html`<li class=${off ? 'pv off' : 'pv'}>
+    <div class="pvs">${off ? html`<div class="tv"><div class="tv-off" style="aspect-ratio:16/9">Off</div></div>`
+      : art ? html`<div class="tv"><div class="art-mode" style="aspect-ratio:16/9">The TV shows its own art</div></div>`
+      : html`<${Shot} token=${token} src=${entry.picture} turn=${turn} settle=${settle} />`}</div>
+    <div class="pvt">
+      <h3><span class="muted">${time(entry.start)}</span> ${entry.slot} · ${entry.title}</h3>
+      ${entry.why && html`<p><b>Why:</b> ${entry.why}</p>`}
+      ${held && holdNote(hold)}
+      ${quiet && html`<p class="note" style="margin:0"><b>Quiet hours.</b> ${name} stays off until ${time(entry.gate.until)}. This screen shows from then on.</p>`}
+    </div>
+  </li>`;
 }
 
-function ClosedRoom({ entry, today, choose }) {
-  const label = html`<span><b>${time(entry.start)}</b><strong>${entry.title}</strong><small>${slotLabel(entry, today)}</small></span>`;
-  const wall = `room wall-${entry.slot.toLowerCase()}`;
-  if (entry.kind === 'off') return html`<div class=${`${wall} is-off`}>${label}</div>`;
-  const box = entry.kind === 'art-mode' ? html`<span class="art-mode">${entry.title}</span>`
-    : html`<${Picture} src=${entry.picture} alt="" words=${entry.title} />`;
-  return html`<button class=${wall} onClick=${choose}>${label}<span class="mount">${box}</span></button>`;
+// Pictures load in order: slot i waits until every earlier slot's picture is settled. Keyed by display and date.
+function Slots({ token, name, entries, hold, now }) {
+  const [settled, setSettled] = useState(() => new Set());
+  const settle = key => () => setSettled(old => (old.has(key) ? old : new Set(old).add(key)));
+  return html`<ol class="pvl">${entries.map((entry, i) => html`<${Slot} key=${entry.slot} entry=${entry} name=${name}
+    hold=${hold} now=${now} token=${token} settle=${settle(entry.slot)}
+    turn=${entries.slice(0, i).every(e => settled.has(e.slot))} />`)}</ol>`;
 }
 
-export function PreviewPane({ token, at = '' }) {
-  const [hours, setHours] = useState(12);
+export function PreviewPane({ token }) {
+  const [displays, setDisplays] = useState(null);
+  const [displayId, setDisplayId] = useState('');
+  const [day, setDay] = useState(() => vienna.format(new Date()));
   const [data, setData] = useState(null);
+  const [hold, setHold] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [chosen, setChosen] = useState(null);
   const [retry, setRetry] = useState(0);
+  const today = vienna.format(new Date());
 
   useEffect(() => {
-    const controller = new AbortController();
-    setFailed(false);
-    const query = new URLSearchParams({ hours: String(hours), ...(at ? { at } : {}) });
-    fetch(`/api/v1/preview?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal })
-      .then(response => { if (!response.ok) throw new Error('Preview failed'); return response.json(); })
-      .then(body => { setData({ ...body, asked: at }); setFailed(false); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [token, at, hours, retry]);
+    api(token, '/displays').then(body => {
+      const list = body.displays || [];
+      setDisplays(list);
+      setDisplayId(id => id || (list[0] ? String(list[0].id) : ''));
+    }).catch(() => setFailed(true));
+  }, [token, retry]);
 
-  const shown = data && data.hours === hours && data.asked === at ? data : null;  // never another request's rooms
-  const timeline = shown ? shown.timeline : [];
-  const today = shown ? shown.at.slice(0, 10) : '';
-  const open = timeline.find(e => e.start === chosen) || timeline[0];
-  const titles = Object.fromEntries(timeline.map(e => [e.screen, e.title]));
-  return html`<div class="wb pane">
-    <${TvStatus} token=${token} titles=${titles} previewFailed=${failed} />
-    <header class="head">
-      <h1>${shown ? headDate(shown.at) : 'Preview'}</h1>
-      <div class="range" role="group" aria-label="Time range">
-        ${RANGES.map(h => html`<button aria-pressed=${h === hours ? 'true' : 'false'} onClick=${() => setHours(h)}>${h} h</button>`)}
+  useEffect(() => {
+    if (displays === null) return undefined;
+    let live = true;
+    setFailed(false);
+    const query = new URLSearchParams({ date: day, ...(displayId ? { display: displayId } : {}) });
+    api(token, `/preview?${query}`).then(body => { if (live) setData({ ...body, key: `${displayId}|${day}` }); })
+      .catch(() => { if (live) setFailed(true); });
+    setHold(null);
+    if (displayId) api(token, `/displays/${displayId}/now`).then(body => { if (live) setHold(body.hold || null); }).catch(() => {});
+    return () => { live = false; };
+  }, [token, displays, displayId, day, retry]);
+
+  const shown = data && data.key === `${displayId}|${day}` ? data : null;  // never another request's slots
+  const name = (displays || []).find(d => String(d.id) === displayId)?.name || 'The display';
+  const entries = (shown && shown.timeline) || [];
+  return html`<div class="wb"><div class="ad-main">
+    <div class="ad-h"><h1>Preview</h1>
+      ${displays && displays.length > 0 && html`<div class="row"><label for="pd" class="muted">Display</label>
+        <select id="pd" style="width:auto" value=${displayId} onChange=${e => setDisplayId(e.target.value)}>
+          ${displays.map(d => html`<option value=${String(d.id)}>${d.name}</option>`)}</select></div>`}
+    </div>
+    <p class="muted">Each display has its own plan.</p>
+    <div class="row" style="margin:var(--tw-s-3) 0">
+      <div class="range" role="group" aria-label="Day">
+        <button aria-pressed=${day === today ? 'true' : 'false'} onClick=${() => setDay(today)}>Today</button>
+        <button aria-pressed=${day === plus(today, 1) ? 'true' : 'false'} onClick=${() => setDay(plus(today, 1))}>Tomorrow</button>
       </div>
-    </header>
+      <label for="pdate" class="muted">Or a date</label>
+      <input type="date" id="pdate" value=${day} min=${plus(today, -1)} max=${plus(today, 62)} style="width:11em"
+        onChange=${e => { if (e.target.value) setDay(e.target.value); }} />
+    </div>
+    <p><b>${longDate(day)}</b>${entries[0] ? ` · ${entries[0].day_type}` : ''}</p>
+    <div class="note" style="margin:var(--tw-s-3) 0"><p>Preview follows the plan and the rules. Sensors can still turn the display off; Displays › Now on this display shows why.</p></div>
     ${failed && html`<div class="note err" role="alert"><p><b>The preview cannot be loaded.</b></p>
       <button class="btn" onClick=${() => setRetry(n => n + 1)}>Try again</button></div>`}
-    <div class="rooms" key=${retry}>
-      ${open ? html`<${OpenRoom} entry=${open} today=${today} />`
-        : !failed && html`<section class="open" aria-label="Preview"><div class="tv"><span class="ph">Loading</span></div></section>`}
-      ${timeline.filter(e => e !== open).map(e => html`<${ClosedRoom} key=${e.start} entry=${e} today=${today} choose=${() => setChosen(e.start)} />`)}
-    </div>
-  </div>`;
+    ${shown ? html`<${Slots} key=${shown.key} token=${token} name=${name} entries=${entries} hold=${hold} now=${new Date()} />`
+      : !failed && html`<ol class="pvl">${[0, 1, 2].map(i => html`<li class="pv" key=${i}><div class="pvs"><div class="tv"><div class="tv-off" style="aspect-ratio:16/9">Loading</div></div></div>
+        <div class="pvt"><p class="muted">Loading…</p></div></li>`)}</ol>`}
+  </div></div>`;
 }

@@ -13,8 +13,6 @@ import { SignIn, Offline, setupFromLink, watchUnauthorized } from './signin.js';
 
 const tokenKey = 'wandbild-token';
 const themeKey = 'wandbild-theme';
-// ?at=2026-12-09T19:00 shows the preview as at another time (the pane never writes).
-const previewAt = new URLSearchParams(location.search).get('at') || '';
 function read(key, fallback = '') {
   try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
 }
@@ -42,7 +40,7 @@ function Menu({ groups, hash, name, role, onSignOut }) {
 function Page({ groups, hash, token, name, role, personId, version, theme, chooseTheme, retry }) {
   const { group, page } = resolve(groups, hash);
   if (group.id === 'plan' && page.id === 'preview') {
-    return html`<section aria-label=${page.label}><${PreviewPane} token=${token} at=${previewAt} />
+    return html`<section aria-label=${page.label}><${PreviewPane} token=${token} />
       <p>Version ${version}</p><button onClick=${retry}>Sync now</button></section>`;
   }
   if (group.id === 'setup' && page.id === 'settings') {

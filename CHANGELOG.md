@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Preview (#202): choose a display and a date (today, tomorrow or any day up to 62 ahead); each slot shows its picture, why it was chosen, and the quiet-hours or hold note. The TV status bar moved out of Preview (Displays still shows it).
 - Hold on a display (#310): `GET /api/v1/displays/{id}/now` answers `hold` and `hold_options`, so the page can show a hold and the end times of the choices.
 - Quiet hours in the admin app (#193): the house window in Settings, and on each display a choice between the house window and its own.
 - Plug-ins' HTTP helper (#110): the name lookup and every connect count against the attempt's deadline, so one hanging source ends at it with the "no connection" kind.

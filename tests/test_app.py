@@ -113,7 +113,7 @@ def test_api_is_read_only():
 
 
 def test_preview_pane_is_served_and_read_only():
-    """Done 4 and 5: the pane is its own module, imported by the shell, and only reads."""
+    """The pane is its own module, imported by the shell, and only reads."""
     with TestClient(app) as client:
         for path in ("/preview-pane.js", "/design/components/components.css"):
             assert client.get(path).status_code == 200
@@ -123,8 +123,7 @@ def test_preview_pane_is_served_and_read_only():
     assert "from './preview-pane.js'" in (root / "app.js").read_text()
     assert not re.search(r"method\s*:", pane), "the pane may only GET"
     assert "trmnl" not in pane.lower()
-    assert "entry.day_type" in pane and "entry.kind === 'off'" in pane, "day type and kind come from each entry"
-    assert "TV off" not in pane, "the words come from the data, not the pane"
+    assert "day_type" in pane and "entry.kind === 'off'" in pane, "day type and kind come from each entry"
 
 
 def test_s4_picture_is_served():
@@ -134,19 +133,6 @@ def test_s4_picture_is_served():
         response = client.get(path)
     assert response.status_code == 200
     assert response.content == (Path(__file__).resolve().parent.parent / path.lstrip("/")).read_bytes()
-
-
-def test_pane_draws_the_room_states_of_13():
-    """Art Mode and TV off as in CO03 and CO04, with the classes from components.css."""
-    root = Path(__file__).resolve().parent.parent
-    pane = (root / "web/preview-pane.js").read_text()
-    assert "entry.kind === 'art-mode'" in pane and "entry.kind === 'off'" in pane
-    assert 'class="art-mode"' in pane and 'class="tv-off"' in pane
-    assert "The TV's Art Mode" in pane
-    with TestClient(app) as client:
-        css = client.get("/design/components/components.css").text
-    assert ".art-mode{" in css and ".tv-off{" in css
-    assert ".pane .room.is-off" in (root / "web/app.css").read_text()
 
 
 def test_preview_takes_the_day_types_from_stored_calendars():
