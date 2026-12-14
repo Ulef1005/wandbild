@@ -2,7 +2,7 @@
 
 The picture is read only through `vault._picture` and `vault._usable` (a plain file inside `pictures/`, unchanged since
 the import) and decoded by Pillow in a child process with a hard timeout (`python -m wandbild.upload ... thumb`, the
-same child as an upload): a decoder bug or a bomb costs one process, never the app. The result is a new JPEG with no
+same child as an upload, which also reads a still WebP here: the vault is mostly WebP, #357): a decoder bug or a bomb costs one process, never the app. The result is a new JPEG with no
 EXIF, GPS or profile, kept in `APP_STATE/thumbs/<sha256 of the original>.jpg` so each picture is made once. The
 original is never served.
 """
@@ -60,9 +60,11 @@ def for_card(card_id: str, *, path: Path | None = None, vault_dir: Path | None =
             data = handle.read(upload.MAX_BYTES + 1)
     except OSError:
         raise NoThumb("no readable file") from None
-    if not data or len(data) > upload.MAX_BYTES or upload.sniff(data) is None:
-        log.info("thumbnail refused: %s is not a JPEG or PNG", card_id)
-        raise NoThumb("not a JPEG or PNG")
+    if not data or len(data) > upload.MAX_BYTES or upload.sniff_vault(data) is None:
+        log.info("thumbnail refused: %s is not a JPEG, PNG or WebP", card_id)
+        raise NoThumb("not a JPEG, PNG or WebP")
+    if upload.webp_animated(data):
+        raise NoThumb("animated")  # refused before a child decodes frames for up to the timeout, at every visit
     _tidy(place)
     if not _slots.acquire(timeout=TIMEOUT):
         raise NoThumb("busy")

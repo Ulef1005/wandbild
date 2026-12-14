@@ -6,7 +6,8 @@ decompression bomb or a hang costs one process and never the engine. The child d
 only, detected from the content, never from a name or a header the sender chose; 40 megapixels at most; no animation),
 applies the camera's rotation, puts the picture on black at exactly the display's size (black bars, never cropped)
 and saves a new JPEG on a fresh canvas, so no EXIF, GPS, ICC profile or other metadata and nothing of the original
-bytes survive. The file is `APP_STATE/pictures/upload-<first 16 of its sha256>.jpg`; the sha256 (of the output) is
+bytes survive. (Only the thumbnail child of the vault, `_thumb`, also reads a still WebP, `sniff_vault`: 25 megapixels
+at most, as a WebP cannot be decoded at a smaller size.) The file is `APP_STATE/pictures/upload-<first 16 of its sha256>.jpg`; the sha256 (of the output) is
 what the display's hold names. Chromium never opens it: `render.py` returns the file as it is (`file_for`).
 """
 import hashlib
@@ -52,6 +53,22 @@ def sniff(data: bytes) -> str | None:
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         return "png"
     return None
+
+
+def sniff_vault(data: bytes) -> str | None:
+    """`sniff`, plus "webp": the formats a vault picture may have for its thumbnail. Uploads to a display stay with
+    `sniff`: a TV is sent only what the screen render can take (#357: 990 of the live vault's 1138 files are WebP)."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return sniff(data)
+
+
+WEBP_PIXELS = 25_000_000  # a WebP is decoded whole (no `draft`), so its budget is lower than a JPEG's
+
+
+def webp_animated(data: bytes) -> bool:
+    """The animation flag of a WebP's VP8X header, read without decoding anything."""
+    return data[12:16] == b"VP8X" and len(data) > 20 and bool(data[20] & 0x02)
 
 
 def size_of(resolution: object) -> tuple[int, int]:
@@ -224,15 +241,15 @@ def _thumb(data: bytes, side: int, quality: int, out: str) -> None:
 
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     warnings.simplefilter("error", Image.DecompressionBombWarning)
-    kind = sniff(data)
+    kind = sniff_vault(data)
     if kind is None:
         raise ValueError("format")
-    with Image.open(io.BytesIO(data), formats=["JPEG" if kind == "jpeg" else "PNG"]) as source:
+    with Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}[kind]]) as source:
         if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
             raise ValueError("animated")
-        if source.width * source.height > MAX_PIXELS:
+        if source.width * source.height > (WEBP_PIXELS if kind == "webp" else MAX_PIXELS):
             raise ValueError("pixels")
-        source.draft("RGB", (side * 2, side * 2))  # a JPEG decodes at a smaller size: fast and light
+        source.draft("RGB", (side * 2, side * 2))  # a JPEG decodes at a smaller size: fast and light (a PNG or WebP does not)
         source.load()
         picture = ImageOps.exif_transpose(source)
     if picture.mode in ("RGBA", "LA", "PA") or "transparency" in picture.info:

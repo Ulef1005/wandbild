@@ -248,3 +248,14 @@ def test_at_most_four_thumbnails_are_fetched_at_once(show):
         return peak;
     }""")
     assert peak == 4
+
+
+def test_a_thumbnail_is_fetched_only_for_cards_near_the_screen(show):
+    """#357: 24 cards fill a page, but a phone sees 2 or 3; the rest ask the server only when they come near."""
+    page, api = show(rows=[pic(f"c{n:02d}", f"Picture {n:02d}", ["winter"]) for n in range(24)], width=390)
+    page.wait_for_selector("article:has-text('Picture 00') img")
+    page.wait_for_timeout(400)
+    asked = {call[1] for call in api.seen if call[1].endswith("/thumb")}
+    assert 0 < len(asked) < 24 and "/pictures/c23/thumb" not in asked
+    page.locator("article:has-text('Picture 23')").scroll_into_view_if_needed()
+    page.wait_for_selector("article:has-text('Picture 23') img")

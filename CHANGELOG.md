@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Vault thumbnails (#357): a WebP picture gets a thumbnail too (the thumbnail route read only JPEG and PNG, so the 990 WebP files of the live vault showed an empty box). The Vault loads a thumbnail only for the cards near the screen.
 - Art review routes (#272): `GET /api/v1/review?tab=` counts the cards by review state (needs, done, refused) and lists one tab; `POST /api/v1/review/decisions` keeps, refuses or brings back many cards at once, with who drew it. A card may carry `review` and `drawn_by`.
 - Picture page (#278): `#/art/vault/<id>` edits a card (kind, title, artist, year, technique, source, tags, family, utility), frames it with a live preview in the shape of the display, shows how often it was shown and asks before it is removed; `GET /api/v1/pictures/{id}` also answers `shown` and `file_shared`.
 - Framing in the big art area (#346): a card with `framing` is shown on a template screen with its fit or fill, zoom, focal point, mat width and mat colour; a card without keeps the look it had. The area is a size container (`container-type:size`), so the box is worked out in CSS.
