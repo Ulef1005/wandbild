@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Preview by date (#15): `GET /api/v1/preview?date=YYYY-MM-DD` lists the slots that start on a day (from yesterday to 62 days ahead), and every preview entry now carries `why` (which day type chose the screen) and `gate` (the quiet hours it starts in).
 - The slots of one date (#15): `playlist.day` lists the slots that start on a date, each with `why` (the day type, and for the Evening tomorrow's) and `gate` (the quiet hours it starts in), right on 23- and 25-hour days. No route shows it yet.
 - Show now with a picture (#84): `POST /api/v1/displays/{id}/show/picture?hold=` takes a JPEG or PNG as the raw body (20 MB at most), makes a safe JPEG of it at the display's size on black and holds it like a screen. Admin only.
 - Developer page "Send a screen or a picture to a display" (#196): an Admin caller per tool, `curl` examples for `/show` and `/show/picture`, and what each answer means.
