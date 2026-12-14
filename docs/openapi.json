@@ -523,6 +523,68 @@
         "title": "ShowIn",
         "type": "object"
       },
+      "TagChange": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "title": "TagChange",
+        "type": "object"
+      },
+      "TagIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "topic_id": {
+            "title": "Topic Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "topic_id"
+        ],
+        "title": "TagIn",
+        "type": "object"
+      },
+      "TagMerge": {
+        "additionalProperties": false,
+        "properties": {
+          "into": {
+            "title": "Into",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "into"
+        ],
+        "title": "TagMerge",
+        "type": "object"
+      },
       "TemplateIn": {
         "additionalProperties": false,
         "properties": {
@@ -543,6 +605,60 @@
           "body"
         ],
         "title": "TemplateIn",
+        "type": "object"
+      },
+      "TopicChange": {
+        "additionalProperties": false,
+        "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "TopicChange",
+        "type": "object"
+      },
+      "TopicIn": {
+        "additionalProperties": false,
+        "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "TopicIn",
         "type": "object"
       },
       "ValidationError": {
@@ -3081,6 +3197,54 @@
         "summary": "Redeem Setup Link"
       }
     },
+    "/api/v1/tags": {
+      "post": {
+        "description": "Add a tag to a topic (Admin only). 422 for a name that is not a vault word or is taken.",
+        "operationId": "create_tag_api_v1_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such topic or tag."
+          },
+          "409": {
+            "description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Tag"
+      }
+    },
     "/api/v1/tags/counts": {
       "get": {
         "description": "Every tag with its topic and the number of pictures that carry it; `few` is true under 5 pictures.",
@@ -3101,6 +3265,181 @@
           }
         ],
         "summary": "Tag Counts"
+      }
+    },
+    "/api/v1/tags/{tag_id}": {
+      "delete": {
+        "description": "Remove a tag (Admin only). A tag in use is not removed until `confirm=true`: the answer is `{removed: false,\npictures, plans}`, the counts to show first. 409 while a plan or a hold uses it for art or a card would be left with no tag.",
+        "operationId": "remove_tag_api_v1_tags__tag_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "title": "Tag Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Confirm",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such topic or tag."
+          },
+          "409": {
+            "description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Tag"
+      },
+      "put": {
+        "description": "Rename a tag and/or move it to another topic (Admin only). A rename rewrites every card, plan screen and hold\nthat names it, in one step; 422 when the new name is taken (use merge).",
+        "operationId": "change_tag_api_v1_tags__tag_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "title": "Tag Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such topic or tag."
+          },
+          "409": {
+            "description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Tag"
+      }
+    },
+    "/api/v1/tags/{tag_id}/merge": {
+      "post": {
+        "description": "Fold the tag into `into` (Admin only): every card, plan screen and hold that named it names `into`, then it is gone.",
+        "operationId": "merge_tag_api_v1_tags__tag_id__merge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "title": "Tag Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagMerge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such topic or tag."
+          },
+          "409": {
+            "description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Merge Tag"
       }
     },
     "/api/v1/templates": {
@@ -3297,6 +3636,177 @@
           }
         ],
         "summary": "Change Template"
+      }
+    },
+    "/api/v1/topics": {
+      "get": {
+        "description": "The topics in their order, each with its colour token and its tags (`id`, `name`, `pictures`, `few`).",
+        "operationId": "list_topics_api_v1_topics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Topics"
+      },
+      "post": {
+        "description": "Add a topic at the end (Admin only). Without `colour` it takes the next of the eight tokens. 422 for a name that is taken.",
+        "operationId": "create_topic_api_v1_topics_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Topic"
+      }
+    },
+    "/api/v1/topics/{topic_id}": {
+      "delete": {
+        "description": "Remove a topic (Admin only). 409 with `tags` while it still holds tags.",
+        "operationId": "remove_topic_api_v1_topics__topic_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such topic or tag."
+          },
+          "409": {
+            "description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Topic"
+      },
+      "put": {
+        "description": "Rename a topic or change its colour token (Admin only); only the fields sent change.",
+        "operationId": "change_topic_api_v1_topics__topic_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "title": "Topic Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such topic or tag."
+          },
+          "409": {
+            "description": "The data refuses the change: busy, or the topic holds tags, or a plan uses the tag."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Topic"
       }
     }
   }
