@@ -96,6 +96,15 @@ design/site/thumbs/block-CO24-Bin.jpg
 design/site/thumbs/block-CO26-Today.jpg
 design/site/thumbs/block-CO27-Picture.jpg
 design/site/wireframes.html
+design/sources/admin/thumbs/free-afternoon.jpg
+design/sources/admin/thumbs/free-evening.jpg
+design/sources/admin/thumbs/full-flowers.jpg
+design/sources/admin/thumbs/full-mountain.jpg
+design/sources/admin/thumbs/holidays-afternoon.jpg
+design/sources/admin/thumbs/holidays-evening.jpg
+design/sources/admin/thumbs/public-evening.jpg
+design/sources/admin/thumbs/school-early.jpg
+design/sources/admin/thumbs/school-evening.jpg
 design/sources/blocks/pics/clouds.jpg
 design/sources/blocks/pics/flowers.jpg
 design/sources/blocks/pics/joke.jpg

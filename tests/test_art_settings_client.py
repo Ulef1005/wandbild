@@ -81,6 +81,9 @@ class Api:
         if request.method == "PUT":
             if self.refuse:
                 return self.reply(route, {"detail": self.refuse}, 422)
+            if display and sent is None:  # PUT null: the display uses the shared settings again
+                self.own.pop(display, None)
+                return self.reply(route, {"settings": self.house, "own": False})
             base = self.own.get(display, self.house) if display else self.house
             made = {**base, **sent, "label": {**base["label"], **sent.get("label", {})}}
             if display:
@@ -255,3 +258,52 @@ def test_cancel_does_not_bring_a_cancelled_colour_back(show):
     page.click("button:text-is('Cancel')")
     page.click("button:text-is('Pick a colour')")
     assert page.input_value("input[type=color]") == "#8b5a2b"
+
+
+def test_the_line_under_the_list_says_whose_settings_these_are(show):
+    page, _ = show()
+    assert "Every display without its own settings uses these." in page.inner_text("body") and page.locator(".note").count() == 0
+    page.select_option("#ad", "2")
+    page.wait_for_selector(".note")
+    text = page.inner_text(".note")
+    assert "Living room uses the shared settings" in text and "Saving here gives it its own." in text
+    page.uncheck("text=Posters")
+    page.click("button:text-is('Save')")
+    page.wait_for_selector("text=Living room has its own settings")
+    assert "Changes to the shared settings do not reach it." in page.inner_text(".note")
+
+
+def test_a_display_goes_back_to_the_shared_settings_after_the_question(show):
+    page, api = show()
+    api.own[1] = {**defaults(), "wall": "warm-grey"}
+    page.select_option("#ad", "1")
+    page.wait_for_selector("text=Hallway has its own settings")
+    assert pressed(page, "Wall colour") == ["Warm grey"]
+    page.click("button:text-is('Use the shared settings')")
+    assert "Use the shared settings for Hallway?" in page.inner_text(".note") and "This deletes its own settings." in page.inner_text(".note")
+    page.click("button:text-is('Keep its own settings')")
+    assert puts(api) == [] and page.locator("text=Hallway has its own settings").count() == 1
+    page.click("button:text-is('Use the shared settings')")
+    page.click(".note button:text-is('Use the shared settings')")
+    page.wait_for_selector("text=Hallway uses the shared settings")
+    assert ("PUT", "/displays/1/art-settings", None) in api.seen and 1 not in api.own
+    assert pressed(page, "Wall colour") == ["Slot colour"]
+
+
+def test_family_sees_the_notes_without_the_button_or_the_save_hint(show):
+    page, api = show(can_edit=False)
+    api.own[1] = defaults()
+    page.select_option("#ad", "1")
+    page.wait_for_selector("text=Hallway has its own settings")
+    assert page.locator("button:text-is('Use the shared settings')").count() == 0
+    page.select_option("#ad", "2")
+    page.wait_for_selector("text=Living room uses the shared settings")
+    assert "Saving here" not in page.inner_text(".note")
+
+
+def test_saved_has_the_done_icon(show):
+    page, _ = show()
+    page.click("button:text-is('Warm grey')")
+    page.click("button:text-is('Save')")
+    page.wait_for_selector(".done svg")
+    assert "Saved" in page.inner_text(".done")

@@ -188,10 +188,18 @@
       "type": "string"
     },
     "interval": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
       "description": "Seconds between fetches; its data counts as old after twice that.",
-      "exclusiveMinimum": 0,
-      "title": "Interval",
-      "type": "integer"
+      "title": "Interval"
     },
     "name": {
       "minLength": 1,
@@ -206,6 +214,20 @@
       },
       "title": "Reads",
       "type": "array"
+    },
+    "role": {
+      "anyOf": [
+        {
+          "const": "art",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Only 'art': a source of pictures to import (search and item instead of fetch). It is never fetched on an interval, so interval and sizes are waived for it and required for every other plug-in.",
+      "title": "Role"
     },
     "sample": {
       "default": "sample.json",
@@ -231,7 +253,6 @@
         ],
         "type": "string"
       },
-      "minItems": 1,
       "title": "Sizes",
       "type": "array"
     },
@@ -259,9 +280,7 @@
     "version",
     "wandbild",
     "description",
-    "id",
-    "sizes",
-    "interval"
+    "id"
   ],
   "title": "PluginManifest",
   "type": "object"

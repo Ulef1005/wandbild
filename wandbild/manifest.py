@@ -158,7 +158,11 @@ class PluginManifest(_Manifest):
     """plugin.json: a data source."""
 
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$", description="The folder's name, and its name in the store.")
-    sizes: list[Literal["cell", "wide", "full"]] = Field(min_length=1, description="What its data can fill.")
+    role: Literal["art"] | None = Field(
+        None, description="Only 'art': a source of pictures to import (search and item instead of fetch). It is "
+                          "never fetched on an interval, so interval and sizes are waived for it and required "
+                          "for every other plug-in.")
+    sizes: list[Literal["cell", "wide", "full"]] = Field(default_factory=list, description="What its data can fill.")
     hosts: list[str] = Field(
         default_factory=list,
         description="Hosts it calls: a host name, 'setting:<key>' when a setting holds it, or 'plan' when the "
@@ -166,13 +170,21 @@ class PluginManifest(_Manifest):
     sample: str = Field("sample.json", pattern=r"^[a-z0-9_-]+\.json$",
                         description="The file beside plugin.json with invented data of fetch's shape, so the plug-in "
                                     "can be shown without accounts or keys.")
-    interval: int = Field(gt=0, description="Seconds between fetches; its data counts as old after twice that.")
+    interval: int | None = Field(None, gt=0, description="Seconds between fetches; its data counts as old after twice that.")
     timeout: int = Field(60, gt=0, description="Seconds a fetch may take before it counts as hanging.")
     reads: list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]] = Field(
         default_factory=list,
         description="Other plug-ins whose last good data fetch gets read-only, as fetch(settings, now, inputs). "
                     "Declared and checked in review, not enforced (ADR 0013); with outside hosts it needs a "
                     "maintainer review of what it sends.")
+
+    @model_validator(mode="after")
+    def _role(self) -> PluginManifest:
+        if self.role is None and (not self.sizes or self.interval is None):
+            raise ValueError("sizes and interval are required unless role is 'art'")
+        if self.role == "art" and (self.reads or self.interval is not None or self.sizes):
+            raise ValueError("an art source has no interval, sizes or reads: it is searched, never fetched")
+        return self
 
     @model_validator(mode="after")
     def _reads(self) -> PluginManifest:

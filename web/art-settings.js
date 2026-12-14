@@ -26,6 +26,7 @@ export function ArtSettings({ token, canEdit }) {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(false);          // the question before a display goes back to the shared settings
   const [loadTry, setLoadTry] = useState(0);
   const newest = useRef(0);
 
@@ -62,15 +63,27 @@ export function ArtSettings({ token, canEdit }) {
     } catch (failure) { setError(say(failure)); }
     finally { setBusy(false); }
   }
+  async function useShared() {
+    if (busy || !loaded) return;
+    const shownFor = loaded;
+    setBusy(true); setDone(false);
+    try {
+      await api(token, path(shownFor), { method: 'PUT', body: null });
+      setAsk(false); setError('');
+      await load(shownFor);
+    } catch (failure) { setError(say(failure)); }
+    finally { setBusy(false); }
+  }
   const cancel = () => {
     setDraft(whole(saved)); setError(''); setDone(false);
     setColour(/^#[0-9a-fA-F]{6}$/.test(saved.frame_colour) ? saved.frame_colour : '#8b5a2b');
   };
   const wait = busy || loaded !== target;  // a save or a load is under way: nothing can be changed
+  const shown = (displays || []).find(item => String(item.id) === String(target));
   const set = changes => { setDraft(old => ({ ...old, ...changes })); setDone(false); };
 
   const head = html`<div class="ad-h"><h1>Art settings</h1></div>`;
-  if (!draft) return html`<div class="wb"><div class="ad-main">${head}${error ? html`<p class="error" role="alert">${error} <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button></p>` : html`<p class="muted">Loading</p>`}</div></div>`;
+  if (!draft) return html`<div class="wb"><div class="ad-main">${head}${error ? html`<p class="error" role="alert">${error}</p><button class="btn" style="margin-top:var(--tw-s-3)" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>` : html`<p class="muted">Loading</p>`}</div></div>`;
 
   const picked = /^#[0-9a-fA-F]{6}$/.test(draft.frame_colour);
   const frame = picked ? draft.frame_colour : MAT;
@@ -81,10 +94,17 @@ export function ArtSettings({ token, canEdit }) {
     onClick=${onPick}>${text}</button>`;
 
   return html`<div class="wb"><div class="ad-main">${head}
-    <div class="row"><label for="ad" class="muted">Display</label><select id="ad" style="width:auto" value=${target} disabled=${busy} onChange=${event => { setTarget(event.target.value); setDone(false); }}>
+    <div class="row"><label for="ad" class="muted">Display</label><select id="ad" style="width:auto" value=${target} disabled=${busy} onChange=${event => { setTarget(event.target.value); setDone(false); setAsk(false); setError(''); }}>
       <option value="">All displays (shared)</option>${(displays || []).map(item => html`<option value=${item.id} key=${item.id}>${item.name} · ${own[item.id] ? 'own' : 'shared'}</option>`)}</select>
       <span class="muted">Each display can have its own wall and frame, or share one.</span></div>
-    ${error && html`<p class="error" role="alert">${error} ${lost && html`<button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>`}</p>`}
+    ${target === '' ? html`<p class="muted" style="margin-top:var(--tw-s-2)">Every display without its own settings uses these.</p>`
+      : !shown ? null
+      : ask ? html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>Use the shared settings for ${shown.name}?</b></p><p class="muted">This deletes its own settings.</p>
+          <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${useShared}>Use the shared settings</button><button class="btn sm" disabled=${busy} onClick=${() => setAsk(false)}>Keep its own settings</button></div></div>`
+      : own[shown.id] ? html`<div class="note row" style="justify-content:space-between;margin-top:var(--tw-s-3)"><p><b>${shown.name} has its own settings</b>Changes to the shared settings do not reach it.</p>
+          ${canEdit && html`<button class="btn" disabled=${wait} onClick=${() => setAsk(true)}>Use the shared settings</button>`}</div>`
+      : html`<div class="note" style="margin-top:var(--tw-s-3)"><p><b>${shown.name} uses the shared settings</b>${canEdit ? 'Saving here gives it its own.' : ''}</p></div>`}
+    ${error && html`<p class="error" role="alert" style="margin-top:var(--tw-s-2)">${error}</p>${lost && html`<button class="btn" style="margin-top:var(--tw-s-2)" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>`}`}
     <div class="two" style="margin-top:var(--tw-s-4)"><section>
       <h2 class="first">Wall</h2>${range('Wall', html`<button type="button" aria-pressed="true" disabled=${!canEdit}>Colour</button><button type="button" aria-pressed="false" disabled>Wall texture</button>`)}
       <div style="margin-top:var(--tw-s-2)">${range('Wall colour', WALLS.map(([id, text]) => pick(id, draft.wall, text, () => set({ wall: id }))))}</div>
@@ -104,5 +124,5 @@ export function ArtSettings({ token, canEdit }) {
         <span class="fr" style=${`--m:${frame};${draft.shadow_box ? 'box-shadow:inset 0 0 0 1px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.25)' : ''}`}><span style="display:block;height:100%;aspect-ratio:3/2;background:linear-gradient(160deg,#6d7f94,#c9b9a2)"></span></span>
         ${draft.label[kind] !== false && html`<span id="preview-label" style="align-self:flex-end;width:14%;height:12%;background:#FBFAF6;border:1px solid #D8D4CA"></span>`}</div></div></div>
       <div class="range" role="group" aria-label="Preview kind">${PREVIEW.map(([id, text]) => html`<button type="button" key=${id} aria-pressed=${kind === id} onClick=${() => setKind(id)}>${text}</button>`)}</div></section></div>
-    ${canEdit && html`<div class="foot"><button class="btn pri" disabled=${wait} onClick=${save}>Save</button><button class="btn" disabled=${wait} onClick=${cancel}>Cancel</button>${done && html`<span class="muted" role="status">Saved</span>`}</div>`}</div></div>`;
+    ${canEdit && html`<div class="foot"><button class="btn pri" disabled=${wait} onClick=${save}>Save</button><button class="btn" disabled=${wait} onClick=${cancel}>Cancel</button>${done && html`<span class="done" role="status"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Saved</span>`}</div>`}</div></div>`;
 }

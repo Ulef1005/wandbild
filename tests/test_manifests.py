@@ -36,7 +36,7 @@ def test_a_good_plugin_manifest_loads(tmp_path):
 @pytest.mark.parametrize(("change", "field"), [
     ({"interval": 0}, "interval"),
     ({"version": "1.0"}, "version"),
-    ({"sizes": []}, "sizes"),
+    ({"sizes": []}, "(top level)"),  # sizes and interval are checked together, as only an art source may leave them out
     ({"sizes": ["huge"]}, "sizes.0"),
     ({"wandbild": "~1.0"}, "wandbild"),
     ({"hosts": ["setting:nothing"]}, "(top level)"),
@@ -54,7 +54,7 @@ def test_a_bad_plugin_manifest_names_the_field(tmp_path, change, field):
 
 def test_a_missing_field_is_named(tmp_path):
     body = {key: value for key, value in PLUGIN.items() if key != "interval"}
-    with pytest.raises(manifest.ManifestError, match="plugin.json: interval: Field required"):
+    with pytest.raises(manifest.ManifestError, match="sizes and interval are required unless role is .art."):
         manifest.plugin(write(tmp_path, "example", "plugin.json", body))
 
 
@@ -163,3 +163,13 @@ def test_the_published_schemas_are_the_models():
         path = manifest.SCHEMAS / name
         assert path.is_file() and path.read_text(encoding="utf-8") == text, (
             f"docs/schema/{name} differs from the models: run `python -m wandbild.manifest schema`")
+
+
+def test_an_art_source_waives_interval_and_sizes_and_others_need_them():
+    base = {"id": "src", "name": "Src", "version": "0.1.0", "wandbild": ">=0.1,<1.0", "description": "d", "author": "a"}
+    assert manifest.PluginManifest.model_validate({**base, "role": "art"}).interval is None
+    for missing in ({}, {"sizes": ["cell"]}, {"interval": 60}):
+        with pytest.raises(ValueError, match="required unless role is 'art'"):
+            manifest.PluginManifest.model_validate({**base, **missing})
+    with pytest.raises(ValueError, match="never fetched"):
+        manifest.PluginManifest.model_validate({**base, "role": "art", "interval": 60})

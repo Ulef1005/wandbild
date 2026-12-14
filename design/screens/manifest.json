@@ -1707,6 +1707,125 @@
       ],
       "approved": "2026-12-14",
       "built": false
+    },
+    {
+      "id": "AD90",
+      "folder": "103-admin-slot-plan-draft",
+      "screen": "Admin app: Slot plan",
+      "state": "a preview in every cell; the open slot and one more are changed but not saved",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD91",
+      "folder": "104-admin-slot-plan-loading",
+      "screen": "Admin app: Slot plan",
+      "state": "previews that load, failed, or have no such day in the next 14 days",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD92",
+      "folder": "105-admin-vault-tag-filter",
+      "screen": "Admin app: Vault",
+      "state": "filtered by a tag tapped on a card, together with a kind",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD93",
+      "folder": "106-admin-art-settings-shared",
+      "screen": "Admin app: Art settings",
+      "state": "the settings of all displays, just saved",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD94",
+      "folder": "107-admin-art-settings-display-shared",
+      "screen": "Admin app: Art settings",
+      "state": "a display that uses the shared settings",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD95",
+      "folder": "108-admin-art-settings-back",
+      "screen": "Admin app: Art settings",
+      "state": "the question before a display goes back to the shared settings",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD96",
+      "folder": "109-admin-art-settings-lost",
+      "screen": "Admin app: Art settings",
+      "state": "the page cannot load",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
     }
   ]
 }
