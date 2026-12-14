@@ -20,7 +20,7 @@ function limited(task) {
   return new Promise((resolve, reject) => { waiting.push({ task, resolve, reject }); pump(); });
 }
 
-export function Thumb({ token, id, alt, fallback = null }) {
+export function useThumb(token, id) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
     let live = true;
@@ -34,5 +34,10 @@ export function Thumb({ token, id, alt, fallback = null }) {
     }).then(blob => { if (blob && live) { made = URL.createObjectURL(blob); setUrl(made); } }, () => {});
     return () => { live = false; if (made) URL.revokeObjectURL(made); };
   }, [token, id]);
+  return url;
+}
+
+export function Thumb({ token, id, alt, fallback = null }) {
+  const url = useThumb(token, id);
   return url ? html`<img src=${url} alt=${alt} />` : fallback;
 }

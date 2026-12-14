@@ -561,7 +561,8 @@ _CARD_GONE = {404: {"description": "The picture is not in the vault or is retire
 @app.get("/api/v1/pictures/{card_id}", dependencies=[Depends(caller)], responses=_CARD_GONE)
 def get_picture(card_id: str) -> JSONResponse:
     """One picture's whole card (any caller): title, artist, year, technique, kind, family, words, also, utility,
-    source, focus, trim, framing (when set), `origin` and `edited_at`. 404 for a card that is not there or is retired."""
+    source, focus, trim, framing (when set), `origin`, `edited_at`, `shown` (`count` of days it was shown and the `last` day) and
+    `file_shared` (another live card uses the same picture file). 404 for a card that is not there or is retired."""
     return JSONResponse({"picture": _cards(cards.get, card_id)}, headers=NO_STORE)
 
 

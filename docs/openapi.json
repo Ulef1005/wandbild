@@ -2828,7 +2828,7 @@
         "summary": "Delete Picture"
       },
       "get": {
-        "description": "One picture's whole card (any caller): title, artist, year, technique, kind, family, words, also, utility,\nsource, focus, trim, framing (when set), `origin` and `edited_at`. 404 for a card that is not there or is retired.",
+        "description": "One picture's whole card (any caller): title, artist, year, technique, kind, family, words, also, utility,\nsource, focus, trim, framing (when set), `origin`, `edited_at`, `shown` (`count` of days it was shown and the `last` day) and\n`file_shared` (another live card uses the same picture file). 404 for a card that is not there or is retired.",
         "operationId": "get_picture_api_v1_pictures__card_id__get",
         "parameters": [
           {

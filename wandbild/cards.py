@@ -80,13 +80,20 @@ def _full(card_id: str, row: dict) -> dict:
 
 
 def get(card_id: str, path: Path | None = None) -> dict:
-    """The card `card_id` whole. 404 when it is not in the vault or is retired."""
-    row = store.vault_cards(path).get(str(card_id))
+    """The card `card_id` whole, with `shown` ({count, last}: the days it was shown and the latest, 0 and null for a
+    card never shown) and `file_shared` (another live card names the same picture file: the same test as the delete's).
+    404 when it is not in the vault or is retired."""
+    rows = store.vault_cards(path)
+    row = rows.get(str(card_id))
     if row is None or row["retired_at"]:
         raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}", 404)
     if not vault._whole(row["card"]):
         raise CardsError(f"card {card_id} is damaged: its stored card cannot be read")
-    return _full(str(card_id), row)
+    file = row["card"].get("file")
+    shared = any(other != str(card_id) and not body["retired_at"] and body["card"].get("file") == file
+                 for other, body in rows.items())
+    seen = vault.shown_counts().get(str(card_id), {"count": 0, "last": None})
+    return {**_full(str(card_id), row), "shown": seen, "file_shared": shared}
 
 
 def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: datetime | None = None) -> dict:

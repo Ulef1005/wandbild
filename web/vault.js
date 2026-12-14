@@ -123,7 +123,7 @@ export function Vault({ token, canEdit }) {
           ${canEdit && html`<label class="chk"><input type="checkbox" aria-label=${'Select ' + card.title} checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}
           <div class="mount"><${Thumb} token=${token} id=${card.card_id} alt=${card.title}
             fallback=${html`<span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span>`} /></div>
-          <h3>${card.title}</h3>
+          <h3><a href=${`#/art/vault/${encodeURIComponent(card.card_id)}`}>${card.title}</a></h3>
           <div class="tgs">${card.words.map(name => html`<span class=${'tg ' + shade(colourOf[name])} key=${name}>${name}</span>`)}</div></article>`)}</div>
         ${shownCards.length > shown && html`<button class="btn" style="margin-top:var(--tw-s-4)" onClick=${() => setShown(n => n + PAGE)}>Show more</button>`}
       </section></div></div></div>`;
