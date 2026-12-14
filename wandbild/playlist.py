@@ -100,8 +100,10 @@ def showing(sample: dict, at: datetime, lookup: daytype.Lookup | None = None) ->
             **_screen(sample, slot, start.date(), lookup)}
 
 
-def timeline(sample: dict, at: datetime, hours: int, lookup: daytype.Lookup | None = None) -> list[dict]:
-    """The slots that overlap `at` to `at + hours`, with their own start and end; the first one is now."""
+def timeline(sample: dict, at: datetime, hours: int, lookup: daytype.Lookup | None = None, explain: bool = False,
+             windows=None, hold=None) -> list[dict]:
+    """The slots that overlap `at` to `at + hours`, with their own start and end; the first one is now. With
+    `explain` each entry also carries `why` and `gate`, as in `day` (#15)."""
     if hours not in HOURS:
         raise ValueError(f"hours must be one of {HOURS}")
     lookup = _lookup(sample, lookup)
@@ -116,9 +118,11 @@ def timeline(sample: dict, at: datetime, hours: int, lookup: daytype.Lookup | No
             "date": start.date().isoformat(),
             "start": start.isoformat(),
             "end": end.isoformat(),
-            **_screen(sample, slot, start.date(), lookup),
+            **_screen(sample, slot, start.date(), lookup, why=explain),
             "now": not entries,
         })
+        if explain:
+            entries[-1]["gate"] = gate(entries[-1]["kind"], start, windows, hold)
     return entries
 
 

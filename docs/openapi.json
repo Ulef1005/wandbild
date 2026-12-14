@@ -2371,7 +2371,7 @@
     },
     "/api/v1/preview": {
       "get": {
-        "description": "The coming slots with their screens, from the stored playlist (the first TV's, or the live display `display`'s),\nor the sample while none is stored; the day types come from the calendars, which this may read again from Home\nAssistant when they are older than 6 hours.",
+        "description": "The coming slots with their screens, from the stored playlist (the first TV's, or the live display `display`'s),\nor the sample while none is stored; the day types come from the calendars, which this may read again from Home\nAssistant when they are older than 6 hours. With `date` (YYYY-MM-DD, from yesterday to 62 days ahead) the slots\nthat start on that day instead; `date` and `at` together are 422. Each entry carries `why` and `gate` (#15).",
         "operationId": "preview_api_v1_preview_get",
         "parameters": [
           {
@@ -2415,6 +2415,23 @@
                 }
               ],
               "title": "Display"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
             }
           }
         ],

@@ -617,6 +617,38 @@ def display_playlist(tv_id: int, path: Path | None = None) -> dict | None:
     raise NoSuchDisplay(f"no live display {tv_id}")
 
 
+def display_gate_inputs(tv_id: int | None = None, path: Path | None = None) -> tuple[list[str], dict | None]:
+    """What the preview needs to replay the quiet-hours gate for a display (#15): `(windows, hold)`. `windows` is the
+    window in force as the engine reads it (the display's own, else the house's `APP_QUIET_HOURS`; a value that is no
+    window is ignored), as a list of zero or one text. `hold` is the display's hold as stored, or None. Without
+    `tv_id` it is the first live display's, the one the preview shows by default. NoSuchDisplay for an id that is not
+    a live display; no display at all gives the house window and no hold."""
+    from . import config_store, playlist  # these import this module
+    rows = tvs(path)
+    if tv_id is None:
+        tv = rows[0] if rows else {}
+    else:
+        tv = next((row for row in rows if row["id"] == tv_id), None)
+        if tv is None:
+            raise NoSuchDisplay(f"no live display {tv_id}")
+    windows = []
+    for text in (tv.get("quiet_hours"), config_store.get("APP_QUIET_HOURS", path)):
+        if text:
+            try:
+                playlist.parse_window(text)
+            except ValueError:
+                continue
+            windows = [text]
+            break
+    hold = None
+    if tv.get("hold"):
+        try:
+            hold = json.loads(tv["hold"]) if isinstance(tv["hold"], str) else tv["hold"]
+        except ValueError:
+            hold = None
+    return windows, hold
+
+
 def preview_playlist(path: Path | None = None) -> dict | None:
     """The playlist the preview shows: the first live TV's, else the first stored one; None when none is stored."""
     with closing(connect(path)) as connection:

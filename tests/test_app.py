@@ -59,7 +59,7 @@ def test_preview_shape(hours):
     assert set(body) == {"at", "hours", "sample", "timeline"}
     assert body["hours"] == hours and body["sample"] is True
     assert set(body["timeline"][0]) == {"slot", "date", "start", "end", "screen", "kind", "title", "sources", "picture",
-                                     "day_type", "children", "now"}
+                                     "day_type", "children", "now", "why", "gate"}
     assert body["timeline"][0]["children"] == {"Mia": "school", "Jonas": "school"}  # no calendars: the rules alone
 
 

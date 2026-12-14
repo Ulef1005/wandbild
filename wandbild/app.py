@@ -7,7 +7,7 @@ import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager, closing
-from datetime import datetime, timedelta
+from datetime import date as date_type, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -1334,26 +1334,50 @@ def put_daytype_rules(body: DaytypeRules) -> JSONResponse:
         raise HTTPException(status_code=503, detail="The store could not be written") from None
 
 
+def _preview_slots(body: dict, at: datetime, hours: int, on: date_type | None, windows: list, held) -> list[dict]:
+    """The preview's entries: the slots from `at` for `hours`, or the slots of the date `on`, each with `why` and
+    `gate`. In a date's list `now` marks the slot that is on at the real time."""
+    lookup = calendars.load()
+    if on is None:
+        return playlist.timeline(body, at, hours, lookup, explain=True, windows=windows, hold=held)
+    entries = playlist.day(body, on, lookup, windows, held)
+    now = datetime.now(playlist.TZ)
+    for entry in entries:
+        entry["now"] = datetime.fromisoformat(entry["start"]) <= now < datetime.fromisoformat(entry["end"])
+    return entries
+
+
 @app.get("/api/v1/preview", dependencies=[Depends(caller)])
-def preview(hours: int = 12, at: datetime | None = None, display: int | None = None):
+def preview(hours: int = 12, at: datetime | None = None, display: int | None = None,
+            date: date_type | None = None):
     """The coming slots with their screens, from the stored playlist (the first TV's, or the live display `display`'s),
     or the sample while none is stored; the day types come from the calendars, which this may read again from Home
-    Assistant when they are older than 6 hours."""
+    Assistant when they are older than 6 hours. With `date` (YYYY-MM-DD, from yesterday to 62 days ahead) the slots
+    that start on that day instead; `date` and `at` together are 422. Each entry carries `why` and `gate` (#15)."""
     if hours not in playlist.HOURS:
         raise HTTPException(status_code=422, detail=f"hours must be one of {playlist.HOURS}")
+    if date is not None and at is not None:
+        raise HTTPException(status_code=422, detail="give date or at, not both")
+    today = datetime.now(playlist.TZ).date()
+    if date is not None and not today - timedelta(days=1) <= date <= today + timedelta(days=62):
+        raise HTTPException(status_code=422, detail="date runs from yesterday to 62 days ahead")
     try:
         at = playlist.local(at) if at else datetime.now(playlist.TZ)
         body, timeline = SAMPLE, None
         try:
+            windows, held = store.display_gate_inputs(display)
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError):
+            windows, held = [], None  # the gate is a note on the preview: a store that cannot say shows none
+        try:
             stored = store.preview_playlist() if display is None else store.display_playlist(display)
             if stored:
-                timeline = playlist.timeline(stored, at, hours, calendars.load())
+                timeline = _preview_slots(stored, at, hours, date, windows, held)
                 body = stored
         except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
             log.warning("preview: reading or resolving the stored playlist failed, showing the sample: %s: %s",
                         type(error).__name__, error)
         if timeline is None:
-            timeline = playlist.timeline(SAMPLE, at, hours, calendars.load())
+            timeline = _preview_slots(SAMPLE, at, hours, date, windows, held)
         for entry in timeline:
             entry.pop("html", None)  # the renderer's page, not part of the preview (docs/contract.md)
             for key in ("template", "blocks", "word"):  # and the template, cell blocks and art word of one (#14)
@@ -1362,12 +1386,16 @@ def preview(hours: int = 12, at: datetime | None = None, display: int | None = N
         raise HTTPException(status_code=404, detail="no such display") from None
     except OverflowError:  # a time at the very edge of the calendar
         raise HTTPException(status_code=422, detail="at is out of range") from None
-    return {
+    answer = {
         "at": at.isoformat(),
         "hours": hours,
         "sample": body is SAMPLE,
         "timeline": timeline,
     }
+    if date is not None:
+        answer["date"] = date.isoformat()
+        answer["hours"] = None  # a date shows its whole day, not a window of hours
+    return answer
 
 
 app.mount("/design", StaticFiles(directory=ROOT / "design"), name="design")
