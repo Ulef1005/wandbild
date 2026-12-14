@@ -262,3 +262,14 @@ tr.gone td{color:var(--tw-text-muted)}
 .ed .tv img{display:block;width:100%}
 .cell.editing{outline:3px solid var(--tw-accent);outline-offset:4px}
 table.sp.eq{table-layout:fixed}
+
+/* the tags of a Vault card are filters (#398): the chip of the side list; an other tag keeps its outline and dot */
+.wb .tgs.flt .chip{padding:0 10px}
+.wb .chip.tg.oth{background:transparent;border-color:var(--tw-divider-strong);box-shadow:none}
+.wb .chip.tg.oth[aria-pressed=true]{background:var(--tw-accent);border-color:var(--tw-accent)}
+.wb .kindkey .chip[aria-pressed=true]{background:var(--tw-accent);color:var(--tw-on-accent);border-color:var(--tw-accent)}
+.wb .tgs.flt .chip:focus-visible,.wb .tgs.flt .chip.is-focus{outline-offset:2px}
+@media (hover:hover){.wb .tgs.flt .chip:hover{border-color:var(--tw-accent)}}
+
+/* a choice whose words need two lines on a phone grows instead of cutting them off */
+.wb .range button{height:auto;min-height:var(--tw-hit);line-height:var(--tw-lh-small)}
