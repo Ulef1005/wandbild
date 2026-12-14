@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config_store, playlist, store
@@ -41,6 +41,14 @@ def spend(month: str, path: Path | None = None) -> float:
     with closing(store.connect(path)) as connection:
         found = connection.execute("SELECT COALESCE(SUM(cost), 0) FROM ai_usage WHERE substr(at, 1, 7) = ?", (month,)).fetchone()[0]
     return round(found, 6)
+
+
+def spent_this_month(path: Path | None = None, now: datetime | None = None) -> dict:
+    """`{month, eur, pictures}` for the current month in house time: the sum of its usage rows and how many calls made it (#283)."""
+    month = month_of(now or datetime.now(timezone.utc))
+    with closing(store.connect(path)) as connection:
+        found = connection.execute("SELECT COALESCE(SUM(cost), 0), COUNT(*) FROM ai_usage WHERE substr(at, 1, 7) = ?", (month,)).fetchone()
+    return {"month": month, "eur": round(found[0], 6), "pictures": found[1]}
 
 
 def record(at: datetime, tokens_in: int, tokens_out: int, cost: float, import_id: int | None = None, path: Path | None = None) -> None:

@@ -1295,6 +1295,17 @@ def resume_import(import_id: int) -> JSONResponse:
     return JSONResponse(found, status_code=202, headers=NO_STORE)
 
 
+@app.get("/api/v1/imports", dependencies=[Depends(require_role("admin"))],
+         responses={503: {"description": "the store cannot be read"}})
+def list_imports() -> JSONResponse:
+    """The last 20 imports, newest first (#283): `{imports: [{id, source, state, pause_reason, created_at, updated_at,
+    counts, total}]}`. An import still being put in is not listed; `GET /api/v1/imports/{id}` has the items."""
+    try:
+        return JSONResponse({"imports": imports.recent(20)}, headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
 @app.get("/api/v1/imports/{import_id}", dependencies=[Depends(require_role("admin"))],
          responses={404: {"description": "no such import"}})
 def get_import(import_id: int) -> JSONResponse:

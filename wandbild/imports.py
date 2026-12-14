@@ -365,6 +365,22 @@ def status(import_id: int, *, path: Path | None = None) -> dict | None:
             "items": [{"id": i[0], "name": i[1], "state": i[2], "error": i[3], "card_id": i[4]} for i in items]}
 
 
+def recent(limit: int = 20, *, path: Path | None = None) -> list[dict]:
+    """The last `limit` imports, newest first, as `{id, source, state, pause_reason, created_at, updated_at, counts, total}`
+    (#283). An import still being put in (`staging`) is not listed; the items are not, `status` has them."""
+    with closing(store.connect(path)) as connection:
+        jobs = connection.execute("SELECT id, source, state, pause_reason, created_at, updated_at FROM imports "
+                                  "WHERE NOT (state = 'paused' AND pause_reason = 'staging') ORDER BY id DESC LIMIT ?",
+                                  (max(1, min(int(limit), 100)),)).fetchall()
+        rows = connection.execute("SELECT import_id, state, COUNT(*) FROM import_items WHERE import_id IN (%s) GROUP BY import_id, state"
+                                  % ",".join("?" * len(jobs)), [job[0] for job in jobs]).fetchall() if jobs else []
+    found = {job[0]: {name: 0 for name in ("waiting", "working", "done", "skipped", "failed")} for job in jobs}
+    for import_id, state, number in rows:
+        found[import_id][state] = number
+    return [{"id": j[0], "source": j[1], "state": j[2], "pause_reason": j[3], "created_at": j[4], "updated_at": j[5],
+             "counts": found[j[0]], "total": sum(found[j[0]].values())} for j in jobs]
+
+
 def _set(import_id: int, state: str, reason: str | None, path: Path | None, now: datetime | None) -> None:
     stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
     with closing(store.connect(path)) as connection, connection:

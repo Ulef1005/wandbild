@@ -2590,6 +2590,29 @@
       }
     },
     "/api/v1/imports": {
+      "get": {
+        "description": "The last 20 imports, newest first (#283): `{imports: [{id, source, state, pause_reason, created_at, updated_at,\ncounts, total}]}`. An import still being put in is not listed; `GET /api/v1/imports/{id}` has the items.",
+        "operationId": "list_imports_api_v1_imports_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "the store cannot be read"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Imports"
+      },
       "post": {
         "description": "Start an import (#282, art import): the body is one picture (JPEG, PNG, WebP, or HEIC when the server can read it)\nor one zip of pictures, at most 200 MB, whatever its `Content-Type`: the kind is read from the content, never\nfrom `name` or a header. `name` is the file's name, shown in the progress list (default `picture`). 202 with the\nimport as `GET /api/v1/imports/{id}` shows it; the work goes on in the background, also when the app is closed\nand after a restart. A picture that cannot be read does not refuse the upload: it is an item with an `error`.",
         "operationId": "create_import_api_v1_imports_post",
