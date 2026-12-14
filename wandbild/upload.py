@@ -6,8 +6,8 @@ decompression bomb or a hang costs one process and never the engine. The child d
 only, detected from the content, never from a name or a header the sender chose; 40 megapixels at most; no animation),
 applies the camera's rotation, puts the picture on black at exactly the display's size (black bars, never cropped)
 and saves a new JPEG on a fresh canvas, so no EXIF, GPS, ICC profile or other metadata and nothing of the original
-bytes survive. (Only the thumbnail child of the vault, `_thumb`, also reads a still WebP, `sniff_vault`: 25 megapixels
-at most, as a WebP cannot be decoded at a smaller size.) The file is `APP_STATE/pictures/upload-<first 16 of its sha256>.jpg`; the sha256 (of the output) is
+bytes survive. (Only the vault's children, `_thumb` and `_probe`, also read a still WebP and, when the optional `pillow-heif` is
+installed, a HEIC, `sniff_vault`: 25 megapixels at most, as neither can be decoded at a smaller size.) The file is `APP_STATE/pictures/upload-<first 16 of its sha256>.jpg`; the sha256 (of the output) is
 what the display's hold names. Chromium never opens it: `render.py` returns the file as it is (`file_for`).
 """
 import hashlib
@@ -55,7 +55,7 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
-HEIC_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1")
+HEIC_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"hevm", b"hevs", b"heim", b"heis", b"mif1", b"msf1")
 
 
 def is_heic(data: bytes) -> bool:
@@ -76,9 +76,10 @@ def sniff_vault(data: bytes) -> str | None:
     the live vault's 1138 files are WebP)."""
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    if is_heic(data):
+    found = sniff(data)  # a JPEG or PNG is judged by its own magic first: its header bytes cannot pass for a HEIC box
+    if found is None and is_heic(data):
         return "heic" if heif_available() else None
-    return sniff(data)
+    return found
 
 
 def _opened(data: bytes, kind: str):

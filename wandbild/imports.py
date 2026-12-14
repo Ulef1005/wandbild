@@ -2,7 +2,7 @@
 of slice 2 and the callers of #85 and #127 use it; it knows nothing of zips, providers or the cap.
 
 A picture is read once (20 MB at most), its sha256 decides whether the vault has it, and a child process (the one of
-upload.py, 30 s, 40 megapixels, no animation) measures it: size after the camera's rotation and the mat colour. The
+upload.py, 30 s, 40 megapixels (25 for WebP and HEIC), no animation) measures it: size after the camera's rotation and the mat colour. The
 file is saved as `APP_STATE/vault/pictures/<sha256>.<ext>`, byte for byte, never under the name it came with. Which
 root `vault._picture` reads for an `app` card is slice 2's.
 """
@@ -79,7 +79,7 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
                 tag=None, now: datetime | None = None) -> dict:
     """Adds the picture at `file` as a card. Returns `{"card_id", "added": True}`, or `{"card_id", "added": False,
     "skipped": "duplicate"}` when the vault already has the same bytes (the existing card's id). Refused (`Refused`)
-    for a picture that is too big, not JPEG, PNG or WebP, animated, over the pixel budget, unreadable, or a card that
+    for a picture that is too big, not JPEG, PNG, WebP or (with `pillow-heif`) HEIC, animated, over the pixel budget, unreadable, or a card that
     does not pass `vault.check_card`.
 
     `card_fields` pre-fills title, artist, source, licence, credit, `private`, `family` and the rest of GIVEN. `tag`,

@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from test_imports import Provider, home, start  # noqa: F401 - the fixture and the stand-in provider
-from wandbild import imports, store, thumb, upload
+from wandbild import imports, store, thumb, upload, vault
 
 FAKE = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00heicmif1" + b"\x00" * 64  # the header only: enough to be named a HEIC
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
@@ -18,7 +18,10 @@ def heic_bytes():
     pillow_heif = pytest.importorskip("pillow_heif")
     pillow_heif.register_heif_opener()
     out = io.BytesIO()
-    Image.new("RGB", (64, 48), (20, 90, 160)).save(out, "HEIF")
+    try:
+        Image.new("RGB", (64, 48), (20, 90, 160)).save(out, "HEIF")
+    except OSError:
+        pytest.skip("pillow-heif has no encoder here")
     return out.getvalue()
 
 
@@ -55,3 +58,18 @@ def test_with_the_reader_a_heic_imports_and_gets_a_thumbnail(home):
     assert card["file"].endswith(".heic") and (card["w"], card["h"]) == (64, 48)
     made = thumb.for_card(item["card_id"])
     assert Image.open(made).size == (64, 48)
+
+
+def test_a_jpeg_whose_header_spells_a_heic_box_is_still_a_jpeg(monkeypatch):
+    monkeypatch.setattr(upload, "heif_available", lambda: False)
+    tricky = b"\xff\xd8\xff\xe1\x66\x74ypheic" + b"\x00" * 32  # bytes 4 to 11 read `ftypheic`
+    assert upload.is_heic(tricky) and upload.sniff_vault(tricky) == "jpeg"
+
+
+def test_a_heic_card_is_never_picked_for_a_tv(home):
+    pytest.importorskip("pillow_heif")
+    data = heic_bytes()
+    job = start(("a.heic", data))
+    done = imports.run(job, transport=Provider(family="ok"), now=NOW)
+    card_id = done["items"][0]["card_id"]
+    assert vault.card(card_id) is None and store.vault_cards()[card_id]["card"]["family"] == "ok"
