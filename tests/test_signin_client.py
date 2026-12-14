@@ -157,7 +157,7 @@ def test_pasting_a_token_signs_in_and_it_is_kept(open_app):
     assert page.inner_text("h1") == "Sign in" and page.get_attribute("#tk", "type") == "password"
     page.fill("#tk", TOKEN)
     page.click("button.pri")
-    page.wait_for_selector(".sync[data-state=synced]")
+    page.wait_for_selector(".ad-top")
     assert stored(page) == TOKEN and any(seen[2] == f"Bearer {TOKEN}" for seen in api.seen)
 
 
@@ -176,7 +176,7 @@ def test_a_display_token_is_not_signed_in(open_app):
 
 def test_a_home_network_403_does_not_sign_out(open_app):
     page, _ = open_app("/", stored=TOKEN, me="home")
-    page.wait_for_selector(".sync[data-state=synced]")
+    page.wait_for_selector(".ad-top")
     assert stored(page) == TOKEN and page.locator(".note.err").count() == 0
 
 
@@ -188,7 +188,7 @@ def test_a_link_from_outside_the_home_network_says_so_and_keeps_nothing(open_app
 
 def test_a_late_401_for_a_replaced_token_keeps_the_new_session(open_app):
     page, _ = open_app("/", stored=TOKEN)
-    page.wait_for_selector(".sync[data-state=synced]")
+    page.wait_for_selector(".ad-top")
     status = page.evaluate("fetch('/api/v1/preview', {headers: {Authorization: 'Bearer wb_OLD'}}).then(r => r.status)")
     assert status == 401
     page.wait_for_timeout(300)

@@ -205,14 +205,13 @@ export function SlotPlan({ token, canEdit }) {
   const openCell = at && plan && plan.playlist[at.type] && plan.playlist[at.type][at.slot];
 
   return html`<section aria-label="Slot plan">
-    ${head}
     ${setup && setup.done < setup.total && html`<div class="note row" style="justify-content:space-between;margin-bottom:var(--tw-s-4)"><p><b>Set-up: ${setup.done} of ${setup.total} steps done</b>${(() => {
       const next = setup.steps.find(step => !step.done);
       return next ? `Next: ${NEXT[next.id] || next.title}.` : '';
     })()}</p><a class="btn" href="#/setup/start">Continue set-up</a></div>`}
-    <label for="disp" class="muted">Display</label>
-    <select id="disp" style="width:auto" value=${picked} onChange=${event => { setPicked(Number(event.target.value)); setImage(null); }}>
-      ${displays.map(item => html`<option value=${item.id}>${item.name}</option>`)}</select>
+    <div class="ad-h"><h1>Slot plan</h1><div class="row"><label for="disp" class="muted">Display</label>
+      <select id="disp" style="width:auto" value=${picked} onChange=${event => { setPicked(Number(event.target.value)); setImage(null); }}>
+        ${displays.map(item => html`<option value=${item.id}>${item.name}</option>`)}</select></div></div>
     ${!planName && html`<div class="note" style="margin-bottom:var(--tw-s-4)"><p><b>${display.name} has no plan yet.</b></p>${canEdit && html`<p class="muted">Until it has one, it shows nothing from a plan.</p>`}</div>`}
     ${!planName && canEdit && lendable.length === 0 && html`<div class="panel"><h2 class="first">Give it a plan</h2>
       <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => ownCopy()}>Start its own plan</button><span class="muted">It begins as a copy of the starter plan and changes only for this display.</span></div></div>`}
@@ -226,7 +225,7 @@ export function SlotPlan({ token, canEdit }) {
     ${planName && shared.length === 0 && html`<p class="muted">${display.name} has its own plan, ${planName}.</p>`}
     ${error && html`<p class="note err" role="alert">${error}</p>`}
     ${plan && html`
-      <div class="week" aria-label="This week">${week.slice(0, 7).map(day => html`<div key=${day.date}><b>${dayName(day.date)}</b>${day.house}</div>`)}</div>
+      <div class="week" aria-label="This week">${week.slice(0, 7).map(day => html`<div key=${day.date}><b>${dayName(day.date)}</b><span class="muted">${day.house}</span></div>`)}</div>
       <p class="muted">Day types come from the calendar plug-in. Shown in this plan:</p>
       <div class="row">${TYPES.map(type => html`<label class="chk"><input type="checkbox" checked=${types.includes(type)} disabled=${!canEdit || type === FREE}
         onChange=${event => change(withType(plan, type, event.target.checked))} /> ${type}</label>`)}</div>

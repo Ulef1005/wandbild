@@ -26,14 +26,27 @@ function forget(key) {
 const linking = setupFromLink();
 function Menu({ groups, hash, name, role, onSignOut }) {
   const { group, page } = resolve(groups, hash);
-  return html`<header class="ad-top wb">
+  const [open, setOpen] = useState(false);  // the account panel of the phone header (frame 78)
+  useEffect(() => setOpen(false), [hash]);
+  useEffect(() => {
+    if (!open) return;
+    const close = event => { if (event.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [open]);
+  return html`<div class="wb"><header class="ad-top slim">
+    <span class="ad-mark"><img class="on-light" src="/design/logo/mark.svg" alt="Wandbild" /><img class="on-dark" src="/design/logo/mark-on-dark.svg" alt="Wandbild" /></span>
     <nav class="ad-groups" aria-label="Sections">${groups.map(item => html`<a class="ad-link" href=${route(item, item.pages[0])}
       aria-current=${item === group ? 'true' : undefined}>${item.label}</a>`)}</nav>
     <span class="ad-logo"><img class="on-light" src="/design/logo/lockup.svg" alt="Wandbild" /><img class="on-dark" src="/design/logo/lockup-on-dark.svg" alt="Wandbild" /></span>
     <button class="ad-acct" onClick=${onSignOut}>${name ? name + ' · ' : ''}${role === 'family' ? 'Family · ' : ''}Sign out</button>
+    <button class="ad-me" aria-label=${name ? `Account: ${name}` : 'Account'} aria-expanded=${open ? 'true' : 'false'}
+      onClick=${() => setOpen(!open)}><span>${name ? name.trim().charAt(0).toUpperCase() : '·'}</span></button>
+    ${open && html`<div class="ad-mepanel">${name && html`<b>${name}</b>`}<span class="muted">${role === 'family' ? 'Family' : 'Admin'}</span>
+      <button class="btn" onClick=${onSignOut}>Sign out</button></div>`}
   </header>
-  <nav class="ad-sub wb" aria-label=${group.label}>${group.pages.map(item => html`<a class="ad-link" href=${route(group, item)}
-    aria-current=${item === page ? 'page' : undefined}>${item.label}</a>`)}</nav>`;
+  <nav class="ad-sub" aria-label=${group.label}>${group.pages.map(item => html`<a class="ad-link" href=${route(group, item)}
+    aria-current=${item === page ? 'page' : undefined}>${item.label}</a>`)}</nav></div>`;
 }
 
 // A page with no screen yet shows a placeholder; Preview and Settings are the screens that exist.
@@ -72,7 +85,7 @@ function App() {
   const [menuError, setMenuError] = useState('');
   const [menuTry, setMenuTry] = useState(0);
   const [theme, setTheme] = useState(() => read(themeKey, 'system'));
-  const [state, setState] = useState('offline');
+  const [serverError, setServerError] = useState(false);  // the server answers, but with an error (frame 79)
   const [version, setVersion] = useState('—');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');  // storage warnings: a sync result must not clear them
@@ -82,20 +95,19 @@ function App() {
     if (!token) return;
     const controller = new AbortController();
     async function sync() {
-      setState('syncing');
       try {
         const response = await fetch('/api/v1/health', {
           headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal,
         });
         if (response.status === 401) { signOut('revoked'); return; }
-        if (!response.ok) { setState('offline'); return; }  // a server answer is not "out of reach"
+        if (!response.ok) { setServerError(true); return; }  // a server answer is not "out of reach"
         const data = await response.json();
-        setVersion(data.version); setState('synced'); setError(''); setUnreachable(false);
+        setVersion(data.version); setServerError(false); setError(''); setUnreachable(false);
       } catch (_) {
-        if (!controller.signal.aborted) { setState('offline'); setUnreachable(true); }
+        if (!controller.signal.aborted) setUnreachable(true);
       }
     }
-    const offline = () => { setState('offline'); setUnreachable(true); };
+    const offline = () => setUnreachable(true);
     sync();
     window.addEventListener('online', sync);
     window.addEventListener('offline', offline);
@@ -162,7 +174,6 @@ function App() {
   if (!token) return html`<${SignIn} problem=${problem} onToken=${enter} />`;
   if (unreachable) return html`<${Offline} onRetry=${() => setRetry(n => n + 1)} />`;
   return html`<main>
-    <h1>Wandbild</h1>
     ${error && html`<p class="error" role="alert">${error}</p>`}
     ${menuError && token && html`<p class="error" role="alert">${menuError} <button onClick=${() => setMenuTry(n => n + 1)}>Try again</button>
       <button onClick=${() => signOut()}>Sign out</button></p>`}
@@ -170,9 +181,12 @@ function App() {
     ${html`
       ${groups.length ? html`<${Menu} groups=${visibleGroups(groups, role)} hash=${hash} name=${name} role=${role}
         onSignOut=${() => signOut()} />` : null}
-      <p class="sync" data-state=${state} role="status">${state}</p>
+      <div class="app-page">
+      ${serverError && html`<div class="note err" role="status"><p><b>Wandbild answers with an error.</b></p><p class="muted">What you see here may be old.</p>
+        <button class="btn sm" onClick=${() => setRetry(n => n + 1)}>Try again</button></div>`}
       ${groups.length ? html`<${Page} groups=${visibleGroups(groups, role)} hash=${hash} token=${token} name=${name} role=${role} personId=${personId}
         version=${version} theme=${theme} chooseTheme=${chooseTheme} retry=${() => setRetry(n => n + 1)} />` : null}
+      </div>
     `}
   </main>`;
 }

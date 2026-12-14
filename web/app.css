@@ -9,12 +9,8 @@ nav, form { display: flex; gap: var(--tw-s-3); flex-wrap: wrap; }
 form { flex-direction: column; }
 button:not(.wb *), input, select { font: inherit; color: var(--tw-text); background: var(--tw-surface); border: var(--tw-focus-width) solid var(--tw-divider); border-radius: var(--tw-r-1); min-height: var(--tw-hit); padding: var(--tw-s-2) var(--tw-s-3); }
 button { cursor: pointer; }
-/* The sync line is .sync: .status is CO25's TV status bar in components.css. */
 button[aria-current='page'] { color: var(--tw-accent-text); border-color: var(--tw-accent); }
-.sync { font-family: var(--tw-mono); font-size: var(--tw-fs-small); }
-.sync[data-state='synced'] { color: var(--tw-success); }
-.sync[data-state='syncing'] { color: var(--tw-info); }
-.sync[data-state='offline'], .error { color: var(--tw-danger); }
+.error { color: var(--tw-danger); }
 /* The menu's links are anchors (hash routes) dressed like CO28's buttons. */
 .ad-link { display: inline-flex; align-items: center; min-height: var(--tw-hit); padding: 0 var(--tw-s-3); font-weight: 600; color: var(--tw-text); text-decoration: none; border-bottom: 4px solid transparent; }
 .ad-sub .ad-link { font-size: var(--tw-fs-small); border-bottom-width: 3px; }
@@ -30,3 +26,12 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 /* The stand-in picture of a template's little screen (AD05): the frames show a photograph, the client has none to show */
 .scr .fr:has(> .pic) { width: 100%; }
 .scr .pic { display: block; flex: 1; height: 100%; background: #B9AE96; }
+
+/* The phone shell (#323): the header carries the safe area itself (frames 78, 79), so the page below sits in its own padding */
+@media (max-width: 999px) {
+  main { padding: 0 0 calc(var(--tw-s-6) + var(--tw-safe-bottom)); }
+  main > .error, main > .notice { margin: var(--tw-s-3) var(--tw-gutter); }
+  .app-page { padding: var(--tw-s-5) var(--tw-gutter) var(--tw-s-8); }
+  .app-page .ad-main { padding: 0; }  /* the screens that bring their own .ad-main sit in the same padding */
+}
+.week b { white-space: nowrap; }
