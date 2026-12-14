@@ -495,7 +495,7 @@ def check_words(body: dict, connection: sqlite3.Connection) -> None:
     removed) is refused on write, with the screen named, never saved with a word that shows nothing. ValueError."""
     known = {row[0] for row in connection.execute("SELECT name FROM tags")}
     for screen_id, screen in (body.get("screens") or {}).items():
-        if isinstance(screen, dict) and screen.get("template") is not None and screen.get("word") not in known:
+        if isinstance(screen, dict) and screen.get("kind") == "screen" and screen.get("template") is not None and screen.get("word") not in known:
             raise ValueError(f"screen {screen_id}: word {screen.get('word')!r} is not a tag; pick one of the Tags page")
 
 

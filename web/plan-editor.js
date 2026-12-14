@@ -107,7 +107,7 @@ export function SlotPlan({ token, canEdit }) {
     let live = true;
     (async () => {
       try {
-        const [list, made, people, tagged] = await Promise.all([api(token, '/displays'), api(token, '/templates'), api(token, '/people'), api(token, '/topics').catch(() => ({ topics: [] }))]);
+        const [list, made, people, tagged] = await Promise.all([api(token, '/displays'), api(token, '/templates'), api(token, '/people'), api(token, '/topics')]);
         if (!live) return;
         setDisplays(list.displays);
         setTemplates(made.templates);
