@@ -640,6 +640,40 @@
       "built": false
     },
     {
+      "id": "AD70",
+      "folder": "83-admin-display-hold-card",
+      "screen": "Admin app: Displays",
+      "state": "a picture from the vault is held: the sentence names it",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD71",
+      "folder": "84-admin-preview-hold-card",
+      "screen": "Admin app: Preview",
+      "state": "a picture from the vault is held: the sentence names it",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD69",
       "folder": "82-admin-picture-show-error",
       "screen": "Admin app: Picture",
