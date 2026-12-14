@@ -1155,6 +1155,12 @@ def _render_screen(tv_id: int, plan: dict | None, at: datetime | None) -> Respon
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
         log.warning("render of display %s: the plan could not be resolved: %s", tv_id, type(error).__name__)
         raise HTTPException(status_code=503, detail="The plan could not be read") from None
+    return _render_slot(tv_id, slot, display)
+
+
+def _render_slot(tv_id: int, slot: dict, display: dict) -> Response:
+    """The JPEG of one plan slot, rendered from live data for a person to look at; nothing is stored and no vault
+    picture is remembered."""
     if slot["kind"] != "screen":
         raise HTTPException(status_code=409, detail=f"the display shows {slot['kind']} then, not a screen of ours")
     try:
@@ -1165,6 +1171,36 @@ def _render_screen(tv_id: int, plan: dict | None, at: datetime | None) -> Respon
         log.warning("render of display %s not made: %s", tv_id, type(error).__name__)
         raise HTTPException(status_code=503, detail="The screen could not be rendered") from None
     return Response(data, media_type="image/jpeg", headers=NO_STORE)
+
+
+@app.get("/api/v1/preview/picture", dependencies=[Depends(require_role("admin", "family"))],
+         responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "no such display or slot"},
+                    409: {"description": "no plan, or the slot is not a screen of ours"},
+                    422: {"description": "a date out of range, or a missing or unreadable parameter"},
+                    503: {"description": "the screen could not be rendered"}})
+def preview_picture(display: int, date: date_type, slot: str) -> Response:
+    """The picture of one slot of one date for a display (#15): what `GET /api/v1/preview?display=&date=` lists, rendered
+    from live data when asked: the plan's screen, without a hold or the quiet-hours gate. Nothing is stored and no vault picture is
+    remembered. `date` runs from yesterday to 62 days ahead."""
+    today = datetime.now(playlist.TZ).date()
+    if not today - timedelta(days=1) <= date <= today + timedelta(days=62):
+        raise HTTPException(status_code=422, detail="date runs from yesterday to 62 days ahead")
+    try:
+        shown = _setup(displaysetup.get, display)
+        if shown is None or shown["retired_at"]:
+            raise HTTPException(status_code=404, detail="no such display")
+        plan = store.display_playlist(display)
+        if plan is None:
+            raise HTTPException(status_code=409, detail="the display has no plan")
+        entry = next((e for e in playlist.day(plan, date, calendars.load()) if e["slot"] == slot), None)
+    except store.NoSuchDisplay:
+        raise HTTPException(status_code=404, detail="no such display") from None
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        log.warning("preview picture of display %s: the plan could not be resolved: %s", display, type(error).__name__)
+        raise HTTPException(status_code=503, detail="The plan could not be read") from None
+    if entry is None:
+        raise HTTPException(status_code=404, detail="no such slot on that date")
+    return _render_slot(display, entry, shown)
 
 
 @app.get("/api/v1/displays/{tv_id}/render", dependencies=[Depends(require_role("admin", "family"))],
