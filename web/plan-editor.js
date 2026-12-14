@@ -17,41 +17,119 @@ const slugOf = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
 const wall = name => 'wall-' + (WALLS[name] || 'day');
 const dayName = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric' }).replace(/^(\w+) (\d+)$/, '$1 $2.');
 
-// A small stand-in for the screen in a cell: the template's shape, no data.
-function Thumb({ mode, shape }) {
-  if (mode === 'off') return html`<div class="tv"><div class="scr mat" style="background:#222"></div></div>`;
-  if (mode === 'art' || !shape || shape.art === '1') return html`<div class="tv"><div class="scr mat"><span class="fr"></span></div></div>`;
-  const share = { '3/4': 3, '2/3': 2, '1/2': 1, '1/3': 1 }[shape.art] || 1;
-  const bars = html`<div class="data"><i></i><i></i><i></i></div>`;
-  const data = shape.columns === 2 ? html`<div class="cols">${bars}${bars}</div>` : bars;
-  const art = html`<div style=${`flex:${share};display:flex;justify-content:center`}><span class="fr"></span></div>`;
-  return html`<div class="tv"><div class="scr">${shape.side === 'right' ? html`${data}${art}` : html`${art}${data}`}</div></div>`;
+// The next day of a day type in the coming 14 days; an Evening cell also needs the day type that follows it.
+const dayFor = (week, type, key) => week.find((item, at) => item.house === type && (!key || (week[at + 1] && week[at + 1].house === key))) || null;
+const noDayWhy = (type, key) => `No ${key ? `${type} followed by a ${key}` : type} in the next 14 days.`;
+
+// Cells ask for their picture when they come near the viewport, and three renders run at a time.
+let running = 0;
+const waiting = [];
+const turn = () => new Promise(go => { const run = () => { running++; go(); }; if (running < 3) run(); else waiting.push(run); });
+const release = () => { running--; const next = waiting.shift(); if (next) next(); };
+function useNear() {
+  const ref = useRef(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || !ref.current) return undefined;
+    if (typeof IntersectionObserver === 'undefined') { setNear(true); return undefined; }
+    const watch = new IntersectionObserver(found => { if (found.some(item => item.isIntersecting)) { setNear(true); watch.disconnect(); } }, { rootMargin: '300px' });
+    watch.observe(ref.current);
+    return () => watch.disconnect();
+  }, [near]);
+  return [ref, near];
+}
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => !!window.matchMedia && window.matchMedia('(max-width: 999px)').matches);
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const query = window.matchMedia('(max-width: 999px)');
+    const on = () => setNarrow(query.matches);
+    if (query.addEventListener) query.addEventListener('change', on); else query.addListener(on);
+    on();
+    return () => { if (query.removeEventListener) query.removeEventListener('change', on); else query.removeListener(on); };
+  }, []);
+  return narrow;
 }
 
-function Cell({ plan, type, slot, templates, canEdit, onEdit, start, onStart }) {
-  const cell = plan.playlist[type][slot];
+// One screen of a cell: its picture (the render of the next day of its type), or the box for Art only and TV off.
+function Target({ token, canEdit, display, plan, saved, week, weekReady, templates, type, slot, tkey, id, open, panelImage, onRetryOpen, onEdit }) {
+  const shown = describe(plan, id, templates);
+  const start = (slotsOf(plan, type).find(item => item.slot === slot) || {}).start;
+  const sig = JSON.stringify([id, plan.screens[id], start]);
+  const [ref, near] = useNear();
+  const [mine, setMine] = useState({ state: 'loading', key: '' });
+  const [tries, setTries] = useState(0);
+  const last = useRef(mine);
+  const drawn = shown.mode !== 'off' && shown.mode !== 'art';
+  const day = dayFor(week, type, tkey);
+  const wanted = drawn && !open && near && weekReady;
+  useEffect(() => {
+    if (!wanted) return undefined;
+    const key = `${sig}|${day ? day.date : ''}|${display.id}|${canEdit}`;
+    if (last.current.key === key && last.current.state !== 'failed') return undefined;
+    let live = true;
+    const stop = new AbortController();
+    const put = next => { last.current = next; setMine(next); };
+    if (!day) { put({ state: 'failed', noDay: true, key }); return undefined; }
+    put({ state: 'loading', key });
+    (async () => {
+      await turn();
+      try {
+        if (!live) return;
+        const url0 = `/api/v1/displays/${display.id}/render?at=${day.date}T${start}:00`;
+        const response = await fetch(url0, canEdit
+          ? { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(plan), signal: stop.signal }
+          : { headers: { Authorization: `Bearer ${token}` }, signal: stop.signal });
+        if (!response.ok) { if (live) put({ state: 'failed', key }); return; }
+        const url = URL.createObjectURL(await response.blob());
+        if (live) put({ state: 'loaded', url, key }); else URL.revokeObjectURL(url);
+      } catch (_) { if (live) put({ state: 'failed', key }); } finally { release(); }
+    })();
+    return () => {  // a render that was cut off (the panel opened, the plan changed) is asked for again next time
+      live = false; stop.abort();
+      if (last.current.key === key && last.current.state === 'loading') last.current = { ...last.current, key: '' };
+    };
+  }, [wanted, sig, day && day.date, tries, display.id, canEdit]);
+  useEffect(() => () => { if (mine.url) URL.revokeObjectURL(mine.url); }, [mine.url]);
+  const view = open ? (panelImage || { state: 'loading' }) : mine;
+  const there = saved && saved.playlist[type] && saved.playlist[type][slot] ? targets(saved.playlist[type][slot]).find(item => item.key === tkey) : null;
+  const before = there ? JSON.stringify([there.id, saved.screens[there.id], (slotsOf(saved, type).find(item => item.slot === slot) || {}).start]) : null;
+  const changed = canEdit && saved && before !== sig;
+  const alt = `Preview: ${type}${tkey ? `, evening before ${tkey}` : ''}, ${slot}`;
+  return html`<div class=${'cell' + (open ? ' editing' : '')} ref=${ref}>
+    ${tkey && html`<span class="muted">Evening before ${tkey}</span>`}
+    <div class="tv">${shown.mode === 'off' ? html`<div class="tv-off">Off</div>`
+      : shown.mode === 'art' ? html`<div class="art-mode">The TV shows its own art</div>`
+      : view.state === 'loaded' ? html`<img src=${view.url} alt=${alt} />`
+      : html`<div class="tv-off">${view.state === 'failed' ? 'No preview' : 'Loading'}</div>`}</div>
+    ${changed && html`<p><b>Not saved</b></p>`}
+    <b>${shown.label}</b>
+    ${drawn && view.state === 'failed' && view.noDay && html`<p class="muted">${noDayWhy(type, tkey)}</p>`}
+    ${shown.items.length > 0 && html`<div class="items">${shown.items.join(', ')}</div>`}
+    <div class="row tight">${drawn && view.state === 'failed' && !view.noDay && html`<button class="btn sm" onClick=${() => open ? onRetryOpen() : setTries(count => count + 1)}>Try again</button>`}
+      <button class="btn sm" onClick=${() => onEdit({ type, slot, key: tkey })}>${canEdit ? 'Edit' : 'Show'}</button></div>
+  </div>`;
+}
+
+function Cell({ common, type, slot, start, onStart }) {
+  const { plan, draftPlan, at, canEdit } = common;
+  const open = !!at && at.type === type && at.slot === slot;
+  const view = open && draftPlan ? draftPlan : plan;
+  const cell = view.playlist[type][slot];
   return html`<td>${start && html`<label class="muted">From <input class="time" type="text" value=${start} aria-label=${`Start of ${slot} on ${type}`} readOnly=${!canEdit} inputmode="numeric" onChange=${event => onStart(event.target.value.trim())} /></label>`}
-    ${targets(cell).map(({ key, id }) => {
-    const shown = describe(plan, id, templates);
-    return html`<div class="cell" key=${id + (key || '')}>
-      ${key && html`<span class="muted">Evening before ${key}</span>`}
-      <${Thumb} mode=${shown.mode} shape=${shown.shape} />
-      <b>${shown.label}</b>
-      ${shown.items.length > 0 && html`<div class="items">${shown.items.join(', ')}</div>`}
-      <button class="btn sm" onClick=${() => onEdit({ type, slot, key })}>${canEdit ? 'Edit' : 'Show'}</button>
-    </div>`;
-  })}</td>`;
+    ${targets(cell).map(({ key, id }) => html`<${Target} key=${id + (key || '')} ...${common} plan=${view} type=${type} slot=${slot} tkey=${key} id=${id}
+      open=${open && (at.key || null) === (key || null)} />`)}</td>`;
 }
 
 // What the TV does, the template and the information with its data column.
-function SlotPanel({ plan, at, templates, topics, kids, canEdit, onSave, onCancel, preview, display }) {
+function SlotPanel({ plan, at, templates, topics, kids, canEdit, onSave, onCancel, preview, display, daysIn }) {
   const [draft, setDraft] = useState(() => draftOf(plan, plan.playlist[at.type][at.slot] && targets(plan.playlist[at.type][at.slot]).find(t => t.key === at.key).id, templates));
   const shape = templates.find(t => t.id === draft.template);
   const choose = patch => setDraft(old => ({ ...old, ...patch }));
   const page = draft.mode === 'info' && !shape;  // a page of ours with no template: shown as it is until one is picked
   const built = draft.mode === 'info' && shape ? blocksOf(draft, shape, kids) : {};
   const candidate = !built.problem && !(draft.mode === 'info' && !shape) ? (() => { try { return withCell(plan, at.type, at.slot, at.key, draft, shape, kids); } catch (_) { return null; } })() : null;
-  useEffect(() => { preview(candidate); }, [JSON.stringify(candidate)]);
+  useEffect(() => { preview(candidate); }, [JSON.stringify(candidate), daysIn]);
   const columns = shape ? shape.columns : 0;
   return html`<section class="panel ed" aria-label="Edit a slot"><h2 class="first">${at.type}, ${at.slot}</h2>
     <div class="range" role="group" aria-label="What the TV does">${[['info', 'Info'], ['art', 'Art only'], ['off', 'TV off']].map(([mode, label]) =>
@@ -90,6 +168,10 @@ export function SlotPlan({ token, canEdit }) {
   const [templates, setTemplates] = useState([]);
   const [topics, setTopics] = useState([]);      // the house's tags by topic: the picture tag list
   const [week, setWeek] = useState([]);
+  const [weekReady, setWeekReady] = useState(false);  // the cells wait for the day types before they ask for a picture
+  const [draftPlan, setDraftPlan] = useState(null);   // the plan with the open slot's draft in it, for its cell
+  const [dayType, setDayType] = useState(null);       // the day type the phone shows
+  const narrow = useNarrow();
   const [kids, setKids] = useState(1);
   const [at, setAt] = useState(null);           // {type, slot, key}
   const [error, setError] = useState('');
@@ -116,6 +198,7 @@ export function SlotPlan({ token, canEdit }) {
         setPicked(old => old ?? (list.displays[0] && list.displays[0].id) ?? null);
       } catch (failure) { if (live) setError(say(failure)); }
       try { const days = await api(token, '/daytypes?days=14'); if (live) setWeek(days.days || []); } catch (_) { /* the week is a hint only */ }
+      if (live) setWeekReady(true);
       try {
         const found = await api(token, '/setup');
         if (live && found && Array.isArray(found.steps) && typeof found.done === 'number' && typeof found.total === 'number') setSetup(found);
@@ -127,7 +210,7 @@ export function SlotPlan({ token, canEdit }) {
   const display = (displays || []).find(item => item.id === picked) || null;
   const planName = display && display.plan;
   useEffect(() => {
-    setAt(null); setNote(''); setOwned([]); setImage(null); shownAt.current++;
+    setAt(null); setNote(''); setOwned([]); setImage(null); setDraftPlan(null); shownAt.current++;
     setPlan(null); setSaved(null);  // the old plan never stays under the new name
     if (!planName) return;
     const mine = ++asked.current;
@@ -139,15 +222,16 @@ export function SlotPlan({ token, canEdit }) {
   // The preview of the draft of the open slot, or the saved plan: one render at a time, the newest answer counts.
   async function preview(candidate) {
     draftPreview.current = candidate;
+    setDraftPlan(candidate);
     if (!display || !at) return;
     const mine = ++shownAt.current;
     const body = candidate || plan;
     const slot = slotsOf(body, at.type).find(item => item.slot === at.slot);
     if (!slot) return;
     // The day the cell applies to: of its day type and, for an Evening cell, followed by the day type of its key.
-    const index = week.findIndex((item, at2) => item.house === at.type && (!at.key || (week[at2 + 1] && week[at2 + 1].house === at.key)));
-    if (index < 0) { setImage({ url: null, state: 'failed', why: `No ${at.key ? `${at.type} followed by a ${at.key}` : at.type} in the next 14 days, so there is nothing to draw.`, noDay: true }); return; }
-    const when = `${week[index].date}T${slot.start}:00`;
+    const day = dayFor(week, at.type, at.key);
+    if (!day) { setImage({ url: null, state: 'failed', why: `${noDayWhy(at.type, at.key).slice(0, -1)}, so there is nothing to draw.`, noDay: true }); return; }
+    const when = `${day.date}T${slot.start}:00`;
     setImage({ url: null, state: 'loading' });
     try {
       const url0 = `/api/v1/displays/${display.id}/render?at=${when}`;
@@ -210,6 +294,32 @@ export function SlotPlan({ token, canEdit }) {
   const first = types[0];
   const list = plan ? slotsOf(plan, first) : [];
   const openCell = at && plan && plan.playlist[at.type] && plan.playlist[at.type][at.slot];
+  const closePanel = () => { shownAt.current++; setAt(null); setImage(null); setDraftPlan(null); };
+  const common = { token, canEdit, display, plan, saved, draftPlan, week, weekReady, templates, at, panelImage: image, onRetryOpen: () => preview(draftPreview.current), onEdit: setAt };
+  const rename = (item, event) => { const name = event.target.value.trim(); if (name && name !== item.slot && !list.some(s => s.slot === name || slugOf(s.slot) === slugOf(name))) change(renameSlot(plan, item.slot, name)); else if (name !== item.slot) setError(`${name || 'A slot'} is not a name this plan can use`); };
+  const restart = (item, event, type) => { const text = event.target.value.trim(); if (hhmm(text)) change(withStart(plan, type, item.slot, text, owned)); else setError(`${item.slot} needs a start like 06:00`); };
+  const slotName = item => html`<input type="text" value=${item.slot} aria-label="Slot name" readOnly=${!canEdit} onChange=${event => rename(item, event)} />`;
+  const remove = item => canEdit && list.length > 1 && html`<button class="icbtn" aria-label=${'Remove ' + item.slot} title="Remove" onClick=${() => change(removeSlot(plan, item.slot))}>×</button>`;
+  const addSlotRow = canEdit && html`<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn sm" onClick=${() => {
+    const last = list[list.length - 1];
+    const hour = Math.min(23, Number(last.start.slice(0, 2)) + 1);
+    let name = 'New slot', n = 1;
+    while (list.some(s => s.slot === name)) name = `New slot ${++n}`;
+    change(addSlot(plan, name, `${String(hour).padStart(2, '0')}:${last.start.slice(3)}`));
+  }}>Add a slot</button><span class="muted">Each slot runs until the next one starts.</span></div>`;
+  const below = html`<p class="muted" style="margin-top:var(--tw-s-3)">Each preview shows the next day of its type.</p>
+    <p class="muted">Evening follows tomorrow's day type. Night runs until the first slot of the next day.</p>
+    ${problem && html`<p class="note err" role="alert">${problem}.</p>`}
+    ${canEdit && html`<div class="foot"><button class="btn pri" disabled=${busy || !dirty || !!problem} onClick=${save}>Save plan</button>
+      <button class="btn" disabled=${!dirty} onClick=${() => { setPlan(saved); closePanel(); }}>Discard changes</button>
+      ${note && html`<span class="muted" role="status">${note}</span>`}</div>`}`;
+  const panel = openCell && html`<${SlotPanel} key=${at.type + at.slot + (at.key || '')} plan=${plan} at=${at} templates=${templates} topics=${topics} kids=${kids} canEdit=${canEdit}
+    display=${display} preview=${preview} daysIn=${weekReady} onCancel=${closePanel} onSave=${next => { if (next) change(next); closePanel(); }} />`;
+  const failure = image && image.state === 'failed' && html`<div class="note err" role="alert"><b>${image.noDay ? 'No preview.' : `No picture for ${at.slot} on a ${at.type}.`}</b> ${image.why || 'The server could not draw it.'}
+    ${!image.noDay && html`<a class="btn sm" href="#/art/selection">Open Art selection</a>`}</div>`;
+  const chosen = types.includes(dayType) ? dayType : first;
+  const startOf = (item, type) => (slotsOf(plan, type).find(s => s.slot === item.slot) || {}).start;
+  const ownHere = type => type !== first && (own[type] || owned.includes(type));
 
   return html`<section aria-label="Slot plan">
     ${setup && setup.done < setup.total && html`<div class="note row" style="justify-content:space-between;margin-bottom:var(--tw-s-4)"><p><b>Set-up: ${setup.done} of ${setup.total} steps done</b>${(() => {
@@ -242,41 +352,36 @@ export function SlotPlan({ token, canEdit }) {
         const toMin = text => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
         const width = ((next ? toMin(next.start) : 1440) - toMin(item.start)) / 14.4;
         return html`<span class=${wall(item.slot)} style=${`width:${Math.max(width, 0)}%`}>${item.slot}</span>`; })}</div>
-      <div class="plan"><div>
+      ${narrow ? html`<div class="only-m" style="margin-top:var(--tw-s-4)"><label class="f" for="dt">Day type</label>
+        <select id="dt" value=${chosen} onChange=${event => { setDayType(event.target.value); closePanel(); }}>${types.map(type => html`<option value=${type}>${type}</option>`)}</select>
+        ${list.map(item => { const here = !!at && at.type === chosen && at.slot === item.slot; return html`<section class="panel slotcard" key=${item.slot}>
+          <div class=${wall(item.slot) + ' row tight'}>${slotName(item)}
+            <input class="time" type="text" value=${startOf(item, chosen)} aria-label=${'Start of ' + item.slot} readOnly=${!canEdit} inputmode="numeric" onChange=${event => restart(item, event, ownHere(chosen) ? chosen : null)} />
+            ${remove(item)}</div>
+          <div><${Cell} common=${common} type=${chosen} slot=${item.slot} />
+            ${here && html`${panel}${failure}<p class="muted">Changes show above before you save.</p>`}</div></section>`; })}
+        ${addSlotRow}${below}</div>`
+      : html`<div class="plan"><div>
         <table class="sp"><thead><tr><th class="slot">Slot and start</th>${types.map((type, index) => html`<th>${type}
           ${index === 0 ? html`<span class="muted"><br />Times on the left</span>`
             : html`<label class="chk"><input type="checkbox" checked=${own[type] || owned.includes(type)} disabled=${!canEdit}
               onChange=${event => ownTimesFor(type, event.target.checked)} /> Own times</label>`}</th>`)}</tr></thead>
         <tbody>${list.map(item => html`<tr key=${item.slot}>
           <th class=${'slot ' + wall(item.slot)} scope="row">
-            <input type="text" value=${item.slot} aria-label="Slot name" readOnly=${!canEdit} onChange=${event => { const name = event.target.value.trim(); if (name && name !== item.slot && !list.some(s => s.slot === name || slugOf(s.slot) === slugOf(name))) change(renameSlot(plan, item.slot, name)); else if (name !== item.slot) setError(`${name || 'A slot'} is not a name this plan can use`); }} />
-            <input class="time" type="text" value=${item.start} aria-label=${'Start of ' + item.slot} readOnly=${!canEdit} inputmode="numeric"
-              onChange=${event => { const text = event.target.value.trim(); if (hhmm(text)) change(withStart(plan, null, item.slot, text, owned)); else setError(`${item.slot} needs a start like 06:00`); }} />
-            ${canEdit && list.length > 1 && html`<button class="icbtn" aria-label=${'Remove ' + item.slot} title="Remove" onClick=${() => change(removeSlot(plan, item.slot))}>×</button>`}
+            ${slotName(item)}
+            <input class="time" type="text" value=${item.start} aria-label=${'Start of ' + item.slot} readOnly=${!canEdit} inputmode="numeric" onChange=${event => restart(item, event, null)} />
+            ${remove(item)}
           </th>
-          ${types.map((type, index) => html`<${Cell} plan=${plan} type=${type} slot=${item.slot} templates=${templates} canEdit=${canEdit} onEdit=${setAt}
-            start=${index > 0 && (own[type] || owned.includes(type)) ? (slotsOf(plan, type).find(s => s.slot === item.slot) || {}).start : ''}
+          ${types.map((type, index) => html`<${Cell} common=${common} type=${type} slot=${item.slot}
+            start=${ownHere(type) ? startOf(item, type) : ''}
             onStart=${text => { if (hhmm(text)) change(withStart(plan, type, item.slot, text, owned)); else setError(`${item.slot} needs a start like 06:00`); }} />`)}</tr>`)}</tbody></table>
-        ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn sm" onClick=${() => {
-          const last = list[list.length - 1];
-          const hour = Math.min(23, Number(last.start.slice(0, 2)) + 1);
-          let name = 'New slot', n = 1;
-          while (list.some(s => s.slot === name)) name = `New slot ${++n}`;
-          change(addSlot(plan, name, `${String(hour).padStart(2, '0')}:${last.start.slice(3)}`));
-        }}>Add a slot</button><span class="muted">Each slot runs until the next one starts.</span></div>`}
-        <p class="muted">Evening follows tomorrow's day type. Night runs until the first slot of the next day.</p>
-        ${problem && html`<p class="note err" role="alert">${problem}.</p>`}
-        ${canEdit && html`<div class="foot"><button class="btn pri" disabled=${busy || !dirty || !!problem} onClick=${save}>Save plan</button>
-          <button class="btn" disabled=${!dirty} onClick=${() => { setPlan(saved); setAt(null); }}>Discard changes</button>
-          ${note && html`<span class="muted" role="status">${note}</span>`}</div>`}
+        ${addSlotRow}${below}
       </div>
-      ${openCell && html`<div><${SlotPanel} key=${at.type + at.slot + (at.key || '')} plan=${plan} at=${at} templates=${templates} topics=${topics} kids=${kids} canEdit=${canEdit}
-          display=${display} preview=${preview} onCancel=${() => { shownAt.current++; setAt(null); setImage(null); }} onSave=${next => { shownAt.current++; if (next) change(next); setAt(null); setImage(null); }} />
+      ${openCell && html`<div>${panel}
         <div class="tv" aria-label="Preview">${image && image.state === 'loaded' ? html`<img src=${image.url} alt=${`${display.name}, ${at.slot} on a ${at.type}`} style="width:100%" />`
           : html`<div class="scr mat"><span class="muted">${image && image.state === 'failed' ? 'No preview' : 'Loading'}</span></div>`}</div>
-        ${image && image.state === 'failed' && html`<div class="note err" role="alert"><b>${image.noDay ? 'No preview.' : `No picture for ${at.slot} on a ${at.type}.`}</b> ${image.why || 'The server could not draw it.'}
-          ${!image.noDay && html`<a class="btn sm" href="#/art/selection">Open Art selection</a>`}</div>`}
-        <p class="muted">${display.name}. Changes show here before you save.</p></div>`}
-      </div>`}
+        ${failure}
+        <p class="muted">${display.name}. Changes show here and in the plan before you save.</p></div>`}
+      </div>`}`}
   </section>`;
 }
