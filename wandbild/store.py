@@ -490,6 +490,15 @@ def get_plan(name: str, path: Path | None = None) -> dict | None:
     return json.loads(row[0]) if row else None
 
 
+def check_words(body: dict, connection: sqlite3.Connection) -> None:
+    """Every template screen's art word is a tag of the house (#385): a plan that names a tag that is gone (renamed or
+    removed) is refused on write, with the screen named, never saved with a word that shows nothing. ValueError."""
+    known = {row[0] for row in connection.execute("SELECT name FROM tags")}
+    for screen_id, screen in (body.get("screens") or {}).items():
+        if isinstance(screen, dict) and screen.get("kind") == "screen" and screen.get("template") is not None and screen.get("word") not in known:
+            raise ValueError(f"screen {screen_id}: word {screen.get('word')!r} is not a tag; pick one of the Tags page")
+
+
 def put_plan(name: str, body: dict, path: Path | None = None) -> None:
     """Create or replace the plan `name` after the plan check, which refuses a body playlist.py cannot read
     (ValueError). A display that uses the plan shows the new body at its next check."""
@@ -498,6 +507,7 @@ def put_plan(name: str, body: dict, path: Path | None = None) -> None:
     with closing(connect(path)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")  # the check and the write see the same saved templates (#13)
         check_playlist(body, connection)
+        check_words(body, connection)
         connection.execute(
             "INSERT INTO playlists(name, body) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
             (name, text))

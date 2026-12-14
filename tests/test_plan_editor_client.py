@@ -21,6 +21,10 @@ SHAPES = [{"id": "art-1-3-right-2col", "art": "1/3", "side": "right", "columns":
           {"id": "art", "art": "1", "side": None, "columns": 0}]
 
 
+TOPICS = [{"id": 1, "name": "Seasons", "colour": "tag-1", "tags": [{"id": 1, "name": "spring"}, {"id": 2, "name": "winter"}]},
+          {"id": 2, "name": "Weather", "colour": "tag-2", "tags": [{"id": 3, "name": "sun"}, {"id": 4, "name": "snow"}]}]
+
+
 def plan():
     found = copy.deepcopy(SAMPLE)
     for key in ("sample", "note"):
@@ -182,6 +186,8 @@ class Api:
             return self.reply(route, self.setup, 200) if self.setup else self.reply(route, {"detail": "down"}, 503)
         if tail == "/templates":
             return self.reply(route, {"templates": SHAPES})
+        if tail == "/topics":
+            return self.reply(route, {"topics": TOPICS})
         if tail == "/people":
             return self.reply(route, {"people": [{"id": 1, "name": "Mia", "kind": "child"}, {"id": 2, "name": "Jonas", "kind": "child"}]})
         if tail.startswith("/daytypes"):
@@ -441,3 +447,36 @@ def test_no_other_display_has_a_plan_so_there_is_only_the_note(show):
     page.select_option("#disp", "2")
     page.wait_for_selector("text=Living room has no plan yet.")
     assert page.locator("#usep").count() == 0
+
+
+def test_a_template_slot_has_a_picture_tag_list_by_topic_and_an_old_slot_shows_sun(show):
+    """#385 (frame 13): the list is the house's tags grouped by topic; a slot that never had a word shows Sun."""
+    page, api = show()
+    page.locator("table.sp tbody tr").nth(3).locator("text=Edit").first.click()
+    page.wait_for_selector("#pt")
+    assert page.locator("#pt optgroup").evaluate_all("els => els.map(e => e.label)") == ["Seasons", "Weather"]
+    assert page.locator("#pt option").all_inner_texts() == ["spring", "winter", "sun", "snow"]
+    assert page.locator("#pt").input_value() == "sun"
+    assert "unless a rule in Art selection matches" in page.inner_text("section.ed")
+
+
+def test_choosing_a_picture_tag_is_saved_as_the_screens_word(show):
+    page, api = show()
+    page.locator("table.sp tbody tr").nth(3).locator("text=Edit").first.click()
+    page.select_option("#pt", "winter")
+    page.click("section.ed >> text=Apply")
+    page.click("text=Save plan")
+    page.wait_for_timeout(300)
+    saved = next(sent for method, tail, sent in api.seen if method == "PUT" and tail.startswith("/plans/"))
+    assert "winter" in [screen.get("word") for screen in saved["screens"].values()]
+
+
+def test_a_page_slot_and_art_only_have_no_picture_tag_list(show):
+    page, _ = show()
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("text=This slot shows a page of ours")
+    assert page.locator("#pt").count() == 0
+    page.click("section.ed >> text=Cancel")
+    page.locator("table.sp tbody tr").nth(3).locator("text=Edit").first.click()
+    page.click("section.ed button:text-is('Art only')")
+    assert page.locator("#pt").count() == 0

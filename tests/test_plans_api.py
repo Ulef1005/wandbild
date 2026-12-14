@@ -230,3 +230,18 @@ def test_a_display_with_a_plan_ignores_from_and_family_cannot_start_a_plan(clien
     family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
     bare = bare_display(client, name="Bad")
     assert client.post(f"/api/v1/displays/{bare['id']}/plan/own", json={"from": "main"}, headers=family).status_code == 403
+
+
+def test_a_template_screens_word_must_be_a_tag_of_the_house(client):
+    body = sample()
+    template_screens = [name for name, screen in body["screens"].items() if screen.get("template")]
+    assert template_screens
+    body["screens"][template_screens[0]]["word"] = "nosuchtag"
+    refused = client.put("/api/v1/plans/main", json=body, headers=ADMIN)
+    assert refused.status_code == 422 and template_screens[0] in refused.text and "nosuchtag" in refused.text
+    assert plans()["main"] == sample()
+    other = next(tag for tag in " ".join(store.tag_groups().values()).split() if tag != body["screens"][template_screens[0]].get("word"))
+    body["screens"][template_screens[0]]["word"] = other  # a tag that is not the sample's own word
+    assert client.put("/api/v1/plans/main", json=body, headers=ADMIN).status_code == 200
+    body["screens"]["off-screen"] = {"kind": "off", "title": "TV off", "sources": [], "picture": None, "template": "art"}  # not a template screen: its word is not asked
+    assert "is not a tag" not in client.put("/api/v1/plans/main", json=body, headers=ADMIN).text
