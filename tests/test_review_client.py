@@ -216,4 +216,36 @@ def test_family_reads_only(show):
 def test_a_phone_width_has_no_sideways_scroll(show):
     page, _ = show(width=390)
     page.wait_for_selector("article")
+    page.evaluate("""() => { document.body.className = 'wb'; for (const h of ['/design/tokens/tokens.css', '/design/tokens/wandbild-tokens.css',
+        '/design/components/components.css', '/design/components/admin.css', '/app.css']) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = h; document.head.appendChild(l); } }""")
+    page.wait_for_timeout(300)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_a_decision_answered_after_a_tab_switch_does_not_wedge_the_page(show):
+    page, api = show()
+    page.wait_for_selector("article")
+    page.locator("article[aria-label^=Artwork] button:text-is('Keep')").click()
+    page.click("[role=tab]:has-text('Refused')")
+    page.wait_for_selector("button:text-is('Bring back')")
+    assert page.locator("[role=tab][aria-selected=true]").inner_text().startswith("Refused")
+
+
+def test_a_failed_one_of_the_bulk_keeps_the_reason_after_the_reload(show):
+    page, api = show()
+    page.wait_for_selector("article")
+    page.select_option("article[aria-label^=Drawing] select", "1")
+    page.check("text=Select all · 3")
+    original = api.handle
+    pattern = re.compile(r".*/api/v1/(review|people|topics|pictures).*")
+
+    def fail_the_second(route):
+        if route.request.method == "POST" and "drawn_by" in (route.request.post_data or ""):
+            return route.fulfill(status=409, content_type="application/json", body=json.dumps({"detail": "card c changed meanwhile, try again"}))
+        return original(route)
+    page.unroute(pattern)
+    page.route(pattern, fail_the_second)
+    page.click("button:text-is('Keep selected')")
+    page.wait_for_selector("[role=alert]")
+    assert "changed meanwhile" in page.locator("[role=alert]").inner_text()
+    assert page.locator("article").count() == 1

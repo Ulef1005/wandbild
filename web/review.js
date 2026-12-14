@@ -20,16 +20,22 @@ export function Review({ token, canEdit }) {
   const [chosen, setChosen] = useState([]);       // card ids
   const [mine, setMine] = useState({});           // card id -> {family, drawn} the Admin picked, not yet sent
   const newest = useRef(0);
+  const open = useRef(tab);                     // the tab that is open now, for a reload after a decision
+  const working = useRef(false);
+  open.current = tab;
 
-  async function load(which = tab) {
+  async function load(which = open.current) {
     const turn = ++newest.current;               // only the newest answer counts
     try {
       const answer = await api(token, `/review?tab=${which}`);
       if (!answer || !Array.isArray(answer.pictures) || !answer.tabs) throw new Error('The server sent a list that cannot be read.');
       if (turn !== newest.current) return true;
-      setFound(answer); setError('');
-      const ids = new Set(answer.pictures.map(row => row.card_id));
+      if (answer.tab !== which) throw new Error('The server sent a list for another tab.');
+      setFound({ ...answer, pictures: answer.pictures.filter(row => row && typeof row === 'object' && typeof row.card_id === 'string')
+        .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [] })) }); setError('');
+      const ids = new Set(answer.pictures.map(row => row && row.card_id));
       setChosen(before => before.filter(id => ids.has(id)));
+      setMine(before => Object.fromEntries(Object.entries(before).filter(([id]) => ids.has(id))));
       return true;
     } catch (failure) { if (turn === newest.current) setError(say(failure)); return false; }
   }
@@ -59,15 +65,16 @@ export function Review({ token, canEdit }) {
       await api(token, '/review/decisions', { method: 'POST', body: { ids, decision, ...extra } });
       setMine(before => Object.fromEntries(Object.entries(before).filter(([id]) => !ids.includes(id))));
       if (!(await load())) setError('Done, but the list could not be reloaded. Reload the page.');
-    } catch (failure) { setError(say(failure)); }
+    } catch (failure) { const sentence = say(failure); if (failure.status === undefined) await load(); setError(sentence); }
     setBusy(false);
   }
+  const guard = async work => { if (working.current) return; working.current = true; try { await work(); } finally { working.current = false; } };
   const keep = card => {
     const own = mine[card.card_id] || {};
     const extra = {};
     if (own.family) extra.family = own.family;
     if (own.drawn) extra.drawn_by = Number(own.drawn);
-    return decide([card.card_id], 'keep', extra);
+    return guard(() => decide([card.card_id], 'keep', extra));
   };
   async function keepChosen() {
     // The pictures with their own choices go one by one; the others in one call.
@@ -81,9 +88,9 @@ export function Review({ token, canEdit }) {
         if (own.drawn) body.drawn_by = Number(own.drawn);
         await api(token, '/review/decisions', { method: 'POST', body });
       }
-      setMine({});
+      setMine(before => Object.fromEntries(Object.entries(before).filter(([id]) => !chosen.includes(id))));
       if (!(await load())) setError('Done, but the list could not be reloaded. Reload the page.');
-    } catch (failure) { setError(say(failure)); await load(); }
+    } catch (failure) { const sentence = say(failure); await load(); setError(sentence); }  // some were kept: show the list as it is now, with the reason
     setBusy(false);
   }
 
@@ -99,11 +106,10 @@ export function Review({ token, canEdit }) {
     ${canEdit && tab === 'needs' && html`<div class="bulk" style="margin-top:var(--tw-s-4)">
       <label class="chk"><input type="checkbox" checked=${all} onChange=${() => setChosen(all ? [] : cards.map(card => card.card_id))} /> Select all · ${cards.length}</label>
       <span class="muted">${chosen.length} selected</span>
-      <button class="btn sm" disabled=${busy || !chosen.length} onClick=${keepChosen}>Keep selected</button>
-      <button class="btn sm" disabled=${busy || !chosen.length} onClick=${() => decide(chosen, 'refuse')}>Refuse selected</button></div>`}
+      <button class="btn sm" disabled=${busy || !chosen.length} onClick=${() => guard(keepChosen)}>Keep selected</button>
+      <button class="btn sm" disabled=${busy || !chosen.length} onClick=${() => guard(() => decide(chosen, 'refuse'))}>Refuse selected</button></div>`}
     <div class="cards" style="margin-top:var(--tw-s-4)">${cards.map(card => {
       const own = mine[card.card_id] || {};
-      const family = own.family || card.family;
       const drawn = own.drawn !== undefined ? own.drawn : (card.drawn_by && name(card.drawn_by) ? String(card.drawn_by) : '');
       const question = card.kind === 'drawing' && !card.drawn_by ? 'Which person drew it?' : card.family === 'ask' ? 'Family friendly: Check first' : '';
       return html`<article class=${'card' + (card.kind ? ' k-' + card.kind : '')} key=${card.card_id} aria-label=${(KIND[card.kind] || 'Picture') + ': ' + card.title}>
@@ -120,8 +126,8 @@ export function Review({ token, canEdit }) {
         ${tab !== 'needs' && card.drawn_by && html`<p class="muted">Drawn by ${name(card.drawn_by) || 'nobody known'}</p>`}
         <div class="tgs">${card.words.map(word => html`<span class=${'tg ' + shade(colourOf[word])} key=${word}>${word}</span>`)}</div>
         <div class="row">${canEdit && tab === 'needs' && html`<button class="btn sm" disabled=${busy} onClick=${() => keep(card)}>Keep</button>`}
-          ${canEdit && tab !== 'refused' && html`<button class="btn sm" disabled=${busy} onClick=${() => decide([card.card_id], 'refuse')}>Refuse</button>`}
-          ${canEdit && tab === 'refused' && html`<button class="btn sm" disabled=${busy} onClick=${() => decide([card.card_id], 'bring_back')}>Bring back</button>`}
+          ${canEdit && tab !== 'refused' && html`<button class="btn sm" disabled=${busy} onClick=${() => guard(() => decide([card.card_id], 'refuse'))}>Refuse</button>`}
+          ${canEdit && tab === 'refused' && html`<button class="btn sm" disabled=${busy} onClick=${() => guard(() => decide([card.card_id], 'bring_back'))}>Bring back</button>`}
           <a class="btn sm" href=${`#/art/vault/${encodeURIComponent(card.card_id)}`}>Change tags</a></div></article>`;
     })}</div>
     <p class="muted" style="margin-top:var(--tw-s-3)">Keep sets Family friendly to Yes unless you chose otherwise. Refused pictures stay under Refused and can be brought back.</p></div></div>`;
