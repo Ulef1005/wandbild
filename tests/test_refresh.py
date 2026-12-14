@@ -152,3 +152,15 @@ def test_a_hold_shows_its_screen_with_no_period(world, periods):
         connection.execute("UPDATE tvs SET hold = ?, hold_until = ?", (json.dumps({"screen": "school-morning"}), "2026-12-09T08:00:00+01:00"))
     tick(world, datetime(2026, 12, 9, 6, 20, tzinfo=TZ))
     assert periods and periods[-1] is None
+
+
+def test_a_day_key_and_a_period_key_sort_by_the_time_they_stand_for(vault_folder):
+    assert vault._when("2026-12-14") == "2026-12-14T00" and vault._when("2026-12-14T21") == "2026-12-14T21" and vault._when(None) == ""
+    pick("2026-12-14T01", 1, block="s/x")  # card shown 01:00 by an hourly display
+    shown = json.loads(vault.shown_file().read_text())
+    assert list(shown["cards"].values()) == ["2026-12-14T01"]
+
+
+def test_a_period_after_midnight_counts_its_own_day_not_the_slots_start_day(vault_folder):
+    card = vault.pick("rain", "w", "s/1", date(2026, 12, 13), period="2026-12-14T01", owner=1)["card_id"]  # a slot that began yesterday
+    assert vault.shown_counts()[card]["last"] == "2026-12-14"

@@ -359,6 +359,12 @@ def fitting_cards(words: list[str], place: str, rows: dict, never: list[str] | N
             and str(card_id) not in kept_out and not kept_out & (set(row["card"]["words"]) | set(row["card"].get("also", [])))}
 
 
+def _when(key: object) -> str:
+    """A shown key as one sortable time: a day is its midnight, a refresh period (`<date>T<HH>`) its hour."""
+    text = key if isinstance(key, str) else ""
+    return text + "T00" if len(text) == 10 else text
+
+
 def pick(word: str, place: str, block: str, day: date, *, remember: bool = True, folder: Path | None = None,
          path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset(), never: list[str] | None = None,
          period: str | None = None, owner: str | int | None = None) -> dict | None:
@@ -381,7 +387,7 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
         if period and owner is not None:
             block = f"{block}@{owner}"
         kept = shown["blocks"].get(block)
-        order = sorted(fitting, key=lambda card_id: (shown["cards"].get(card_id, ""), card_id))
+        order = sorted(fitting, key=lambda card_id: (_when(shown["cards"].get(card_id)), card_id))
         order.sort(key=lambda card_id: card_id in avoid)  # stable: the order above holds within each group
         if kept and kept.get("day") == today and kept.get("word") == word \
                 and isinstance(kept.get("card_id"), str) and kept["card_id"] in fitting:
@@ -395,8 +401,9 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
             keep = {"day": today, "word": word, "card_id": card_id}
             if remember and not shown.get("unreadable") and (shown["cards"].get(card_id) != today
                                                              or shown["blocks"].get(block) != keep):
-                if str(shown["cards"].get(card_id))[:10] != day.isoformat():
-                    _count_shown(card_id, day.isoformat())  # the count is of days, whatever the refresh rate
+                counted = today[:10]  # the count is of days, whatever the refresh rate: the day of the period, else the slot's
+                if str(shown["cards"].get(card_id))[:10] != counted:
+                    _count_shown(card_id, counted)
                 shown["cards"][card_id] = today
                 shown["blocks"][block] = keep
                 try:
