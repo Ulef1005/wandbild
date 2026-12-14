@@ -212,3 +212,6 @@ tr.gone td{color:var(--tw-text-muted)}
 }
 @media (prefers-color-scheme: dark){html:not(.tw-light) .ad-mark .on-light{display:none}html:not(.tw-light) .ad-mark .on-dark{display:block}}
 .tw-dark .ad-mark .on-light{display:none}.tw-dark .ad-mark .on-dark{display:block}
+
+/* people (#321): the add entry at the end of the list */
+.wb .dl.addp{display:flex;align-items:center;gap:var(--tw-s-2);min-height:var(--tw-hit)}

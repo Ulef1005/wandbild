@@ -471,6 +471,23 @@
       "built": false
     },
     {
+      "id": "AD64",
+      "folder": "77-admin-people-saved",
+      "screen": "Admin app: People",
+      "state": "the first child is saved: back at the top, add the next person, the Admin is not a person",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD18",
       "folder": "30-admin-settings",
       "screen": "Admin app: Settings",
