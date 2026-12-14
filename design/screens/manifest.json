@@ -1371,6 +1371,108 @@
       "built": false
     },
     {
+      "id": "AD74",
+      "folder": "87-admin-settings-ai-no-price",
+      "screen": "Admin app: Settings",
+      "state": "the prices of the AI model are missing",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD75",
+      "folder": "88-admin-import-no-price",
+      "screen": "Admin app: Art import",
+      "state": "tagging is paused: the prices of the AI model are missing",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD76",
+      "folder": "89-admin-import-resumed",
+      "screen": "Admin app: Art import",
+      "state": "resumed after a pause",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD77",
+      "folder": "90-admin-import-still-paused",
+      "screen": "Admin app: Art import",
+      "state": "Resume pressed while the cause still holds: paused again",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD78",
+      "folder": "91-admin-import-no-answer",
+      "screen": "Admin app: Art import",
+      "state": "tagging is paused: the AI provider did not answer",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD79",
+      "folder": "92-admin-import-ai-not-set",
+      "screen": "Admin app: Art import",
+      "state": "tagging is paused: AI for tagging is not set up",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD60",
       "folder": "73-admin-displays-pictures",
       "screen": "Admin app: Displays",
