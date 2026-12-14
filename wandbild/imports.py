@@ -32,6 +32,7 @@ from . import ai, store, tagging, upload, vault
 log = logging.getLogger(__name__)
 
 EXT = {"jpeg": "jpg", "png": "png", "webp": "webp", "heic": "heic"}  # "heic" only for a staged file: the card is a JPEG
+HEIC_TIMEOUT = 120.0  # a 25 MP decode on the Pi takes longer than the 1024 px copy for a provider
 HEIC_SIDE, HEIC_QUALITY = 4096, 92  # the long edge and quality of the JPEG a HEIC becomes
 GIVEN = ("title", "artist", "source", "licence", "credit", "private", "family", "year", "technique", "kind", "words",
          "also", "places", "focus", "trim", "framing", "utility", "review")  # what a caller may pre-fill; the rest is measured here
@@ -110,9 +111,11 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
         raise Refused("an animated picture cannot be added")
     if kind == "heic":  # the app keeps a JPEG: no screen, thumbnail or TV needs a HEIC reader. The original is not kept.
         try:
-            data = tagging.copy_for_provider(data, HEIC_SIDE, HEIC_QUALITY)
+            data = tagging.copy_for_provider(data, HEIC_SIDE, HEIC_QUALITY, HEIC_TIMEOUT)
         except tagging.BadAnswer as error:
             raise Refused(str(error)) from None
+        if len(data) > upload.MAX_BYTES:
+            raise Refused("the picture is bigger than 20 MB once converted")
         kind = "jpeg"
     sha = hashlib.sha256(data).hexdigest()  # of the file the app keeps: the same photo twice is one card
     for card_id, row in store.vault_cards(path).items():

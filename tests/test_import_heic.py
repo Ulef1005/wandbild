@@ -95,7 +95,7 @@ def test_a_heic_with_exif_comes_out_without_it(home):
     done = imports.run(start(("r.heic", out.getvalue())), transport=Provider(), now=NOW)
     card = store.vault_cards()[done["items"][0]["card_id"]]["card"]
     kept = Image.open(home / "state" / "vault" / "pictures" / card["file"])
-    assert (card["w"], card["h"]) == kept.size and not kept.getexif()
+    assert (card["w"], card["h"]) == kept.size == (64, 48) and not kept.getexif()  # the HEIC says how it hangs, not the EXIF
     assert b"Invented Camera Maker" not in (home / "state" / "vault" / "pictures" / card["file"]).read_bytes()
 
 

@@ -18,6 +18,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -93,22 +94,25 @@ def priced(cfg: dict) -> bool:
     return cfg["provider"] in ("on-device", "openrouter") or (cfg["price_in"] is not None and cfg["price_out"] is not None)
 
 
-def copy_for_provider(data: bytes, side: int = SIDE, quality: int = QUALITY) -> bytes:
+def copy_for_provider(data: bytes, side: int = SIDE, quality: int = QUALITY, timeout: float = CHILD_TIMEOUT) -> bytes:
     """The one copy that leaves the house: at most 1024 px, JPEG, on a fresh image. Made in the upload child. The same
     copy at a larger size is how a HEIC becomes the JPEG the app keeps (`imports.add_picture`)."""
-    folder = Path(tempfile.mkdtemp(prefix="wandbild-tag-"))
+    try:
+        folder = Path(tempfile.mkdtemp(prefix="wandbild-tag-"))
+    except OSError:
+        raise BadAnswer("the picture cannot be read") from None
     out = folder / "copy.jpg"
     try:
         child = subprocess.Popen([sys.executable, "-m", "wandbild.upload", str(out), str(side), str(quality), "thumb"],
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
     except OSError:
-        folder.rmdir()
+        shutil.rmtree(folder, ignore_errors=True)
         raise BadAnswer("the picture cannot be read") from None
     finished = False
     try:
         try:
-            child.communicate(data, timeout=CHILD_TIMEOUT)
+            child.communicate(data, timeout=timeout)
             finished = True
         except (subprocess.TimeoutExpired, OSError):
             raise BadAnswer("the picture takes too long to read") from None
@@ -117,7 +121,10 @@ def copy_for_provider(data: bytes, side: int = SIDE, quality: int = QUALITY) -> 
                 upload._kill(child)
         if child.returncode != 0 or not out.is_file():
             raise BadAnswer("the picture cannot be read")
-        return out.read_bytes()
+        try:
+            return out.read_bytes()
+        except OSError:
+            raise BadAnswer("the picture cannot be read") from None
     finally:
         out.unlink(missing_ok=True)
         try:
