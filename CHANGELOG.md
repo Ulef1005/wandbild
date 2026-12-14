@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Import estimate on the route (#285, slice 2 of #61): `GET /api/v1/connections/ai?pictures=N` returns `estimate_eur`, the count times the price of one picture, next to the month's spend and cap.
 - Import kind and result counts (#377, slice 5 of #18): `POST /api/v1/imports?kind=` sets the kind of every card and beats the tagger; an import shows `with_mat` and `to_review`; the Import page has the Kind control and the Mat colour and Need-you rows.
 - Art import screen and AI prices (#283, slice 4 of #18): Import page (choose, drop or photograph pictures or a zip, the expected cost, the steps, a note and a Resume button for every pause, Last imports); Settings gets the two prices, the monthly cap, the cost of a picture and the month's spend. `GET /api/v1/imports` lists the last 20; `GET /api/v1/connections/ai` adds `estimate_per_picture_eur` and `spent`.
 - Resume, cap and prices (#373, slice 3b of #18): `POST /api/v1/imports/{id}/resume` takes a paused import up again (409 if not paused); the app queues an import the cap paused once the month turns; `GET /api/v1/connections/ai` adds `limits` and `PUT /api/v1/connections/ai/limits` sets the cap and the two prices.
