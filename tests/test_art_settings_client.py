@@ -226,3 +226,27 @@ def test_the_page_says_so_when_the_server_cannot_be_reached(browser, server):
     page.wait_for_selector("p.error")
     assert "Cannot reach the server" in page.inner_text("p.error") and page.locator("button:text-is('Try again')").count() == 1
     page.close()
+
+
+def test_switching_display_waits_for_its_answer_and_a_failed_load_cannot_be_saved(show):
+    page, api = show()
+    page.click("button:text-is('Warm grey')")
+    held = []
+    page.unroute(re.compile(r".*/api/v1/.*"))
+    page.route(re.compile(r".*/api/v1/.*"), lambda route: held.append(route) if "displays/2/art-settings" in route.request.url and route.request.method == "GET" and not held else api.handle(route))
+    page.select_option("#ad", "2")
+    page.wait_for_function("document.querySelector('#ad').value === '2'")
+    assert page.locator("button:text-is('Save')").is_disabled() and page.locator("button:text-is('Warm grey')").is_disabled()
+    held[0].fulfill(status=500, content_type="application/json", body=json.dumps({"detail": "broken"}))
+    page.wait_for_selector("p.error")
+    assert page.locator("button:text-is('Save')").is_disabled() and page.locator("button:text-is('Try again')").count() == 1
+    assert puts(api) == []
+
+
+def test_cancel_does_not_bring_a_cancelled_colour_back(show):
+    page, _ = show()
+    page.click("button:text-is('Pick a colour')")
+    page.fill("input[type=color]", "#ff0000")
+    page.click("button:text-is('Cancel')")
+    page.click("button:text-is('Pick a colour')")
+    assert page.input_value("input[type=color]") == "#8b5a2b"
