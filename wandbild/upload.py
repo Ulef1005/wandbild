@@ -263,6 +263,38 @@ def _thumb(data: bytes, side: int, quality: int, out: str) -> None:
     fresh.save(out, "JPEG", quality=quality, optimize=True)
 
 
+def _probe(data: bytes) -> dict:
+    """What an import needs to know of a picture, worked out in the child: its size after the camera's rotation and a
+    mat colour, the average of its outer ring of pixels, as #rrggbb. Nothing of the picture is kept."""
+    import io
+
+    from PIL import Image, ImageOps
+
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    warnings.simplefilter("error", Image.DecompressionBombWarning)
+    kind = sniff_vault(data)
+    if kind is None:
+        raise ValueError("format")
+    with Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}[kind]]) as source:
+        if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
+            raise ValueError("animated")
+        if source.width * source.height > (WEBP_PIXELS if kind == "webp" else MAX_PIXELS):
+            raise ValueError("pixels")
+        full = source.size  # a JPEG's draft below shrinks `size`: the card needs the real one
+        source.draft("RGB", (256, 256))
+        source.load()
+        picture = ImageOps.exif_transpose(source)
+        turned = picture.size != source.size and picture.size == source.size[::-1]  # the camera's rotation swapped it
+    width, height = full[::-1] if turned else full
+    small = picture.convert("RGBA")
+    flat = Image.alpha_composite(Image.new("RGBA", small.size, (255, 255, 255, 255)), small).convert("RGB")
+    flat.thumbnail((64, 64), Image.Resampling.BOX)
+    pixels, (w, h) = flat.load(), flat.size
+    ring = [pixels[x, y] for x in range(w) for y in range(h) if x in (0, w - 1) or y in (0, h - 1)]
+    mean = [round(sum(pixel[channel] for pixel in ring) / len(ring)) for channel in range(3)]
+    return {"w": width, "h": height, "mat_colour": "#%02x%02x%02x" % tuple(mean)}
+
+
 def main(argv: list[str]) -> int:
     try:
         import resource
@@ -272,6 +304,9 @@ def main(argv: list[str]) -> int:
     os.umask(0o077)  # the picture is private from its first byte
     out, size, quality = argv[1], argv[2], int(argv[3])
     try:
+        if len(argv) > 4 and argv[4] == "probe":  # the answer is one line of JSON on stdout
+            sys.stdout.write(json.dumps(_probe(sys.stdin.buffer.read(MAX_BYTES + 1))) + "\n")
+            return 0
         if len(argv) > 4 and argv[4] == "thumb":  # `size` is the long edge
             _thumb(sys.stdin.buffer.read(MAX_BYTES + 1), int(size), quality, out)
             return 0

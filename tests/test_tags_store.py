@@ -38,6 +38,8 @@ def test_a_fresh_database_has_the_eight_topics_with_one_colour_each_and_the_old_
 def test_a_database_at_the_previous_schema_migrates_and_keeps_its_cards(isolated_db):
     store.migrate()
     with closing(sqlite3.connect(isolated_db)) as connection, connection:  # rebuild schema 7: no topics, no new columns
+        for table in ("ai_usage", "import_items", "imports"):  # migration 10
+            connection.execute(f"DROP TABLE {table}")
         connection.execute("DROP TABLE art")
         for column in ("art_rules", "art_settings", "refresh"):
             connection.execute(f"ALTER TABLE tvs DROP COLUMN {column}")
