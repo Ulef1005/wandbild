@@ -106,6 +106,7 @@ class Engine:
         self._checked = False  # this pass's check row is written
         self._guarded = False  # this pass's skip "normal TV" is written
         self._unsupported: str | None = None  # this pass's slot asks for what the display cannot do: why
+        self._gated: str | None = None  # this pass's slot is held back by the quiet hours: the sentence (#265)
         self._quiet: dict | None = None  # this pass's quiet-hours gate (#83): {reason, until} or None
         self._result: str | None = None  # this pass's check result
         limit = setting("APP_RETRY_LIMIT", RETRY_LIMIT, 0, 10)
@@ -262,6 +263,7 @@ class Engine:
         held = False
         self._checked = False
         self._unsupported = None
+        self._gated = None
         self._guarded = False  # this pass's skip "normal TV" is written
         try:  # every pass ends in a check row, also when the playlist, the TV, the renderer or the store fails
             slot = playlist.showing(body, now, self.lookup(now))
@@ -342,7 +344,7 @@ class Engine:
                 self._log(row, "power", "ok", reason="screen off")
             return
         if self._quiet:  # quiet hours: nothing is sent, the check is skipped (no retry, no give-up)
-            self._unsupported = self._quiet["reason"]
+            self._gated = self._quiet["reason"]
             return
         if self._no_retry.get(tv["id"]) == slot["start"]:
             return
@@ -381,7 +383,7 @@ class Engine:
             content_id = self._black(tv, slot)
         else:
             if self._quiet:  # quiet hours: no render, no new picture, the check is skipped
-                self._unsupported = self._quiet["reason"]
+                self._gated = self._quiet["reason"]
                 return
             file = self.render(slot, tv)
             if self._stopping.is_set():  # the render can take long: no write after stop()
@@ -464,6 +466,11 @@ class Engine:
             self._log(row, "delete", "ok", tv_content_id=old)
 
     def _check(self, adapter, tv: dict, row: dict) -> None:
+        if self._gated:  # quiet hours: nothing was sent and nothing is read; the screen is the last one known (#265)
+            self._log(row, "check", "skipped", tv_screen=store.last_screen(row["tv_id"], self.path) or "unknown",
+                      reason=self._gated)
+            self._checked = True
+            return
         if self._unsupported:  # the slot asks for what this display cannot do: skipped, no retry, no give-up
             self._log(row, "check", "skipped", tv_screen="unknown", reason=self._unsupported)
             self._checked = True

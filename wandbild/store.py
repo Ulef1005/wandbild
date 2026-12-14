@@ -17,6 +17,11 @@ from . import daytype, playlist
 ON_TIME = timedelta(minutes=5)  # the measure: the expected screen up within 5 minutes of the slot's start (#42)
 MEASURED_SLOT, MEASURED_DAY_TYPE = "Early", "School day"
 NORMAL_TV = "normal TV"  # the skip reason of the normal-TV guard
+QUIET = "quiet hours"  # a skip reason starts so when the quiet-hours gate held the slot back (playlist.gate)
+
+
+def is_quiet(reason: str | None) -> bool:
+    return isinstance(reason, str) and reason.startswith(QUIET)
 
 
 def database_path() -> Path:
@@ -759,6 +764,16 @@ def picture_sha(tv_id: int, content_id: str, path: Path | None = None) -> str | 
     return row[0] if row else None
 
 
+def last_screen(tv_id: int, path: Path | None = None) -> str | None:
+    """What the TV's newest check that read it showed (`off`, `tv`, `art`, a screen id), None when there is none:
+    a check with no reading (`unknown`, or a quiet-hours skip that carried the earlier reading on) is no news."""
+    with closing(connect(path)) as connection:
+        row = connection.execute(
+            "SELECT tv_screen FROM log WHERE tv_id=? AND action='check' AND tv_screen IS NOT NULL AND tv_screen != 'unknown' "
+            "ORDER BY id DESC LIMIT 1", (tv_id,)).fetchone()
+    return row[0] if row else None
+
+
 def screen_of(tv_id: int, content_id: str | None, path: Path | None = None) -> str | None:
     """The screen id of one of our pictures (deleted or not), or None for an id we never uploaded."""
     if not content_id:
@@ -1105,6 +1120,8 @@ def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
         result = "late"
     else:
         result = "missed"
+    if result in ("late", "missed") and any(row["action"] == "check" and is_quiet(row["reason"]) for row in rows):
+        return None  # the quiet hours held the slot back: neither shown nor missed (#265)
     return {"result": result, "help": any(row["help"] for row in rows)}
 
 
