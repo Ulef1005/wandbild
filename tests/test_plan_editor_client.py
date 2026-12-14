@@ -154,7 +154,7 @@ def browser():
 
 
 class Api:
-    def __init__(self, shared=False, render=200, setup=None, bare=False, every_type=False, fail_at=(), only_free=False):
+    def __init__(self, shared=False, render=200, setup=None, bare=False, every_type=False, fail_at=(), only_free=False, api_form=False):
         self.plans = {"Hallway plan": plan(), "Family plan": plan()}
         self.displays = [{"id": 1, "name": "Hallway", "plan": "Family plan" if shared else "Hallway plan"},
                          {"id": 2, "name": "Living room", "plan": "Family plan"}]
@@ -164,7 +164,10 @@ class Api:
         if bare == "all":
             self.displays[0]['plan'] = None
         self.seen, self.render, self.fail_put, self.role, self.family_gets = [], render, None, "admin", 0
-        self.every_type, self.fail_at, self.only_free = every_type, list(fail_at), only_free  # fail_at: a render that asks for one of these `at` values fails once
+        self.every_type, self.fail_at, self.only_free = every_type, list(fail_at), only_free
+        if api_form:  # a template screen as the API may hold it: a title, a picture path and a word the editor does not write
+            self.plans["Hallway plan"]["screens"]["school-morning"] = {"kind": "screen", "template": "art-1-3-right-2col", "title": "Written by hand",
+                "picture": "/api/v1/x", "word": "snow", "blocks": [[{"block": "weather"}], [{"block": "bin"}]]}  # fail_at: a render that asks for one of these `at` values fails once
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -502,9 +505,9 @@ def test_cells_show_the_preview_of_the_next_day_of_their_type_and_art_only_and_t
     assert "The TV shows its own art" in body and "Off" in body and "Each preview shows the next day of its type." in page.inner_text("section[aria-label='Slot plan']")
     assert page.locator("table.sp td .art-mode").count() == 7 and page.locator("table.sp td .tv-off:text-is('Off')").count() == 2
     asked = sorted(renders(api))
-    # School morning on Monday 14., Evening before a School day on Monday 14.; a Free day followed by a School day does not come up
+    # School morning on Monday 14., Evening before a School day on Monday 14.; a Free day right before a School day does not come up
     assert asked == ["/displays/1/render?at=2026-12-14T06:00:00", "/displays/1/render?at=2026-12-14T18:00:00"]
-    assert "No Free day followed by a School day in the next 14 days." in body
+    assert "No Free day right before School day in the next 14 days." in body
     assert page.locator("table.sp td:nth-child(2) img").count() == 2
 
 
@@ -611,3 +614,27 @@ def test_a_cell_whose_editor_opened_and_closed_while_it_loaded_asks_again(show):
     page.click("text=Cancel")
     page.wait_for_selector("table.sp td img")
     assert page.locator("table.sp td .tv-off:text-is('Loading')").count() == 0
+
+
+def test_the_open_slot_names_its_display_day_and_time_and_links_to_preview(show):
+    page, _ = show()
+    page.wait_for_selector("table.sp td img")
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("section.ed")
+    line = page.locator("p.muted:has-text('Changes show here and in the plan before you save.')")
+    assert line.inner_text().startswith("Hallway, Mon 14. at 06:00. Changes show here") or "at 06:00." in line.inner_text()
+    assert line.locator("a.link:text-is('Open in Preview')").get_attribute("href") == "#/plan/preview/1/2026-12-14"
+
+
+def test_a_slot_the_editor_reads_differently_says_not_saved_only_after_a_change(show):
+    page, _ = show(api_form=True)
+    page.wait_for_selector("table.sp td img")
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("section.ed")
+    page.wait_for_timeout(300)
+    assert page.locator("text=Not saved").count() == 0  # opened and left alone: the same slot
+    page.check("label:has-text('Today') input")
+    page.wait_for_selector("table.sp td:has-text('Not saved')")
+    page.click("text=Cancel")
+    page.wait_for_function("document.querySelectorAll('table.sp td').length > 0")
+    assert page.locator("text=Not saved").count() == 0

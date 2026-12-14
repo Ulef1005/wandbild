@@ -63,7 +63,7 @@ const LOOK_SCREENS = { 'art-settings': ArtSettings };  // keyed so the precache 
 function Page({ groups, hash, token, name, role, personId, version, theme, chooseTheme, retry }) {
   const { group, page } = resolve(groups, hash);
   if (group.id === 'plan' && page.id === 'preview') {
-    return html`<section aria-label=${page.label}><${PreviewPane} token=${token} />
+    return html`<section aria-label=${page.label}><${PreviewPane} token=${token} hash=${hash} />
       <p>Version ${version}</p><button onClick=${retry}>Sync now</button></section>`;
   }
   if (group.id === 'setup' && page.id === 'settings') {
