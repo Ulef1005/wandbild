@@ -336,3 +336,25 @@ def test_a_retired_card_is_not_counted_and_a_damaged_kind_file_falls_back_to_the
         connection.execute("UPDATE vault_cards SET retired_at = ? WHERE card_id = ?", (NOW.isoformat(), retired))
     after = imports.status(job)
     assert after["to_review"] == 1 and after["with_mat"] == 1
+
+
+def test_card_fields_staged_beside_a_picture_pre_fill_its_card_and_the_caller_kind_still_wins(home):
+    job = imports.begin("commons", now=NOW, staging=True)
+    fields = {"title": "The Wave", "artist": "Hokusai", "source": {"site": "commons", "id": "File:Wave.jpg", "url": "https://example.org/w"},
+              "licence": {"code": "pd", "name": "Public domain", "url": ""}, "credit": "Hokusai, via Wikimedia Commons", "private": False}
+    imports.stage_with_fields(job, "The Wave", jpeg(), fields)
+    imports.queue(job, now=NOW)
+    done = imports.run(job, transport=Provider(family="ok"), now=NOW)
+    card = store.vault_cards()[done["items"][0]["card_id"]]["card"]
+    assert card["title"] == "The Wave" and card["artist"] == "Hokusai" and card["source"]["site"] == "commons"
+    assert card["credit"] == "Hokusai, via Wikimedia Commons" and card["words"] == ["rain"]
+
+
+def test_staging_card_fields_that_a_caller_may_not_set_is_refused_and_a_damaged_file_is_ignored(home):
+    job = imports.begin("commons", now=NOW, staging=True)
+    with pytest.raises(imports.Refused):
+        imports.stage_with_fields(job, "x", jpeg(), {"file": "../../etc/passwd"})
+    item = imports.stage_with_fields(job, "x", jpeg(), {"title": "Fine"})[0]
+    place = imports._home(job)
+    (place / f"{item}{imports.FIELDS}").write_text("[not an object", encoding="utf-8")
+    assert imports._fields(place, item) == {}

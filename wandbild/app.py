@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, artrules, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
+from . import __version__, artrules, artsearch, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -1328,6 +1328,63 @@ def get_import(import_id: int) -> JSONResponse:
     if found is None:
         raise HTTPException(status_code=404, detail="No such import")
     return JSONResponse(found, headers=NO_STORE)
+
+
+class ArtImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(min_length=1, max_length=40)
+    id: str = Field(min_length=1, max_length=300)
+
+
+@app.get("/api/v1/art-search", dependencies=[Depends(require_role("admin"))],
+         responses={422: {"description": "no such art source, or nothing to search for"},
+                    429: {"description": "the source asks us to wait"}, 502: {"description": "the source cannot be reached"},
+                    503: {"description": "the store cannot be read"}})
+def art_search(source: str, q: str = Query(max_length=200)) -> JSONResponse:
+    """Searches an art source (#300; `source=commons`, Wikimedia Commons) for pictures Wandbild may take: `{source, q, results}`,
+    each result with its `id`, `title`, `author`, `credit`, `licence`, `source`, size and `thumb`, and `vault`: the id of the card
+    that already holds it, else null. A search text, a `Category:` or a `File:` title. A request goes out only when this is
+    called: nothing is searched or fetched by itself."""
+    if not q.strip():
+        raise HTTPException(status_code=422, detail="Search for a text, a Category: or a File: title")
+    try:
+        results = artsearch.search(source, q)
+    except artsearch.NoSuchSource as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error).split(": ", 1)[-1]) from None
+    except artsearch.Unavailable as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    return JSONResponse({"source": source, "q": q.strip(), "results": results}, headers=NO_STORE)
+
+
+@app.post("/api/v1/art-search/import", dependencies=[Depends(require_role("admin"))],
+          responses={200: {"description": "the vault already holds this picture: `{card_id, added: false, skipped: duplicate}`, nothing downloaded"},
+                     202: {"description": "the picture is downloaded and queued as an import (source: the art source): the import, as `GET /api/v1/imports/{id}` shows it"},
+                     422: {"description": "a licence or an author the source does not allow, or an id the source does not know"},
+                     429: {"description": "the source asks us to wait"}, 502: {"description": "the source cannot be reached"},
+                     503: {"description": "the store cannot be written"}})
+def art_import(body: ArtImport) -> JSONResponse:
+    """Imports one picture of an art source (#300): the picture is downloaded and a normal import job is queued for it, so the AI
+    tagging, the monthly cap, pause and resume and the progress list work as for an upload. 202 with the import (`source` is the
+    art source's name); the card keeps the title, author, source, licence and credit and is `family: ask` until reviewed. A
+    picture the vault holds already (by its source) is 200 `{card_id, added: false, skipped: duplicate}` with no download; the same
+    bytes under another id end as a skipped item of the import."""
+    try:
+        done = artsearch.import_picture(body.source, body.id)
+    except artsearch.NoSuchSource as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except imports.Refused as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except artsearch.Unavailable as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except (sqlite3.Error, OSError):
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+    if "skipped" not in done:
+        imports.kick()
+    return JSONResponse(done, status_code=200 if "skipped" in done else 202, headers=NO_STORE)
 
 
 @app.delete("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],
