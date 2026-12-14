@@ -21,10 +21,11 @@ const dayName = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', 
 const dayFor = (week, type, key) => week.find((item, at) => item.house === type && (!key || (week[at + 1] && week[at + 1].house === key))) || null;
 const noDayWhy = (type, key) => `No ${key ? `${type} right before ${key}` : type} in the next 14 days.`;
 const viennaDay = date => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna' }).format(date);  // 2026-12-14
+const dayLong = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(/^(\w+),? /, '$1 ');  // Fri 18 Dec
 // The day of a previewed slot in words for the line under the form: today, tomorrow, or the weekday and date.
-const dayWords = iso => {
+export const dayWords = iso => {
   const plus = n => viennaDay(new Date(Date.now() + n * 86400000));
-  return iso === plus(0) ? 'today' : iso === plus(1) ? 'tomorrow' : dayName(iso);
+  return iso === plus(0) ? 'today' : iso === plus(1) ? 'tomorrow' : dayLong(iso);
 };
 
 // Cells ask for their picture when they come near the viewport, and three renders run at a time.
