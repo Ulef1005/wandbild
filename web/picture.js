@@ -103,8 +103,10 @@ const startFraming = card => {
   };
 };
 
+const fromArtSource = card => !!card.source && typeof card.source === 'object';  // #301: its source is provenance, not a text field
+
 const startDraft = card => ({
-  title: card.title || '', artist: card.artist || '', year: card.year || '', technique: card.technique || '', source: card.source || '',
+  title: card.title || '', artist: card.artist || '', year: card.year || '', technique: card.technique || '', source: fromArtSource(card) ? '' : card.source || '',
   kind: card.kind || '', family: card.family || 'ok', utility: !!card.utility, words: [...(card.words || [])], also: [...(card.also || [])],
   framing: startFraming(card), framingTouched: false,
 });
@@ -112,7 +114,7 @@ const startDraft = card => ({
 // The fields that differ from the card, as the PUT body.
 export function changes(card, draft) {
   const body = {};
-  for (const name of ['title', 'artist', 'year', 'technique', 'source']) if (draft[name] !== (card[name] || '')) body[name] = draft[name];
+  for (const name of ['title', 'artist', 'year', 'technique', 'source']) if (!(name === 'source' && fromArtSource(card)) && draft[name] !== (card[name] || '')) body[name] = draft[name];
   if (draft.kind !== (card.kind || '')) body.kind = draft.kind || null;
   if (draft.family !== card.family) body.family = draft.family;
   if (draft.utility !== !!card.utility) body.utility = draft.utility;
@@ -290,7 +292,7 @@ export function Picture({ token, id, canEdit }) {
         ${field('title', 'Title', 'ti')}
         ${field('artist', 'Artist', 'ar')}
         <div class="two yt"><div>${field('year', 'Year', 'yr')}</div><div>${field('technique', 'Technique', 'te')}</div></div>
-        ${field('source', 'Source', 'so')}
+        ${!fromArtSource(card) && field('source', 'Source', 'so')}
         ${[['words', 'Main tags', 'Wandbild picks the picture for these tags. Press a tag to move it.', 'Move to other tags'],
           ['also', 'Other tags', 'You can see these in the picture, but Wandbild does not pick it for them.', 'Move to main tags']].map(([group, heading, hint, moveLabel]) => html`<h3 class="tgh" key=${group}>${heading}</h3><p class="muted">${hint}</p>
         <div class="chips" key=${group + '-chips'}>

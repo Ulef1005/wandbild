@@ -409,3 +409,12 @@ def test_show_it_now_waits_for_unsaved_changes(show):
 def test_family_has_no_show_it_now(show):
     page, _ = show(can_edit=False)
     assert page.locator("button:text-is('Show it now')").count() == 0 and page.locator("#pl").count() == 0
+
+
+def test_a_picture_from_an_art_source_shows_no_source_field_and_never_sends_it(show):
+    origin = {"site": "commons", "id": "File:Wave.jpg", "url": "https://commons.wikimedia.org/wiki/File:Wave.jpg"}
+    page, api = show(card(source=origin))
+    assert page.locator("#so").count() == 0 and "[object" not in page.inner_text("body")
+    page.click("button:text-is('Artwork')")
+    page.click("button:text-is('Save')")
+    assert sent(page, api)[2] == {"kind": "artwork"}

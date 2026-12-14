@@ -139,3 +139,15 @@ def test_a_stored_card_with_a_odd_source_is_still_listed(client):
         connection.execute("UPDATE vault_cards SET card = ? WHERE card_id = 'a'", (json.dumps({**card("a", ["rain"]), "source": "x" * 300, "utility": 1}),))
         connection.commit()
     assert "a" in [row["card_id"] for row in client.get("/api/v1/pictures", headers=ADMIN).json()["pictures"]]
+
+
+def test_the_source_of_a_picture_from_an_art_source_cannot_be_changed_and_a_text_source_still_can(client):
+    origin = {"site": "commons", "id": "File:Wave.jpg", "url": "https://commons.wikimedia.org/wiki/File:Wave.jpg"}
+    with closing(store.connect()) as connection:
+        connection.execute("UPDATE vault_cards SET card = ? WHERE card_id = 'a'", (json.dumps({**card("a", ["rain"]), "source": origin}),))
+        connection.commit()
+    refused = put(client, "a", {"source": "my own"})
+    assert refused.status_code == 422 and "art source" in refused.json()["detail"]
+    assert put(client, "a", {"title": "Renamed"}).status_code == 200
+    assert store.vault_cards()["a"]["card"]["source"] == origin
+    assert put(client, "b", {"source": "a folder"}).status_code == 200

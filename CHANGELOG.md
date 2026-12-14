@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A picture that comes from an art source keeps its source as provenance: the Picture page shows no editable Source field for it and a PUT of `source` on it is 422 (#301, data part).
 - Art search routes (#300, slice 2 of #85): `GET /api/v1/art-search?source=commons&q=` lists an art source's pictures, each marked with the card that already holds it; `POST /api/v1/art-search/import` downloads one and queues a normal import job for it, with its title, author, source, licence and credit pre-filled. Nothing is searched or fetched by itself.
 - Slot plan: the line under the open slot writes a day other than today or tomorrow with its month ("Hallway, Fri 18 Dec at 06:00."); the week row keeps "Fri 18.".
 - Slot plan: the open slot names its display, day and time and offers Open in Preview (which opens that display and day); an Evening cell without a day reads "No Free day right before Public holiday in the next 14 days."; a slot opened and left alone never says "Not saved" (#405).
