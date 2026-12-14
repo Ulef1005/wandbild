@@ -319,7 +319,7 @@ _NONE_PLACE = {"f": "that is a whole poster"}
 def explain(word: str, place: str, *, folder: Path | None = None, path: Path | None = None) -> dict | None:
     """None when `pick` would find a picture for the word and place, else `{rule, reason}` (#201): the word as the
     rule and the first condition no card meets, in the words of `_NONE` (it finishes "the rule <rule> finds none ...").
-    The same conditions as `pick`, one after the other. It reads and remembers nothing, and which card comes next does
+    The same conditions as `pick`, one after the other. It writes and remembers nothing (it reads the cards and checks the picture files), takes no `avoid` and no kept card, and which card comes next does
     not matter here, only whether one is left."""
     if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
         raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")

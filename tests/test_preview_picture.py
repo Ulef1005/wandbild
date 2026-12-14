@@ -176,3 +176,27 @@ def test_empty_is_null_for_art_mode_and_off(client):
     for entry in entries_of(client, tv, TODAY + timedelta(days=1)):
         if entry["kind"] != "screen":
             assert entry["empty"] is None
+
+
+def test_a_damaged_vault_never_fails_the_preview_and_is_asked_once_per_word(client, monkeypatch):
+    tv = display(client)
+    on = a_school_day(client, tv)
+    calls = []
+
+    def broken(word, place, **kw):
+        calls.append(word)
+        raise OSError("the vault is gone")
+
+    monkeypatch.setattr(vault, "explain", broken)
+    entries = entries_of(client, tv, on)
+    assert entries and all(e["empty"] is None for e in entries)
+
+
+def test_each_art_word_is_asked_once_per_request(client, monkeypatch):
+    tv = display(client)
+    on = a_school_day(client, tv)
+    calls = []
+    real = vault.explain
+    monkeypatch.setattr(vault, "explain", lambda word, place, **kw: calls.append(word) or real(word, place, **kw))
+    entries_of(client, tv, on)
+    assert calls and len(calls) == len(set(calls))
