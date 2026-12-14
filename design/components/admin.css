@@ -49,6 +49,13 @@ table.t td{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 .chips{display:flex;flex-wrap:wrap;gap:var(--tw-s-1)}
 .chips .tg{padding:0 0 0 14px;min-height:var(--tw-hit)}
 .tg .icbtn{margin-left:calc(-1 * var(--tw-s-1))}
+/* an other tag (seen in the picture, never a reason to pick it): outlined, its topic's colour as a dot; .tgb: the tag's name as a button */
+.tg.oth{background:transparent;box-shadow:inset 0 0 0 1.5px var(--tw-divider-strong)}
+.tg.oth::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:var(--tc);margin-right:6px}
+.tgb{min-height:var(--tw-hit);margin-left:-14px;padding:0 var(--tw-s-1) 0 14px;border:0;background:none;color:inherit;font:inherit;border-radius:999px 0 0 999px;cursor:pointer}
+.tg.oth .tgb{margin-left:-32px;padding-left:32px}
+.tgb[aria-expanded=true]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.wb h3.tgh{margin:var(--tw-s-4) 0 0}.tgh + .muted{margin-bottom:var(--tw-s-2)}
 .wb .chip{min-height:var(--tw-hit);padding:0 var(--tw-s-3);border:2px solid var(--tw-divider-strong);font-size:var(--tw-fs-small);font-weight:600;background:var(--tw-surface)}
 .wb .chip.tg{border:2px solid transparent;background:var(--tc);border-radius:999px}
 .wb .chip.add{border-radius:0}

@@ -32,7 +32,7 @@ One folder per approved component with `preview.html`, `light.png` and `dark.png
 | CO26 | [Today (TV)](CO26-Today/preview.html) | two entries, too much, nothing on, old weather |
 | CO27 | [Picture (TV)](CO27-Picture/preview.html) | landscape, portrait with its border trimmed, picture missing |
 | CO28 | [Menu (app)](CO28-Menu/preview.html) | the five sections, the logo, the account, a section's pages; the phone layout is in AD01 to AD22; Setup adds API access, hidden for Family |
-| CO29 | [Tag pill (app)](CO29-TagPill/preview.html) | on a card, as a filter (chosen, Few), with its remove button, Add a tag |
+| CO29 | [Tag pill (app)](CO29-TagPill/preview.html) | on a card (main filled, other outlined), as a filter (chosen, Few), with its remove button, Add a tag |
 | CO30 | [Icons (app)](CO30-Icons/preview.html) | remove, add, done, drag, edit, open; alone and before a word |
 
 CO28 to CO30 are the admin app's. They also need `admin.css`, loaded after `components.css`; `../sources/admin/build.cjs` holds their markup, and `../sources/components/build.cjs` writes their previews.

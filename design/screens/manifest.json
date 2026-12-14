@@ -691,6 +691,40 @@
       "built": false
     },
     {
+      "id": "AD72",
+      "folder": "85-admin-picture-tag-move",
+      "screen": "Admin app: Picture",
+      "state": "a main tag is pressed: it can move to the other tags",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD73",
+      "folder": "86-admin-picture-tag-add",
+      "screen": "Admin app: Picture",
+      "state": "adding an other tag",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD23",
       "folder": "35-admin-slot-plan-shared",
       "screen": "Admin app: Slot plan",
