@@ -7,7 +7,7 @@ import logging
 import os
 import sqlite3
 from contextlib import asynccontextmanager, closing
-from datetime import date as date_type, datetime, timedelta
+from datetime import UTC, date as date_type, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -710,10 +710,39 @@ def display_now(tv_id: int) -> dict:
     status.pop("result", None)  # the notice's, as in the list
     last = store.log_rows(tv_id, limit=1)
     row = last[0] if last else {}
+    held, options = _hold_now(tv_id)
     return {"id": tv_id, "name": tv["name"], **status, "picture": picture_url(tv_id, picture),
             "slot": row.get("slot"), "day_type": row.get("day_type"), "slot_start": row.get("slot_start"),
             "screen_expected": status["screen_expected"] or row.get("screen_expected"),
-            "reason": status["reason"] or row.get("reason")}
+            "reason": status["reason"] or row.get("reason"), "hold": held, "hold_options": options}
+
+
+def _hold_now(tv_id: int) -> tuple[dict | None, dict]:
+    """The display's hold while it lasts, `{until, kind}` (kind `picture` for an uploaded picture, else `screen`), and
+    when "until this slot ends" and "until tonight" would end a hold started now (#310): the values `POST /show`
+    computes. Nothing is written; what cannot be worked out (no plan, an off slot now, a damaged plan or window) is null."""
+    held, options = None, {"slot_end": None, "tonight": None}
+    try:
+        tv = next((row for row in store.tvs() if row["id"] == tv_id), None)
+        if tv is None:
+            return held, options
+        until = datetime.fromisoformat(tv["hold_until"]) if tv.get("hold") and tv.get("hold_until") else None
+        if until is not None and until > datetime.now(UTC):
+            kind = "picture" if "upload" in (json.loads(tv["hold"]) or {}) else "screen"
+            held = {"until": until.astimezone(playlist.TZ).isoformat(), "kind": kind}
+        if tv.get("playlist"):
+            windows = store.display_gate_inputs(tv_id)[0]
+            machine = getattr(app.state, "engine", None)  # the engine's clock and calendar when it runs, as POST /show reads them
+            now = machine.clock() if machine else datetime.now(playlist.TZ)
+            lookup = machine.lookup(now) if machine else calendars.load()
+            for key, hold in (("slot_end", None), ("tonight", "tonight")):
+                try:
+                    options[key] = playlist.hold_end(tv["playlist"], now, hold, windows[0] if windows else None, lookup).isoformat()
+                except ValueError:  # an off slot now: nothing can be held
+                    pass
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, store.NoSuchDisplay) as error:
+        log.warning("hold of display %s not read: %s", tv_id, type(error).__name__)
+    return held, options
 
 
 @app.get("/api/v1/displays/{tv_id}/log", dependencies=[Depends(caller)])

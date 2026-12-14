@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hold on a display (#310): `GET /api/v1/displays/{id}/now` answers `hold` and `hold_options`, so the page can show a hold and the end times of the choices.
 - Quiet hours in the admin app (#193): the house window in Settings, and on each display a choice between the house window and its own.
 - Plug-ins' HTTP helper (#110): the name lookup and every connect count against the attempt's deadline, so one hanging source ends at it with the "no connection" kind.
 - Preview picture (#15): `GET /api/v1/preview/picture?display=&date=&slot=` renders the screen one slot shows on a date, from live data, remembering no vault pick.
