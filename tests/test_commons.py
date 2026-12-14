@@ -65,6 +65,7 @@ def server(monkeypatch):
     monkeypatch.setattr(http.OPENER, "open", open_)
     monkeypatch.setattr(http, "_kept", {})
     monkeypatch.setattr(http, "BACKOFF", 0.0)
+    monkeypatch.setattr(commons.time, "sleep", lambda seconds: None)
     return script, seen, state
 
 
@@ -151,6 +152,45 @@ def test_one_request_runs_at_a_time(server):
     for thread in threads:
         thread.join()
     assert state["most"] == 1 and not script
+
+
+def test_a_retry_wait_never_holds_the_lock(server, monkeypatch):
+    script, _, _ = server
+    held = []
+    monkeypatch.setattr(commons.time, "sleep", lambda seconds: held.append(commons._one.locked()))
+    script.extend([urllib.error.URLError("down"), urllib.error.URLError("down"), pages(page())])
+    assert len(commons.search({}, "x")) == 1
+    assert held == [False, False]
+
+
+def test_entity_encoded_markup_does_not_come_back_as_markup(server):
+    script, _, _ = server
+    script.append(pages(page(author="&lt;img src=x onerror=alert(1)&gt;Painter &amp; Son")))
+    [found] = commons.search({}, "x")
+    assert "<" not in found["author"] and ">" not in found["credit"] and found["author"].endswith("Painter & Son")
+
+
+def test_a_link_or_picture_that_is_not_https_on_commons_is_dropped(server):
+    script, _, _ = server
+    bad = page(thumb="https://evil.example/p.jpg")
+    bad["imageinfo"][0]["extmetadata"]["LicenseUrl"] = {"value": "javascript:alert(1)"}
+    script.append(pages(bad))
+    [found] = commons.search({}, "x")
+    assert found["thumb"] == "" and found["licence"]["url"] == ""
+
+
+def test_a_odd_page_is_left_out_and_the_rest_stays(server):
+    script, _, _ = server
+    odd = [{"title": "File:A.jpg", "imageinfo": {}}, {"title": "File:B.jpg", "imageinfo": [{"mime": "image/jpeg", "extmetadata": []}]},
+           {"title": "File:C.jpg", "index": "x", "imageinfo": "no"}, page("File:D.jpg")]
+    script.append(pages(*odd))
+    assert [found["id"] for found in commons.search({}, "x")] == ["File:D.jpg"]
+
+
+def test_item_takes_a_lower_case_file_prefix(server):
+    script, seen, _ = server
+    script.extend([pages(page()), b"x"])
+    assert commons.item({}, "file:Wave.jpg")["id"] == "File:Wave.jpg" and "titles=File%3AWave.jpg" in seen[0].full_url
 
 
 def test_a_429_is_named(server):

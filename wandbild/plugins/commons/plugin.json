@@ -9,5 +9,5 @@
   "settings": [],
   "sample": "sample.json",
   "hosts": ["commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"],
-  "timeout": 30
+  "timeout": 60
 }

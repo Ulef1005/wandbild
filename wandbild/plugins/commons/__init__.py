@@ -11,6 +11,7 @@ import html
 import json
 import re
 import threading
+import time
 from urllib.parse import urlencode, urlparse
 
 from wandbild import manifest
@@ -35,13 +36,26 @@ class Refused(ValueError):
     """A picture Wandbild may not take: its licence or its author is missing or not allowed."""
 
 
+TRIES = 3  # attempts for a lost connection or a server error; the waits between them are outside the lock
+
+
 def _get(url: str, *, label: str, limit: int = http.MAX_BYTES, keep: bool = True) -> bytes:
-    """One request, alone, with our User-Agent. A 429 is named for the person; other failures keep their kind."""
-    with _one:
+    """One request at a time, with our User-Agent: the lock covers a single attempt, never a wait between attempts.
+    A 429 is named for the person at once (nobody is held waiting); other failures keep their kind."""
+    wait = http.BACKOFF
+    for attempt in range(TRIES):
         try:
-            return http.request(url, label=label, timeout=10, headers={"User-Agent": USER_AGENT}, limit=limit, keep=keep)
+            with _one:
+                return http.request(url, label=label, timeout=10, headers={"User-Agent": USER_AGENT}, limit=limit,
+                                    keep=keep, retries=0)
         except http.RateLimited:
             raise http.RateLimited("commons: Commons asks us to wait") from None
+        except (http.Offline, http.ServerError):
+            if attempt == TRIES - 1:
+                raise
+        time.sleep(wait)
+        wait *= 2
+    raise AssertionError("unreachable")
 
 
 def _api(params: dict) -> list[dict]:
@@ -50,25 +64,40 @@ def _api(params: dict) -> list[dict]:
         raise ValueError("commons: the answer is not what Commons sends")
     if "error" in answer:
         raise http.HTTPFailed("commons: Commons answered with an error, try again later")
-    pages = (answer.get("query") or {}).get("pages") or []
+    query = answer.get("query") or {}
+    pages = query.get("pages") if isinstance(query, dict) else None
+    if pages is None:
+        return []
     if not isinstance(pages, list):
         raise ValueError("commons: the answer is not what Commons sends")
-    return sorted((page for page in pages if isinstance(page, dict)), key=lambda page: page.get("index", 0))
+    return sorted((page for page in pages if isinstance(page, dict)),
+                  key=lambda page: page["index"] if isinstance(page.get("index"), int) else 0)
 
 
 def _text(value) -> str:
-    """Commons sends HTML in the author: the words only."""
-    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", str(value or ""))).split())[:200]
+    """Commons sends HTML in the author: the words only. Tags go before and after the entities are read, so markup
+    written as entities does not come back as markup."""
+    once = html.unescape(re.sub(r"<[^>]*>", " ", str(value or "")))
+    return " ".join(re.sub(r"[<>]", " ", re.sub(r"<[^>]*>", " ", once)).split())[:200]
+
+
+def _https(url) -> str:
+    """The address if it is an https address, else nothing: a link or picture from an answer is never `javascript:`."""
+    return url if isinstance(url, str) and urlparse(url).scheme == "https" else ""
 
 
 def _meta(page: dict, field: str) -> str:
-    value = (((page.get("imageinfo") or [{}])[0].get("extmetadata") or {}).get(field) or {}).get("value")
+    info = page.get("imageinfo")
+    meta = info[0].get("extmetadata") if isinstance(info, list) and info and isinstance(info[0], dict) else None
+    entry = meta.get(field) if isinstance(meta, dict) else None
+    value = entry.get("value") if isinstance(entry, dict) else None
     return value if isinstance(value, str) else ""
 
 
 def _read(page: dict) -> dict:
     """The picture's data, or Refused. The licence and the author are what a card must keep."""
-    info = (page.get("imageinfo") or [None])[0]
+    info = page.get("imageinfo")
+    info = info[0] if isinstance(info, list) and info else None
     title = page.get("title")
     if not isinstance(info, dict) or not isinstance(title, str) or not title.startswith("File:"):
         raise Refused("commons: not a picture file")
@@ -83,9 +112,15 @@ def _read(page: dict) -> dict:
     name = _text(_meta(page, "LicenseShortName")) or code
     return {"id": title, "title": _text(_meta(page, "ObjectName")) or title.removeprefix("File:").rsplit(".", 1)[0],
             "author": author, "credit": f"{author}, {name}, via Wikimedia Commons",
-            "licence": {"code": code, "name": name, "url": _meta(page, "LicenseUrl")},
-            "source": {"site": "commons", "id": title, "url": info.get("descriptionurl") or SITE + title.replace(" ", "_")},
-            "width": info.get("width"), "height": info.get("height"), "thumb": info.get("thumburl") or ""}
+            "licence": {"code": code, "name": name, "url": _https(_meta(page, "LicenseUrl"))},
+            "source": {"site": "commons", "id": title, "url": _https(info.get("descriptionurl")) or SITE + title.replace(" ", "_")},
+            "width": info.get("width"), "height": info.get("height"), "thumb": _picture_url(info.get("thumburl"))}
+
+
+def _picture_url(url) -> str:
+    """The picture's address if it is on one of Commons' own hosts, else nothing."""
+    address = urlparse(url) if isinstance(url, str) else None
+    return url if address and address.scheme == "https" and address.hostname in HOSTS else ""
 
 
 def _params(width: int) -> dict:
@@ -117,14 +152,14 @@ def search(settings, query: str) -> list[dict]:
 def item(settings, id: str) -> dict:
     """One picture by its file title, with the picture itself in `bytes`, downloaded at most IMPORT_WIDTH wide. Raises
     Refused for a licence or an author Wandbild does not take, and on any failure of a request."""
-    if not isinstance(id, str) or not id.startswith("File:"):
+    if not isinstance(id, str) or not id.lower().startswith("file:"):
         raise ValueError("commons: a file title starts with File:")
+    id = "File:" + id[5:].strip()
     pages = _api({**_params(IMPORT_WIDTH), "titles": id})
     if not pages or pages[0].get("missing"):
         raise ValueError("commons: there is no such file")
     found = _read(pages[0])
-    address = urlparse(found["thumb"])
-    if address.scheme != "https" or address.hostname not in HOSTS:  # the answer names where; only Commons' own hosts
+    if not found["thumb"]:  # the answer names where the picture is; only Commons' own hosts count
         raise ValueError("commons: the picture is not on a Commons host")
     found["bytes"] = _get(found["thumb"], label="commons picture", limit=MAX_PICTURE, keep=False)
     return found
