@@ -169,10 +169,10 @@ export function SlotPlan({ token, canEdit }) {
       setPlan(fresh); setSaved(fresh); setNote(`Saved. ${shared.length ? `${[display.name, ...shared.map(item => item.name)].join(' and ')} now show it.` : `${display.name} shows it at its next check.`}`);
     } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
-  async function ownCopy() {
+  async function ownCopy(from) {
     setBusy(true); setError('');
     try {
-      const made = await api(token, `/displays/${display.id}/plan/own`, { method: 'POST' });
+      const made = await api(token, `/displays/${display.id}/plan/own`, { method: 'POST', ...(from ? { body: { from } } : {}) });
       setDisplays(list => list.map(item => item.id === display.id ? { ...item, plan: made.plan } : item));
     } catch (failure) { setError(say(failure)); } finally { setBusy(false); }
   }
@@ -214,12 +214,15 @@ export function SlotPlan({ token, canEdit }) {
     <select id="disp" style="width:auto" value=${picked} onChange=${event => { setPicked(Number(event.target.value)); setImage(null); }}>
       ${displays.map(item => html`<option value=${item.id}>${item.name}</option>`)}</select>
     ${!planName && html`<div class="note" style="margin-bottom:var(--tw-s-4)"><p><b>${display.name} has no plan yet.</b></p>${canEdit && html`<p class="muted">Until it has one, it shows nothing from a plan.</p>`}</div>`}
+    ${!planName && canEdit && lendable.length === 0 && html`<div class="panel"><h2 class="first">Give it a plan</h2>
+      <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => ownCopy()}>Start its own plan</button><span class="muted">It begins as a copy of the starter plan and changes only for this display.</span></div></div>`}
     ${!planName && canEdit && lendable.length > 0 && html`<div class="panel"><h2 class="first">Give it a plan</h2><label class="f" for="usep">Use the plan of</label>
       <select id="usep" style="max-width:24em" value=${pickedPlan} onChange=${event => setLend(event.target.value)}>${lendable.map(item => html`<option value=${item.plan}>${item.name} · ${item.plan}</option>`)}</select>
-      <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => givePlan(pickedPlan)}>Use this plan</button><span class="muted">Both displays then share the plan. You can make an own copy later.</span></div></div>`}
+      <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => givePlan(pickedPlan)}>Use this plan</button><span class="muted">Both displays then share the plan. You can make an own copy later.</span></div>
+      <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn" disabled=${busy} onClick=${() => ownCopy(pickedPlan)}>Start its own plan</button><span class="muted">It begins as a copy of the plan chosen above and changes only for this display.</span></div></div>`}
     ${planName && shared.length > 0 && html`<div class="note row" style="justify-content:space-between"><p><b>${[display.name, ...shared.map(item => item.name)].join(' and ')} share the plan ${planName}</b>
       A change here changes ${shared.length === 1 ? 'both displays' : 'all of them'}.</p>
-      ${canEdit && html`<button class="btn" disabled=${busy} onClick=${ownCopy}>Make an own copy for ${display.name}</button>`}</div>`}
+      ${canEdit && html`<button class="btn" disabled=${busy} onClick=${() => ownCopy()}>Make an own copy for ${display.name}</button>`}</div>`}
     ${planName && shared.length === 0 && html`<p class="muted">${display.name} has its own plan, ${planName}.</p>`}
     ${error && html`<p class="note err" role="alert">${error}</p>`}
     ${plan && html`
