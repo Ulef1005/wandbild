@@ -239,3 +239,5 @@ tr.gone td{color:var(--tw-text-muted)}
 .pal.mats{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 .wb .pal.mats .c{border-color:var(--tw-divider-strong);color:var(--wb-on-mount)}
 .wb .pal.mats .dk{color:var(--wb-on-child)}
+.two.yt{gap:0 var(--tw-s-3)}
+@media (min-width:1000px){.two.yt{grid-template-columns:1fr 2fr}}
