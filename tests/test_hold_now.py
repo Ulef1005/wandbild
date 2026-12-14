@@ -65,6 +65,31 @@ def test_a_screen_hold_and_a_picture_hold_give_until_and_kind(client):
     assert now(client, tv).json()["hold"]["kind"] == "screen"
 
 
+def _card(card_id, title):
+    return {"id": card_id, "title": title, "words": ["rain"], "also": [], "family": "ok", "places": "w", "focus": [0.5, 0.5],
+            "trim": [0, 0, 0, 0], "file": f"{card_id}.jpg", "private": False, "w": 8, "h": 6}
+
+
+def test_a_held_vault_picture_names_its_card_and_an_upload_does_not(client):
+    """#361: hold.kind stays `picture` (old clients stay right); hold.card says it is a vault card, with its title or null."""
+    machine()
+    tv = display(client)
+    until = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    store.save_vault_cards([("titled", _card("titled", "Evening Snow at Kambara"), "a" * 64, "2026-12-14T00:00:00+01:00", None),
+                            ("bare", _card("bare", "  "), "b" * 64, "2026-12-14T00:00:00+01:00", None)])
+    set_hold(tv, {"card": "titled"}, until)
+    held = now(client, tv).json()["hold"]
+    assert held["kind"] == "picture" and held["card"] == {"title": "Evening Snow at Kambara"}
+    set_hold(tv, {"card": "bare"}, until)
+    assert now(client, tv).json()["hold"]["card"] == {"title": None}
+    set_hold(tv, {"card": "gone"}, until)
+    assert now(client, tv).json()["hold"]["card"] == {"title": None}
+    set_hold(tv, {"upload": "a" * 64}, until)
+    assert "card" not in now(client, tv).json()["hold"]
+    set_hold(tv, {"screen": "tomorrow"}, until)
+    assert "card" not in now(client, tv).json()["hold"]
+
+
 def test_an_expired_hold_gives_null(client):
     machine()
     tv = display(client)

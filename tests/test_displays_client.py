@@ -427,6 +427,25 @@ def test_show_now_until_the_slot_ends_sends_no_hold_and_tonight_sends_the_word(s
     assert ("POST", "/displays/1/show", {"screen": "school-morning", "hold": "tonight"}) in api.seen
 
 
+@pytest.mark.parametrize("card, sentence", [
+    ({"title": "Evening Snow at Kambara"}, "The display shows the picture Evening Snow at Kambara. The plan follows after it."),
+    ({"title": None}, "The display shows a picture from the vault. The plan follows after it.")])
+def test_a_held_vault_picture_is_named_not_called_the_picture_you_sent(show, card, sentence):
+    """#361, frame 83."""
+    page, api = show(rows("main"))
+    api.held = {"until": f"{TODAY}T17:30:00", "kind": "picture", "card": card}
+    page.reload()
+    page.evaluate("""async () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        const {Displays} = await import('/displays.js');
+        render(html`<${Displays} token="tok" canEdit=${true} />`, document.getElementById('root'));
+    }""")
+    page.wait_for_selector("text=Held until 17:30")
+    text = page.inner_text(".note")
+    assert sentence in text and "you sent" not in text and "Quiet hours do not end a hold." in text
+
+
 def test_show_now_sends_a_chosen_picture_whole_and_refuses_other_kinds_before_sending(show, tmp_path):
     page, api = show(rows("main"))
     page.wait_for_selector("#ps")
