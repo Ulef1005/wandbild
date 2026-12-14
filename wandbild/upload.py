@@ -55,12 +55,42 @@ def sniff(data: bytes) -> str | None:
     return None
 
 
+HEIC_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1")
+
+
+def is_heic(data: bytes) -> bool:
+    """A HEIC or HEIF file by its `ftyp` box, whether or not this installation can read it."""
+    return data[4:8] == b"ftyp" and data[8:12] in HEIC_BRANDS
+
+
+def heif_available() -> bool:
+    """Whether the optional `pillow-heif` is installed. Wandbild is MIT and that package's binary wheels are GPLv2, so it
+    is never in requirements.txt: whoever installs it takes its licence (THIRD-PARTY.md)."""
+    import importlib.util
+    return importlib.util.find_spec("pillow_heif") is not None
+
+
 def sniff_vault(data: bytes) -> str | None:
-    """`sniff`, plus "webp": the formats a vault picture may have for its thumbnail. Uploads to a display stay with
-    `sniff`: a TV is sent only what the screen render can take (#357: 990 of the live vault's 1138 files are WebP)."""
+    """`sniff`, plus "webp", and "heic" when `pillow-heif` is installed: the formats a vault picture may have for its
+    thumbnail. Uploads to a display stay with `sniff`: a TV is sent only what the screen render can take (#357: 990 of
+    the live vault's 1138 files are WebP)."""
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
+    if is_heic(data):
+        return "heic" if heif_available() else None
     return sniff(data)
+
+
+def _opened(data: bytes, kind: str):
+    """The picture, opened as its format only; a HEIC needs its opener registered, in the child only."""
+    import io
+
+    from PIL import Image
+
+    if kind == "heic":
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    return Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP", "heic": "HEIF"}[kind]])
 
 
 WEBP_PIXELS = 25_000_000  # a WebP is decoded whole (no `draft`), so its budget is lower than a JPEG's
@@ -244,10 +274,10 @@ def _thumb(data: bytes, side: int, quality: int, out: str) -> None:
     kind = sniff_vault(data)
     if kind is None:
         raise ValueError("format")
-    with Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}[kind]]) as source:
+    with _opened(data, kind) as source:
         if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
             raise ValueError("animated")
-        if source.width * source.height > (WEBP_PIXELS if kind == "webp" else MAX_PIXELS):
+        if source.width * source.height > (WEBP_PIXELS if kind in ("webp", "heic") else MAX_PIXELS):
             raise ValueError("pixels")
         source.draft("RGB", (side * 2, side * 2))  # a JPEG decodes at a smaller size: fast and light (a PNG or WebP does not)
         source.load()
@@ -275,10 +305,10 @@ def _probe(data: bytes) -> dict:
     kind = sniff_vault(data)
     if kind is None:
         raise ValueError("format")
-    with Image.open(io.BytesIO(data), formats=[{"jpeg": "JPEG", "png": "PNG", "webp": "WEBP"}[kind]]) as source:
+    with _opened(data, kind) as source:
         if getattr(source, "n_frames", 1) > 1 or getattr(source, "is_animated", False):
             raise ValueError("animated")
-        if source.width * source.height > (WEBP_PIXELS if kind == "webp" else MAX_PIXELS):
+        if source.width * source.height > (WEBP_PIXELS if kind in ("webp", "heic") else MAX_PIXELS):
             raise ValueError("pixels")
         full = source.size  # a JPEG's draft below shrinks `size`: the card needs the real one
         source.draft("RGB", (256, 256))

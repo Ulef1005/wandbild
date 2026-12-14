@@ -30,7 +30,7 @@ from . import ai, store, tagging, upload, vault
 
 log = logging.getLogger(__name__)
 
-EXT = {"jpeg": "jpg", "png": "png", "webp": "webp"}
+EXT = {"jpeg": "jpg", "png": "png", "webp": "webp", "heic": "heic"}
 GIVEN = ("title", "artist", "source", "licence", "credit", "private", "family", "year", "technique", "kind", "words",
          "also", "places", "focus", "trim", "framing", "utility", "review")  # what a caller may pre-fill; the rest is measured here
 DEFAULT_PLACES = vault.PLACES
@@ -103,7 +103,7 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
         raise Refused("the picture is missing or bigger than 20 MB")
     kind = upload.sniff_vault(data)
     if kind is None:
-        raise Refused("not a JPEG, PNG or WebP picture")
+        raise Refused("the picture cannot be read" if upload.is_heic(data) else "not a JPEG, PNG or WebP picture")
     if upload.webp_animated(data):
         raise Refused("an animated picture cannot be added")
     sha = hashlib.sha256(data).hexdigest()
@@ -158,7 +158,7 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
 
 MAX_ENTRIES = 500          # files read from one zip
 MAX_TOTAL = 1 << 30        # bytes of one zip, unpacked
-EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
 _running = threading.Lock()
 
 
@@ -203,8 +203,8 @@ def _stage_one(import_id: int, name: str, data: bytes, place: Path, path: Path |
     if len(data) > upload.MAX_BYTES:
         return _item(import_id, name, "bigger than 20 MB", path)
     kind = upload.sniff_vault(data)
-    if kind is None:
-        return _item(import_id, name, "not a JPEG, PNG or WebP picture", path)
+    if kind is None:  # a HEIC without the optional reader is skipped like any picture that cannot be read
+        return _item(import_id, name, "the picture cannot be read" if upload.is_heic(data) else "not a JPEG, PNG or WebP picture", path)
     if upload.webp_animated(data):
         return _item(import_id, name, "an animated picture cannot be added", path)
     item = _item(import_id, name, None, path)
