@@ -22,7 +22,13 @@ CHANGES = ("add_tags", "remove_tags", "kind", "family")
 
 
 class CardsError(ValueError):
-    """The change cannot be made; the message names what is wrong, and nothing was written."""
+    """The change cannot be made; the message names what is wrong, and nothing was written. `status` is the HTTP status
+    a route answers: 422 for a value that is not allowed, 404 for a card that is not there, 409 for a vault busy or
+    changed meanwhile (try again)."""
+
+    def __init__(self, message: str, status: int = 422):
+        super().__init__(message)
+        self.status = status
 
 
 def _summary(card_id: str, row: dict) -> dict:
@@ -105,7 +111,7 @@ def edit(ids: list, changes: dict, connection: sqlite3.Connection, now: datetime
     except sqlite3.OperationalError as error:
         if own and connection.in_transaction:
             connection.rollback()
-        raise CardsError(f"the vault is busy, try again: {error}") from error
+        raise CardsError(f"the vault is busy, try again: {error}", 409) from error
     except CardsError:
         if own and connection.in_transaction:
             connection.rollback()  # a transaction this call began is undone; the caller's own is the caller's
@@ -117,7 +123,7 @@ def _write(connection: sqlite3.Connection, wanted: list[str], changes: dict, add
     for card_id in wanted:
         row = connection.execute("SELECT card, retired_at FROM vault_cards WHERE card_id = ?", (card_id,)).fetchone()
         if row is None or row[1]:
-            raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}")
+            raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}", 404)
         card = store._card(row[0])
         if "kind" in changes and card.get("kind") not in (None, "", *vault.KINDS):
             card = {**card, "kind": None}  # a stored kind outside the list is repaired by this change
@@ -143,5 +149,5 @@ def _write(connection: sqlite3.Connection, wanted: list[str], changes: dict, add
         changed = connection.execute("UPDATE vault_cards SET card = ?, edited_at = ? WHERE card_id = ? AND card = ? AND retired_at IS NULL",
                                      (json.dumps(edited), stamp, card_id, before)).rowcount
         if not changed:
-            raise CardsError(f"card {card_id} changed meanwhile, try again")
+            raise CardsError(f"card {card_id} changed meanwhile, try again", 409)
     return [card_id for card_id, _, _ in updates]

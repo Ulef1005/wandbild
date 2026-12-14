@@ -96,6 +96,7 @@ def test_api_is_read_only():
         "/api/v1/displays/{tv_id}/show/picture": {"POST"},
               "/api/v1/displays/{tv_id}/render": {"POST"},
               "/api/v1/displays/{tv_id}/pair": {"POST"},
+              "/api/v1/pictures": {"PATCH"},
               "/api/v1/setup-link": {"POST"}, "/api/v1/calendars/test": {"POST"},
               "/api/v1/callers": {"POST"}, "/api/v1/callers/{caller_id}": {"DELETE"},
               "/api/v1/people": {"POST"}, "/api/v1/people/{person_id}": {"PUT", "DELETE"},
