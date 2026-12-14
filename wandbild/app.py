@@ -575,7 +575,9 @@ def picture_thumb(card_id: str) -> Response:
     try:
         file = thumb.for_card(card_id)
         body = file.read_bytes()
-    except (thumb.NoThumb, OSError, sqlite3.Error):
+    except (thumb.NoThumb, OSError, sqlite3.Error) as error:
+        if not isinstance(error, thumb.NoThumb):
+            log.warning("thumbnail for %s failed: %s", card_id, error)
         raise HTTPException(status_code=404, detail="No picture to show") from None
     return Response(body, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 

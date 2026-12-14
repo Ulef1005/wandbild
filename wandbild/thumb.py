@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
+import time
 import subprocess
 import sys
 import uuid
@@ -21,6 +23,8 @@ log = logging.getLogger(__name__)
 SIDE = 400
 QUALITY = 80
 TIMEOUT = 20.0
+PARTS = 3600  # seconds a leftover .part file is kept
+_slots = threading.BoundedSemaphore(3)  # at most three decode children at once, whatever the callers do
 
 
 class NoThumb(Exception):
@@ -46,14 +50,40 @@ def for_card(card_id: str, *, path: Path | None = None, vault_dir: Path | None =
         raise NoThumb("no checksum")
     place = folder(state)
     made = place / f"{sha}-{SIDE}.jpg"
-    if made.is_file():
+    if made.is_file() and not made.is_symlink() and Path(os.path.realpath(made)).parent == place:
         return made
     try:
-        data = original.read_bytes()
+        if original.stat().st_size > upload.MAX_BYTES:
+            log.info("thumbnail refused: %s is bigger than 20 MB", card_id)
+            raise NoThumb("bigger than 20 MB")
+        with original.open("rb") as handle:
+            data = handle.read(upload.MAX_BYTES + 1)
     except OSError:
         raise NoThumb("no readable file") from None
     if not data or len(data) > upload.MAX_BYTES or upload.sniff(data) is None:
+        log.info("thumbnail refused: %s is not a JPEG or PNG", card_id)
         raise NoThumb("not a JPEG or PNG")
+    _tidy(place)
+    if not _slots.acquire(timeout=TIMEOUT):
+        raise NoThumb("busy")
+    try:
+        return _make(data, sha, place, made)
+    finally:
+        _slots.release()
+
+
+def _tidy(place: Path) -> None:
+    """Remove .part files an interrupted run left behind."""
+    now = time.time()
+    for old in place.glob("*.part"):
+        try:
+            if now - old.stat().st_mtime > PARTS:
+                old.unlink()
+        except OSError:
+            pass
+
+
+def _make(data: bytes, sha: str, place: Path, made: Path) -> Path:
     part = place / f"{sha}-{uuid.uuid4().hex}.part"
     command = [sys.executable, "-m", "wandbild.upload", str(part), str(SIDE), str(QUALITY), "thumb"]
     try:

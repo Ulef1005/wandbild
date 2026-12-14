@@ -28,7 +28,7 @@ export function Thumb({ token, id, alt, fallback = null }) {
     setUrl(null);
     limited(async () => {
       if (!live) return null;  // it left the screen while it waited
-      const response = await fetch(`/api/v1/pictures/${encodeURIComponent(id)}/thumb`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(`/api/v1/pictures/${encodeURIComponent(id)}/thumb`, { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) throw new Error('No picture');
       return response.blob();
     }).then(blob => { if (blob && live) { made = URL.createObjectURL(blob); setUrl(made); } }, () => {});

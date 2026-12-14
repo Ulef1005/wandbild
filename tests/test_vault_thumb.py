@@ -100,3 +100,28 @@ def test_each_thumbnail_is_made_once(client, tmp_path):
     stamp = first[0].stat().st_mtime_ns
     thumb(client, "wide")
     assert first[0].stat().st_mtime_ns == stamp and not list((store.state_dir() / "thumbs").glob("*.part"))
+
+
+def test_a_picture_over_20_mb_has_no_thumbnail_and_is_not_read(client, monkeypatch):
+    from wandbild import upload
+    monkeypatch.setattr(upload, "MAX_BYTES", 100)
+    assert thumb(client, "wide").status_code == 404
+    assert not list((store.state_dir() / "thumbs").glob("*.jpg"))
+
+
+def test_old_part_files_are_removed_and_a_busy_server_answers_404(client, monkeypatch):
+    from wandbild import thumb as thumbs
+    place = thumbs.folder()
+    old = place / "x-1.part"
+    old.write_bytes(b"1")
+    os.utime(old, (1, 1))
+    assert thumb(client, "wide").status_code == 200 and not old.exists()
+    with monkeypatch.context() as short:
+        short.setattr(thumbs, "TIMEOUT", 0.05)
+        held = [thumbs._slots.acquire() for _ in range(3)]
+        try:
+            assert thumb(client, "tall").status_code == 404
+        finally:
+            for _ in held:
+                thumbs._slots.release()
+    assert thumb(client, "tall").status_code == 200
