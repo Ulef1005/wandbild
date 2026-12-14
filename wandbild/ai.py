@@ -54,3 +54,16 @@ def record(at: datetime, tokens_in: int, tokens_out: int, cost: float, import_id
     with closing(store.connect(path)) as connection, connection:  # stored in house time, so a month is the month of its text
         connection.execute("INSERT INTO ai_usage(at, import_id, tokens_in, tokens_out, cost) VALUES (?, ?, ?, ?, ?)",
                            (at.astimezone(playlist.TZ).isoformat(), import_id, tokens_in, tokens_out, cost))
+
+
+FLOOR = 0.02  # EUR: the estimate of one call while no call has been recorded
+WINDOW = 20
+
+
+def estimate(path: Path | None = None) -> float:
+    """What the next call is expected to cost: the average of the last 20 recorded calls, else 0.02. The job pauses when
+    the month's spend plus this passes the cap; the real cost is recorded after the call, so one call may overshoot
+    by the estimation error."""
+    with closing(store.connect(path)) as connection:
+        rows = connection.execute("SELECT cost FROM ai_usage ORDER BY id DESC LIMIT ?", (WINDOW,)).fetchall()
+    return round(sum(row[0] for row in rows) / len(rows), 6) if rows else FLOOR

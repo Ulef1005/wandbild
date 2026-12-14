@@ -649,7 +649,7 @@ def delete_picture(card_id: str) -> JSONResponse:
     done = _cards(run)
     removed = False
     if done["file"]:
-        target = vault._picture(vault.vault_folder(), done["file"])
+        target = vault._picture(vault.app_folder() if done["origin"] == "app" else vault.vault_folder(), done["file"])
         try:
             if target is not None:
                 target.unlink()

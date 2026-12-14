@@ -11,19 +11,28 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
+import lzma
 import os
+import shutil
 import stat
 import subprocess
+import threading
 import uuid
 import sys
+import zipfile
+import zlib
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import store, upload, vault
+from . import ai, store, tagging, upload, vault
+
+log = logging.getLogger(__name__)
 
 EXT = {"jpeg": "jpg", "png": "png", "webp": "webp"}
 GIVEN = ("title", "artist", "source", "licence", "credit", "private", "family", "year", "technique", "kind", "words",
-         "also", "places", "focus", "trim", "framing")  # what a caller may pre-fill; the rest is measured here
+         "also", "places", "focus", "trim", "framing", "utility", "review")  # what a caller may pre-fill; the rest is measured here
 DEFAULT_PLACES = vault.PLACES
 TIMEOUT = 30.0
 
@@ -110,6 +119,8 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
     if tag is not None:  # sees what the caller gave; what the caller gave still wins over what it proposes
         proposal = dict(tag(copy.deepcopy(card)) or {})
         card.update({key: value for key, value in proposal.items() if key in GIVEN and key not in fields})
+        if isinstance(proposal.get("framing_proposal"), dict) and "framing" not in fields:  # the colour is measured here
+            card["framing"] = {**proposal["framing_proposal"], "mat_colour": measured["mat_colour"]}
     card["id"] = card_id
     card.update({"file": f"{sha}.{EXT[kind]}", "w": measured["w"], "h": measured["h"]})
     card.setdefault("framing", {"mode": "fit", "zoom": 1.0, "mat": 0.0, "mat_colour": measured["mat_colour"]})
@@ -136,3 +147,245 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
             raise Refused("the card could not be added, try again")
         return {"card_id": winner, "added": False, "skipped": "duplicate"}  # the same bytes: the file is the winner's, kept
     return {"card_id": card["id"], "added": True}
+
+
+# --- the job (slice 2) -----------------------------------------------------------------------------------------
+#
+# An import is rows in the store: `imports` (one job) and `import_items` (one per picture). The files wait in
+# `APP_STATE/imports/<id>/` under numbers, never under the names they came with (the name is kept in the row, for
+# display only). `run` reads the rows, so a killed process resumes: an item left `working` is taken up again, and the
+# pictures already added are never added twice (the sha256 decides). One run at a time per process.
+
+MAX_ENTRIES = 500          # files read from one zip
+MAX_TOTAL = 1 << 30        # bytes of one zip, unpacked
+EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+_running = threading.Lock()
+
+
+def _home(import_id: int, state: Path | None = None) -> Path:
+    return (state or store.state_dir()) / "imports" / str(int(import_id))
+
+
+def begin(source: str, *, path: Path | None = None, now: datetime | None = None) -> int:
+    """A new import, `queued`. `source` says where it came from (`upload`, `zip`, a plug-in's name); one short line."""
+    if not isinstance(source, str) or not source.strip() or len(source) > 100 or not source.isprintable():
+        raise Refused("the source is a short line of text")
+    stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
+    with closing(store.connect(path)) as connection, connection:
+        return connection.execute("INSERT INTO imports(created_at, source, state, updated_at) VALUES (?, ?, 'queued', ?)",
+                                  (stamp, source.strip(), stamp)).lastrowid
+
+
+def _item(import_id: int, name: str, error: str | None, path: Path | None) -> int:
+    with closing(store.connect(path)) as connection, connection:
+        return connection.execute("INSERT INTO import_items(import_id, name, state, error) VALUES (?, ?, ?, ?)",
+                                  (import_id, name[:200], "failed" if error else "waiting", error)).lastrowid
+
+
+def stage(import_id: int, name: str, data: bytes, *, state: Path | None = None, path: Path | None = None) -> list[int]:
+    """Put one uploaded file into the import: a picture becomes one item, a zip one item per picture inside. Returns
+    the item ids. A file that is not a picture is an item that failed, with its reason; the zip's own limits (entries,
+    total size, 20 MB a picture) are `Refused`. Nothing in a zip names a path: files are written under numbers."""
+    found = status(import_id, path=path)
+    if found is None:
+        raise Refused("there is no such import")
+    if found["state"] in ("running", "done"):  # a running job has taken its list; a finished one has removed its files
+        raise Refused("this import is not taking pictures any more")
+    place = _home(import_id, state)
+    place.mkdir(parents=True, exist_ok=True, mode=0o700)
+    base = os.path.basename(str(name))[:200] or "picture"
+    if data[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
+        return _stage_zip(import_id, data, place, path)
+    return [_stage_one(import_id, base, data, place, path)]
+
+
+def _stage_one(import_id: int, name: str, data: bytes, place: Path, path: Path | None) -> int:
+    if len(data) > upload.MAX_BYTES:
+        return _item(import_id, name, "bigger than 20 MB", path)
+    kind = upload.sniff_vault(data)
+    if kind is None:
+        return _item(import_id, name, "not a JPEG, PNG or WebP picture", path)
+    if upload.webp_animated(data):
+        return _item(import_id, name, "an animated picture cannot be added", path)
+    item = _item(import_id, name, None, path)
+    target = place / f"{item}.{EXT[kind]}"
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as out:
+        out.write(data)
+    return item
+
+
+def _stage_zip(import_id: int, data: bytes, place: Path, path: Path | None) -> list[int]:
+    import io
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise Refused("the zip cannot be read") from None
+    with archive:
+        members = [info for info in archive.infolist() if not info.is_dir()]
+        if len(members) > MAX_ENTRIES:
+            raise Refused(f"the zip holds more than {MAX_ENTRIES} files")
+        if sum(info.file_size for info in members) > MAX_TOTAL:
+            raise Refused("the zip is bigger than 1 GB unpacked")
+        found, taken = [], 0
+        for info in members:
+            name = os.path.basename(info.filename.replace("\\", "/"))
+            if name.startswith(".") or "__MACOSX" in info.filename or not name.lower().endswith(EXTENSIONS):
+                continue  # only picture files are read; nothing else in the zip is opened
+            if info.flag_bits & 0x1:
+                found.append(_item(import_id, name, "the zip is protected by a password", path))
+                continue
+            if info.file_size > upload.MAX_BYTES:
+                found.append(_item(import_id, name, "bigger than 20 MB", path))
+                continue
+            try:
+                with archive.open(info) as handle:
+                    body = handle.read(upload.MAX_BYTES + 1)
+            except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError, EOFError, zlib.error, lzma.LZMAError):
+                found.append(_item(import_id, name, "the picture cannot be read", path))
+                continue
+            taken += len(body)
+            if taken > MAX_TOTAL:
+                raise Refused("the zip is bigger than 1 GB unpacked")
+            found.append(_stage_one(import_id, name, body, place, path))
+        return found
+
+
+def status(import_id: int, *, path: Path | None = None) -> dict | None:
+    """`{id, source, state, pause_reason, counts: {waiting, working, done, skipped, failed}, items: [...]}` or None."""
+    with closing(store.connect(path)) as connection:
+        job = connection.execute("SELECT id, source, state, pause_reason, created_at, updated_at FROM imports WHERE id = ?",
+                                 (int(import_id),)).fetchone()
+        if job is None:
+            return None
+        items = connection.execute("SELECT id, name, state, error, card_id FROM import_items WHERE import_id = ? ORDER BY id",
+                                   (job[0],)).fetchall()
+    counts = {name: 0 for name in ("waiting", "working", "done", "skipped", "failed")}
+    for item in items:
+        counts[item[2]] += 1
+    return {"id": job[0], "source": job[1], "state": job[2], "pause_reason": job[3], "created_at": job[4],
+            "updated_at": job[5], "counts": counts,
+            "items": [{"id": i[0], "name": i[1], "state": i[2], "error": i[3], "card_id": i[4]} for i in items]}
+
+
+def _set(import_id: int, state: str, reason: str | None, path: Path | None, now: datetime | None) -> None:
+    stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
+    with closing(store.connect(path)) as connection, connection:
+        connection.execute("UPDATE imports SET state = ?, pause_reason = ?, updated_at = ? WHERE id = ?",
+                           (state, reason, stamp, import_id))
+
+
+def _mark(item: int, state: str, path: Path | None, *, error: str | None = None, card_id: str | None = None,
+          sha: str | None = None) -> None:
+    with closing(store.connect(path)) as connection, connection:
+        connection.execute("UPDATE import_items SET state = ?, error = ?, card_id = COALESCE(?, card_id), sha256 = COALESCE(?, sha256) "
+                           "WHERE id = ?", (state, error, card_id, sha, item))
+
+
+def run(import_id: int, *, state: Path | None = None, path: Path | None = None, transport=None,
+        now: datetime | None = None) -> dict:
+    """Work through the import's waiting pictures, one provider call each, and return `status`. The import ends `done`,
+    or `paused` with a `pause_reason`: `key` (the provider refused the key, replace it), `cap` (the monthly cap would be
+    passed by the next call), `provider` (no answer: try again), `not_set` (no AI connection) or `no_price` (the
+    provider reports no cost and no price is set). A paused import is resumed by calling `run` again."""
+    if not _running.acquire(blocking=False):
+        return status(import_id, path=path)
+    try:
+        return _run(int(import_id), state, path, transport, now)
+    finally:
+        _running.release()
+
+
+def _run(import_id: int, state: Path | None, path: Path | None, transport, now: datetime | None) -> dict:
+    if status(import_id, path=path) is None:
+        raise Refused("there is no such import")
+    with closing(store.connect(path)) as connection:
+        todo = connection.execute("SELECT id, name, state FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
+                                  "ORDER BY id", (import_id,)).fetchall()
+        created = connection.execute("SELECT created_at FROM imports WHERE id = ?", (import_id,)).fetchone()[0]
+    if todo:  # nothing to ask means nothing to configure: an import of failed or duplicate pictures can finish
+        try:
+            cfg = tagging.config(path)
+        except tagging.KeyRefused:
+            _set(import_id, "paused", "key", path, now)
+            return status(import_id, path=path)
+        except tagging.Unpriced:
+            _set(import_id, "paused", "not_set", path, now)
+            return status(import_id, path=path)
+        if not tagging.priced(cfg):
+            _set(import_id, "paused", "no_price", path, now)
+            return status(import_id, path=path)
+        words = tagging.known_words(path)
+    _set(import_id, "running", None, path, now)
+    place = _home(import_id, state)
+    for item, name, was in todo:
+        files = sorted(place.glob(f"{item}.*"))
+        if not files:
+            _mark(item, "failed", path, error="the picture file is missing")
+            continue
+        _mark(item, "working", path)
+
+        def tag(card, file=files[0], shown=name):
+            clock = now or datetime.now(timezone.utc)
+            if ai.spend(ai.month_of(clock), path) + ai.estimate(path) > ai.cap(path):
+                raise tagging.CapReached()
+            def record(usage):
+                ai.record(clock, usage["tokens_in"], usage["tokens_out"], usage["cost"], import_id, path)
+            found = tagging.propose(_read(file), cfg, words, transport=transport, record=record)
+            found["review"] = "done" if found.get("family") == "ok" else "needs"
+            found.setdefault("title", _title(shown))  # the provider's title when it gave one, else the name it came with
+            return found
+        try:
+            result = add_picture(files[0], {}, state=state, path=path, tag=tag, now=now)
+        except tagging.CapReached:
+            _mark(item, "waiting", path)
+            _set(import_id, "paused", "cap", path, now)
+            return status(import_id, path=path)
+        except tagging.KeyRefused:
+            _mark(item, "waiting", path)
+            _set(import_id, "paused", "key", path, now)
+            return status(import_id, path=path)
+        except (tagging.Transient, tagging.Unpriced):
+            _mark(item, "waiting", path)
+            _set(import_id, "paused", "provider", path, now)
+            return status(import_id, path=path)
+        except (tagging.BadAnswer, Refused) as error:
+            _mark(item, "failed", path, error=str(error)[:200])
+            continue
+        except Exception:  # one picture must never leave the job `running`, nor be asked about again and again
+            log.exception("import %s item %s failed", import_id, item)
+            _mark(item, "failed", path, error="the picture could not be added")
+            continue
+        if result["added"] or (was == "working" and _ours(result["card_id"], created, path)):  # a killed run had added it
+            _mark(item, "done", path, card_id=result["card_id"])
+        else:
+            _mark(item, "skipped", path, card_id=result["card_id"], error=None)
+        files[0].unlink(missing_ok=True)
+    _set(import_id, "done", None, path, now)
+    shutil.rmtree(place, ignore_errors=True)
+    return status(import_id, path=path)
+
+
+def _read(file: Path) -> bytes:
+    """The staged file's bytes, as `add_picture` reads them: a link is refused."""
+    try:
+        descriptor = os.open(file, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(descriptor, "rb") as handle:
+            return handle.read(upload.MAX_BYTES + 1)
+    except OSError:
+        raise Refused("the picture cannot be read") from None
+
+
+def _title(name: str) -> str:
+    """A card title from the name a file came with: its stem when that is printable text, else `Untitled`."""
+    stem = Path(name).stem[:120].strip()
+    return stem if stem and stem.isprintable() else "Untitled"
+
+
+def _ours(card_id: str, since: str, path: Path | None) -> bool:
+    """Whether the card was added by the app since the import began: what a killed run leaves behind."""
+    row = store.vault_cards(path).get(card_id)
+    try:
+        return bool(row) and row["origin"] == "app" and datetime.fromisoformat(row["imported_at"]) >= datetime.fromisoformat(since)
+    except (TypeError, ValueError):
+        return False

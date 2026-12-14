@@ -21,8 +21,11 @@ def card(card_id, words, file=None):
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_VAULT", str(tmp_path))
     (tmp_path / "pictures").mkdir()
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "state"))
+    (tmp_path / "state" / "vault" / "pictures").mkdir(parents=True)  # the app's own root: where an `app` card's file lives (#281)
     for name in ("a.jpg", "b.jpg", "shared.jpg"):
         (tmp_path / "pictures" / name).write_bytes(b"x")
+        (tmp_path / "state" / "vault" / "pictures" / name).write_bytes(b"x")
     store.migrate()
     store.save_vault_cards([(card_id, body, "0" * 64, "2026-12-14T00:00:00+01:00", None) for card_id, body in
                             [("a", card("a", ["rain"])), ("b", card("b", ["rain", "snow"])), ("s1", card("s1", ["snow"], "shared.jpg")),
@@ -93,7 +96,8 @@ def test_delete_retires_and_removes_the_file_only_of_an_app_picture(client, tmp_
     folder = client.delete("/api/v1/pictures/a", headers=ADMIN)
     assert folder.json() == {"retired": "a", "file_removed": False} and (tmp_path / "pictures" / "a.jpg").exists()
     app_owned = client.delete("/api/v1/pictures/b", headers=ADMIN)
-    assert app_owned.json() == {"retired": "b", "file_removed": True} and not (tmp_path / "pictures" / "b.jpg").exists()
+    assert app_owned.json() == {"retired": "b", "file_removed": True} and not (tmp_path / "state" / "vault" / "pictures" / "b.jpg").exists() \
+        and (tmp_path / "pictures" / "b.jpg").exists()
     assert client.get("/api/v1/pictures/a", headers=ADMIN).status_code == 404
     assert client.delete("/api/v1/pictures/a", headers=ADMIN).status_code == 404
     assert put(client, "a", {"title": "x"}).status_code == 404
