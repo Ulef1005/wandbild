@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refresh rate (#293, #60): a display shows a new picture every 1, 3, 6 or 24 hours (24 as before), set per display (`refresh` on `PUT /api/v1/displays/{id}`) or for the house (`GET`/`PUT /api/v1/refresh`); the hours count from local midnight, the vault keeps one card per display and period, and a hold, quiet hours and Art Mode are unchanged.
 - Art import: a Wikimedia Commons tab (#303, #85 slice 4, frame 68) next to Your files: search by file title or category, each picture with its licence, author and source, "Already in the vault" for what is held, tick what to import, the expected cost, and the usual steps while the pictures are tagged. The thumbnails load from Wikimedia's servers in the browser, with no referrer, only after a search.
 - Credit of a picture from an art source (#301, frames 110, 12, 43, CO27): the Picture page shows Source, Licence and Credit as read-only lines; the TV sign and the wide block's museum label end with the stored credit line in grey, and the art area keeps room for a sign of five lines.
 - A picture that comes from an art source keeps its source as provenance: the Picture page shows no editable Source field for it and a PUT of `source` on it is 422 (#301, data part).

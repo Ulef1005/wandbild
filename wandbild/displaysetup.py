@@ -12,7 +12,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from . import callers, displays, playlist, store
+from . import callers, displays, playlist, refresh, store
 
 
 class DisplayError(Exception):
@@ -32,6 +32,15 @@ def _quiet_hours(value: object) -> str | None:
     except ValueError as error:
         raise DisplayError(f"quiet_hours: {error}") from None
     return value
+
+
+def _refresh(value: object) -> str | None:
+    """A display's own refresh rate (#293): 1, 3, 6 or 24 hours, or None for the house's. Kept as text in the column."""
+    try:
+        hours = refresh.check(value)
+    except ValueError as error:
+        raise DisplayError(str(error)) from None
+    return None if hours is None else str(hours)
 
 
 def _name(value: object) -> str:
@@ -69,11 +78,12 @@ def _row(connection: sqlite3.Connection, tv_id: int) -> dict | None:
     connection.row_factory = sqlite3.Row
     row = connection.execute(
         """SELECT tvs.id, tvs.name, tvs.adapter, tvs.model, tvs.address, tvs.resolution, tvs.retired_at,
-                  tvs.quiet_hours, playlists.name AS plan FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
+                  tvs.quiet_hours, tvs.refresh, playlists.name AS plan FROM tvs LEFT JOIN playlists ON playlists.id = tvs.playlist_id
            WHERE tvs.id=?""", (tv_id,)).fetchone()
     if row is None:
         return None
     found = dict(row)
+    found["refresh"] = refresh.read(found["refresh"])  # hours, or None for the house's
     known = displays.known().get(found["adapter"])
     if known is not None and known.manifest.capabilities.delivery == "pull":
         found["address"] = None  # only a label: never shown as if it were a network address
@@ -167,7 +177,7 @@ def own_plan(tv_id: int, path: Path | None = None, source: str | None = None) ->
 
 
 def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
-    """name, resolution, plan and quiet_hours (None clears it); a key not in `changes` stays as it is, plan None clears the playlist."""
+    """name, resolution, plan, quiet_hours and refresh (None clears either); a key not in `changes` stays as it is, plan None clears the playlist."""
     with closing(store.connect(path)) as connection:
         current = _row(connection, tv_id)
         if current is None:
@@ -184,6 +194,8 @@ def update(tv_id: int, changes: dict, path: Path | None = None) -> dict:
             sets["playlist_id"] = _plan(connection, changes["plan"])
         if "quiet_hours" in changes:
             sets["quiet_hours"] = _quiet_hours(changes["quiet_hours"])
+        if "refresh" in changes:
+            sets["refresh"] = _refresh(changes["refresh"])
         if sets:
             try:
                 with connection:

@@ -181,6 +181,17 @@
             ],
             "title": "Quiet Hours"
           },
+          "refresh": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh"
+          },
           "resolution": {
             "anyOf": [
               {
@@ -684,6 +695,27 @@
           "quiet_hours"
         ],
         "title": "QuietHoursIn",
+        "type": "object"
+      },
+      "RefreshIn": {
+        "additionalProperties": false,
+        "properties": {
+          "refresh": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refresh"
+          }
+        },
+        "required": [
+          "refresh"
+        ],
+        "title": "RefreshIn",
         "type": "object"
       },
       "ReviewDecision": {
@@ -4181,6 +4213,68 @@
           }
         ],
         "summary": "Put Quiet Hours"
+      }
+    },
+    "/api/v1/refresh": {
+      "get": {
+        "description": "The house's refresh rate (#293): `{refresh}`, hours between pictures on a display with no rate of its own: 1, 3, 6 or 24 (the default).",
+        "operationId": "get_refresh_api_v1_refresh_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Refresh"
+      },
+      "put": {
+        "description": "Set the house's rate to 1, 3, 6 or 24 hours; `null` returns it to the default, 24. A display's own rate replaces it for that display.",
+        "operationId": "put_refresh_api_v1_refresh_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Refresh"
       }
     },
     "/api/v1/review": {

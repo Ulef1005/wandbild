@@ -20,7 +20,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import playlist, store
+from . import playlist, refresh, store
 
 log = logging.getLogger(__name__)
 
@@ -227,6 +227,9 @@ def _check_setting(key: str, value: str) -> None:
             ok = False
         if not ok:
             raise ConfigError("a price is an amount in EUR per million tokens from 0 to 100000")
+    if key == refresh.SETTING:
+        if value not in [str(hours) for hours in refresh.HOURS]:
+            raise ConfigError("refresh: 1, 3, 6 or 24 hours")
     if key == QUIET_HOURS:
         try:
             playlist.parse_window(value)

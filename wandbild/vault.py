@@ -360,13 +360,16 @@ def fitting_cards(words: list[str], place: str, rows: dict, never: list[str] | N
 
 
 def pick(word: str, place: str, block: str, day: date, *, remember: bool = True, folder: Path | None = None,
-         path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset(), never: list[str] | None = None) -> dict | None:
+         path: Path | None = None, avoid: frozenset[str] | set[str] = frozenset(), never: list[str] | None = None,
+         period: str | None = None, owner: str | int | None = None) -> dict | None:
     """The picture for a block: an ok card, not retired, with the word in `words` (not `also`: those words are visible
     but not the subject, as the poster-cards instruction says) and the place in `places`. A block
     keeps its card for that word all day; on a new day it gets the fitting card shown longest ago (never shown first,
     ties by id). A card in `avoid` (already on the same screen) comes last, so two blocks show one card only when
     nothing else fits. None: no picture fits, and the block shows the word. remember=False (the preview) writes
-    nothing. `never`: see `fitting_cards`."""
+    nothing. `never`: see `fitting_cards`. `period` (#293, the refresh rate) replaces the day as the key a card is kept
+    for, so a new period gets a new card; the block id then also names its `owner` (the display), so displays that
+    share a screen each keep their own card. Without a period nothing differs from a daily display."""
     if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
         raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
     folder = Path(folder) if folder else vault_folder()
@@ -374,7 +377,9 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
         shown = _shown()
         rows = store.vault_cards(path)
         fitting = fitting_cards([word], place, rows, never, day)
-        today = day.isoformat()
+        today = period or day.isoformat()  # the key a card is kept for: the day, or the refresh period
+        if period and owner is not None:
+            block = f"{block}@{owner}"
         kept = shown["blocks"].get(block)
         order = sorted(fitting, key=lambda card_id: (shown["cards"].get(card_id, ""), card_id))
         order.sort(key=lambda card_id: card_id in avoid)  # stable: the order above holds within each group
@@ -390,8 +395,8 @@ def pick(word: str, place: str, block: str, day: date, *, remember: bool = True,
             keep = {"day": today, "word": word, "card_id": card_id}
             if remember and not shown.get("unreadable") and (shown["cards"].get(card_id) != today
                                                              or shown["blocks"].get(block) != keep):
-                if shown["cards"].get(card_id) != today:
-                    _count_shown(card_id, today)
+                if str(shown["cards"].get(card_id))[:10] != day.isoformat():
+                    _count_shown(card_id, day.isoformat())  # the count is of days, whatever the refresh rate
                 shown["cards"][card_id] = today
                 shown["blocks"][block] = keep
                 try:
