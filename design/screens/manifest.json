@@ -1656,6 +1656,57 @@
       ],
       "approved": "2026-12-13",
       "built": false
+    },
+    {
+      "id": "AD87",
+      "folder": "100-admin-selection-shared",
+      "screen": "Admin app: Art selection",
+      "state": "Hallway uses the shared rules: read only, with the way to its own",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD88",
+      "folder": "101-admin-selection-own",
+      "screen": "Admin app: Art selection",
+      "state": "Hallway has its own rules; dates with one open end",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD89",
+      "folder": "102-admin-selection-back",
+      "screen": "Admin app: Art selection",
+      "state": "back to the shared rules: asks first, its own rules are deleted",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
     }
   ]
 }
