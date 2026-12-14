@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The slots of one date (#15): `playlist.day` lists the slots that start on a date, each with `why` (the day type, and for the Evening tomorrow's) and `gate` (the quiet hours it starts in), right on 23- and 25-hour days. No route shows it yet.
 - Show now with a picture (#84): `POST /api/v1/displays/{id}/show/picture?hold=` takes a JPEG or PNG as the raw body (20 MB at most), makes a safe JPEG of it at the display's size on black and holds it like a screen. Admin only.
 - Developer page "Send a screen or a picture to a display" (#196): an Admin caller per tool, `curl` examples for `/show` and `/show/picture`, and what each answer means.
 - A picture sent to a display (#84): `wandbild.upload` turns a JPEG or PNG into a safe JPEG in a child process (20 MB, 40 megapixels, no animation, black bars and never cropped, no EXIF, GPS or colour profile), and the renderer shows a hold of `{"upload": sha256}`. Adds Pillow. No route sends one yet.

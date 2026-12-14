@@ -254,3 +254,57 @@ def test_the_gate_names_the_end_and_never_holds_off_slots_or_manual_passes():
     assert playlist.gate("screen", _at(23, 0), ["22:00-06:00"], manual=True) is None
     assert playlist.gate("screen", _at(23, 0), [None, "22:00-06:00"]) and playlist.gate("screen", _at(23, 0), []) is None
     assert playlist.gate("screen", _at(23, 0), None) is None
+
+
+# --- the per-date helper (#15 slice 1) -------------------------------------------------------------------------
+
+def test_day_lists_the_slots_that_start_on_it_and_sundays_night_is_sundays():
+    entries = playlist.day(SAMPLE, date(2026, 12, 13))
+    assert [e["slot"] for e in entries] == ["Early", "Day", "Afternoon", "Evening", "Night"]
+    assert {e["date"] for e in entries} == {"2026-12-13"}
+    night = entries[-1]
+    assert night["start"].startswith("2026-12-13T22:00") and night["end"].startswith("2026-12-14T06:00")
+    assert night["kind"] == "off" and night["gate"] is None
+
+
+def test_day_never_lists_the_slot_that_started_the_day_before():
+    assert playlist.day(SAMPLE, date(2026, 12, 14))[0]["start"].startswith("2026-12-14T06:00")
+
+
+@pytest.mark.parametrize("on, hours", [(date(2026, 10, 25), 25), (date(2026, 3, 29), 23), (date(2026, 12, 9), 24)])
+def test_day_is_right_on_a_23_24_and_25_hour_day(on, hours):
+    entries = playlist.day(SAMPLE, on)
+    assert len(entries) == 5 and entries[-1]["slot"] == "Night"
+    first = datetime.fromisoformat(entries[0]["start"])
+    midnight = datetime.combine(on, datetime.min.time(), playlist.TZ)
+    span = (datetime.combine(on + timedelta(days=1), datetime.min.time(), playlist.TZ).astimezone(timezone.utc)
+            - midnight.astimezone(timezone.utc))
+    assert span == timedelta(hours=hours)
+    assert first == datetime.combine(on, datetime.strptime("06:00", "%H:%M").time(), playlist.TZ)
+    ends = [datetime.fromisoformat(e["end"]) for e in entries]
+    starts = [datetime.fromisoformat(e["start"]) for e in entries]
+    assert starts[1:] == ends[:-1]  # no gap and no overlap, also over the clock change
+
+
+def test_the_evening_says_tomorrows_day_type():
+    friday = {e["slot"]: e for e in playlist.day(SAMPLE, date(2026, 12, 11))}
+    sunday = {e["slot"]: e for e in playlist.day(SAMPLE, date(2026, 12, 13))}
+    assert "Free day" in friday["Evening"]["why"] and friday["Evening"]["screen"] == "art-mode"
+    assert "School day" in sunday["Evening"]["why"] and sunday["Evening"]["screen"] == "tomorrow"
+    assert "School day" in friday["Early"]["why"] and "Early" in friday["Early"]["why"]
+
+
+def test_a_slot_starting_inside_quiet_hours_carries_the_gate():
+    entries = {e["slot"]: e for e in playlist.day(SAMPLE, date(2026, 12, 9), windows=["17:00-19:00", None])}
+    assert entries["Evening"]["gate"] == {"reason": "quiet hours until 19:00",
+                                          "until": "2026-12-09T19:00:00+01:00"}
+    assert entries["Early"]["gate"] is None and entries["Night"]["gate"] is None  # off is never gated
+
+
+def test_a_window_across_midnight_gates_the_early_slot():
+    entries = {e["slot"]: e for e in playlist.day(SAMPLE, date(2026, 12, 9), windows=["22:00-07:00"])}
+    assert entries["Early"]["gate"]["reason"] == "quiet hours until 07:00" and entries["Day"]["gate"] is None
+
+
+def test_the_timeline_does_not_carry_why():
+    assert all("why" not in entry for entry in playlist.timeline(SAMPLE, at(6), 12))
