@@ -118,13 +118,15 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
   const was = parts(quiet.quiet_hours)[0] ? quiet.quiet_hours : null;  // a stored text the fields cannot show counts as none
   const dirtyQ = !same && !half && asText !== was;
   const nIn = num(priceIn, 100000), nOut = num(priceOut, 100000), nCap = num(cap, 10000);
-  const badLimit = [nIn, nOut, nCap].some(Number.isNaN);  // an empty cap changes nothing: the server keeps the one in force
-  const changes = {};
-  if (nIn !== (lim.price_in_eur ?? null) && !Number.isNaN(nIn)) changes.price_in_eur = nIn;
-  if (nOut !== (lim.price_out_eur ?? null) && !Number.isNaN(nOut)) changes.price_out_eur = nOut;
-  if (nCap !== (lim.cap_eur ?? null) && nCap !== null && !Number.isNaN(nCap)) changes.cap_eur = nCap;
-  const dirtyLimits = Object.keys(changes).length > 0;
   const priced = provider === 'anthropic';  // OpenRouter reports its cost and the device costs nothing
+  const capped = provider !== 'on-device';
+  // Only the fields on screen count: a value in a hidden field neither blocks Save nor is sent.
+  const badLimit = (priced && (Number.isNaN(nIn) || Number.isNaN(nOut))) || (capped && Number.isNaN(nCap));
+  const changes = {};
+  if (priced && nIn !== (lim.price_in_eur ?? null) && !Number.isNaN(nIn)) changes.price_in_eur = nIn;
+  if (priced && nOut !== (lim.price_out_eur ?? null) && !Number.isNaN(nOut)) changes.price_out_eur = nOut;
+  if (capped && nCap !== (lim.cap_eur ?? null) && !Number.isNaN(nCap)) changes.cap_eur = nCap;  // empty clears it: the default 5
+  const dirtyLimits = Object.keys(changes).length > 0;
   const pricesMissing = priced && (lim.price_in_eur == null || lim.price_out_eur == null);
   const dirtyAi = provider !== ai.provider || model.trim() !== (ai.model || '') || (provider !== 'anthropic' && baseUrl.trim() !== (ai.base_url || ''));
   // The server replaces the whole AI setting: an address no longer shown (Anthropic has none) or cleared is left out, so it goes.
@@ -133,7 +135,13 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
   async function saveHa() { if (dirtyHa) setHa(await api(token, '/connections/ha', { method: 'PUT', body: { url: url.trim() } })); }
   async function saveQuiet() { if (dirtyQ) { const next = await api(token, '/quiet-hours', { method: 'PUT', body: { quiet_hours: asText } }); setQuiet(next && typeof next === 'object' ? next : { quiet_hours: asText }); } }
   async function saveAi() { if (dirtyAi) setAi(await api(token, '/connections/ai', { method: 'PUT', body: aiBody() })); }
-  async function saveLimits() { if (dirtyLimits) setAi(await api(token, '/connections/ai/limits', { method: 'PUT', body: changes })); }
+  async function saveLimits() {
+    if (!dirtyLimits) return;
+    const next = await api(token, '/connections/ai/limits', { method: 'PUT', body: changes });
+    setAi(next);
+    const now = (next && next.limits) || {};  // what the server keeps: an emptied cap comes back as the default
+    setPriceIn(show(now.price_in_eur)); setPriceOut(show(now.price_out_eur)); setCap(show(now.cap_eur));
+  }
   async function run(label, work) {
     if (busy) return;
     setBusy(label);

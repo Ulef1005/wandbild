@@ -44,6 +44,9 @@ export function Import({ token, canEdit }) {
   const [showFiles, setShowFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');  // the first load failed: only Try again clears it
+  const [tries, setTries] = useState(0);
+  const seq = useRef(0);                          // a poll answer older than the last Resume or new batch is dropped
   const [drag, setDrag] = useState(false);
   const picker = useRef(null), camera = useRef(null), mine = useRef(true);
   useEffect(() => () => { mine.current = false; }, []);
@@ -58,10 +61,10 @@ export function Import({ token, canEdit }) {
   useEffect(() => {
     let live = true;
     Promise.all([api(token, '/connections/ai'), loadRecent(true)])
-      .then(([connection]) => { if (live) { setAi(connection); setError(''); } })
-      .catch(failure => { if (live) setError(say(failure)); });
+      .then(([connection]) => { if (live) { setAi(connection); setLoadError(''); } })
+      .catch(failure => { if (live) setLoadError(say(failure)); });
     return () => { live = false; };
-  }, [token]);
+  }, [token, tries]);
 
   const watching = batch.join(',');
   const open = batch.some(id => !jobs[id] || ACTIVE.includes(jobs[id].state)) || (!!resumed && batch.some(id => jobs[id] && jobs[id].state === 'paused' && jobs[id].updated_at === resumed.baseline[id]));
@@ -69,10 +72,11 @@ export function Import({ token, canEdit }) {
     if (!batch.length) return undefined;
     let live = true;
     async function poll() {
+      const turn = seq.current;
       try {
         const found = await Promise.all(batch.map(id => api(token, `/imports/${id}`)));
-        if (live) { setJobs(before => ({ ...before, ...Object.fromEntries(found.map(job => [job.id, job])) })); setError(''); }
-      } catch (failure) { if (live) setError(say(failure)); }
+        if (live && turn === seq.current) { setJobs(before => ({ ...before, ...Object.fromEntries(found.map(job => [job.id, job])) })); setError(''); }
+      } catch (failure) { if (live && turn === seq.current) setError(say(failure)); }
     }
     poll();
     const timer = open ? setInterval(poll, 2000) : null;
@@ -96,29 +100,33 @@ export function Import({ token, canEdit }) {
       } catch (_) { bad.push({ name: file.name, error: 'Cannot reach the server. Try again when connected.' }); }
     }
     if (!mine.current) return;
+    seq.current += 1;
     setBusy(false); setChosen([]); setBatch(ids); setJobs({}); setRefused(bad); setResumed(null); setShowFiles(false);
     try { await loadRecent(false); } catch (_) { /* the list is refreshed at the next visit */ }
   }
   async function resume(job) {
     if (busy) return;
     setBusy(true);
+    seq.current += 1;  // an answer to a poll sent before this click is stale
+    const baseline = {};
     try {
-      const baseline = {};
-      for (const id of batch) if (jobs[id] && jobs[id].state === 'paused') baseline[id] = jobs[id].updated_at;
-      for (const id of Object.keys(baseline)) {
+      const paused = batch.filter(id => jobs[id] && jobs[id].state === 'paused');
+      for (const id of paused) {
         const answer = await api(token, `/imports/${id}/resume`, { method: 'POST' });
-        baseline[id] = answer.updated_at;  // a pause after this moment is a new one
+        baseline[id] = answer.updated_at;  // a pause after this moment is a new one; kept for each job that did resume
         setJobs(before => ({ ...before, [answer.id]: answer }));
       }
-      setResumed({ baseline }); setError('');
+      setError('');
     } catch (failure) { setError(say(failure)); }
+    if (Object.keys(baseline).length) setResumed(before => ({ baseline: { ...(before ? before.baseline : {}), ...baseline } }));
+    seq.current += 1;
     if (mine.current) setBusy(false);
   }
-  function openOne(id) { setBatch([id]); setJobs({}); setRefused([]); setResumed(null); setShowFiles(false); }
+  function openOne(id) { seq.current += 1; setBatch([id]); setJobs({}); setRefused([]); setResumed(null); setShowFiles(false); }
 
   const head = html`<div class="ad-h"><h1>Art import</h1></div>`;
-  const problem = error && html`<p class="error" role="alert">${error}</p>`;
-  if (!ai || !recent) return html`<div class="wb"><div class="ad-main">${head}${problem}${!error && html`<p class="muted">Loading</p>`}</div></div>`;
+  const problem = (loadError || error) && html`<p class="error" role="alert">${loadError || error}${loadError && html` <button type="button" class="btn sm" onClick=${() => { setLoadError(''); setTries(tries + 1); }}>Try again</button>`}</p>`;
+  if (!ai || !recent) return html`<div class="wb"><div class="ad-main">${head}${problem}${!loadError && !error && html`<p class="muted">Loading</p>`}</div></div>`;
 
   const lim = ai.limits || {};
   const provider = ai.provider, name = PROVIDER[provider] || provider || '';
@@ -172,7 +180,7 @@ export function Import({ token, canEdit }) {
           <tr><td>Uploaded</td><td>${sum.all + refused.length}</td></tr>
           <tr><td>Already in the vault, skipped</td><td>${sum.skipped}</td></tr>
           <tr><td>Tags, title, artist, Family friendly (AI)</td><td>${sum.done} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr></tbody></table>
-        ${!pausedJob && html`<p class="muted" style="margin-top:var(--tw-s-1)">You can close the app. The import goes on and Art review shows what needs you.</p>`}
+        ${!pausedJob && batch.some(id => jobs[id] && ACTIVE.includes(jobs[id].state)) && html`<p class="muted" style="margin-top:var(--tw-s-1)">You can close the app. The import goes on and Art review shows what needs you.</p>`}
         ${failed.length > 0 && html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>${failed.length} ${plural(failed.length, 'picture', 'pictures')} could not be read</b></p>
           <p class="muted">${failed[0].name}${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}. The rest went on.</p>
           <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" aria-expanded=${showFiles} onClick=${() => setShowFiles(!showFiles)}>Show the files</button></div>

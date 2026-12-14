@@ -1131,7 +1131,7 @@
     },
     "/api/v1/connections/ai": {
       "get": {
-        "description": "The AI provider, model and address, whether its key is set, and the last test; never the key.",
+        "description": "The AI provider, model and address, whether its key is set, the last test, `cost_per_picture`, `estimate_per_picture_eur`,\n`spent` (this month) and `limits` (cap and prices); never the key.",
         "operationId": "get_ai_connection_api_v1_connections_ai_get",
         "responses": {
           "200": {

@@ -101,7 +101,7 @@ class Api:
                 self.ai.update(body, last_test=None)
             answer = self.ai
         elif tail == "/connections/ai/limits":
-            self.ai["limits"].update(body)
+            self.ai["limits"].update({k: (5.0 if v is None and k == "cap_eur" else v) for k, v in body.items()})
             answer = self.ai
         elif tail == "/quiet-hours":
             if request.method == "PUT":
@@ -349,3 +349,23 @@ def test_openrouter_and_the_device_ask_for_no_prices(show):
     assert page.locator("#pi").count() == 0 and page.locator("#cap").count() == 1
     page.click("[aria-labelledby=lProvider] >> text=On the device")
     assert page.locator("#pi").count() == 0 and page.locator("#cap").count() == 0
+
+
+def test_a_bad_value_in_a_hidden_field_does_not_block_save_and_is_not_sent(show):
+    page, api = show()
+    page.fill("#pi", "two")
+    page.click("[aria-labelledby=lProvider] >> text=OpenRouter")
+    page.fill("#m", "anthropic/claude-sonnet-5.5")
+    assert not page.locator("button.btn.pri").is_disabled()
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('button.btn.pri').disabled")
+    assert [t for m, t, b in api.seen if m == "PUT"] == ["/connections/ai"]
+
+
+def test_an_emptied_cap_goes_back_to_the_default(show):
+    page, api = show(setup=lambda a: a.ai["limits"].update(cap_eur=12.0))
+    page.fill("#cap", "")
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('#cap').value === '5'")
+    assert [(m, t, b) for m, t, b in api.seen if m == "PUT"] == [("PUT", "/connections/ai/limits", {"cap_eur": None})]
+    assert page.input_value("#cap") == "5"

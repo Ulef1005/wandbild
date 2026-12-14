@@ -855,7 +855,8 @@ class AiConnection(BaseModel):
 
 @app.get("/api/v1/connections/ai", dependencies=[Depends(require_role("admin", "family"))])
 def get_ai_connection() -> JSONResponse:
-    """The AI provider, model and address, whether its key is set, and the last test; never the key."""
+    """The AI provider, model and address, whether its key is set, the last test, `cost_per_picture`, `estimate_per_picture_eur`,
+    `spent` (this month) and `limits` (cap and prices); never the key."""
     return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
 
 

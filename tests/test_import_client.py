@@ -68,6 +68,7 @@ class Api:
         self.ai = {"provider": "anthropic", "model": "claude-sonnet-5-5", "base_url": None, "key": "set", "last_test": None,
                    "limits": {"cap_eur": 5.0, "price_in_eur": 2.0, "price_out_eur": 10.0}, "estimate_per_picture_eur": 0.007,
                    "spent": {"month": "2026-12", "eur": 1.84, "pictures": 263}}
+        self.ai_fails = 0
         self.refuse = {}                  # file name -> detail
         self.after_resume = None          # the job as the server shows it once resumed and rechecked
 
@@ -80,6 +81,9 @@ class Api:
         self.seen.append((request.method, tail))
         reply = lambda status, data: route.fulfill(status=status, content_type="application/json", body=json.dumps(data))
         if tail == "/connections/ai":
+            if self.ai_fails:
+                self.ai_fails -= 1
+                return reply(503, {"detail": "The store could not be read"})
             return reply(200, self.ai)
         if tail == "/imports" and request.method == "GET":
             return reply(200, {"imports": self.recent()})
@@ -236,3 +240,29 @@ def test_on_the_device_there_is_no_cost_and_no_provider_sentence(show):
     pick(page, "a.jpg")
     page.wait_for_selector("text=1 picture chosen.")
     assert "Expected cost" not in text(page) and "goes to" not in text(page)
+
+
+def test_a_failed_first_load_stays_visible_and_try_again_reloads(browser, server):
+    page = browser.new_page()
+    api = Api()
+    api.ai_fails = 1
+    api.jobs[12] = job(12, "running")  # an active import: its polling must not hide the failed load
+    page.route(re.compile(r".*/api/v1/(imports|connections).*"), api.handle)
+    page.goto(f"{server}/vendor/README.md")
+    page.evaluate("""async () => { document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js'); const {Import} = await import('/import.js');
+        render(html`<${Import} token="tok" canEdit=${true} />`, document.getElementById('root')); }""")
+    page.wait_for_selector("text=The store could not be read")
+    page.wait_for_timeout(300)
+    assert "Loading" not in text(page) and "The store could not be read" in text(page)
+    page.click("text=Try again")
+    page.wait_for_selector("text=Add pictures")
+    page.close()
+
+
+def test_a_finished_import_opened_from_the_list_does_not_say_it_goes_on(show):
+    page, _ = show(setup=lambda a: a.jobs.update({3: job(3, "done", items=(("x.jpg", "done"),), at="2026-12-08T10:00:00+01:00")}))
+    page.wait_for_selector("text=Last imports")
+    page.click("text=Open")
+    page.wait_for_selector("text=Running now")
+    assert "You can close the app" not in text(page)
