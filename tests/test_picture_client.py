@@ -91,6 +91,16 @@ class Api:
         return route.fulfill(status=200, content_type="application/json", body=json.dumps({"picture": self.row}))
 
 
+def sent(page, api):
+    """The first PUT the stub saw, waiting for it."""
+    for _ in range(100):
+        found = [call for call in api.seen if call[0] == "PUT"]
+        if found:
+            return found[0]
+        page.wait_for_timeout(50)
+    raise AssertionError("no PUT was sent")
+
+
 @pytest.fixture
 def show(browser, server):
     pages = []
@@ -169,8 +179,7 @@ def test_save_sends_only_what_changed_and_framing_as_a_whole(show):
     page.click("button:text-is('Fill: crop to the screen')")
     page.click("button:text-is('Stone')")
     page.click("button:text-is('Save')")
-    page.wait_for_function("() => !document.querySelector('button.pri').disabled === false")
-    put = [call for call in api.seen if call[0] == "PUT"][0]
+    put = sent(page, api)
     assert put[2] == {"title": "Evening Snow", "framing": {"mode": "fill", "zoom": 1.0, "mat": 0.0, "mat_colour": "#cec8bc"}}
 
 
@@ -179,8 +188,7 @@ def test_save_waits_for_a_change_and_a_card_without_framing_gets_none_unless_tou
     assert page.is_disabled("button:text-is('Save')")
     page.click("button:text-is('Artwork')")
     page.click("button:text-is('Save')")
-    page.wait_for_function("() => document.querySelector('button.pri').disabled")
-    put = [call for call in api.seen if call[0] == "PUT"][0]
+    put = sent(page, api)
     assert put[2] == {"kind": "artwork"}
 
 
@@ -252,3 +260,30 @@ def test_a_dark_colour_from_the_picture_takes_the_light_label(show):
     page.wait_for_function("() => document.querySelectorAll('.pal .c').length === 5")
     first = page.locator(".pal .c").first
     assert first.inner_text().startswith("From the picture") and "dk" in (first.get_attribute("class") or "")  # the 1 px test picture is black
+
+
+def test_clearing_the_kind_stays_cleared_after_save(show):
+    page, api = show()
+    page.click("[aria-label=Kind] button:text-is('Poster')")
+    page.click("button:text-is('Save')")
+    assert sent(page, api)[2] == {"kind": None}
+    api.row = {k: v for k, v in api.row.items() if k != "kind"}
+    page.wait_for_function("() => document.querySelectorAll('[aria-label=Kind] [aria-pressed=true]').length === 0")
+
+
+def test_a_focal_point_alone_adds_no_framing(show):
+    page, api = show()
+    page.fill("#fx", "20")
+    page.dispatch_event("#fx", "input")
+    page.click("button:text-is('Save')")
+    assert sent(page, api)[2] == {"focus": [0.2, 0.6]}
+
+
+def test_the_question_takes_focus_and_escape_keeps_the_picture(show):
+    page, _ = show()
+    page.click("button:text-is('Delete from the vault')")
+    page.wait_for_selector("[role=alertdialog]")
+    assert page.evaluate("document.activeElement.getAttribute('role')") == "alertdialog"
+    page.keyboard.press("Escape")
+    assert page.locator("[role=alertdialog]").count() == 0
+    page.wait_for_function("() => document.activeElement.textContent === 'Delete from the vault'")

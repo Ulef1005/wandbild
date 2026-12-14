@@ -153,11 +153,15 @@ export function Picture({ token, id, canEdit }) {
   const [fromPicture, setFromPicture] = useState('');
   const [loadTry, setLoadTry] = useState(0);
   const image = useRef(null);
+  const current = useRef(id);
+  const deleteButton = useRef(null);
+  const dialog = useRef(null);
+  current.current = id;
   const thumb = useThumb(token, id);
 
   useEffect(() => {
     let live = true;
-    setCard(null); setDraft(null); setError(''); setGone(false); setAsking(false); setAdding(false);
+    setCard(null); setDraft(null); setError(''); setGone(false); setAsking(false); setAdding(false); setFromPicture(''); setHexText(null);
     Promise.all([api(token, `/pictures/${encodeURIComponent(id)}`), api(token, '/topics')]).then(([found, grouped]) => {
       if (!live) return;
       if (!found || typeof found.picture !== 'object' || !Array.isArray(grouped.topics)) throw new Error('The server sent a picture that cannot be read.');
@@ -165,6 +169,8 @@ export function Picture({ token, id, canEdit }) {
     }).catch(failure => { if (!live) return; if (failure.status === 404) setGone(true); else setError(say(failure)); });
     return () => { live = false; };
   }, [token, id, loadTry]);
+
+  useEffect(() => { if (asking && dialog.current) dialog.current.focus(); }, [asking]);
 
   const back = html`<a class="btn sm" href=${`#/art/vault`}>Back to the vault</a>`;
   const head = title => html`<div class="ad-h"><h1>${title}</h1>${back}</div>`;
@@ -177,6 +183,7 @@ export function Picture({ token, id, canEdit }) {
   topics.forEach(topic => topic.tags.forEach(item => { colourOf[item.name] = topic.colour; }));
   const allTags = topics.flatMap(topic => topic.tags.map(item => item.name));
   const set = patch => setDraft(before => ({ ...before, ...patch }));
+  const aim = focus => setDraft(before => ({ ...before, framing: { ...before.framing, focus } }));  // the card's focal point is not a framing
   const frame = patch => setDraft(before => ({ ...before, framingTouched: true, framing: { ...before.framing, ...patch } }));
   const f = draft.framing;
   const colour = HEX.test(f.colour) ? f.colour : (fromPicture || '#F4EFE6');
@@ -190,11 +197,22 @@ export function Picture({ token, id, canEdit }) {
     setBusy(true); setError('');
     try {
       const answer = await api(token, `/pictures/${encodeURIComponent(id)}`, { method: 'PUT', body: edit });
-      const next = { ...card, ...answer.picture };
+      if (current.current !== id) return;  // the page moved to another picture meanwhile
+      const next = { ...answer.picture, shown: card.shown, file_shared: card.file_shared };  // the answer is the card whole: a cleared kind stays cleared
       setCard(next); setDraft(startDraft(next)); setHexText(null);
     } catch (failure) { setError(say(failure)); }
     setBusy(false);
   }
+  // The question is asked with the file's state as it is now: the delete decides again on the server.
+  async function ask() {
+    setError('');
+    try {
+      const found = await api(token, `/pictures/${encodeURIComponent(id)}`);
+      if (current.current === id && found.picture) setCard(before => ({ ...before, file_shared: found.picture.file_shared, origin: found.picture.origin }));
+    } catch (failure) { if (failure.status === 404) { setGone(true); return; } }
+    setAsking(true);
+  }
+  const keep = () => { setAsking(false); setTimeout(() => deleteButton.current && deleteButton.current.focus(), 0); };
   async function remove() {
     setBusy(true); setError('');
     try {
@@ -225,8 +243,8 @@ export function Picture({ token, id, canEdit }) {
           ${range('Picture', [['fit', 'Fit: whole picture'], ['fill', 'Fill: crop to the screen']], f.mode, mode => frame({ mode }))}
           <${Slider} id="fz" label="Zoom" value=${Math.round(f.zoom * 100)} min=${100} max=${150} disabled=${!canEdit} onInput=${value => frame({ zoom: value / 100 })} />
           <div class="two">
-            <${Slider} id="fx" label="Focal point, left to right" value=${Math.round(f.focus[0] * 100)} min=${0} max=${100} disabled=${!canEdit} onInput=${value => frame({ focus: [value / 100, f.focus[1]] })} />
-            <${Slider} id="fy" label="Focal point, top to bottom" value=${Math.round(f.focus[1] * 100)} min=${0} max=${100} disabled=${!canEdit} onInput=${value => frame({ focus: [f.focus[0], value / 100] })} />
+            <${Slider} id="fx" label="Focal point, left to right" value=${Math.round(f.focus[0] * 100)} min=${0} max=${100} disabled=${!canEdit} onInput=${value => aim([value / 100, f.focus[1]])} />
+            <${Slider} id="fy" label="Focal point, top to bottom" value=${Math.round(f.focus[1] * 100)} min=${0} max=${100} disabled=${!canEdit} onInput=${value => aim([f.focus[0], value / 100])} />
           </div>
           <${Slider} id="fm" label="Mat width" value=${Math.round(f.mat * 100)} min=${0} max=${10} disabled=${!canEdit} onInput=${value => frame({ mat: value / 100 })} />
           <label class="f" for="fc">Mat colour</label>
@@ -271,13 +289,13 @@ export function Picture({ token, id, canEdit }) {
         ${canEdit && !asking && html`<div class="foot">
           <button type="button" class="btn pri" disabled=${!dirty || busy} onClick=${save}>Save</button>
           <a class="btn" href=${`#/art/vault`}>Cancel</a>
-          <button type="button" class="btn del" disabled=${busy} onClick=${() => setAsking(true)}>Delete from the vault</button></div>`}
-        ${canEdit && asking && html`<div class="note err" role="alertdialog" aria-label=${'Remove ' + title} style="margin-top:var(--tw-s-6)">
+          <button type="button" class="btn del" ref=${deleteButton} disabled=${busy} onClick=${ask}>Delete from the vault</button></div>`}
+        ${canEdit && asking && html`<div class="note err" role="alertdialog" aria-label=${'Remove ' + title} tabindex="-1" ref=${dialog} onKeyDown=${event => { if (event.key === 'Escape') keep(); }} style="margin-top:var(--tw-s-6)">
           <p><b>Remove ${title}?</b></p>
           <p>It leaves the vault and is not shown on any display again. This cannot be undone.${fileSentence}</p>
           <div class="row" style="margin-top:var(--tw-s-2)">
             <button type="button" class="btn del" disabled=${busy} onClick=${remove}>Remove</button>
-            <button type="button" class="btn" disabled=${busy} onClick=${() => setAsking(false)}>Keep</button></div></div>`}
+            <button type="button" class="btn" disabled=${busy} onClick=${keep}>Keep</button></div></div>`}
       </section>
     </div></div></div>`;
 }
