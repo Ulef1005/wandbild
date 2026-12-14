@@ -1204,7 +1204,7 @@
       "id": "AD50",
       "folder": "63-admin-tags-remove",
       "screen": "Admin app: Tags",
-      "state": "remove a tag that rules use: asks first",
+      "state": "remove a tag: asks first",
       "surface": "web",
       "sizes": [
         390,
@@ -1460,6 +1460,125 @@
       "folder": "92-admin-import-ai-not-set",
       "screen": "Admin app: Art import",
       "state": "tagging is paused: AI for tagging is not set up",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD80",
+      "folder": "93-admin-selection-empty",
+      "screen": "Admin app: Art selection",
+      "state": "no rule yet",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD81",
+      "folder": "94-admin-selection-add",
+      "screen": "Admin app: Art selection",
+      "state": "the first rule, nothing filled in",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD82",
+      "folder": "95-admin-selection-no-tag",
+      "screen": "Admin app: Art selection",
+      "state": "a rule with no tag to show",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD83",
+      "folder": "96-admin-selection-exception",
+      "screen": "Admin app: Art selection",
+      "state": "adding an exception",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD84",
+      "folder": "97-admin-selection-pin",
+      "screen": "Admin app: Art selection",
+      "state": "pinning a picture",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD85",
+      "folder": "98-admin-selection-pinned",
+      "screen": "Admin app: Art selection",
+      "state": "two pins; a day with no picture left",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD86",
+      "folder": "99-admin-tags-in-use",
+      "screen": "Admin app: Tags",
+      "state": "a tag that a rule uses cannot be removed",
       "surface": "web",
       "sizes": [
         390,
