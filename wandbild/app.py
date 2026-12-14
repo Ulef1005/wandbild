@@ -1005,6 +1005,9 @@ def _hold_now(tv_id: int) -> tuple[dict | None, dict]:
             text = json.loads(tv["hold"])
             kind = "picture" if isinstance(text, dict) and {"upload", "card"} & set(text) else "screen"
             held = {"until": until.astimezone(playlist.TZ).isoformat(), "kind": kind}
+            if isinstance(text, dict) and isinstance(text.get("card"), str):  # Show it now with a vault picture (#361)
+                title = (store.vault_cards().get(text["card"]) or {}).get("card", {}).get("title")
+                held["card"] = {"title": title.strip() if isinstance(title, str) and title.strip() else None}
         if tv.get("playlist"):
             windows = store.display_gate_inputs(tv_id)[0]
             machine = getattr(app.state, "engine", None)  # the engine's clock and calendar when it runs, as POST /show reads them

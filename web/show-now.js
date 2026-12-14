@@ -6,6 +6,9 @@ import { api, when } from './api.js';
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
 const MAX = 20 * 1024 * 1024;
 const pad = n => String(n).padStart(2, '0');
+// What a hold shows, in words: a held vault picture is named (#361), an uploaded one is "the picture you sent".
+export const heldWords = (hold, sent, chosen) => hold.card ? (hold.card.title ? `the picture ${hold.card.title}` : 'a picture from the vault') : hold.kind === 'picture' ? sent : chosen;
+
 // A time that always shows: HH:MM, with the day first when it is not today (a hold can end after midnight).
 export const at = iso => {
   const date = new Date(iso);
@@ -110,7 +113,7 @@ export function ShowNow({ token, tv, plan, now, onChange }) {
   if (!now) return null;  // the hold and its choices are not known yet
   return html`${problem && html`<p class="error" role="alert">${problem}</p>`}
     ${hold && !again ? html`<div class="note" style="margin-top:var(--tw-s-4)" role="status"><p><b>Held until ${at(hold.until)}</b></p>
-        <p class="muted">The display shows the ${hold.kind === 'picture' ? 'picture you sent' : 'screen you chose'}. The plan follows after it. Quiet hours do not end a hold.</p>
+        <p class="muted">The display shows ${heldWords(hold, 'the picture you sent', 'the screen you chose')}. The plan follows after it. Quiet hours do not end a hold.</p>
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${end}>End hold</button><button class="btn sm" onClick=${() => setAgain(true)}>Show something else</button></div></div>`
       : form}`;
 }

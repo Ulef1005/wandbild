@@ -3,6 +3,7 @@
 // send it) one after the other: the server draws one picture at a time.
 import { html, useState, useEffect } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
+import { heldWords } from './show-now.js';
 
 const time = iso => iso.slice(11, 16);
 const viennaParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -37,7 +38,7 @@ function Shot({ token, src, turn, settle }) {
 }
 
 // The sentences of frame 46 (a sent picture) and frame 75 (a held plan screen).
-const holdNote = hold => html`<p class="note" style="margin:0"><b>Hold.</b> The display shows ${hold.kind === 'picture' ? 'the picture you sent' : 'the screen you chose'} until ${time(hold.until)}. This screen follows after it.</p>`;
+const holdNote = hold => html`<p class="note" style="margin:0"><b>Hold.</b> The display shows ${heldWords(hold, 'the picture you sent', 'the screen you chose')} until ${time(hold.until)}. This screen follows after it.</p>`;
 
 function Slot({ entry, name, hold, now, token, turn, settle }) {
   const off = entry.kind === 'off';

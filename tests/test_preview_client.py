@@ -159,6 +159,18 @@ def test_a_quiet_hours_slot_says_so(show):
     assert page.inner_text(".pv .note") == "Quiet hours. Hallway stays off until 07:00. This screen shows from then on."
 
 
+@pytest.mark.parametrize("card, sentence", [
+    ({"title": "Evening Snow at Kambara"}, "Hold. The display shows the picture Evening Snow at Kambara until 23:30. This screen follows after it."),
+    ({"title": None}, "Hold. The display shows a picture from the vault until 23:30. This screen follows after it.")])
+def test_a_held_vault_picture_is_named_in_the_preview(show, card, sentence):
+    """#361, frame 84."""
+    day = TODAY.isoformat()
+    hold = {"until": f"{day}T23:30:00+01:00", "kind": "picture", "card": card}
+    page, _ = show(Api([slot("Early", "00:00", "23:59")], hold=hold))
+    page.wait_for_selector(".pv .note")
+    assert page.locator(".pv").nth(0).locator(".note").inner_text() == sentence
+
+
 def test_a_hold_replaces_the_quiet_note_on_the_slots_it_covers(show):
     day = TODAY.isoformat()
     gated = {"reason": "quiet hours until 07:00", "until": f"{day}T07:00:00+01:00"}

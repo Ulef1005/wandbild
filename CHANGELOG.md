@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A held vault picture is named (#361): `GET /displays/{id}/now` adds `hold.card = {title}` (kind stays `picture`); Displays and Preview say "the picture <title>" or "a picture from the vault" instead of "the picture you sent".
 - Art import, store (#280, slice 1 of #18): migration 10 adds `imports`, `import_items` and `ai_usage`; `ai.spend(month)` and the cap setting `AI_CAP_EUR` (default 5 EUR); `imports.add_picture(file, card_fields)` adds one JPEG, PNG or WebP as a card the app owns (duplicates skipped, size and mat colour measured in a child process). No route and no screen yet.
 - Vault thumbnails (#357): a WebP picture gets a thumbnail too (the thumbnail route read only JPEG and PNG, so the 990 WebP files of the live vault showed an empty box). The Vault loads a thumbnail only for the cards near the screen.
 - Show it now, server half (#353): `POST /api/v1/displays/{id}/show` accepts `card`, one vault card in the art area of the slot's screen, framed as the card says, held like a screen.
