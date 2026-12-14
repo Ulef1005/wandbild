@@ -448,22 +448,24 @@ _NONE = ("in the vault", "tagged with that word", "marked ok for the family", "t
 _NONE_PLACE = {"f": "that is a whole poster"}
 
 
-def explain(word: str, place: str, *, folder: Path | None = None, path: Path | None = None) -> dict | None:
+def explain(word: str, place: str, *, folder: Path | None = None, path: Path | None = None, kinds: list[str] | None = None) -> dict | None:
     """None when `pick` would find a picture for the word and place, else `{rule, reason}` (#201): the word as the
     rule and the first condition no card meets, in the words of `_NONE` (it finishes "the rule <rule> finds none ...").
     The same conditions as `pick`, one after the other. It writes and remembers nothing (it reads the cards and checks the picture files), takes no `avoid` and no kept card, and which card comes next does
-    not matter here, only whether one is left."""
+    not matter here, only whether one is left. `kinds` (#415): a display's allowed kinds, one more condition before the file."""
     if not (isinstance(place, str) and len(place) == 1 and place in PLACES):
         raise ValueError(f"place {place!r} is not one of {', '.join(PLACES)}")
     folder = Path(folder) if folder else vault_folder()
     left = [row for row in store.vault_cards(path).values() if not row["retired_at"] and _whole(row["card"])]
-    for index, keep in enumerate((lambda row: True, lambda row: word in row["card"]["words"],
-                                  lambda row: row["card"]["family"] == "ok",
-                                  lambda row: place in set(row["card"]["places"]),
-                                  lambda row: _showable(row, folder) is not None)):
+    steps = [(lambda row: True, _NONE[0]), (lambda row: word in row["card"]["words"], _NONE[1]),
+             (lambda row: row["card"]["family"] == "ok", _NONE[2]),
+             (lambda row: place in set(row["card"]["places"]), _NONE_PLACE.get(place, _NONE[3]))]
+    if kinds is not None:
+        steps.append((lambda row: row["card"].get("kind") in kinds, "of a kind this display shows"))
+    steps.append((lambda row: _showable(row, folder) is not None, _NONE[4]))
+    for keep, reason in steps:
         left = [row for row in left if keep(row)]
         if not left:
-            reason = _NONE_PLACE.get(place, _NONE[3]) if index == 3 else _NONE[index]
             return {"rule": word, "reason": reason}
     return None
 

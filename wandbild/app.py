@@ -1967,6 +1967,8 @@ def get_selection_matches(words: list[str] = Query(default=[], max_length=200), 
         raise HTTPException(status_code=503, detail="The pictures could not be read") from None
     wanted = list(words) or sorted({word for row in rows.values() for word in (row["card"].get("words") if isinstance(row["card"].get("words"), list) else []) if isinstance(word, str)})
     try:
+        if display is not None and not any(tv["id"] == display and not tv.get("retired_at") for tv in store.tvs()):
+            raise HTTPException(status_code=404, detail="no such display")
         kinds = store.display_kinds(display)
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
@@ -2085,7 +2087,7 @@ def _preview_slots(body: dict, at: datetime, hours: int, on: date_type | None, w
     return entries
 
 
-def _empty(entry: dict, asked: dict | None = None) -> dict | None:
+def _empty(entry: dict, asked: dict | None = None, kinds: list[str] | None = None) -> dict | None:
     """`{rule, reason}` when the art of a template screen has no picture left in the vault (#201), else null: the art
     word is the rule, the reason the first condition no card meets (`vault.explain`). Only the art is asked, not the
     pictures of the data blocks; a screen of ours that is not a template, Art Mode and Off have none."""
@@ -2094,7 +2096,7 @@ def _empty(entry: dict, asked: dict | None = None) -> dict | None:
     if asked is not None and entry["word"] in asked:  # one look at the vault per word and request
         return asked[entry["word"]]
     try:
-        found = vault.explain(entry["word"], "f")
+        found = vault.explain(entry["word"], "f", kinds=kinds)
         if asked is not None:
             asked[entry["word"]] = found
         return found
@@ -2136,8 +2138,12 @@ def preview(hours: int = 12, at: datetime | None = None, display: int | None = N
         if timeline is None:
             timeline = _preview_slots(SAMPLE, at, hours, date, windows, held)
         asked: dict = {}
+        try:
+            allowed = store.display_kinds(display)  # the display's own kinds (#415); none for the first display's plan
+        except sqlite3.Error:
+            allowed = None
         for entry in timeline:
-            entry["empty"] = _empty(entry, asked)
+            entry["empty"] = _empty(entry, asked, allowed)
             entry.pop("html", None)  # the renderer's page, not part of the preview (docs/contract.md)
             for key in ("template", "blocks", "word"):  # and the template, cell blocks and art word of one (#14)
                 entry.pop(key, None)

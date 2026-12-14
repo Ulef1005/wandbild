@@ -322,7 +322,7 @@ def read_kinds(stored: object) -> list[str] | None:
     from . import vault  # the one list of kinds; vault imports this module
     try:
         found = json.loads(stored) if isinstance(stored, str) and stored else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(found, list) or not found or not all(isinstance(kind, str) and kind in vault.KINDS for kind in found) \
             or set(found) == set(vault.KINDS):

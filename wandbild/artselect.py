@@ -15,6 +15,7 @@ NONE_LEFT = {
     "not_family_friendly": "no picture with the tag is Family friendly: Yes",
     "not_a_poster": "no picture with the tag is a whole poster",
     "never_show": "every picture with the tag is on the never-show list",
+    "kind_limit": "no picture with the tag is of a kind this display shows",
 }
 
 

@@ -134,9 +134,9 @@ class Composer:
         self._period = (period, display_id)
         try:
             self._kinds = store.display_kinds(display_id, self.path)
-        except (sqlite3.Error, OSError) as error:  # no limit rather than no picture
-            log.warning("the display's kinds could not be read, no limit: %s", type(error).__name__)
-            self._kinds = None
+        except (sqlite3.Error, OSError) as error:  # no picture rather than a kind the display does not show
+            log.warning("the display's kinds could not be read, no picture this time: %s", type(error).__name__)
+            self._kinds = []
         design = self.root / store.PAGES
         head = "".join(f'<link rel="stylesheet" href="{(design / sheet).as_uri()}">' for sheet in STYLES)
         cache: dict[str, blocks.Part] = {}

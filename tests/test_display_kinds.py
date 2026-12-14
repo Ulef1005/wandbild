@@ -155,3 +155,22 @@ def test_the_pick_honours_the_kinds(monkeypatch):
     assert pick(kinds=["drawing", "poster"])["card_id"] in {"d1", "s1"}
     assert pick(kinds=None) is not None and pick(kinds=["drawing"])["card_id"] == "d1"
     assert pick(kinds=["photo"], avoid={"p1", "p2"})["card_id"] in {"p1", "p2"}  # avoid only orders; nothing outside the kinds comes in
+
+
+def test_the_preview_says_why_a_template_has_no_picture_for_the_display_s_kinds(client, monkeypatch):
+    cards()
+    monkeypatch.setattr(vault, "_showable", lambda row, folder: {"file": row["card"]["file"]})
+    assert vault.explain(word(), "f") is None
+    assert vault.explain(word(), "f", kinds=["photo"]) is None
+    with closing(store.connect()) as connection, connection:
+        connection.execute("DELETE FROM vault_cards WHERE card_id NOT IN ('a1')")
+    assert vault.explain(word(), "f", kinds=["photo"]) == {"rule": word(), "reason": "of a kind this display shows"}
+
+
+def test_matches_for_a_display_that_is_not_there_is_404(client):
+    cards()
+    assert client.get("/api/v1/selection/matches", params={"display": 999}, headers=ADMIN).status_code == 404
+
+
+def test_deeply_nested_stored_text_is_no_limit():
+    assert store.read_kinds("[" * 5000 + "]" * 5000) is None
