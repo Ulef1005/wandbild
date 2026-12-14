@@ -620,13 +620,16 @@ def display_playlist(tv_id: int, path: Path | None = None) -> dict | None:
 def display_gate_inputs(tv_id: int | None = None, path: Path | None = None) -> tuple[list[str], dict | None]:
     """What the preview needs to replay the quiet-hours gate for a display (#15): `(windows, hold)`. `windows` is the
     window in force as the engine reads it (the display's own, else the house's `APP_QUIET_HOURS`; a value that is no
-    window is ignored), as a list of zero or one text. `hold` is the display's hold as stored, or None. Without
-    `tv_id` it is the first live display's, the one the preview shows by default. NoSuchDisplay for an id that is not
-    a live display; no display at all gives the house window and no hold."""
+    window is ignored), as a list of zero or one text. `hold` is the display's hold while it lasts (`hold_until` in the
+    future), else None; `playlist.gate` does not read it yet. Without `tv_id` it is the lowest-numbered live display
+    that has a plan, the one whose plan `preview_playlist` shows; with none, the house window alone. NoSuchDisplay for
+    an id that is not a live display. Reads no plan body, so a damaged plan hides nothing here."""
     from . import config_store, playlist  # these import this module
-    rows = tvs(path)
+    with closing(connect(path)) as connection:
+        rows = [dict(zip(("id", "quiet_hours", "hold", "hold_until", "plan"), row)) for row in connection.execute(
+            "SELECT id, quiet_hours, hold, hold_until, playlist_id FROM tvs WHERE retired_at IS NULL ORDER BY id")]
     if tv_id is None:
-        tv = rows[0] if rows else {}
+        tv = next((row for row in rows if row["plan"] is not None), {})
     else:
         tv = next((row for row in rows if row["id"] == tv_id), None)
         if tv is None:
@@ -641,11 +644,11 @@ def display_gate_inputs(tv_id: int | None = None, path: Path | None = None) -> t
             windows = [text]
             break
     hold = None
-    if tv.get("hold"):
-        try:
-            hold = json.loads(tv["hold"]) if isinstance(tv["hold"], str) else tv["hold"]
-        except ValueError:
-            hold = None
+    try:
+        if tv.get("hold") and datetime.fromisoformat(tv["hold_until"]) > datetime.now(UTC):
+            hold = json.loads(tv["hold"])
+    except (ValueError, TypeError):
+        hold = None
     return windows, hold
 
 

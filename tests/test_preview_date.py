@@ -142,3 +142,31 @@ def test_today_marks_the_slot_that_is_on(client):
     slots = get(client, date=TODAY.isoformat()).json()["timeline"]
     marked = [s for s in slots if s["now"]]
     assert len(marked) <= 1  # the Night that started yesterday is yesterday's, so before 06:00 none is marked
+
+
+def test_the_default_preview_gates_with_the_display_whose_plan_it_shows(client):
+    bare = client.post("/api/v1/displays", json={"name": "Leer", "adapter": "web", "resolution": "1920x1080"},
+                       headers=ADMIN).json()
+    make(client, "Flur")
+    client.put(f"/api/v1/displays/{bare['id']}", json={"quiet_hours": "17:00-19:00"}, headers=ADMIN)
+    slots = get(client, date=(TODAY + timedelta(days=2)).isoformat()).json()["timeline"]
+    assert all(s["gate"] is None for s in slots)  # Leer shows nothing; its window is not Flur's
+
+
+def test_a_damaged_plan_does_not_hide_the_house_window(client):
+    first = make(client, "Flur")
+    config_store.put_setting("APP_QUIET_HOURS", "17:00-19:00")
+    from contextlib import closing
+    with closing(store.connect()) as connection, connection:
+        connection.execute("UPDATE playlists SET body='{' WHERE name='other'")
+        connection.execute("UPDATE tvs SET name=name WHERE id=?", (first["id"],))
+    windows, held = store.display_gate_inputs(first["id"])
+    assert windows == ["17:00-19:00"] and held is None
+
+
+def test_a_hold_counts_only_while_it_lasts(client):
+    first = make(client, "Flur")
+    store.set_hold(first["id"], {"screen": "tomorrow"}, datetime.now(playlist.TZ) + timedelta(hours=1))
+    assert store.display_gate_inputs(first["id"])[1] == {"screen": "tomorrow"}
+    store.set_hold(first["id"], {"screen": "tomorrow"}, datetime.now(playlist.TZ) - timedelta(hours=1))
+    assert store.display_gate_inputs(first["id"])[1] is None

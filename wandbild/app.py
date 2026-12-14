@@ -1366,7 +1366,8 @@ def preview(hours: int = 12, at: datetime | None = None, display: int | None = N
         body, timeline = SAMPLE, None
         try:
             windows, held = store.display_gate_inputs(display)
-        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError):
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            log.warning("preview: the quiet hours could not be read, no gate shown: %s: %s", type(error).__name__, error)
             windows, held = [], None  # the gate is a note on the preview: a store that cannot say shows none
         try:
             stored = store.preview_playlist() if display is None else store.display_playlist(display)
