@@ -238,7 +238,9 @@ def artwork(data, params, day, art, block_id):
            f'left:{at_left + 0:.1f}px;top:{at_top + 0:.1f}px"></div>')  # + 0: never "-0.0"
     what = ", ".join(part for part in (f"<i>{e(card['title'])}</i>" if card.get("title") else "", e(card.get("year")),
                                        e(card.get("technique"))) if part)
-    label = (f"<p><b>{e(card['artist'])}</b></p>" if card.get("artist") else "") + (f"<p>{what}</p>" if what else "")
+    credit = card.get("credit") if isinstance(card.get("credit"), str) and card["credit"].strip() else ""  # #301: the stored line, as it is
+    label = ((f"<p><b>{e(card['artist'])}</b></p>" if card.get("artist") else "") + (f"<p>{what}</p>" if what else "")
+             + (f'<p class="cr">{e(credit.strip())}</p>' if credit else ""))
     return _section("wide picture", box + (f'<div class="museum">{label}</div>' if label else ""))
 
 

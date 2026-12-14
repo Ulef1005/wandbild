@@ -407,7 +407,8 @@ def _found(card_id: str, card: dict, picture: Path, sha256: str) -> dict:
             "focus": card["focus"], "trim": card["trim"], "title": card.get("title", ""),
             "w": card["w"], "h": card["h"], "artist": card.get("artist") or "",
             "year": card.get("year") or "", "technique": card.get("technique") or "",
-            **({"kind": card["kind"]} if card.get("kind") else {}), **({"framing": card["framing"]} if card.get("framing") else {})}  # only a framed card carries the key (#21)
+            **({"kind": card["kind"]} if card.get("kind") else {}), **({"credit": card["credit"]} if card.get("credit") else {}),
+            **({"framing": card["framing"]} if card.get("framing") else {})}  # only a framed card carries the key (#21)
 
 
 def exists(card_id: str, path: Path | None = None) -> bool:

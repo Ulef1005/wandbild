@@ -52,7 +52,8 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     ".tpl .hang .nopic{border:0;color:#555;font-size:40px;font-weight:600}"
     ".tpl .sign{background:#fbfaf6;border:1px solid #d8d4ca;box-shadow:0 2px 3px rgba(0,0,0,.10);font-size:22px;"
     "line-height:28px;padding:10px 16px;color:#222;max-width:calc(100% - 100px);max-height:112px;overflow:hidden}.tpl .sign p{margin:0}"
-    ".tpl .sign b{font-weight:800}</style>")
+    ".tpl .sign b{font-weight:800}.tpl .sign .cr{color:#555}.tpl .sign.has-cr{max-height:168px}"
+    ".tpl .art.has-cr .hang{max-height:calc(100% - 266px)}</style>")
 MAT = ("--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)")
 WALL_PAINT = {"white": "#FFFFFF", "warm-grey": "#E4E0DA"}  # the art-settings walls of design/components/components.css
 LABEL_KIND = {"poster": "posters", "artwork": "artworks", "drawing": "drawings", "photo": "photos"}  # a card's kind -> the label switch
@@ -229,23 +230,34 @@ class Composer:
             if framed:
                 return f'<div class="art"><div class="hang empty" style="{mat}"><div class="nopic">Kein Bild</div></div></div>'
             return '<div class="art"><div class="nopic">Kein Bild</div></div>'
-        framed_look = framing.art_style(found, framed) if found.get("framing") else None  # a card's own framing wins (#346)
+        label = framed and look["label"].get(LABEL_KIND.get(found.get("kind"), "artworks"), True)  # one switch per kind of picture
+        credit = bool(label and self._credit(found) and self._text(found, "artist"))  # the sign's last line (#301): room for five lines
+        room = framing.SIGN_ROOM_CREDIT if credit else framing.SIGN_ROOM
+        framed_look = framing.art_style(found, framed, room) if found.get("framing") else None  # a card's own framing wins (#346)
         style = f' style="{framed_look["img"]}"' if framed_look else ""
         image = f'<img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}"{style}>'
         wrap = f' style="{framed_look["art"]}"' if framed_look else ""
         if not framed:
             return f'<div class="art"{wrap}>{image}</div>'
         hang = f"{mat};{framed_look['hang']}" if framed_look else mat
-        label = look["label"].get(LABEL_KIND.get(found.get("kind"), "artworks"), True)  # one switch per kind of picture
-        return f'<div class="art"{wrap}><div class="hang" style="{hang}">{image}</div>{self._sign(found) if label else ""}</div>'
+        return f'<div class="art{" has-cr" if credit else ""}"{wrap}><div class="hang" style="{hang}">{image}</div>{self._sign(found) if label else ""}</div>'
 
     @staticmethod
-    def _sign(found: dict) -> str:
-        """The paper sign under a framed artwork: the artist in bold, then the title, year and technique. A poster has
-        no artist in its card and so no sign."""
-        def text(name: str) -> str:  # a card's free fields are unchecked: a number or a list must not break the page
-            value = found.get(name)
-            return str(value).strip() if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+    def _text(found: dict, name: str) -> str:  # a card's free fields are unchecked: a number or a list must not break the page
+        value = found.get(name)
+        return str(value).strip() if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+
+    @classmethod
+    def _credit(cls, found: dict) -> str:
+        """The stored credit line of a picture from an art source (#301), as it is: the last, grey line of the sign."""
+        return cls._text(found, "credit") if isinstance(found.get("credit"), str) else ""
+
+    @classmethod
+    def _sign(cls, found: dict) -> str:
+        """The paper sign under a framed artwork: the artist in bold, then the title, year and technique, then the
+        credit when the card has one. A poster has no artist in its card and so no sign."""
+        def text(name: str) -> str:
+            return cls._text(found, name)
         artist = text("artist")
         if not artist:
             return ""
@@ -255,7 +267,9 @@ class Composer:
         second = f"<i>{blocks.e(title)}</i>" if title else ""
         if rest:
             second += (", " if second else "") + blocks.e(rest)
-        return f'<div class="sign"><p><b>{blocks.e(artist)}</b></p>{f"<p>{second}</p>" if second else ""}</div>'
+        credit = cls._credit(found)
+        return (f'<div class="sign{" has-cr" if credit else ""}"><p><b>{blocks.e(artist)}</b></p>{f"<p>{second}</p>" if second else ""}'
+                f'{f"<p class=\"cr\">{blocks.e(credit)}</p>" if credit else ""}</div>')
 
     def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date, card: str | None = None,
                       slot: str | None = None, day_type: str | None = None, display_id: int | None = None) -> Path:

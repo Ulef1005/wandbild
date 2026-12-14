@@ -67,17 +67,21 @@ def _view(card: dict) -> list[str]:
     return [f"object-position:{x * 100:g}% {y * 100:g}%"] + parts
 
 
-def art_style(card: dict, hung: bool) -> dict[str, str]:
+SIGN_ROOM = 232      # below a hung picture: the frame and a sign of two lines
+SIGN_ROOM_CREDIT = 266  # with the credit line the sign can be five lines high in a narrow area (#301)
+
+
+def art_style(card: dict, hung: bool, room: int = SIGN_ROOM) -> dict[str, str]:
     """The big art area's look for a card that has `framing`: {"art", "img", "hang"} style text (`hang` is empty
     unless `hung`). The art area is a size container, so its box is worked out in CSS (cqw, cqh): fit puts the whole zoom window
     in the area, fill covers it. The mat is the picture's own border, or, on the white wall (`hung`, which keeps room for
-    the frame and the sign: 100 px beside, 232 px below) the hang's border. The picture is never changed."""
+    the frame and the sign: 100 px beside, `room` px below, 232 by default) the hang's border. The picture is never changed."""
     framing = card["framing"]
     mat = mat_px(framing)
     top, right, bottom, left = window(framing, card["focus"])
     ratio = card["w"] * (1 - left - right) / (card["h"] * (1 - top - bottom))
     across = f"100cqw - {100 + 2 * mat}px" if hung else f"100cqw - {2 * mat}px"
-    down = f"100cqh - {232 + 2 * mat}px" if hung else f"100cqh - {2 * mat}px"
+    down = f"100cqh - {room + 2 * mat}px" if hung else f"100cqh - {2 * mat}px"
     own = "" if hung else f"{2 * mat}px"
     if framing["mode"] == "fill":
         width, height, fit = f"calc({across} + {own or '0px'})", f"calc({down} + {own or '0px'})", "cover"

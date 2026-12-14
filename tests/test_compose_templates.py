@@ -115,8 +115,19 @@ def sign_of(tmp_path, **card):
     (folder / "cards.json").write_text(json.dumps(cards))
     vault.import_(folder)
     html = composer(tmp_path, folder=folder, remember=False).template_html(shape("3/4", "left", 1), ONE, "sun", DAY, "t")
-    found = re.search(r'<div class="sign">(.*?)</div>', html)
+    found = re.search(r'<div class="sign(?: has-cr)?">(.*?)</div>', html)
     return found.group(1) if found else None
+
+
+def sign_of_html(tmp_path, **card):
+    tmp_path = tmp_path / ("h" + str(len(list(tmp_path.iterdir()))))
+    tmp_path.mkdir()
+    folder = vault_with(tmp_path)
+    cards = json.loads((folder / "cards.json").read_text())
+    cards["cards"][0].update(card)
+    (folder / "cards.json").write_text(json.dumps(cards))
+    vault.import_(folder)
+    return composer(tmp_path, folder=folder, remember=False).template_html(shape("3/4", "left", 1), ONE, "sun", DAY, "t")
 
 
 def test_an_artwork_gets_a_paper_sign_and_a_poster_none(tmp_path):
@@ -124,6 +135,24 @@ def test_an_artwork_gets_a_paper_sign_and_a_poster_none(tmp_path):
                    technique="Öl auf Leinwand") == (
         "<p><b>Camille Pissarro</b></p><p><i>Wintermorgen in Paris</i>, 1897, Öl auf Leinwand</p>")
     assert sign_of(tmp_path, artist="", title="Invented") is None
+
+
+def test_the_stored_credit_is_the_last_line_of_the_sign_with_room_for_it(tmp_path):
+    line = "Camille Pissarro, Public domain, via Wikimedia Commons"
+    sign = sign_of(tmp_path, artist="Camille Pissarro", title="Wintermorgen in Paris", credit=line)
+    assert sign.endswith(f'<p class="cr">{line}</p>') and sign.startswith("<p><b>Camille Pissarro</b></p>")
+    with_credit = sign_of_html(tmp_path, artist="Camille Pissarro", credit=line)
+    assert '<div class="sign has-cr">' in with_credit and 'class="art has-cr"' in with_credit
+    assert ".tpl .sign.has-cr{max-height:168px}" in with_credit and ".tpl .art.has-cr .hang{max-height:calc(100% - 266px)}" in with_credit
+    without = sign_of_html(tmp_path, artist="Camille Pissarro")
+    assert "has-cr\"" not in re.search(r"<main.*</main>", without, re.S).group(0)  # no class on the page for a card with no credit
+
+
+def test_a_credit_with_no_artist_shows_no_sign_and_a_number_or_markup_in_it_is_safe(tmp_path):
+    assert sign_of(tmp_path, artist="", credit="x, Public domain") is None
+    assert "<script>" not in sign_of(tmp_path, artist="A", credit="<script>x</script>")
+    assert "<p class=\"cr\">" not in sign_of(tmp_path, artist="A", credit=["x"])
+    assert "<p class=\"cr\">" not in sign_of(tmp_path, artist="A", credit=5)  # a number is no credit, as on the wide block and the page
 
 
 def test_the_sign_escapes_what_the_card_says(tmp_path):
