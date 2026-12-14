@@ -589,5 +589,9 @@ def test_schema_8_database_gets_the_art_table_and_the_display_columns(isolated_d
         connection.execute("INSERT INTO art(id, rules, settings, updated_at) VALUES (1, '{}', '{}', '2026-12-14T10:00:00+01:00')")
         with pytest.raises(sqlite3.IntegrityError):  # one row only
             connection.execute("INSERT INTO art(id, rules, settings, updated_at) VALUES (2, '{}', '{}', 'x')")
-    assert store.health() == len(store.MIGRATIONS) == 9
+        with pytest.raises(sqlite3.IntegrityError):  # no empty rules
+            connection.execute("UPDATE art SET rules = NULL")
+    assert store.health() == len(store.MIGRATIONS)
+    store.migrate()  # a repeat changes nothing
+    assert store.health() == len(store.MIGRATIONS)
     assert {"art_rules", "art_settings", "refresh"} <= set(store.tvs()[0])
