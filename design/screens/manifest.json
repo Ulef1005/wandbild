@@ -623,6 +623,40 @@
       "built": false
     },
     {
+      "id": "AD68",
+      "folder": "81-admin-picture-shown",
+      "screen": "Admin app: Picture",
+      "state": "Show it now, one display in the house: sent, with the end of the hold",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD69",
+      "folder": "82-admin-picture-show-error",
+      "screen": "Admin app: Picture",
+      "state": "Show it now: the display is switched off in this slot",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
       "id": "AD23",
       "folder": "35-admin-slot-plan-shared",
       "screen": "Admin app: Slot plan",
