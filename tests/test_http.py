@@ -509,7 +509,7 @@ def test_each_connect_gets_only_the_time_left(monkeypatch):
 
     def connect(self, target):
         waits.append(self.gettimeout())
-        time.sleep(0.3)
+        time.sleep(0.15)
         raise ConnectionRefusedError("refused")
 
     monkeypatch.setattr(socket.socket, "connect", connect)
@@ -532,3 +532,47 @@ def test_outside_an_attempt_the_connect_is_the_plain_call(monkeypatch):
     seen = []
     monkeypatch.setattr(socket, "create_connection", lambda *args: seen.append(args) or "sock")
     assert http._connect(("x.test", 80), 3, None) == "sock" and seen == [(("x.test", 80), 3, None)]
+
+
+def test_lookups_that_never_answer_are_capped_and_a_spent_deadline_starts_none(monkeypatch):
+    import socket
+    import threading
+    release = threading.Event()
+    started = []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: started.append(1) or release.wait(30))
+    monkeypatch.setattr(http, "_lookups", threading.BoundedSemaphore(2))
+    try:
+        for _ in range(2):
+            _timed("http://hung.test/", match="name lookup")
+        took, _ = _timed("http://hung.test/", match="name lookup")  # both slots held: no third thread
+        assert len(started) == 2 and took < 0.5
+        with pytest.raises(http.Offline):
+            http._resolve("hung.test", 80, http.monotonic() - 1, "x")
+        assert len(started) == 2
+    finally:
+        release.set()
+
+
+def test_a_socket_that_cannot_be_made_for_one_address_tries_the_next(monkeypatch):
+    import socket
+    addresses = [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", 80, 0, 0)),
+                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 80))]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: addresses)
+    real = socket.socket
+    made = []
+
+    def maker(family, kind, proto):
+        made.append(family)
+        if family == socket.AF_INET6:
+            raise OSError("no ipv6")
+        return real(family, kind, proto)
+
+    monkeypatch.setattr(socket, "socket", maker)
+    monkeypatch.setattr(real, "connect", lambda self, target: None)
+    http._watch.state = {"deadline": http.monotonic() + 5, "label": "x"}
+    try:
+        sock = http._connect(("x.test", 80), 3)
+    finally:
+        http._watch.state = None
+    sock.close()
+    assert made == [socket.AF_INET6, socket.AF_INET]

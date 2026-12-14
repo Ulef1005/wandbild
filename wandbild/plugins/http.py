@@ -82,20 +82,34 @@ def _register(sock) -> None:
             _cut(sock)
 
 
+LOOKUPS = 8  # name lookups left running at once (see _resolve)
+_lookups = threading.BoundedSemaphore(LOOKUPS)
+
+
 def _resolve(host, port, deadline: float, label: str) -> list:
     """The addresses of `host`, or Offline when the lookup is not done by `deadline`. A lookup cannot be interrupted:
-    it runs in a daemon thread that is left to finish alone."""
+    it runs in a daemon thread that is left to finish alone, so at most LOOKUPS run at once: a resolver that never
+    answers makes later attempts end as Offline instead of piling up threads."""
+    if deadline - monotonic() <= 0 or not _lookups.acquire(blocking=False):
+        raise Offline(f"{label}: the name lookup did not answer in time")
     done = threading.Event()
     result: dict = {}
 
     def look():
         try:
             result["infos"] = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
-        except BaseException as error:  # handed to the waiting thread, never lost in this one
+        except Exception as error:  # handed to the waiting thread, never lost in this one
             result["error"] = error
+        except BaseException:
+            result["error"] = OSError("the name lookup was interrupted")
         finally:
+            _lookups.release()
             done.set()
-    threading.Thread(target=look, daemon=True).start()
+    try:
+        threading.Thread(target=look, daemon=True).start()
+    except RuntimeError:  # no thread to start
+        _lookups.release()
+        raise Offline(f"{label}: the name lookup could not start") from None
     if not done.wait(max(0.0, deadline - monotonic())):
         raise Offline(f"{label}: the name lookup did not answer in time")
     if "error" in result:
@@ -116,8 +130,9 @@ def _connect(address, timeout, source_address=None) -> socket.socket:
         left = deadline - monotonic()
         if left <= 0:
             raise Offline(f"{label}: no connection within the deadline")
-        sock = socket.socket(family, kind, proto)
+        sock = None
         try:
+            sock = socket.socket(family, kind, proto)
             sock.settimeout(left if not isinstance(timeout, (int, float)) else min(timeout, left))
             if source_address:
                 sock.bind(source_address)
@@ -125,9 +140,11 @@ def _connect(address, timeout, source_address=None) -> socket.socket:
             return sock
         except OSError as failed:  # the next address
             error = failed
-            sock.close()
+            if sock is not None:
+                sock.close()
         except BaseException:
-            sock.close()
+            if sock is not None:
+                sock.close()
             raise
     raise error or OSError(f"{label}: the name has no address")
 
@@ -229,8 +246,8 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
                 _cut(sock)
     watchdog = threading.Timer(max(0.0, deadline - monotonic()), expire)
     watchdog.daemon = True
-    _watch.state = state
     watchdog.start()
+    _watch.state = state  # after the start: a watchdog that cannot start leaves no state behind
     data = b""
     try:
         with OPENER.open(req, timeout=timeout) as response:
