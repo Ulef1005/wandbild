@@ -47,7 +47,8 @@ def put(client, card_id, body):
 def test_get_answers_the_whole_card_for_any_caller_and_404_for_none(client):
     found = client.get("/api/v1/pictures/a", headers=family_headers(client))
     assert found.status_code == 200
-    assert found.json()["picture"] | {"edited_at": None} == card("a", ["rain"]) | {"card_id": "a", "origin": "folder", "edited_at": None}
+    assert found.json()["picture"] | {"edited_at": None} == card("a", ["rain"]) | {
+        "card_id": "a", "origin": "folder", "edited_at": None, "shown": {"count": 0, "last": None}, "file_shared": False}
     assert client.get("/api/v1/pictures/nope", headers=ADMIN).status_code == 404
     assert client.get("/api/v1/pictures/a").status_code == 401
 
@@ -103,6 +104,16 @@ def test_a_file_another_live_card_names_is_kept(client, tmp_path):
     assert client.delete("/api/v1/pictures/s1", headers=ADMIN).json()["file_removed"] is False
     assert (tmp_path / "pictures" / "shared.jpg").exists()
     assert client.delete("/api/v1/pictures/s2", headers=ADMIN).json()["file_removed"] is False  # s2 is a folder card
+
+
+def test_get_says_whether_another_live_card_uses_the_file_and_how_often_it_was_shown(client, monkeypatch):
+    one = lambda card_id: client.get(f"/api/v1/pictures/{card_id}", headers=ADMIN).json()["picture"]
+    assert one("s1")["file_shared"] is True and one("s2")["file_shared"] is True and one("a")["file_shared"] is False
+    client.delete("/api/v1/pictures/s2", headers=ADMIN)  # a retired card no longer shares the file
+    assert one("s1")["file_shared"] is False
+    from wandbild import vault
+    monkeypatch.setattr(vault, "shown_counts", lambda: {"a": {"count": 12, "last": "2026-12-07"}})
+    assert one("a")["shown"] == {"count": 12, "last": "2026-12-07"} and one("b")["shown"] == {"count": 0, "last": None}
 
 
 def test_a_card_without_framing_is_still_a_whole_card_for_the_listing(client):
