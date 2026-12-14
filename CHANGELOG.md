@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Quiet hours in the admin app (#193): the house window in Settings, and on each display a choice between the house window and its own.
 - Plug-ins' HTTP helper (#110): the name lookup and every connect count against the attempt's deadline, so one hanging source ends at it with the "no connection" kind.
 - Preview picture (#15): `GET /api/v1/preview/picture?display=&date=&slot=` renders the screen one slot shows on a date, from live data, remembering no vault pick.
 - Preview by date (#15): `GET /api/v1/preview?date=YYYY-MM-DD` lists the slots that start on a day (from yesterday to 62 days ahead), and every preview entry now carries `why` (which day type chose the screen) and `gate` (the quiet hours it starts in).

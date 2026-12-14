@@ -20,7 +20,7 @@ SECRET_VALUE = "TEST-VALUE-not-a-secret"
 
 def test_the_page_keeps_no_value_and_calls_only_its_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a typed value is sent, never kept"
-    assert set(re.findall(r"api\(token, [`']/([a-z]+)", PAGE)) == {"secrets", "connections"}
+    assert set(re.findall(r"api\(token, [`']/([a-z]+)", PAGE)) == {"secrets", "connections", "quiet"}
     assert 'type="password"' in PAGE and 'autocomplete="new-password"' in PAGE
 
 
@@ -71,6 +71,7 @@ class Api:
         self.ha = {"url": "http://192.0.2.10:8123", "token": "set", "last_test": {"at": NOW, "ok": True, "version": "2026.12.1", "error": None}}
         self.ai = {"provider": "anthropic", "model": "claude-sonnet-5-5", "base_url": None, "key": "set",
                    "last_test": {"at": NOW, "ok": True, "model_listed": True, "error": None}}
+        self.quiet = {"quiet_hours": "22:00-06:00"}
         self.fail = {}
 
     def handle(self, route):
@@ -97,6 +98,10 @@ class Api:
             if request.method == "PUT":
                 self.ai.update(body, last_test=None)
             answer = self.ai
+        elif tail == "/quiet-hours":
+            if request.method == "PUT":
+                self.quiet = {"quiet_hours": body["quiet_hours"]}
+            answer = self.quiet
         elif tail == "/connections/ha/test":
             answer = {"at": NOW, "ok": False, "version": None, "error": "Offline"}
         elif tail == "/connections/ai/test":
@@ -114,7 +119,7 @@ def show(browser, server):
         api = Api()
         if setup:
             setup(api)
-        page.route(re.compile(r".*/api/v1/(secrets|connections).*"), api.handle)
+        page.route(re.compile(r".*/api/v1/(secrets|connections|quiet-hours).*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
         page.evaluate("""async (canEdit) => {
             document.body.innerHTML = '<div id="root"></div>';
@@ -245,3 +250,67 @@ def test_a_failed_load_offers_try_again(show):
     del api.fail["/secrets"]
     page.click("text=Try again")
     page.wait_for_selector("table.t")
+
+
+def test_the_house_window_shows_in_two_time_fields(show):
+    page, _ = show()
+    assert page.input_value("#qs") == "22:00" and page.input_value("#qe") == "06:00"
+    assert "A window can cross midnight" in page.inner_text(".ad-main") and page.locator("button.btn.pri").is_disabled()
+
+
+def test_saving_a_changed_window_sends_it_once_with_the_other_changes(show):
+    page, api = show()
+    page.fill("#qs", "21:30")
+    page.fill("#qe", "07:00")
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('button.btn.pri').disabled")
+    assert [(t, b) for m, t, b in api.seen if m == "PUT"] == [("/quiet-hours", {"quiet_hours": "21:30-07:00"})]
+    assert page.input_value("#qs") == "21:30"
+
+
+def test_both_fields_empty_remove_the_window(show):
+    page, api = show()
+    page.fill("#qs", "")
+    page.fill("#qe", "")
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('button.btn.pri').disabled")
+    assert [b for m, t, b in api.seen if m == "PUT"] == [{"quiet_hours": None}] and api.quiet == {"quiet_hours": None}
+
+
+def test_equal_times_are_named_and_not_sent_and_one_empty_field_cannot_be_saved(show):
+    page, api = show()
+    page.fill("#qe", "22:00")
+    assert page.inner_text("#qerr") == "From and To must differ." and page.get_attribute("#qs", "aria-invalid") == "true"
+    assert page.locator("button.btn.pri").is_disabled()
+    page.fill("#qe", "")
+    assert page.locator("#qerr").count() == 0 and page.locator("button.btn.pri").is_disabled()
+    assert not [s for s in api.seen if s[0] == "PUT"]
+
+
+def test_cancel_returns_the_window(show):
+    page, _ = show()
+    page.fill("#qs", "20:00")
+    page.click("text=Cancel >> nth=-1")
+    assert page.input_value("#qs") == "22:00"
+
+
+def test_family_sees_no_window_and_asks_for_none(show):
+    page, api = show(can_edit=False)
+    assert page.locator("#qs").count() == 0 and not [s for s in api.seen if "quiet" in s[1]]
+
+
+def test_an_admin_page_waits_for_the_window_and_a_window_it_cannot_show_is_not_wiped(show):
+    page, api = show(setup=lambda a: setattr(a, "quiet", {"quiet_hours": "9:00-17:00"}))
+    assert page.input_value("#qs") == "" and page.locator("button.btn.pri").is_disabled()  # nothing to save: not a change
+    assert not [s for s in api.seen if s[0] == "PUT"]
+
+
+def test_save_works_for_the_house_window_with_no_model_gate_on_other_fields(show):
+    page, api = show()
+    page.click("[aria-labelledby=lProvider] >> text=On the device")  # the model field is now empty
+    page.fill("#qs", "20:00")
+    assert page.locator("button.btn.pri").is_disabled()  # the AI change itself still needs a model
+    page.click("[aria-labelledby=lProvider] >> text=Anthropic")
+    page.click("text=Cancel >> nth=-1")
+    page.fill("#qs", "20:00")
+    assert not page.locator("button.btn.pri").is_disabled()
