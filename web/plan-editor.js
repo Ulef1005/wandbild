@@ -44,8 +44,9 @@ function useNarrow() {
     if (!window.matchMedia) return undefined;
     const query = window.matchMedia('(max-width: 999px)');
     const on = () => setNarrow(query.matches);
-    query.addEventListener('change', on); on();
-    return () => query.removeEventListener('change', on);
+    if (query.addEventListener) query.addEventListener('change', on); else query.addListener(on);
+    on();
+    return () => { if (query.removeEventListener) query.removeEventListener('change', on); else query.removeListener(on); };
   }, []);
   return narrow;
 }
@@ -67,6 +68,7 @@ function Target({ token, canEdit, display, plan, saved, week, weekReady, templat
     const key = `${sig}|${day ? day.date : ''}|${display.id}|${canEdit}`;
     if (last.current.key === key && last.current.state !== 'failed') return undefined;
     let live = true;
+    const stop = new AbortController();
     const put = next => { last.current = next; setMine(next); };
     if (!day) { put({ state: 'failed', noDay: true, key }); return undefined; }
     put({ state: 'loading', key });
@@ -76,14 +78,17 @@ function Target({ token, canEdit, display, plan, saved, week, weekReady, templat
         if (!live) return;
         const url0 = `/api/v1/displays/${display.id}/render?at=${day.date}T${start}:00`;
         const response = await fetch(url0, canEdit
-          ? { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }
-          : { headers: { Authorization: `Bearer ${token}` } });
+          ? { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(plan), signal: stop.signal }
+          : { headers: { Authorization: `Bearer ${token}` }, signal: stop.signal });
         if (!response.ok) { if (live) put({ state: 'failed', key }); return; }
         const url = URL.createObjectURL(await response.blob());
         if (live) put({ state: 'loaded', url, key }); else URL.revokeObjectURL(url);
       } catch (_) { if (live) put({ state: 'failed', key }); } finally { release(); }
     })();
-    return () => { live = false; };
+    return () => {  // a render that was cut off (the panel opened, the plan changed) is asked for again next time
+      live = false; stop.abort();
+      if (last.current.key === key && last.current.state === 'loading') last.current = { ...last.current, key: '' };
+    };
   }, [wanted, sig, day && day.date, tries, display.id, canEdit]);
   useEffect(() => () => { if (mine.url) URL.revokeObjectURL(mine.url); }, [mine.url]);
   const view = open ? (panelImage || { state: 'loading' }) : mine;
@@ -117,14 +122,14 @@ function Cell({ common, type, slot, start, onStart }) {
 }
 
 // What the TV does, the template and the information with its data column.
-function SlotPanel({ plan, at, templates, topics, kids, canEdit, onSave, onCancel, preview, display }) {
+function SlotPanel({ plan, at, templates, topics, kids, canEdit, onSave, onCancel, preview, display, daysIn }) {
   const [draft, setDraft] = useState(() => draftOf(plan, plan.playlist[at.type][at.slot] && targets(plan.playlist[at.type][at.slot]).find(t => t.key === at.key).id, templates));
   const shape = templates.find(t => t.id === draft.template);
   const choose = patch => setDraft(old => ({ ...old, ...patch }));
   const page = draft.mode === 'info' && !shape;  // a page of ours with no template: shown as it is until one is picked
   const built = draft.mode === 'info' && shape ? blocksOf(draft, shape, kids) : {};
   const candidate = !built.problem && !(draft.mode === 'info' && !shape) ? (() => { try { return withCell(plan, at.type, at.slot, at.key, draft, shape, kids); } catch (_) { return null; } })() : null;
-  useEffect(() => { preview(candidate); }, [JSON.stringify(candidate)]);
+  useEffect(() => { preview(candidate); }, [JSON.stringify(candidate), daysIn]);
   const columns = shape ? shape.columns : 0;
   return html`<section class="panel ed" aria-label="Edit a slot"><h2 class="first">${at.type}, ${at.slot}</h2>
     <div class="range" role="group" aria-label="What the TV does">${[['info', 'Info'], ['art', 'Art only'], ['off', 'TV off']].map(([mode, label]) =>
@@ -309,7 +314,7 @@ export function SlotPlan({ token, canEdit }) {
       <button class="btn" disabled=${!dirty} onClick=${() => { setPlan(saved); closePanel(); }}>Discard changes</button>
       ${note && html`<span class="muted" role="status">${note}</span>`}</div>`}`;
   const panel = openCell && html`<${SlotPanel} key=${at.type + at.slot + (at.key || '')} plan=${plan} at=${at} templates=${templates} topics=${topics} kids=${kids} canEdit=${canEdit}
-    display=${display} preview=${preview} onCancel=${closePanel} onSave=${next => { if (next) change(next); closePanel(); }} />`;
+    display=${display} preview=${preview} daysIn=${weekReady} onCancel=${closePanel} onSave=${next => { if (next) change(next); closePanel(); }} />`;
   const failure = image && image.state === 'failed' && html`<div class="note err" role="alert"><b>${image.noDay ? 'No preview.' : `No picture for ${at.slot} on a ${at.type}.`}</b> ${image.why || 'The server could not draw it.'}
     ${!image.noDay && html`<a class="btn sm" href="#/art/selection">Open Art selection</a>`}</div>`;
   const chosen = types.includes(dayType) ? dayType : first;

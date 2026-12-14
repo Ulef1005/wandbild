@@ -601,3 +601,13 @@ def test_at_desktop_width_the_table_shows_and_there_is_no_chooser(show):
     page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
     page.wait_for_selector("section.ed")
     assert "Changes show here and in the plan before you save." in page.inner_text("section[aria-label='Slot plan']")
+
+
+def test_a_cell_whose_editor_opened_and_closed_while_it_loaded_asks_again(show):
+    page, api = show()
+    page.wait_for_selector("table.sp td img")
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("section.ed")
+    page.click("text=Cancel")
+    page.wait_for_selector("table.sp td img")
+    assert page.locator("table.sp td .tv-off:text-is('Loading')").count() == 0
