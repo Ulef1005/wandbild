@@ -222,3 +222,20 @@ tr.gone td{color:var(--tw-text-muted)}
 .wb .pal button{display:flex;align-items:center;justify-content:space-between;min-height:var(--tw-hit);padding:0 var(--tw-s-2);border:1px solid var(--tw-divider-strong);background:var(--tw-surface);text-align:left;font-size:var(--tw-fs-small);font-weight:600}
 .wb .pal .c{background:var(--c);border-color:var(--c);color:var(--wb-on-child)}
 .wb .pal [aria-pressed=true]{font-weight:800;box-shadow:0 0 0 2px var(--tw-bg),0 0 0 4px var(--tw-accent)}
+
+/* picture framing (#21): the live preview, which stays in view while the controls move, the sliders and the mat colours */
+.frm-view{position:sticky;top:0;z-index:1;background:var(--tw-bg);padding-bottom:var(--tw-s-2)}
+.frm-scr{position:relative;overflow:hidden;background:var(--m)}
+.frm-scr>div{position:absolute;overflow:hidden}
+.frm-scr img{position:absolute;max-width:none}
+.sld{display:grid;grid-template-columns:1fr auto;align-items:baseline}
+.sld output{font-size:var(--tw-fs-small);font-weight:600;font-variant-numeric:tabular-nums}
+.sld input{grid-column:1/-1}
+.frm .two{gap:0 var(--tw-s-5)}
+.wb input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:var(--tw-hit);margin:0;background:linear-gradient(var(--tw-accent),var(--tw-accent)) 0 50%/calc(var(--at,0)*100%) 4px no-repeat,linear-gradient(var(--tw-divider-strong),var(--tw-divider-strong)) 0 50%/100% 4px no-repeat;cursor:pointer}
+.wb input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:28px;border:0;border-radius:0;background:var(--tw-accent)}
+.wb input[type=range]::-moz-range-thumb{width:20px;height:28px;border:0;border-radius:0;background:var(--tw-accent)}
+.wb input[type=color]{flex:none;width:var(--tw-hit);height:var(--tw-hit);padding:4px;border:2px solid var(--tw-divider-strong);border-radius:0;background:var(--tw-surface)}
+.pal.mats{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.wb .pal.mats .c{border-color:var(--tw-divider-strong);color:var(--wb-on-mount)}
+.wb .pal.mats .dk{color:var(--wb-on-child)}

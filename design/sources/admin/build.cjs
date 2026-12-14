@@ -36,7 +36,7 @@ const OF = {}; const put = (t, xs) => xs.forEach(x => { OF[x] = TOPIC[t]; });
 put('Seasons', ['Spring', 'Summer', 'Autumn', 'Winter']); put('Weather', ['Sun', 'Clouds', 'Rain', 'Snow', 'Storm', 'Fog']);
 put('Nature', ['Mountains', 'Sea', 'Waves', 'Flowers', 'Forest']); put('Doing', ['Skiing', 'Surfing', 'Hiking', 'Cycling']);
 put('Family', ['Birthday', 'Christmas', 'Easter', 'Halloween']); put('Places', ['City', 'Village', 'Bridge']);
-put('Style', ['Woodblock', 'Woodcut', 'Illustration', 'Photo', 'Abstract', 'Text', 'Map']); OF.Evening = OF.Morning = TOPIC.Seasons;
+put('Style', ['Woodblock', 'Woodcut', 'Illustration', 'Photo', 'Abstract', 'Text', 'Map']); OF.Evening = OF.Morning = TOPIC.Seasons; OF.Calm = 6; // Moods, as in the app
 const pill = (t, extra = '') => `<span class="tg tg-${OF[t] || 7}">${t}${extra}</span>`;
 
 const doc = (title, w, body) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title} · Wandbild</title><meta name="frame-size" content="${w}"><link rel="stylesheet" href="${R}tokens/tokens.css"><link rel="stylesheet" href="${R}tokens/wandbild-tokens.css"><link rel="stylesheet" href="${R}components/components.css"><link rel="stylesheet" href="${R}components/admin.css"></head><body class="wb">${body}</body></html>\n`;
@@ -154,24 +154,35 @@ ${FILTERS.map(([t, xs]) => `<div class="topic"><h3>${t}</h3><div class="chips">$
 <div class="tgs">${p.tags.map(t => pill(t)).join('')}</div><div><button class="btn sm">${ic('edit')}Edit</button></div></article>`; }).join('')}</div>
 <div class="foot"><button class="btn">Show more</button></div></section></div></main>`;
 
-// ---------- AD03 Picture (edit)
+// ---------- AD03 Picture (edit), with the framing of #21: the same numbers as wandbild/framing.py (`window`, `cover`), so the
+// preview is what the TV shows. The mat is a share of the screen's height.
+const FRAMING = { mode: 'Fill', zoom: 1.2, x: .45, y: .6, mat: .04 };
+const MATS = [['From the picture', '#E8E2D4'], ['White', '#FFFFFF'], ['Cream', '#F4EFE6'], ['Stone', '#CEC8BC'], ['Black', '#1C1B19', 1]];
+const framed = (E, { zoom, x, y, mat }, W = 1920, H = 1080) => { const m = Math.round(mat * H), w = W - 2 * m, h = H - 2 * m, s = 1 / zoom, in01 = (v, hi = 1) => Math.min(Math.max(v, 0), hi);
+  const l = in01(x - s / 2, 1 - s), t = in01(y - s / 2, 1 - s), k = Math.max(w / (E.w * s), h / (E.h * s)), fw = E.w * k, fh = E.h * k;
+  const left = -(l * fw + (s * fw - w) * in01((x - l) / s)), top = -(t * fh + (s * fh - h) * in01((y - t) / s)), pc = (v, of) => (v / of * 100).toFixed(2) + '%';
+  return `<div class="tv"><div class="frm-scr" style="--m:${E.colour}"><div style="left:${pc(m, W)};top:${pc(m, H)};width:${pc(w, W)};height:${pc(h, H)}"><img src="${R}${E.f}" alt="${E.title}, as the TV shows it" style="width:${pc(fw, w)};height:${pc(fh, h)};left:${pc(left, w)};top:${pc(top, h)}"></div></div></div>`; };
+const slide = (id, name, min, max, v, unit = ' %') => `<div class="sld"><label class="f" for="${id}">${name}</label><output for="${id}">${v}${unit}</output><input type="range" id="${id}" min="${min}" max="${max}" value="${v}" style="--at:${(v - min) / (max - min)}"></div>`;
+const framingPart = E => { const F = FRAMING;
+  return `<section class="frm" aria-label="Framing"><h2 class="first">Framing</h2><div class="frm-view">${framed(E, F)}</div>
+<p class="muted">Live preview in the shape of the display. The original file is never changed.</p>
+<label class="f">Picture</label><div class="range" role="group" aria-label="Picture">${[['Fit', 'whole picture'], ['Fill', 'crop to the screen']].map(([n, d]) => `<button aria-pressed="${n === F.mode}">${n}: ${d}</button>`).join('')}</div>
+${slide('fz', 'Zoom', 100, 150, Math.round(F.zoom * 100))}<div class="two">${slide('fx', 'Focal point, left to right', 0, 100, Math.round(F.x * 100))}${slide('fy', 'Focal point, top to bottom', 0, 100, Math.round(F.y * 100))}</div>${slide('fm', 'Mat width', 0, 10, Math.round(F.mat * 100))}
+<label class="f" for="fc">Mat colour</label><div class="pal mats" role="group" aria-label="Mat colour">${MATS.map(([n, c, dark], i) => `<button class="c${dark ? ' dk' : ''}" style="--c:${c}" aria-pressed="${!i}">${n}${i ? '' : ic('done')}</button>`).join('')}</div>
+<div class="row tight" style="margin-top:var(--tw-s-2)"><input type="color" value="${E.colour.toLowerCase()}" aria-label="Pick a mat colour"><input type="text" id="fc" value="${E.colour}"></div></section>`; };
 const picture = () => { const E = P('snow');
   return `${menu('Vault')}<main class="ad-main"><div class="ad-h"><h1>${E.title}</h1><button class="btn sm">Back to the vault</button></div>
-<div class="two"><div><div class="mount bigmount"><img src="${R}${E.f}" alt="${E.title}"></div>
-<h2>On the wall</h2><p class="muted">Shown 12 times · last Mon 7., Early, Hallway · next Thu 10., Early, by the rule Winter</p>
-<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Pin it</button><button class="btn sm">Show it now</button></div>
-<h2>About the file</h2><dl class="meta"><dt>Size</dt><dd>Landscape, ${E.w} × ${E.h}</dd><dt>Mat</dt><dd><span class="sw" style="background:${E.colour}"></span>${E.colour}</dd><dt>Card</dt><dd>Written by the AI, not checked yet</dd><dt>Added</dt><dd>8.12., Art import</dd></dl></div>
+<div class="two" style="align-items:start"><div>${framingPart(E)}
+<h2>On the wall</h2><p class="muted">Shown on 12 days · last Mon 7.</p>
+<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Show it now</button></div>
+<h2>About the file</h2><dl class="meta"><dt>Size</dt><dd>Landscape, ${E.w} × ${E.h}</dd><dt>Card</dt><dd>Written by the AI, not checked yet</dd><dt>Added</dt><dd>8.12., Art import</dd></dl></div>
 <section class="panel"><h2 class="first">Card</h2>
 <p class="chk-note"><b>Flagged for review:</b> the museum dates the print 1833; the card said 1832.</p>
 <label class="f">Kind</label><div class="range" role="group" aria-label="Kind">${KINDS.map(([x]) => `<button aria-pressed="${x === E.kind}">${x}</button>`).join('')}</div>
 <label class="f" for="ti">Title</label><input type="text" id="ti" value="${E.title}">
 <label class="f" for="ar">Artist</label><input type="text" id="ar" value="${E.artist}">
 <label class="f" for="yr">Year and technique</label><input type="text" id="yr" value="${E.year}">
-<label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox"> Show the museum card</label>
-<label class="f">Tags</label><div class="chips">${E.tags.map(t => pill(t, `<button class="icbtn" aria-label="Remove ${t}">${ic('remove')}</button>`)).join('')}<button class="chip add">${ic('add')} Add a tag</button></div>
-<label class="f">Mood</label><div class="range wrap" role="group" aria-label="Mood">${['Calm', 'Cheerful', 'Cosy', 'Dramatic'].map(x => `<button aria-pressed="${x === 'Calm'}">${x}</button>`).join('')}</div>
-<label class="f">Warmth</label><div class="range" role="group" aria-label="Warmth">${['Warm', 'Neutral', 'Cold'].map(x => `<button aria-pressed="${x === 'Cold'}">${x}</button>`).join('')}</div>
-<label class="f" for="tx">Text on the picture</label><input type="text" id="tx" value="">
+<label class="f">Tags</label><div class="chips">${[...E.tags, 'Calm'].map(t => pill(t, `<button class="icbtn" aria-label="Remove ${t}">${ic('remove')}</button>`)).join('')}<button class="chip add">${ic('add')} Add a tag</button></div>
 <label class="f">Family friendly</label><div class="range" role="group" aria-label="Family friendly"><button aria-pressed="true">Yes</button><button aria-pressed="false">Check first</button><button aria-pressed="false">No</button></div>
 <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox"> Screenshot or order template (never shown)</label>
 <div class="foot"><button class="btn pri">Save</button><button class="btn">Cancel</button><button class="btn del">Delete from the vault</button></div></section></div></main>`; };
@@ -488,7 +499,7 @@ if (require.main === module) (async () => {
     p.on('requestfailed', r => { log.push('missing ' + r.url()); process.exitCode = 1; });
     await p.goto(require('url').pathToFileURL(f).href); await p.evaluate(() => Promise.all([400, 600, 800].map(x => document.fonts.load(`${x} 16px 'Hanken Grotesk'`))));
     const bad = await p.evaluate(() => { const o = []; if (document.documentElement.scrollWidth > innerWidth) o.push('sideways');
-      for (const e of document.querySelectorAll('button,select,input[type=text]')) { const q = e.getBoundingClientRect(); if (q.width && q.height < 43.5) o.push('target ' + (e.textContent || e.value || e.tagName).trim().slice(0, 20)); }
+      for (const e of document.querySelectorAll('button,select,input[type=text],input[type=range],input[type=color]')) { const q = e.getBoundingClientRect(); if (q.width && q.height < 43.5) o.push('target ' + (e.textContent || e.value || e.tagName).trim().slice(0, 20)); }
       if ([...document.querySelectorAll('.btn.pri')].filter(e => e.offsetParent).length > 1) o.push('two filled buttons');
       const rgb = c => (c.match(/[\d.]+/g) || []).map(Number), lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
       const bgOf = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || (c.length === 4 && c[3] > .5)) return c.slice(0, 3); } return [255, 255, 255]; };
