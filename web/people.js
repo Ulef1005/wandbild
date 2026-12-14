@@ -3,10 +3,12 @@ import { api } from './api.js';
 
 // People (AD15 to AD17): who the household is. An Admin edits; Family reads. The server enforces both.
 const COLOURS = [['', 'None'], ['#7A3B57', 'Plum'], ['#1F5C70', 'Teal']];
-const KINDS = [['child', 'Child'], ['adult', 'Adult'], ['guest', 'Guest']];
+const KINDS = [['child', 'Kid'], ['adult', 'Adult'], ['guest', 'Guest']];
 const SIGNIN = [['none', 'No sign-in'], ['family', 'Family'], ['admin', 'Admin']];
 const KIND = Object.fromEntries(KINDS);
 const SIGN = Object.fromEntries(SIGNIN);
+const ROLES = [['Kid', 'Usually no sign-in. The timetable, birthday and drawings show on the TV.'],
+  ['Family', 'Sees every screen except API access. Can use Try now on a display.'], ['Admin', 'Sees every screen. Can add, change or remove anything.']];
 const BLANK = { name: '', kind: 'adult', colour: '', birthday: '', role: 'none' };
 
 const form = person => ({ name: person.name, kind: person.kind, colour: person.colour || '', birthday: person.birthday || '', role: person.role });
@@ -22,6 +24,7 @@ export function People({ token, canEdit, selfId = null }) {
   const [error, setError] = useState('');
   const [picked, setPicked] = useState(null);  // a person's id, 'new' or null (the first one)
   const [fresh, setFresh] = useState(null);    // the token of a sign-in just made: shown once, never stored
+  const [saved, setSaved] = useState('');        // the name of a person just saved with no new token
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
@@ -40,7 +43,7 @@ export function People({ token, canEdit, selfId = null }) {
   const current = picked === 'new' ? null : (people || []).find(item => item.id === picked) || (people && people[0]) || null;
   const adding = picked === 'new';
 
-  const choose = id => { setPicked(id); setFresh(null); setError(''); };
+  const choose = id => { setPicked(id); setFresh(null); setSaved(''); setError(''); };
 
   async function save(values) {
     if (busy || !values.name.trim()) return;
@@ -49,16 +52,18 @@ export function People({ token, canEdit, selfId = null }) {
     try {
       const made = adding ? await api(token, '/people', { method: 'POST', body })
                           : await api(token, `/people/${current.id}`, { method: 'PUT', body });
-      if (made.token) { setFresh({ name: made.name, token: made.token }); setCopied(false); }  // a save that mints none keeps the note
+      if (made.token) { setFresh({ name: made.name, token: made.token }); setSaved(''); setCopied(false); }  // a save that mints none keeps the note
+      else if (!fresh) setSaved(made.name);
       setError('');
       if (await load()) setPicked(made.id);  // the person is in the list before it is picked
+      window.scrollTo(0, 0);  // the note stands at the top of the page (frame 77)
     } catch (failure) { setError(say(failure)); }
     setBusy(false);
   }
   async function remove() {
     if (busy) return;
     setBusy(true);
-    try { await api(token, `/people/${current.id}`, { method: 'DELETE' }); setError(''); setFresh(null); setPicked(null); await load(); }
+    try { await api(token, `/people/${current.id}`, { method: 'DELETE' }); setError(''); setFresh(null); setSaved(''); setPicked(null); await load(); }
     catch (failure) { setError(say(failure)); }
     setBusy(false);
   }
@@ -71,22 +76,24 @@ export function People({ token, canEdit, selfId = null }) {
   if (people === null) return html`<div class="wb"><div class="ad-main">${head}${problem}${!error && html`<p class="muted">Loading</p>`}</div></div>`;
   if (people.length === 0 && !adding) {
     return html`<div class="wb"><div class="ad-main">${head}${problem}<div class="panel empty"><h2 class="first">No people yet</h2>
-      <p>Timetables, birthdays and drawings need people. Children usually need no sign-in.${canEdit && ' You are signed in as the first Admin.'}</p>
+      <p>Timetables, birthdays and drawings need people. Children usually need no sign-in.${canEdit && ' You are signed in as the first Admin. That is not a person: add yourself too if your birthday should be on the TV.'}</p>
       ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" onClick=${() => choose('new')}>Add a person</button></div>`}</div></div></div>`;
   }
-  const roles = html`<div><h2>Roles</h2><table class="t"><thead><tr><td></td><td style="width:80px"><b>Family</b></td><td style="width:80px"><b>Admin</b></td></tr></thead><tbody>
-    <tr><td>See every screen except API access</td><td>${yes()}</td><td>${yes()}</td></tr>
-    <tr><td>Try now on a display</td><td>${yes()}</td><td>${yes()}</td></tr>
-    <tr><td>Add, change or remove anything</td><td>No</td><td>${yes()}</td></tr></tbody></table>
+  const roles = html`<div><h2>Roles</h2><p class="muted">This only explains the roles. Nothing here changes a person.</p><table class="t" style="margin-top:var(--tw-s-2)"><tbody>
+    ${ROLES.map(([name, text]) => html`<tr key=${name}><td style="width:84px"><b>${name}</b></td><td>${text}</td></tr>`)}</tbody></table>
     <p class="muted" style="margin-top:var(--tw-s-2)">At least one Admin always stays.</p></div>`;
+  const noPerson = canEdit && selfId === null && !people.some(item => item.kind === 'adult');  // the sign-in is not a person
   const shown = adding ? { name: 'New person' } : current;
   return html`<div class="wb"><div class="ad-main">${head}${problem}
-    <div class="disp"><aside>${people.map(item => html`<button class="dl" key=${item.id} aria-current=${!adding && current && current.id === item.id ? 'true' : null}
-        disabled=${busy} onClick=${() => choose(item.id)}><b>${item.name}</b><span class="muted">${sub(item)}</span></button>`)}</aside>
-      <section><h2 class="first">${shown.name}</h2>
-        ${fresh && html`<div class="note once" role="status"><h3>${fresh.name}'s token, shown once</h3>
+    ${fresh && html`<div class="note once" role="status"><h3>${fresh.name}'s token, shown once</h3>
           <div class="tok"><code>${fresh.token}</code><button class="btn sm" onClick=${copy}>${copied ? 'Copied' : 'Copy'}</button></div>
           <p class="muted">Paste it once on ${fresh.name}'s phone or laptop. Wandbild can't show it again. No sign-in revokes it.</p></div>`}
+    ${saved && !fresh && html`<p class="done" role="status" style="margin-bottom:var(--tw-s-3)"><span class="done"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>${saved} is saved.</b></p>`}
+    <div class="disp"><aside>${people.map(item => html`<button class="dl" key=${item.id} aria-current=${!adding && current && current.id === item.id ? 'true' : null}
+        disabled=${busy} onClick=${() => choose(item.id)}><b>${item.name}</b><span class="muted">${sub(item)}</span></button>`)}
+      ${canEdit && html`<button class="dl addp" disabled=${busy} aria-current=${adding ? 'true' : null} onClick=${() => choose('new')}><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 5v14M5 12h14"/></svg><b>Add a person</b></button>`}
+      ${noPerson && html`<p class="muted">You are signed in as an Admin. That is not a person: add yourself too if your birthday should be on the TV.</p>`}</aside>
+      <section><h2 class="first">${shown.name}</h2>
         ${canEdit ? html`<${Editor} key=${adding ? 'new' : current.id + JSON.stringify(current)} current=${adding ? null : current} busy=${busy} onSave=${save} onRemove=${remove} onCancel=${() => choose(null)} roles=${roles} isSelf=${!!current && selfId !== null && current.id === selfId} />` :
         html`<dl class="meta ro"><dt>Kind</dt><dd>${KIND[current.kind]}</dd>
             <dt>Colour on the TV</dt><dd>${current.colour && html`<span class="sw" style=${'background:' + current.colour}></span>`}${current.colour ? colourName(current.colour) : 'None'}</dd>
@@ -95,7 +102,6 @@ export function People({ token, canEdit, selfId = null }) {
       </section></div></div></div>`;
 }
 
-const yes = () => html`<span class="done"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Yes</span>`;
 const choice = (text, options, value, pick, locked = false) => html`<label class="f" id=${'l' + text}>${text}</label><div class="range" role="group" aria-labelledby=${'l' + text}>
   ${options.map(([key, name]) => html`<button type="button" aria-pressed=${value === key} disabled=${locked} onClick=${() => pick(key)}>${name}</button>`)}</div>`;
 
