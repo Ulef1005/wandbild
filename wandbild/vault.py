@@ -46,6 +46,26 @@ def _number(value, low: float, high: float, name: str, below: bool = False) -> N
         raise ValueError(f"{name} {value} is out of range")
 
 
+FRAMING_KEYS = ("mode", "zoom", "mat", "mat_colour")
+FRAMING_MODES = ("fit", "fill")
+
+
+def _check_framing(framing) -> None:
+    """`framing` is optional: {mode: fit|fill, zoom 1.0-1.5, mat 0-0.10 of the screen height, mat_colour #rrggbb}.
+    All four keys, no others; a card without it renders by `trim` as before (#21)."""
+    if framing is None:
+        return
+    if not isinstance(framing, dict) or set(framing) != set(FRAMING_KEYS):
+        raise ValueError(f"framing is an object with {', '.join(FRAMING_KEYS)}")
+    if framing["mode"] not in FRAMING_MODES:
+        raise ValueError(f"framing mode is one of {', '.join(FRAMING_MODES)}")
+    _number(framing["zoom"], 1.0, 1.5, "framing zoom")
+    _number(framing["mat"], 0, 0.10, "framing mat")
+    colour = framing["mat_colour"]
+    if not isinstance(colour, str) or len(colour) != 7 or colour[0] != "#" or set(colour[1:].lower()) - set("0123456789abcdef"):
+        raise ValueError("framing mat_colour is a colour like #f4efe6")
+
+
 def check_card(card, known: set[str]) -> None:
     """Raises ValueError naming what is wrong. Fields not named here pass unchecked."""
     if not isinstance(card, dict):
@@ -77,6 +97,13 @@ def check_card(card, known: set[str]) -> None:
         raise ValueError("trim is not four numbers")
     for value in trim:
         _number(value, 0, 0.4, "trim", below=True)
+    _check_framing(card.get("framing"))
+    for field, longest in (("utility", None), ("source", 200)):
+        if field in card and card[field] is not None:
+            if field == "utility" and not isinstance(card[field], bool):
+                raise ValueError("utility is not true or false")
+            if field == "source" and (not isinstance(card[field], str) or len(card[field]) > longest):
+                raise ValueError(f"source is not text of at most {longest} characters")
     file = card.get("file")
     if not isinstance(file, str) or not file or "/" in file or "\\" in file or file.startswith("."):
         raise ValueError(f"file {file!r} is not a file name in pictures/")

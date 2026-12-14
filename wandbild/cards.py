@@ -70,6 +70,119 @@ def counts(path: Path | None = None) -> list[dict]:
              "few": count < FEW} for name, topic in tags]
 
 
+FIELDS = {"title": 200, "artist": 120, "year": 20, "technique": 120}  # text fields of the card and their longest length
+PUT = ("title", "artist", "year", "technique", "kind", "family", "words", "also", "utility", "source", "focus", "framing")
+
+
+def _full(card_id: str, row: dict) -> dict:
+    """One card as the picture screen reads it: the whole stored card, its id, who owns it and when it was edited."""
+    return {**row["card"], "card_id": card_id, "origin": row["origin"], "edited_at": row["edited_at"]}
+
+
+def get(card_id: str, path: Path | None = None) -> dict:
+    """The card `card_id` whole. 404 when it is not in the vault or is retired."""
+    row = store.vault_cards(path).get(str(card_id))
+    if row is None or row["retired_at"]:
+        raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}", 404)
+    return _full(str(card_id), row)
+
+
+def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: datetime | None = None) -> dict:
+    """Sets the fields named in `fields` on one card (the others stay), in the caller's transaction, stamps `edited_at`
+    and returns the card whole. `fields` holds some of: title, artist, year, technique (text), kind (null clears),
+    family (ok, ask, no), words and also (tag names of the word list; words not empty), utility (true or false),
+    source (text), focus ([x, y] in 0 to 1) and framing (`vault.check_card` names its shape; null removes it).
+    Nothing is written when any value is refused; 404 for a card that is not there or is retired."""
+    if not isinstance(fields, dict) or not fields:
+        raise CardsError("send at least one field")
+    if set(fields) - set(PUT):
+        raise CardsError(f"unknown field: {', '.join(sorted(repr(name) for name in set(fields) - set(PUT)))}")
+    for name, longest in FIELDS.items():
+        value = fields.get(name)
+        if name in fields and (not isinstance(value, str) or len(value) > longest or not value.isprintable()):
+            raise CardsError(f"{name} is printable text of at most {longest} characters")
+    if "family" in fields and fields["family"] not in FAMILY:
+        raise CardsError(f"family is one of {', '.join(FAMILY)}")
+    if "kind" in fields and fields["kind"] is not None and fields["kind"] not in vault.KINDS:
+        raise CardsError(f"kind is one of {', '.join(vault.KINDS)}, or null to clear it")
+    if now is not None and now.tzinfo is None:
+        raise CardsError("now must carry its offset")
+    stamp = (now or datetime.now().astimezone()).isoformat()
+    own = not connection.in_transaction
+    try:
+        if own:
+            connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT card, retired_at, origin, edited_at FROM vault_cards WHERE card_id = ?", (str(card_id),)).fetchone()
+        if row is None or row[1]:
+            raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}", 404)
+        before = store._card(row[0])
+        if "kind" in fields and before.get("kind") not in (None, "", *vault.KINDS):
+            before = {**before, "kind": None}
+        if not vault._whole(before):
+            raise CardsError(f"card {card_id} cannot be edited: its stored card is damaged")
+        edited = {**before, **{key: value for key, value in fields.items() if key not in ("kind", "framing")}}
+        for key in ("kind", "framing"):
+            if key in fields:
+                edited[key] = fields[key]
+            if key in fields and fields[key] is None:
+                edited.pop(key, None)  # null is no key
+        known = _known(connection)
+        try:
+            vault.check_card(edited, set(edited["words"]) | set(edited["also"]))
+        except (ValueError, TypeError, KeyError) as error:
+            raise CardsError(f"card {card_id}: {error}") from error
+        edited["also"] = [tag for tag in edited["also"] if tag not in edited["words"]]
+        stale = sorted((set(edited["words"]) | set(edited["also"])) - known)
+        if ("words" in fields or "also" in fields) and stale:
+            raise CardsError(f"not in the word list: {', '.join(stale[:10])}{' and more' if len(stale) > 10 else ''}")
+        if edited != store._card(row[0]):
+            changed = connection.execute("UPDATE vault_cards SET card = ?, edited_at = ? WHERE card_id = ? AND card = ? AND retired_at IS NULL",
+                                         (json.dumps(edited), stamp, str(card_id), row[0])).rowcount
+            if not changed:
+                raise CardsError(f"card {card_id} changed meanwhile, try again", 409)
+            return _full(str(card_id), {"card": edited, "origin": row[2], "edited_at": stamp})
+        return _full(str(card_id), {"card": edited, "origin": row[2], "edited_at": row[3]})
+    except sqlite3.OperationalError as error:
+        if own and connection.in_transaction:
+            connection.rollback()
+        if "locked" in str(error) or "busy" in str(error):
+            raise CardsError("the vault is busy, try again", 409) from error
+        raise
+    except CardsError:
+        if own and connection.in_transaction:
+            connection.rollback()
+        raise
+
+
+def retire(card_id: str, connection: sqlite3.Connection, now: datetime | None = None) -> dict:
+    """Retires one card (it stays in the store, a retirement is never undone) in the caller's transaction and returns
+    `{card_id, origin, file}`. `file` is the picture file to remove, set only for a card the app owns (origin `app`)
+    when no other live card names the same file; the caller removes it after the commit. 404 for a card not there."""
+    stamp = (now or datetime.now().astimezone()).isoformat()
+    own = not connection.in_transaction
+    try:
+        if own:
+            connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT card, retired_at, origin FROM vault_cards WHERE card_id = ?", (str(card_id),)).fetchone()
+        if row is None or row[1]:
+            raise CardsError(f"card {card_id} is {'retired' if row else 'not in the vault'}", 404)
+        connection.execute("UPDATE vault_cards SET retired_at = ?, edited_at = ? WHERE card_id = ? AND retired_at IS NULL", (stamp, stamp, str(card_id)))
+        file = store._card(row[0]).get("file")
+        shared = [other for other, body in connection.execute("SELECT card_id, card FROM vault_cards WHERE retired_at IS NULL")
+                  if store._card(body).get("file") == file]
+        return {"card_id": str(card_id), "origin": row[2], "file": file if row[2] == "app" and isinstance(file, str) and not shared else None}
+    except sqlite3.OperationalError as error:
+        if own and connection.in_transaction:
+            connection.rollback()
+        if "locked" in str(error) or "busy" in str(error):
+            raise CardsError("the vault is busy, try again", 409) from error
+        raise
+    except CardsError:
+        if own and connection.in_transaction:
+            connection.rollback()
+        raise
+
+
 def _known(connection: sqlite3.Connection) -> set[str]:
     return {row[0] for row in connection.execute("SELECT name FROM tags")}
 
