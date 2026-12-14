@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Slot plan: every cell with a template shows a preview of the next day of its day type (loaded when the cell comes near the viewport, three at a time), says "Not saved" while it differs from the saved plan, and has "Try again" when its preview fails; Art only and TV off ask for nothing. On a phone the table gives way to a day type chooser and one card per slot with the form under its card (#396, #397).
 - Art selection: the question before a display goes back to the shared rules names only what it deletes ("1 own rule", "1 own exception"), and with nothing to delete the display switches at once (#392).
 - Art settings page (#298, slice 4 of #23, frame 64): the wall, the frame colour, the shadow box, the Art 100 % choice and the museum label per kind for the house or one display, with a preview that follows the choices; Wood, Carved and wall textures are drawn and wait for their packs.
 - Wikimedia Commons as a source of pictures (#299, slice 1 of #85): a plug-in with the new manifest role `art` (searched, never fetched) that lists public-domain and CC0 pictures with licence, author and credit, and refuses a missing or unknown licence or a missing author.

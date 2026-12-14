@@ -154,7 +154,7 @@ def browser():
 
 
 class Api:
-    def __init__(self, shared=False, render=200, setup=None, bare=False):
+    def __init__(self, shared=False, render=200, setup=None, bare=False, every_type=False, fail_at=(), only_free=False):
         self.plans = {"Hallway plan": plan(), "Family plan": plan()}
         self.displays = [{"id": 1, "name": "Hallway", "plan": "Family plan" if shared else "Hallway plan"},
                          {"id": 2, "name": "Living room", "plan": "Family plan"}]
@@ -164,6 +164,7 @@ class Api:
         if bare == "all":
             self.displays[0]['plan'] = None
         self.seen, self.render, self.fail_put, self.role, self.family_gets = [], render, None, "admin", 0
+        self.every_type, self.fail_at, self.only_free = every_type, list(fail_at), only_free  # fail_at: a render that asks for one of these `at` values fails once
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -191,7 +192,10 @@ class Api:
         if tail == "/people":
             return self.reply(route, {"people": [{"id": 1, "name": "Mia", "kind": "child"}, {"id": 2, "name": "Jonas", "kind": "child"}]})
         if tail.startswith("/daytypes"):
-            return self.reply(route, {"days": [{"date": "2026-12-14", "house": "School day"}, {"date": "2026-12-15", "house": "School day"}, {"date": "2026-12-18", "house": "School day"},
+            more = [{"date": "2026-12-21", "house": "School holidays"}, {"date": "2026-12-22", "house": "Public holiday"}] if self.every_type else []
+            if self.only_free:
+                return self.reply(route, {"days": [{"date": "2026-12-19", "house": "Free day"}, {"date": "2026-12-20", "house": "Free day"}]})
+            return self.reply(route, {"days": more + [{"date": "2026-12-14", "house": "School day"}, {"date": "2026-12-15", "house": "School day"}, {"date": "2026-12-18", "house": "School day"},
                                                {"date": "2026-12-19", "house": "Free day"}, {"date": "2026-12-20", "house": "Free day"}]})
         match = re.match(r"/plans/([^?]+)", tail)
         if match:
@@ -211,6 +215,10 @@ class Api:
                 self.family_gets += 1
             if request.method == "POST" and self.role == "family":
                 return self.reply(route, {"detail": "This role may not do that"}, 403)
+            wanted = re.search(r"at=([^&]+)", tail)
+            if wanted and wanted.group(1) in self.fail_at:
+                self.fail_at.remove(wanted.group(1))
+                return self.reply(route, {"detail": "The screen could not be rendered"}, 503)
             if self.render != 200:
                 return self.reply(route, {"detail": "The rule Weihnachten needs Family friendly pictures; 0 are left."}, self.render)
             return route.fulfill(status=200, content_type="image/jpeg", body=PNG)
@@ -221,8 +229,8 @@ class Api:
 def show(browser, server):
     pages = []
 
-    def make(can_edit=True, **options):
-        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+    def make(can_edit=True, width=1440, height=1000, **options):
+        page = browser.new_page(viewport={"width": width, "height": height})
         pages.append(page)
         api = Api(**options)
         page.route(re.compile(r".*/api/v1/.*"), api.handle)
@@ -233,7 +241,7 @@ def show(browser, server):
             const {SlotPlan} = await import('/plan-editor.js');
             render(html`<${SlotPlan} token="tok" canEdit=${canEdit} />`, document.getElementById('root'));
         }""", can_edit)
-        page.wait_for_selector("#disp" if options.get("bare") == "all" else "table.sp")
+        page.wait_for_selector("#disp" if options.get("bare") == "all" else "table.sp, #dt")
         return page, api
     yield make
     for page in pages:
@@ -383,10 +391,10 @@ def test_an_evening_cell_previews_the_day_that_its_key_names(show):
     posts = []
     for _ in range(50):
         posts = [tail for method, tail, _ in api.seen if method == "POST" and "/render" in tail]
-        if posts:
+        if any(tail.endswith("at=2026-12-18T18:00:00") for tail in posts):
             break
         page.wait_for_timeout(100)
-    assert posts and posts[-1].endswith("at=2026-12-18T18:00:00")  # the Friday before a Saturday
+    assert any(tail.endswith("at=2026-12-18T18:00:00") for tail in posts)  # the Friday before a Saturday
 
 
 def steps(done):
@@ -480,3 +488,116 @@ def test_a_page_slot_and_art_only_have_no_picture_tag_list(show):
     page.locator("table.sp tbody tr").nth(3).locator("text=Edit").first.click()
     page.click("section.ed button:text-is('Art only')")
     assert page.locator("#pt").count() == 0
+
+
+def renders(api):
+    return [tail for method, tail, _ in api.seen if "/render" in tail]
+
+
+def test_cells_show_the_preview_of_the_next_day_of_their_type_and_art_only_and_tv_off_ask_for_none(show):
+    page, api = show()
+    page.wait_for_selector("table.sp td img")
+    page.wait_for_function("document.querySelectorAll('table.sp td img').length >= 2")
+    body = page.inner_text("table.sp")
+    assert "The TV shows its own art" in body and "Off" in body and "Each preview shows the next day of its type." in page.inner_text("section[aria-label='Slot plan']")
+    assert page.locator("table.sp td .art-mode").count() == 7 and page.locator("table.sp td .tv-off:text-is('Off')").count() == 2
+    asked = sorted(renders(api))
+    # School morning on Monday 14., Evening before a School day on Monday 14.; a Free day followed by a School day does not come up
+    assert asked == ["/displays/1/render?at=2026-12-14T06:00:00", "/displays/1/render?at=2026-12-14T18:00:00"]
+    assert "No Free day followed by a School day in the next 14 days." in body
+    assert page.locator("table.sp td:nth-child(2) img").count() == 2
+
+
+def test_a_day_type_that_does_not_come_up_says_so_in_its_cell_and_asks_for_nothing(show):
+    page, api = show(only_free=True)
+    page.wait_for_selector("text=No School day in the next 14 days.")
+    assert page.locator("table.sp td .tv-off:text-is('No preview')").count() >= 1 and renders(api) == []
+
+
+def test_a_failed_preview_has_try_again_in_its_cell_and_the_others_are_unaffected(show):
+    page, api = show(fail_at=["2026-12-14T18:00:00"])
+    page.wait_for_selector("table.sp td button:text-is('Try again')")
+    assert page.locator("table.sp td button:text-is('Try again')").count() == 1 and page.locator("table.sp td .tv-off:text-is('No preview')").count() == 2  # the second is the day type that does not come up
+    assert page.locator("table.sp td img").count() == 1
+    page.click("table.sp td button:text-is('Try again')")
+    page.wait_for_function("document.querySelectorAll('table.sp td img').length === 2")
+    assert page.locator("text=Try again").count() == 0
+
+
+def test_a_cell_that_differs_from_the_saved_plan_says_not_saved_until_the_plan_is_saved(show):
+    page, api = show()
+    page.wait_for_selector("table.sp td img")
+    assert page.locator("text=Not saved").count() == 0
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("section.ed")
+    page.select_option("#template", "art-1-3-right-2col")
+    while page.locator(".itemrow input:checked").count():
+        page.locator(".itemrow input:checked").first.uncheck()
+    page.check("label:has-text('Weather') input")
+    page.check("label:has-text('Bin') input")
+    page.select_option("select[aria-label='Area for Bin']", "2")
+    page.wait_for_selector("table.sp td:has-text('Not saved')")  # the open cell shows the draft before Apply
+    page.click("text=Apply")
+    assert page.locator("text=Not saved").count() == 1
+    page.click("text=Save plan")
+    page.wait_for_selector("text=Saved.")
+    assert page.locator("text=Not saved").count() == 0
+
+
+def test_the_open_cell_shows_the_draft_and_is_not_asked_for_twice(show):
+    page, api = show()
+    page.wait_for_selector("table.sp td img")
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("section.ed")
+    page.select_option("#template", "art-1-3-right-2col")
+    while page.locator(".itemrow input:checked").count():
+        page.locator(".itemrow input:checked").first.uncheck()
+    page.check("label:has-text('Weather') input")
+    page.check("label:has-text('Bin') input")
+    page.select_option("select[aria-label='Area for Bin']", "2")
+    page.wait_for_function("document.querySelector('.cell.editing').innerText.includes('art 1/3')")
+    assert "Weather, Bin" in page.inner_text(".cell.editing") and "School morning" not in page.inner_text(".cell.editing")
+
+
+def test_family_cells_use_the_read_route_and_never_say_not_saved(show):
+    page, api = show(can_edit=False)
+    page.wait_for_selector("table.sp td img")
+    assert api.family_gets >= 1 and not any(method == "POST" for method, tail, _ in api.seen if "/render" in tail) and page.locator("text=Not saved").count() == 0
+
+
+def test_only_the_cells_near_the_viewport_ask_for_a_picture(show):
+    page, api = show(width=1300, height=420, every_type=True)
+    page.check("label:has-text('School holidays') input")
+    page.check("label:has-text('Public holiday') input")
+    page.wait_for_selector("table.sp td img")
+    page.wait_for_timeout(600)
+    near = len(renders(api))
+    assert page.locator("table.sp tbody td").count() == 20
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    page.evaluate("document.querySelector('table.sp').scrollIntoView(false)")
+    page.wait_for_timeout(800)
+    assert 0 < near < len(renders(api)) <= 20, (near, len(renders(api)))
+
+
+def test_at_phone_width_a_day_type_chooser_and_a_card_per_slot_replace_the_table_and_the_form_opens_under_its_card(show):
+    page, api = show(width=390, height=900)
+    page.wait_for_selector("#dt")
+    assert page.locator("table.sp").count() == 0 and page.locator("section.slotcard").count() == 5
+    assert page.locator("#dt option").all_inner_texts() == ["School day", "Free day"]
+    page.wait_for_selector("section.slotcard img")
+    page.locator("section.slotcard").first.locator("text=Edit").click()
+    card = page.locator("section.slotcard").first
+    card.locator("section.ed").wait_for()
+    assert "Changes show above before you save." in card.inner_text() and page.locator("section.slotcard section.ed").count() == 1
+    assert page.locator("[aria-label='Preview']").count() == 0
+    page.click("text=Cancel")
+    page.select_option("#dt", "Free day")
+    assert page.locator("section.slotcard").count() == 5
+
+
+def test_at_desktop_width_the_table_shows_and_there_is_no_chooser(show):
+    page, _ = show()
+    assert page.locator("table.sp").count() == 1 and page.locator("#dt").count() == 0 and page.locator("section.slotcard").count() == 0
+    page.locator("table.sp tbody tr").first.locator("text=Edit").first.click()
+    page.wait_for_selector("section.ed")
+    assert "Changes show here and in the plan before you save." in page.inner_text("section[aria-label='Slot plan']")
