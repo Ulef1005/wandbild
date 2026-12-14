@@ -768,9 +768,9 @@ def last_screen(tv_id: int, path: Path | None = None) -> str | None:
     """What the TV's newest check that read it showed (`off`, `tv`, `art`, a screen id), None when there is none:
     a check with no reading (`unknown`, or a quiet-hours skip that carried the earlier reading on) is no news."""
     with closing(connect(path)) as connection:
-        row = connection.execute(
-            "SELECT tv_screen FROM log WHERE tv_id=? AND action='check' AND tv_screen IS NOT NULL AND tv_screen != 'unknown' "
-            "ORDER BY id DESC LIMIT 1", (tv_id,)).fetchone()
+        row = connection.execute(  # the newest 200 checks only: a quiet window writes a carried-over reading each pass
+            "SELECT tv_screen FROM (SELECT id, tv_screen FROM log WHERE tv_id=? AND action='check' ORDER BY id DESC LIMIT 200) "
+            "WHERE tv_screen IS NOT NULL AND tv_screen != 'unknown' ORDER BY id DESC LIMIT 1", (tv_id,)).fetchone()
     return row[0] if row else None
 
 
@@ -1095,8 +1095,9 @@ def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
     Rows belong to a slot run by their slot and slot_start, so "before the slot ends" means "logged in this run".
     The first rule that holds wins: on_time (a check row showing the expected screen by start + 5 minutes),
     skipped_normal_tv (a normal-TV skip in those 5 minutes), late (shown later in the slot), missed.
-    None when the log holds no row of that day's Early slot (the engine did not run, or it is not a school day):
-    the caller (#42) decides how such a day counts, as it decides whether a normal-TV skip counts.
+    None when the log holds no row of that day's Early slot (the engine did not run, or it is not a school day), or
+    when the quiet hours held the slot back (a quiet skip within those 5 minutes and no screen shown by then): the
+    caller (#42) decides how such a day counts, as it decides whether a normal-TV skip counts.
     """
     with closing(connect(path)) as connection:
         connection.row_factory = sqlite3.Row
@@ -1109,8 +1110,8 @@ def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
     start = aware(rows[0]["slot_start"])
     deadline = start + ON_TIME
     shown = sorted(aware(row["at"]) for row in rows
-                   if row["action"] == "check" and row["tv_screen"] is not None
-                   and row["tv_screen"] == row["screen_expected"] and aware(row["at"]) >= start)
+                   if row["action"] == "check" and row["tv_screen"] is not None and not is_quiet(row["reason"])
+                   and row["tv_screen"] == row["screen_expected"] and aware(row["at"]) >= start)  # a quiet skip reads nothing
     if shown and shown[0] <= deadline:
         result = "on_time"
     elif any(row["action"] == "skip" and row["reason"] == NORMAL_TV
@@ -1120,8 +1121,9 @@ def measure(day: date, tv_id: int, path: Path | None = None) -> dict | None:
         result = "late"
     else:
         result = "missed"
-    if result in ("late", "missed") and any(row["action"] == "check" and is_quiet(row["reason"]) for row in rows):
-        return None  # the quiet hours held the slot back: neither shown nor missed (#265)
+    if result in ("late", "missed") and any(row["action"] == "check" and is_quiet(row["reason"])
+                                            and aware(row["at"]) <= deadline for row in rows):
+        return None  # the quiet hours held the slot back at its start: neither shown nor missed (#265)
     return {"result": result, "help": any(row["help"] for row in rows)}
 
 

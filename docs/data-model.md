@@ -66,7 +66,7 @@ The send and check log. Writer: the engine; person actions later from the app. T
 - `screen_expected`: TEXT; the playlist's screen for the slot.
 - `tv_state`: TEXT; what the TV reported: OFF, ART, TV (normal TV) or UNKNOWN.
 - `tv_content_id`: TEXT; the content ID the TV reported.
-- `tv_screen`: TEXT; the screen the TV showed: the playlist's screen ID for our own picture, else art, off, tv or unknown.
+- `tv_screen`: TEXT; the screen the TV showed: the playlist's screen ID for our own picture, else art, off, tv or unknown. A skipped check for the quiet hours carries the last known one forward (nothing was read).
 - `result`: TEXT NOT NULL; ok, mismatch, failed or skipped. A check that finds normal TV is `skipped` with reason `normal TV`, never a mismatch: watching TV is the family's choice, and recovery leaves it alone.
 - `reason`: TEXT; why, such as `normal TV` for a skip.
 - `help`: INTEGER NOT NULL, 0 or 1; 1 for every action by a person. The engine's own re-sends are 0. Nothing writes 1 until the remote buttons; help outside the app is recorded on the issue.
@@ -156,6 +156,8 @@ Writer: the admin app's Settings (#7) and `PUT /api/v1/quiet-hours` (the key `AP
 2. `skipped_normal_tv`: a skip with reason `normal TV` in those 5 minutes. Whether it counts against the measure is #42's.
 3. `late`: a later check row of the same slot run shows it. The engine tags every row with the slot that is on at that moment, so a row of the Early run is logged within the Early slot.
 4. `missed`: no check row of the run shows it. A row whose time cannot be read is left out.
+
+A skipped check for the quiet hours shows nothing. When one lies within those 5 minutes and the result would be `late` or `missed`, the slot is left out (the result is empty): it was held back, not missed.
 
 `help` is true when any row of that slot has help 1. With no row for that day's Early slot, the result is empty and the caller decides.
 

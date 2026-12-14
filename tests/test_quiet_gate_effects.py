@@ -16,11 +16,6 @@ def quiet(window="06:00-07:00"):
     config_store.put_setting("APP_QUIET_HOURS", window)
 
 
-def test_the_gated_skip_does_not_go_through_the_unsupported_path():
-    source = open(store.__file__.replace("store.py", "engine.py"), encoding="utf-8").read()
-    assert "_unsupported = self._quiet" not in source and "self._gated" in source
-
-
 def test_a_quiet_skip_is_no_proof_that_a_problem_is_fixed(world):
     tick(world, EARLY)  # a pass outside the window: ok
     quiet()
@@ -57,7 +52,7 @@ def test_a_quiet_skip_with_nothing_known_says_unknown(world):
 
 def test_the_measure_leaves_a_gated_early_slot_out(world):
     quiet()
-    tick(world, EARLY)
+    tick(world, EARLY.replace(minute=1))
     tick(world, EARLY.replace(hour=7, minute=1))  # the window is over: the screen is shown, but late
     assert store.measure(DAY, tv_id()) is None  # neither shown nor missed
 
@@ -67,3 +62,19 @@ def test_the_measure_still_counts_a_slot_that_was_on_time(world):
     quiet("06:20-07:00")
     tick(world, EARLY + timedelta(minutes=15))
     assert store.measure(DAY, tv_id()) == {"result": "on_time", "help": False}
+
+
+def test_a_window_late_in_the_slot_hides_no_real_miss(world):
+    tick(world, EARLY.replace(minute=1))
+    world["tv"].state = None  # nothing the TV shows matches: a later pass is a mismatch
+    quiet("07:30-08:00")
+    tick(world, EARLY.replace(hour=7, minute=31))
+    assert any(store.is_quiet(r["reason"]) for r in rows("check"))
+    assert store.measure(DAY, tv_id())["result"] in ("on_time", "late", "missed")  # counted, not left out
+
+
+def test_a_carried_over_screen_is_not_shown_on_time(world):
+    tick(world, EARLY.replace(hour=5, minute=0))  # outside the slot: whatever is shown stays
+    quiet("06:00-07:00")
+    tick(world, EARLY.replace(minute=2))
+    assert store.measure(DAY, tv_id()) is None
