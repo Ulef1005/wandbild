@@ -21,6 +21,8 @@ design/fonts/hanken-grotesk-latin-600-normal.woff2
 design/fonts/hanken-grotesk-latin-800-normal.woff2
 design/logo/lockup-on-dark.svg
 design/logo/lockup.svg
+design/logo/mark-on-dark.svg
+design/logo/mark.svg
 design/screens/13-admin-slot-plan/dark-1440.html
 design/screens/13-admin-slot-plan/dark.html
 design/screens/13-admin-slot-plan/light-1440.html
