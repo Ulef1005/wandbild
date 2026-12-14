@@ -1,0 +1,101 @@
+import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
+import { api } from './api.js';
+
+// Art settings (#23 slice 4, frame 64, AD51): how a picture hangs on the TV. One screen holds the wall, the frame, the
+// frame colour, the shadow box, the Art 100 percent choice and the museum label per kind, with a miniature that follows
+// the choices. An Admin changes and saves them; Family reads. The server checks every change and says why it refuses.
+// Wall textures, Wood and Carved wait for their packs: they are drawn, say so, and cannot be chosen.
+const WALLS = [['white', 'White'], ['warm-grey', 'Warm grey'], ['slot', 'Slot colour']];
+const KINDS = [['artworks', 'Artworks'], ['drawings', 'Drawings'], ['photos', 'Photos'], ['posters', 'Posters']];
+const PREVIEW = [['artworks', 'Artwork'], ['drawings', 'Drawing'], ['posters', 'Poster']];
+const WALL_PAINT = { white: '#FFFFFF', 'warm-grey': '#E4E0DA', slot: 'var(--wb-day)' };  // the walls of design/components/components.css
+const MAT = '#E8E2D4';  // the miniature's mat colour, as drawn in frame 64
+const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
+const whole = found => ({ ...found, label: { ...found.label } });
+
+export function ArtSettings({ token, canEdit }) {
+  const [displays, setDisplays] = useState(null);
+  const [own, setOwn] = useState({});            // display id -> whether it has its own settings
+  const [target, setTarget] = useState('');      // '' is the house's settings, else a display id
+  const [saved, setSaved] = useState(null);      // the settings the server holds for the target
+  const [draft, setDraft] = useState(null);      // what the page shows and Save sends
+  const [kind, setKind] = useState('artworks');  // the miniature's kind of picture
+  const [colour, setColour] = useState('#8b5a2b');
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [loadTry, setLoadTry] = useState(0);
+  const newest = useRef(0);
+
+  const path = id => id ? `/displays/${id}/art-settings` : '/art-settings';
+
+  async function load(id) {
+    const mine = ++newest.current;
+    try {
+      const list = (await api(token, '/displays')).displays;
+      if (!Array.isArray(list)) throw new Error('The server sent a list that cannot be read.');
+      const answers = await Promise.all([api(token, path(id)), ...list.map(item => api(token, path(item.id)))]);
+      if (mine !== newest.current) return;
+      const found = answers[0].settings;
+      if (!found || typeof found !== 'object' || !found.label) throw new Error('The server sent settings that cannot be read.');
+      setDisplays(list);
+      setOwn(Object.fromEntries(list.map((item, at) => [item.id, !!answers[at + 1].own])));
+      setSaved(found); setDraft(whole(found));
+      if (/^#[0-9a-fA-F]{6}$/.test(found.frame_colour)) setColour(found.frame_colour);
+      setError('');
+    } catch (failure) { if (mine === newest.current) setError(say(failure)); }
+  }
+  useEffect(() => { load(target); }, [token, target, loadTry]);
+
+  async function save() {
+    if (busy || !draft) return;
+    const shownFor = target;
+    setBusy(true); setDone(false);
+    try {
+      const kept = await api(token, path(shownFor), { method: 'PUT', body: draft });
+      if (newest.current && shownFor !== target) return;
+      setSaved(kept.settings); setDraft(whole(kept.settings)); setError(''); setDone(true);
+      if (shownFor) setOwn(old => ({ ...old, [shownFor]: true }));
+    } catch (failure) { setError(say(failure)); }
+    finally { setBusy(false); }
+  }
+  const cancel = () => { setDraft(whole(saved)); setError(''); setDone(false); };
+  const set = changes => { setDraft(old => ({ ...old, ...changes })); setDone(false); };
+
+  const head = html`<div class="ad-h"><h1>Art settings</h1></div>`;
+  if (!draft) return html`<div class="wb"><div class="ad-main">${head}${error ? html`<p class="error" role="alert">${error} <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button></p>` : html`<p class="muted">Loading</p>`}</div></div>`;
+
+  const picked = /^#[0-9a-fA-F]{6}$/.test(draft.frame_colour);
+  const frame = picked ? draft.frame_colour : MAT;
+  const approved = draft.art_full === 'approved';
+  const wallPaint = approved ? MAT : WALL_PAINT[draft.wall] || WALL_PAINT.white;
+  const range = (label, children) => html`<div class="range" role="group" aria-label=${label}>${children}</div>`;
+  const pick = (value, current, text, onPick, extra = {}) => html`<button type="button" key=${value} aria-pressed=${current === value} disabled=${!canEdit || busy || extra.disabled}
+    onClick=${onPick}>${text}</button>`;
+
+  return html`<div class="wb"><div class="ad-main">${head}
+    <div class="row"><label for="ad" class="muted">Display</label><select id="ad" style="width:auto" value=${target} onChange=${event => { setTarget(event.target.value); setDone(false); }}>
+      <option value="">All displays (shared)</option>${(displays || []).map(item => html`<option value=${item.id} key=${item.id}>${item.name} · ${own[item.id] ? 'own' : 'shared'}</option>`)}</select>
+      <span class="muted">Each display can have its own wall and frame, or share one.</span></div>
+    ${error && html`<p class="error" role="alert">${error}</p>`}
+    <div class="two" style="margin-top:var(--tw-s-4)"><section>
+      <h2 class="first">Wall</h2>${range('Wall', html`<button type="button" aria-pressed="true" disabled=${!canEdit}>Colour</button><button type="button" aria-pressed="false" disabled>Wall texture</button>`)}
+      <div style="margin-top:var(--tw-s-2)">${range('Wall colour', WALLS.map(([id, text]) => pick(id, draft.wall, text, () => set({ wall: id }))))}</div>
+      <p class="muted" style="margin-top:var(--tw-s-1)">Wall textures come with the texture pack.</p>
+      <h2>Frame</h2>${range('Frame', html`<button type="button" aria-pressed="true" disabled=${!canEdit}>Solid</button><button type="button" aria-pressed="false" disabled>Wood</button><button type="button" aria-pressed="false" disabled>Carved</button>`)}
+      <p class="muted" style="margin-top:var(--tw-s-1)">Wood and Carved come with the frame pack. A picture always hangs in a frame.</p>
+      <label class="f" id="lfc">Frame colour</label>${range('Frame colour', html`${pick('mat', picked ? 'colour' : 'mat', 'From the picture (mat colour)', () => set({ frame_colour: 'mat' }))}${pick('colour', picked ? 'colour' : 'mat', 'Pick a colour', () => set({ frame_colour: colour }))}`)}
+      ${picked && html`<input type="color" aria-label="Frame colour" value=${draft.frame_colour} disabled=${!canEdit || busy} onInput=${event => { setColour(event.target.value); set({ frame_colour: event.target.value }); }} style="margin-left:var(--tw-s-2)" />`}
+      <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox" checked=${draft.shadow_box} disabled=${!canEdit || busy} onChange=${event => set({ shadow_box: event.target.checked })} /> Shadow box (the picture set back)</label>
+      <h2>Art 100 percent</h2><p class="muted">The screens that show only a picture.</p>
+      <div style="margin-top:var(--tw-s-2)">${range('Art 100 percent', html`${pick('approved', draft.art_full, 'Keep the approved look', () => set({ art_full: 'approved' }))}${pick('white-wall', draft.art_full, 'Hang framed on the white wall', () => set({ art_full: 'white-wall' }))}`)}</div>
+      <p class="muted" style="margin-top:var(--tw-s-1)">The approved look has a coloured mat and a dark Evening. The white wall is the one the school morning uses.</p>
+      <h2>Museum label</h2><p class="muted">Show a label under:</p>
+      ${KINDS.map(([id, text]) => html`<label class="chk" key=${id}><input type="checkbox" checked=${draft.label[id] !== false} disabled=${!canEdit || busy} onChange=${event => set({ label: { ...draft.label, [id]: event.target.checked } })} /> ${text}</label>`)}
+      <p class="muted">Without a label, the picture hangs alone.</p></section>
+    <section><h2 class="first">Preview</h2><div class="panel"><div class="tv"><div class="scr mat" id="preview-screen" data-wall=${approved ? 'approved' : draft.wall} style=${`background:${wallPaint}`}>
+        <span class="fr" style=${`--m:${frame};${draft.shadow_box ? 'box-shadow:inset 0 0 0 1px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.25)' : ''}`}><span style="display:block;height:100%;aspect-ratio:3/2;background:linear-gradient(160deg,#6d7f94,#c9b9a2)"></span></span>
+        ${draft.label[kind] !== false && html`<span id="preview-label" style="align-self:flex-end;width:14%;height:12%;background:#FBFAF6;border:1px solid #D8D4CA"></span>`}</div></div></div>
+      <div class="range" role="group" aria-label="Preview kind">${PREVIEW.map(([id, text]) => html`<button type="button" key=${id} aria-pressed=${kind === id} onClick=${() => setKind(id)}>${text}</button>`)}</div></section></div>
+    ${canEdit && html`<div class="foot"><button class="btn pri" disabled=${busy} onClick=${save}>Save</button><button class="btn" disabled=${busy} onClick=${cancel}>Cancel</button>${done && html`<span class="muted" role="status">Saved</span>`}</div>`}</div></div>`;
+}
