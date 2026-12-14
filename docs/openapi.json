@@ -4095,6 +4095,87 @@
         "summary": "Put Secret"
       }
     },
+    "/api/v1/selection/check": {
+      "get": {
+        "description": "What the art selection picks for the coming `days` (1 to 14, default 7) from `start` (default today in Europe/Vienna)\nfor a display's plan (the first display's, or `?display=`'s): `{days: [{date, slot, day_type, rule, word, later,\npictures, pinned, none_left}]}` (#22). The slot is the art slot that is on longest that day (a screen with a template);\n`rule` is `{id, name}` of the first rule that matches, null when the screen's own `word` holds; `later` names the\nrules that also match but come after; `pictures` counts the pictures that fit; `pinned` is a pinned card id; `none_left` is null,\nor `{reason, words}` with `reason` one of `no_picture`, `not_family_friendly`, `not_a_poster`, `never_show`. A day with no art slot has `slot` null. Reads\nthe calendars as the preview does; writes nothing. 404 for a display that is not there.",
+        "operationId": "get_selection_check_api_v1_selection_check_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 14,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "display",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483648,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Display"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Selection Check"
+      }
+    },
     "/api/v1/selection/rules": {
       "get": {
         "description": "The art selection's rules, in the order that holds (the first that matches picks), and the exceptions that never\nshow (#22): `{rules, never, own}`. A rule is `{id, name, on, order, when: {from, to, day_type, slot, season}, words,\nnever}` (words and never are tags); an exception has `never` and no `words`. With `?display=` a display's own when it\nhas them (`own: true`), else the house's. 404 for a display that is not there.",

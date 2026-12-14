@@ -22,7 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
-from . import blocks, framing, people, playlist, store, templates, vault
+from . import artselect, blocks, framing, people, playlist, store, templates, vault
 
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,7 +109,8 @@ class Composer:
         self.remember, self.folder, self.path = remember, folder, path
         self._used: set[str] = set()  # the cards already on the page being composed
 
-    def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template", card: str | None = None) -> str:
+    def template_html(self, template: dict, columns: list, word: str, day: date, key: str = "template", card: str | None = None,
+                      slot: str | None = None, day_type: str | None = None, display_id: int | None = None) -> str:
         """One screen from a template (#14): the art on its side at its share, the cell's blocks in the data columns.
         `columns` is one list of blocks per data column (`templates.check_blocks`); `word` is the art's vault word and
         `key` names the screen, so each block keeps its card for the day (the vault's own record is the one file this
@@ -129,7 +130,7 @@ class Composer:
         cache: dict[str, blocks.Part] = {}
         colours = child_colours(self.path) if any(entry['block'] == 'timetable' for column in columns for entry in column) else {}
         framed = share != "1"
-        art = self._template_art(template, word, day, key, framed, card)
+        art = self._template_art(template, word, day, key, framed, card, (slot, day_type, display_id))
         data = ""
         if columns:
             parts = []
@@ -153,14 +154,39 @@ class Composer:
                 f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}</head><body class="wb">'
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
 
-    def _template_art(self, template: dict, word: str, day: date, key: str, framed: bool = False, card: str | None = None) -> str:
+    def _chosen(self, word: str, day: date, key: str, where: tuple) -> dict | None:
+        """The art by the art selection (#22): a pin for the day, else the first matching rule's words in turn, else the
+        screen's own word; the never-show tags hold for each. Any trouble reading the rules leaves the screen's own word."""
+        slot, day_type, display_id = where
+        never: list[str] = []
+        words: list[str] = []
+        if slot and day_type:
+            try:
+                decided = artselect.decide(display_id, day, slot, day_type, self.path)
+            except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+                log.warning("art selection not read, the screen's own word holds: %s: %s", type(error).__name__, error)
+            else:
+                never, words = decided["never"], decided["words"]
+                if decided["pin"]:
+                    pinned = vault.card(decided["pin"], folder=self.folder, path=self.path)
+                    if pinned:
+                        self._used.add(pinned["card_id"])
+                        return pinned
+        for each in [*words, word]:
+            found = self._pick(each, f"{key}/art", "f", day, never)
+            if found:
+                return found
+        return None
+
+    def _template_art(self, template: dict, word: str, day: date, key: str, framed: bool = False, card: str | None = None,
+                      where: tuple = (None, None, None)) -> str:
         if card:  # Show it now: the named card, not the word's pick (a card that cannot be shown fails the page, the hold is dropped)
             found = vault.card(card, folder=self.folder, path=self.path)
             if found is None:
                 raise ValueError(f"card {card} cannot be shown")
             self._used.add(found["card_id"])  # a block of the same screen picks another card, as for any art
         else:
-            found = self._pick(word, f"{key}/art", "f", day)
+            found = self._chosen(word, day, key, where)
         if not found:
             log.warning("screen %s, template %s: no vault picture for %r, the art area stays empty", key,
                         json.dumps(template, sort_keys=True), word)
@@ -194,7 +220,8 @@ class Composer:
             second += (", " if second else "") + blocks.e(rest)
         return f'<div class="sign"><p><b>{blocks.e(artist)}</b></p>{f"<p>{second}</p>" if second else ""}</div>'
 
-    def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date, card: str | None = None) -> Path:
+    def template_page(self, template_id: str, columns: list, word: str, screen: str, day: date, card: str | None = None,
+                      slot: str | None = None, day_type: str | None = None, display_id: int | None = None) -> Path:
         """The page of a template screen (#14), written to APP_STATE/pages/. The template is the file
         `wandbild/templates/<template_id>.json` or, for `my-<n>`, a saved row of the composer's own database; `columns`
         and `word` are the cell's."""
@@ -203,7 +230,7 @@ class Composer:
         else:
             with closing(store.connect(self.path)) as connection:
                 template = templates.load(template_id, connection)
-        return self._write(self.template_html(template, columns, word, day, screen, card), screen)
+        return self._write(self.template_html(template, columns, word, day, screen, card, slot, day_type, display_id), screen)
 
     def _write(self, html: str, screen: str) -> Path:
         text = html.encode("utf-8")
@@ -239,12 +266,12 @@ class Composer:
             except OSError as error:
                 log.warning("old page %s not removed: %s", old.name, error)
 
-    def _pick(self, word: str, block_id: str, place: str, day: date) -> dict | None:
+    def _pick(self, word: str, block_id: str, place: str, day: date, never: list[str] | None = None) -> dict | None:
         if not word:
             return None
         try:
             found = vault.pick(word, place, block_id, day, remember=self.remember, folder=self.folder, path=self.path,
-                               avoid=self._used)
+                               avoid=self._used, never=never)
         except (OSError, ValueError, sqlite3.Error) as error:
             log.warning("no vault picture for %s (%s): %s", block_id, word, error)
             return None

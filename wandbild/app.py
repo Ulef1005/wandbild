@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from . import __version__, artrules, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
+from . import __version__, artrules, artselect, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -1812,6 +1812,27 @@ def put_selection_rules(body: SelectionRules, display: int | None = Query(defaul
     if body.rules is None or body.never is None:
         raise HTTPException(status_code=422, detail="rules and never are both required (lists, empty when there are none)")
     return JSONResponse(_selection(artrules.put, body.rules, body.never, display), headers=NO_STORE)
+
+
+@app.get("/api/v1/selection/check", dependencies=[Depends(require_role("admin", "family"))])
+def get_selection_check(days: int = Query(default=7, ge=1, le=14), display: int | None = Query(default=None, ge=1, le=2**31),
+                        start: date_type | None = None) -> JSONResponse:
+    """What the art selection picks for the coming `days` (1 to 14, default 7) from `start` (default today in Europe/Vienna)
+    for a display's plan (the first display's, or `?display=`'s): `{days: [{date, slot, day_type, rule, word, later,
+    pictures, pinned, none_left}]}` (#22). The slot is the art slot that is on longest that day (a screen with a template);
+    `rule` is `{id, name}` of the first rule that matches, null when the screen's own `word` holds; `later` names the
+    rules that also match but come after; `pictures` counts the pictures that fit; `pinned` is a pinned card id; `none_left` is null,
+    or `{reason, words}` with `reason` one of `no_picture`, `not_family_friendly`, `not_a_poster`, `never_show`. A day with no art slot has `slot` null. Reads
+    the calendars as the preview does; writes nothing. 404 for a display that is not there."""
+    first = start or datetime.now(playlist.TZ).date()
+    try:
+        stored = store.preview_playlist() if display is None else store.display_playlist(display)
+        found = artselect.check(stored or SAMPLE, display, first, days, calendars.load())
+    except store.NoSuchDisplay:
+        raise HTTPException(status_code=404, detail="no such display") from None
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError, artrules.RulesError):
+        raise HTTPException(status_code=503, detail="The art selection could not be read") from None
+    return JSONResponse({"days": found}, headers=NO_STORE)
 
 
 @app.get("/api/v1/pins", dependencies=[Depends(require_role("admin", "family"))])
