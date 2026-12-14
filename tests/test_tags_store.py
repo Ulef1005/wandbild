@@ -23,7 +23,7 @@ def rows(sql, *args):
 
 def test_a_fresh_database_has_the_eight_topics_with_one_colour_each_and_the_old_words(isolated_db):
     store.migrate()
-    assert store.health() == len(store.MIGRATIONS) == 8
+    assert store.health() == len(store.MIGRATIONS)
     topics = rows("SELECT name, colour, position FROM topics ORDER BY position")
     assert [t[0] for t in topics] == ["Seasons", "Weather", "Occasions", "Places", "Subjects", "Moods", "Style", "Family friendly"]
     assert [t[1] for t in topics] == [f"tag-{n}" for n in range(1, 9)] and [t[2] for t in topics] == list(range(1, 9))
@@ -38,6 +38,9 @@ def test_a_fresh_database_has_the_eight_topics_with_one_colour_each_and_the_old_
 def test_a_database_at_the_previous_schema_migrates_and_keeps_its_cards(isolated_db):
     store.migrate()
     with closing(sqlite3.connect(isolated_db)) as connection, connection:  # rebuild schema 7: no topics, no new columns
+        connection.execute("DROP TABLE art")
+        for column in ("art_rules", "art_settings", "refresh"):
+            connection.execute(f"ALTER TABLE tvs DROP COLUMN {column}")
         connection.execute("DROP TABLE tags")
         connection.execute("DROP TABLE topics")
         connection.execute("ALTER TABLE vault_cards DROP COLUMN origin")

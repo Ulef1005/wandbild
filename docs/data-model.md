@@ -38,6 +38,19 @@ Writer: the seed command; `art_before` the engine.
 - `hold`: TEXT, nullable (migration 7, #84); Show now: JSON `{"screen": <id in the display's plan>}`, `{"inline": {template, blocks, word}}` or `{"upload": <sha256>}` (a picture in `pictures/upload-<first 16 of the sha256>.jpg`, made by `wandbild.upload`, mode 0600, removed when no hold and no picture still on a TV names it). The engine shows it in place of the plan's screen until `hold_until`, and removes a hold that has ended, that an off slot interrupts, or that cannot be read. Writer: `POST /api/v1/displays/{id}/show` (`store.set_hold`); `DELETE` of it and the engine clear.
 - `hold_until`: TEXT, nullable (migration 7, #84); when the hold ends, ISO-8601 with an offset; set and cleared with `hold`.
 
+- `art_rules`: TEXT, nullable (migration 9, #60); the display's own art rules as JSON; null means the house's (`art` table).
+- `art_settings`: TEXT, nullable (migration 9, #60); the display's own art settings as JSON; null means the house's.
+- `refresh`: TEXT, nullable (migration 9, #60); how often the display's picture changes; null means the default, one picture a day. Read by a later slice.
+
+### art (migration 9)
+
+Writer: none yet; the art routes of #22 and #23 write it. One row (`id` must be 1) like `daytypes`: the house's art rules and settings.
+
+- `id`: INTEGER PRIMARY KEY CHECK(id = 1).
+- `rules`: TEXT NOT NULL; the house art rules as JSON.
+- `settings`: TEXT NOT NULL; the house art settings as JSON.
+- `updated_at`: TEXT NOT NULL; ISO-8601 with an offset.
+
 ### pictures (migration 2)
 
 Writer: the engine, right after an upload returns and before the select. A delete takes its IDs only from here (`own_ids`), so a picture the TV holds from anyone else is never deleted (ADR 0001). If the process dies between an upload and this row, the TV keeps one picture the app does not know; the app never deletes it, and a person can remove it on the TV.

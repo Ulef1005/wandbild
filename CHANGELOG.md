@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art rules and refresh rate in the store (#292, migration 9): the `art` table for the house and `art_rules`, `art_settings` and `refresh` columns on a display. Nothing reads them yet.
 - People (#321, text and layout of frames 27 to 29 and 77): "Add a person" ends the list; a save returns to the top with "Mia is saved." or the token note above the list; the word is Kid; Roles explains the three roles instead of comparing them; the list and the empty page say a signed-in Admin is not a person. The larger colour palette waits.
 - Phone layout (#323): at 390 px the admin app has one header row (the mark, the five sections, an account box that opens name, role and Sign out) and one row of pages, and a server error shows a notice with Try again (frames 78, 79); the second "Wandbild" title and the "synced" line are gone; the week strip shows day names in equal boxes and the Display label sits apart from its select (frame 13). Desktop is unchanged.
 - Own plan from the start (#314, changed): a display with no plan and no `from` always starts its own plan from the starter plan, whether or not another plan exists; `from` that is not a plan is still 422.

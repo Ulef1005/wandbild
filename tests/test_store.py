@@ -572,3 +572,22 @@ def test_schema_6_database_gets_the_quiet_hours_and_hold_columns(isolated_db):
         assert connection.execute("PRAGMA user_version").fetchone()[0] == len(store.MIGRATIONS)
     assert store.health() == len(store.MIGRATIONS)
     assert "quiet_hours" in store.tvs()[0]
+
+
+def test_schema_8_database_gets_the_art_table_and_the_display_columns(isolated_db):
+    with sqlite3.connect(isolated_db) as connection:
+        connection.execute("BEGIN")
+        for migration in store.MIGRATIONS[:8]:
+            migration(store.MigrationConnection(connection))
+        connection.execute("PRAGMA user_version=8")
+        connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('A', 'a', 'm', 'x', '1x1')")
+        connection.commit()
+    store.migrate()
+    with sqlite3.connect(isolated_db) as connection:
+        assert connection.execute("SELECT name, art_rules, art_settings, refresh FROM tvs").fetchall() == [("A", None, None, None)]
+        assert connection.execute("SELECT count(*) FROM art").fetchone()[0] == 0
+        connection.execute("INSERT INTO art(id, rules, settings, updated_at) VALUES (1, '{}', '{}', '2026-12-14T10:00:00+01:00')")
+        with pytest.raises(sqlite3.IntegrityError):  # one row only
+            connection.execute("INSERT INTO art(id, rules, settings, updated_at) VALUES (2, '{}', '{}', 'x')")
+    assert store.health() == len(store.MIGRATIONS) == 9
+    assert {"art_rules", "art_settings", "refresh"} <= set(store.tvs()[0])
