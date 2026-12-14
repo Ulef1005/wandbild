@@ -140,6 +140,13 @@ def test_fill_zoom_and_the_focal_point_crop_the_big_art_as_the_small_blocks_do(t
     assert "object-fit:cover" in html
 
 
+def test_the_zoom_window_is_cut_from_the_right_sides_and_a_thin_picture_keeps_its_ratio():
+    card = {**CARD, "focus": [0.0, 0.0], "w": 1, "h": 3_000_000, "framing": {**FRAME, "zoom": 2.0}}
+    look = framing.art_style(card, False)["img"]
+    assert "object-view-box:inset(0% 50% 50% 0%)" in look and "object-position:0% 0%" in look
+    assert "0.000000" not in look and "/ 0," not in look
+
+
 def test_at_full_screen_the_mat_is_the_pictures_own_border(tmp_path):
     html = art_page(tmp_path, {"framing": {"mode": "fit", "zoom": 1.0, "mat": 0.03, "mat_colour": "#abcdef"}}, "1")
     assert "box-sizing:border-box;border:32px solid #abcdef" in html and 'class="hang' not in html

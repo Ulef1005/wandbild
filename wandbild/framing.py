@@ -68,8 +68,8 @@ def _view(card: dict) -> list[str]:
 
 
 def art_style(card: dict, hung: bool) -> dict[str, str]:
-    """The big art area's look for a card that has `framing`: {"art", "img", "hang"} style text (`hang` only when
-    `hung`). The art area is a size container, so its box is worked out in CSS (cqw, cqh): fit puts the whole zoom window
+    """The big art area's look for a card that has `framing`: {"art", "img", "hang"} style text (`hang` is empty
+    unless `hung`). The art area is a size container, so its box is worked out in CSS (cqw, cqh): fit puts the whole zoom window
     in the area, fill covers it. The mat is the picture's own border, or, on the white wall (`hung`, which keeps room for
     the frame and the sign: 100 px beside, 232 px below) the hang's border. The picture is never changed."""
     framing = card["framing"]
@@ -83,8 +83,8 @@ def art_style(card: dict, hung: bool) -> dict[str, str]:
         width, height, fit = f"calc({across} + {own or '0px'})", f"calc({down} + {own or '0px'})", "cover"
     else:
         add = f" + {own}" if own else ""
-        width = f"calc(min({across}, ({down}) * {ratio:.6f}){add})"
-        height = f"calc(min(({across}) / {ratio:.6f}, {down}){add})"
+        width = f"calc(min({across}, ({down}) * {ratio:.9g}){add})"
+        height = f"calc(min(({across}) / {ratio:.9g}, {down}){add})"
         fit = "contain"
     img = [f"width:{width}", f"height:{height}", "max-width:none", "max-height:none", f"object-fit:{fit}", *_view(card)]
     box = f"{mat}px solid {colour(framing)}"
