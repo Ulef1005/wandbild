@@ -196,8 +196,10 @@ class Api:
                 self.plans[name] = sent
             return self.reply(route, self.plans[name])
         if tail.endswith("/plan/own"):
-            self.displays[0]["plan"] = "Hallway plan"
-            return self.reply(route, {"plan": "Hallway plan"}, 201)
+            target = self.displays[int(re.match(r"/displays/(\d+)/", tail).group(1)) - 1]
+            target["plan"] = (sent or {}).get("from") and f"{target['name']} plan" or "Hallway plan"
+            self.plans.setdefault(target["plan"], plan())
+            return self.reply(route, {"plan": target["plan"]}, 201)
         if "/render" in tail:
             if request.method == "GET":
                 self.family_gets += 1
