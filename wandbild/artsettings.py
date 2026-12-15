@@ -89,7 +89,7 @@ def _apply(found: dict, settings) -> dict:
 
 def check(settings, base: dict | None = None) -> dict:
     """The whole, checked settings: `settings` laid over `base` (the defaults when none), every field validated.
-    `base` is checked by the same rules (a stored row that holds wood, an unknown field or a missing one is refused or
+    `base` is checked by the same rules (a stored row that holds carved, an unknown field or a missing one is refused or
     made whole from the defaults, never passed on), and is never changed. Raises SettingsError for an unknown field, a
     value that is not allowed, a frame whose pack does not exist yet (carved) or a label switch for an
     unknown kind."""
