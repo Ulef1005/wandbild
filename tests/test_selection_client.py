@@ -539,9 +539,44 @@ def test_a_refused_write_shows_the_servers_sentence_keeps_the_list_and_writes_no
     assert api.rules == []
 
 
-def test_editing_a_rule_keeps_the_weather_and_birthday_conditions_the_form_has_no_field_for(show):
+def test_the_forms_have_weather_and_birthday_and_a_rule_for_snow_in_winter_reads_in_the_list(show):
+    page, api = show(matches=38)
+    page.click("button:text-is('Add a rule')")
+    assert page.locator("#rw option").all_inner_texts() == ["Any weather", "Sun", "Clouds", "Rain", "Storm", "Snow", "Fog", "Wind", "Hail"]
+    assert "Weather counts for today only, from the forecast." in page.inner_text("body") and "A day when someone in People has a birthday." in page.inner_text("body")
+    page.fill("#rn", "Snow days")
+    page.locator("button[aria-label='Add a tag']").first.click()
+    page.select_option("select[aria-label='Add a tag']", "snow")
+    page.select_option("#rz", "winter")
+    page.select_option("#rw", "snow")
+    page.check("text=On a birthday")
+    page.click("button:text-is('Save')")
+    page.wait_for_function("document.body.innerText.includes('In winter, when it snows, on a birthday')")
+    assert puts(api)[-1]["rules"][-1]["when"] == {"season": "winter", "weather": "snow", "birthday": True}
+
+
+def test_editing_a_rule_fills_both_fields_and_any_weather_and_unchecked_send_no_condition(show):
     page, api = show(rules=[rule("r1", "Rainy", ["snow"], when={"season": "winter", "weather": "rain", "birthday": True})], never=[])
     page.click("button[aria-label='Edit Rainy']")
+    assert page.input_value("#rw") == "rain" and page.locator("text=On a birthday").locator("input").is_checked()
     page.click("button:text-is('Save')")
     page.wait_for_function("document.querySelector('h3')?.textContent === 'Rainy'")
     assert puts(api)[-1]["rules"][0]["when"] == {"season": "winter", "weather": "rain", "birthday": True}
+    page.click("button[aria-label='Edit Rainy']")
+    page.select_option("#rw", "")
+    page.uncheck("text=On a birthday")
+    page.click("button:text-is('Save')")
+    page.wait_for_function("document.body.innerText.includes('When: In winter')")
+    assert puts(api)[-1]["rules"][0]["when"] == {"season": "winter"}
+
+
+def test_the_exception_form_has_the_same_two_fields(show):
+    page, api = show()
+    page.click("button:text-is('Add an exception')")
+    assert page.locator("#xw option").count() == 9 and page.locator("text=On a birthday").count() == 1
+    page.locator("button[aria-label='Add a tag']").first.click()
+    page.select_option("select[aria-label='Add a tag']", "storm")
+    page.select_option("#xw", "hail")
+    page.click("button:text-is('Save')")
+    page.wait_for_function("document.body.innerText.includes('Never: storm')")
+    assert puts(api)[-1]["never"][-1]["when"] == {"weather": "hail"}
