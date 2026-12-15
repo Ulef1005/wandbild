@@ -54,3 +54,6 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 .wb .card .row.tight>.btn.sm{padding:0 var(--tw-s-2);flex:1 1 auto}
 .wb .ad-main .range.kindpick{display:flex;flex-direction:column;width:100%}
 }
+
+/* #469: the pinned framing preview paints the page colour edge to edge, so Safari tints its top band like the page and not like the TV frame inside it. */
+@media(max-width:720px){.wb .frm-view{box-shadow:0 0 0 100vmax var(--tw-bg);clip-path:inset(0 -100vmax)}}
