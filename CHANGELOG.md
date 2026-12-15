@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art selection (#290, #457): a rule's When line names weather and birthday ("In winter, when it snows", "On a birthday"); a day with no Wandbild picture reads "No Wandbild picture" with the explanation once above the week.
 - Plain block (#447): a data key is shown with each `_` as a space and its first letter a capital (`pollen_birch` shows as "Pollen birch: 2"); the stored key is unchanged.
 - Slot plan on a phone (#446): the day-part bar fills the content width, has a 0:00 to 24:00 scale and, under 720 px, a "Day parts" key naming each part with its start (the in-bar labels hide); the slot name keeps its own line.
 - Weather and birthday rule conditions (#290): a rule's `when` may name a `weather` word (today's weather) or `birthday: true` (a person has a birthday that day); the rule form keeps them on edit. A calendar-entry condition is not built: the calendars plug-in keeps only the titles the day-type rules match.

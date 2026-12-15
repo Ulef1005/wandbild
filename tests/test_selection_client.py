@@ -188,10 +188,26 @@ def test_the_next_7_days_say_the_rule_the_later_ones_and_why_nothing_is_left(sho
     page, _ = show()
     rows = [row.split("\t") for row in page.locator("table.t tbody tr").all_inner_texts()]
     assert rows[0] == ["Thu 24 Dec", "Christmas (also matches: First holidays, its rule comes later)", "38"]
-    assert rows[2][1] == "No Wandbild picture in the plan, for example because the TV shows its own Art Mode" and rows[2][2] == "—"
+    assert rows[2][1] == "No Wandbild picture" and rows[2][2] == "—"
     assert rows[3][1] == "First holidays: every picture tagged snow or skiing is under Never show"
     assert rows[4][1] == "Otherwise: winter, from the Slot plan" and rows[4][2] == "52"
     assert rows[5][1] == "Pinned: Evening Snow"
+
+
+def test_a_rule_line_names_weather_and_birthday_after_the_other_parts(show):
+    page, _ = show()
+    said = page.evaluate("""async () => { const {whenText} = await import('/selection.js');
+        return [{weather: 'snow'}, {birthday: true}, {season: 'winter', weather: 'snow'}, {day_type: 'Free day', birthday: true}, {season: 'winter', weather: 'rain', birthday: true},
+                {weather: 'storm'}, {weather: 'hail'}, {weather: 'fog'}, {weather: 'wind'}, {weather: 'sun'}, {weather: 'clouds'}, {birthday: false}, {weather: 'odd'}].map(whenText); }""")
+    assert said == ["When it snows", "On a birthday", "In winter, when it snows", "Free day, on a birthday", "In winter, when it rains, on a birthday",
+                    "In a storm", "When it hails", "In fog", "When it is windy", "When it is sunny", "When it is cloudy", "Every day", "Every day"]
+
+
+def test_the_no_picture_explanation_stands_once_above_the_week(show):
+    page, _ = show()
+    body = page.inner_text("body")
+    assert body.count("the plan has none that day, for example because the TV shows its own Art Mode.") == 1
+    assert "No Wandbild picture: the plan has none that day" in body
 
 
 def test_up_and_down_change_the_order_and_the_ends_are_disabled(show):

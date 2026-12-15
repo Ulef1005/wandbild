@@ -64,6 +64,7 @@ export function rangeText(from, to) {
   if (yearly(to)) return `1 Jan to ${dayText(to)}`;
   return from ? `From ${dayText(from)}` : to ? `Until ${dayText(to)}` : '';
 }
+const WEATHER_WORDS = { snow: 'when it snows', rain: 'when it rains', storm: 'in a storm', hail: 'when it hails', fog: 'in fog', wind: 'when it is windy', sun: 'when it is sunny', clouds: 'when it is cloudy' };
 // The conditions of a rule as a sentence: "Evening on a Free day", "School holidays, 24 Dec to 28 Dec", "In winter".
 export function whenText(when) {
   const w = when || {};
@@ -71,6 +72,9 @@ export function whenText(when) {
   if (w.day_type) parts.push(w.slot ? `${w.slot} on ${w.day_type === 'School holidays' ? '' : 'a '}${w.day_type}` : w.day_type);
   if (w.from || w.to) parts.push(rangeText(w.from, w.to));
   if (w.season) parts.push(`${parts.length ? 'in' : 'In'} ${w.season}`);
+  const weather = WEATHER_WORDS[w.weather];
+  if (weather) parts.push(parts.length ? weather : weather[0].toUpperCase() + weather.slice(1));
+  if (w.birthday === true) parts.push(parts.length ? 'on a birthday' : 'On a birthday');
   return parts.length ? parts.join(', ') : 'Every day';
 }
 const showText = (rule, name) => {
@@ -332,7 +336,7 @@ export function Selection({ token, canEdit, first = '' }) {
 
   const dayRow = day => {
     let text;
-    if (day.slot === null) text = 'No Wandbild picture in the plan, for example because the TV shows its own Art Mode';
+    if (day.slot === null) text = 'No Wandbild picture';
     else {
       const label = day.rule ? day.rule.name + (day.later.length ? ` (also matches: ${day.later.join(', ')}, its rule comes later)` : '') : `Otherwise: ${day.word ? day.word : '—'}, from the Slot plan`;
       const reason = day.none_left ? REASONS[day.none_left.reason] : null;
@@ -365,6 +369,7 @@ export function Selection({ token, canEdit, first = '' }) {
       ${form && form.kind === 'exception' && !form.id && exceptionForm}
       ${editable && !(form && form.kind === 'exception') && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy} onClick=${() => open('exception')}>Add an exception</button></div>`}</section>
     <section><h2 class="first">Next 7 days</h2>
+      ${check && check.days.some(day => day.slot === null) && html`<p class="muted">No Wandbild picture: the plan has none that day, for example because the TV shows its own Art Mode.</p>`}
       <table class="t"><thead><tr><td><b>Day</b></td><td><b>Rule</b></td><td><b>Pictures</b></td></tr></thead><tbody>${(check ? check.days : []).map(dayRow)}</tbody></table>
       <h2>Pin a picture</h2><p class="muted">For a day, a date range or one slot, a picture you choose wins over every rule, on every display.</p>
       ${pins.map(item => html`<div class="panel row" style="justify-content:space-between;margin-top:var(--tw-s-2)" key=${item.id}><div><b>${titleOf(item.card_id)}</b><br /><span class="muted">${rangeText(item.from, item.to) } · ${item.slot || 'All day'}</span></div>
