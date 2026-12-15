@@ -198,6 +198,17 @@ class Composer:
             return MAT
         return f"--fc:{colour};--dk:color-mix(in oklch,{colour},#000 22%);--lt:color-mix(in oklch,{colour},#fff 55%)"
 
+    def _weather_word(self, day: date) -> str | None:
+        """Today's weather as a word (blocks.weather_word) for the weather condition of a rule; None for any other day or
+        when the weather data holds none (the condition then does not hold)."""
+        try:
+            if day != datetime.now(playlist.TZ).date():
+                return None
+            data = self.data_for("hallway").data
+            return blocks.weather_word(str(data["weather"]["cond"]))
+        except (KeyError, TypeError, AttributeError, ValueError):
+            return None
+
     def _chosen(self, word: str, day: date, key: str, where: tuple) -> dict | None:
         """The art by the art selection (#22): a pin for the day, else the first matching rule's words in turn, else the
         screen's own word; the never-show tags hold for each. Any trouble reading the rules leaves the screen's own word."""
@@ -206,7 +217,7 @@ class Composer:
         words: list[str] = []
         if slot and day_type:
             try:
-                decided = artselect.decide(display_id, day, slot, day_type, self.path)
+                decided = artselect.decide(display_id, day, slot, day_type, self.path, self._weather_word(day))
             except (sqlite3.Error, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
                 log.warning("art selection not read, the screen's own word holds: %s: %s", type(error).__name__, error)
             else:
