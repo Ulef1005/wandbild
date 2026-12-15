@@ -264,6 +264,9 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-15 (birthdays plug-in, #29)
+Add-only. A standard plug-in `birthdays` joins `calendars`, `hallway` and `vault` in `GET /api/v1/plugins`: no settings, no host, read every hour. Its data is `{birthday, birthday_tomorrow}`, the names (People list order, joined with ", ") of the people born on today's and tomorrow's month and day, an empty text for none; a 29 February birthday counts on 28 February in a year without one. It reads the People list only and asks no source. A template or plan can show it through a plain block of that plug-in; the hallway data's birthday block is unchanged.
+
 ### 2026-12-15 (designs in the admin app, #27 slice 7)
 
 Add-only. `GET /api/v1/plugins/{id}/designs` lists each design with `changed` (an earlier version was approved and the file is another now; with `approved: false` the design is *waiting* when `changed` is false and *changed since approval* when true). The preview answer has `plain`: the lines of the plain block for the sample data, which is what the TV shows instead of a design (also for a refused design), and `reason`: `file` when the check refuses the file, `sample` when the plug-in's sample data cannot fill it (the design may be approved all the same), else null. `changed` is false for a missing or unreadable file. The admin app's Plug-ins page shows, per design of a plug-in, the preview pictures per size, the plain text, the state and, for an Admin, "Approve this version", which sends the `sha256` of the previewed file.
