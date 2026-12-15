@@ -98,10 +98,28 @@ def test_a_category_and_a_file_title_use_their_own_queries(server):
 
 def test_an_unknown_or_missing_licence_is_refused_never_guessed(server):
     script, _, _ = server
-    script.append(pages(page("File:A.jpg", licence="cc-by-sa-4.0"), page("File:B.jpg", licence=""), page("File:C.jpg", licence="cc0"),
+    script.append(pages(page("File:A.jpg", licence="cc-by-nd-4.0"), page("File:B.jpg", licence=""), page("File:C.jpg", licence="cc0"),
                         page("File:D.jpg", licence="pd-old-100")))
     assert [found["id"] for found in commons.search({}, "x")] == ["File:C.jpg", "File:D.jpg"]
-    script.append(pages(page(licence="cc-by-sa-4.0")))
+    script.append(pages(page(licence="cc-by-nd-4.0")))
+    with pytest.raises(commons.Refused, match="licence"):
+        commons.item({}, "File:Wave.jpg")
+
+
+@pytest.mark.parametrize("code", ["cc-by-4.0", "cc-by-sa-3.0", "cc-by-nc-2.0", "cc-by-3.0-at", "cc-by-sa-2.5-nl", "cc-by-nc-4.0"])
+def test_cc_by_by_sa_and_by_nc_are_taken_with_their_credit_line(server, code):
+    script, _, _ = server
+    script.append(pages(page(licence=code)))
+    found = commons.search({}, "x")[0]
+    assert found["licence"]["code"] == code and found["credit"].startswith("Hokusai, ") and found["credit"].endswith("via Wikimedia Commons")
+
+
+@pytest.mark.parametrize("code", ["cc-by-nd-4.0", "cc-by-nc-nd-3.0", "cc-by-nc-sa-4.0", "cc-by-4", "cc-by-sa", "cc-by-4.0-x", "cc-by-nc-sa-2.0-de", "cc-zero"])
+def test_nd_nc_sa_and_malformed_codes_are_still_refused(server, code):
+    script, _, _ = server
+    script.append(pages(page(licence=code)))
+    assert commons.search({}, "x") == []
+    script.append(pages(page(licence=code)))
     with pytest.raises(commons.Refused, match="licence"):
         commons.item({}, "File:Wave.jpg")
 
