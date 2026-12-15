@@ -85,6 +85,8 @@ def check_when(when, name: str = "when") -> dict:
     if "birthday" in kept:
         if kept["birthday"] is not True:
             raise RulesError(f"{name}.birthday is true (a person has a birthday that day) or left out")
+    if "entry" in kept:
+        kept["entry"] = " ".join(_text(kept["entry"], f"{name}.entry", 100).split())
     if "slot" in kept:
         kept["slot"] = _text(kept["slot"], f"{name}.slot", 40)
         if "day_type" not in kept:
@@ -328,3 +330,24 @@ def rename(connection, old: str, new: str) -> int:
             else:
                 connection.execute("UPDATE tvs SET art_rules = ? WHERE id = ?", (text, key))
     return changed
+
+
+def entry_titles(path: Path | None = None) -> tuple[str, ...]:
+    """The calendar-entry titles the rules and exceptions (the house's and the displays') name, normalised and sorted:
+    the list the calendars plug-in keeps entries for. A title no rule names is not on it, so it is never stored."""
+    found = set()
+    with closing(store.connect(path)) as connection:
+        texts = [row[0] for row in connection.execute("SELECT rules FROM art WHERE id = 1").fetchall()]
+        texts += [row[0] for row in connection.execute("SELECT art_rules FROM tvs WHERE art_rules IS NOT NULL AND retired_at IS NULL")]
+    for text in texts:  # one unreadable row must not hide the others' titles
+        try:
+            body = _load(text)
+            items = [*(body.get("rules") or []), *(body.get("never") or [])]
+        except (RulesError, TypeError):
+            continue
+        for item in items:
+            when = item.get("when") if isinstance(item, dict) else None
+            title = when.get("entry") if isinstance(when, dict) else None
+            if isinstance(title, str) and selection.norm_title(title):
+                found.add(selection.norm_title(title))
+    return tuple(sorted(found))
