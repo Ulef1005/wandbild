@@ -1329,9 +1329,29 @@ def tv_names(path: Path | None = None) -> list[dict]:
 
 
 def picture_files(path: Path | None = None) -> set[str]:
-    """Every rendered file a picture row names: those stay, the bar shows them."""
+    """The rendered files that stay (#77): those of the pictures still on a TV (not marked deleted), the newest picture row of
+    each TV and the pictures the bar can show for a TV: the one its newest check row names (the bar's own) and the one its newest
+    successful select named. The file of any other row marked deleted is tidied like any other old picture of its screen.
+    The log is read per TV, newest first and bounded, never scanned whole."""
     with closing(connect(path)) as connection:
-        return {row[0] for row in connection.execute("SELECT DISTINCT file FROM pictures") if row[0]}
+        rows = connection.execute(
+            "SELECT file FROM pictures WHERE deleted_at IS NULL "
+            "UNION SELECT file FROM pictures WHERE id IN (SELECT MAX(id) FROM pictures GROUP BY tv_id)").fetchall()
+        files = {row[0] for row in rows if row[0]}
+        for (tv_id,) in connection.execute("SELECT DISTINCT tv_id FROM pictures").fetchall():
+            wanted = {"check", "select"}
+            for action, result, content_id in connection.execute(
+                    "SELECT action, result, tv_content_id FROM log WHERE tv_id=? AND tv_content_id IS NOT NULL "
+                    "AND action IN ('check', 'select') ORDER BY id DESC LIMIT 200", (tv_id,)):
+                if action in wanted and (action == "check" or result == "ok"):
+                    wanted.discard(action)
+                    for (file,) in connection.execute("SELECT file FROM pictures WHERE tv_id=? AND content_id=?",
+                                                      (tv_id, content_id)):
+                        if file:
+                            files.add(file)
+                if not wanted:
+                    break
+        return files
 
 
 def live_picture_files(path: Path | None = None) -> set[str]:

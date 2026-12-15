@@ -149,8 +149,8 @@ class Renderer:
     @staticmethod
     def _tidy(folder: Path, name: str, keep: Path) -> None:
         """This screen's older pictures go after a day (and a .part left by a killed render): each data change of a
-        composed screen is a new picture, and an old one is rendered again when it is needed. A file a picture row
-        names stays: the bar shows it."""
+        composed screen is a new picture, and an old one is rendered again when it is needed. A file the bar can still
+        show stays (`store.picture_files`: a picture still on a TV, a TV's newest one); the file of a deleted row goes."""
         limit = time.time() - KEEP
         mine = re.compile(re.escape(name) + r"-[0-9a-f]{32}(\.part)?\.jpg")
         try:
