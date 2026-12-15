@@ -169,3 +169,26 @@ def test_a_card_with_its_own_framing_gets_the_moulding_in_place_of_its_mat(tmp_p
     hang = re.search(r'class="hang" style="([^"]*)"', wood).group(1)
     assert "border:" not in hang and "223344" not in hang.replace("--fc:#223344", "")  # the moulding is the CSS's, no mat border inline
     assert "100cqw - 188px" in wood  # 100 beside plus twice the 44 px moulding
+
+
+@pytest.mark.parametrize("frame, slice_", [("carved-walnut", "118 120 119 120"), ("carved-black", "113"), ("carved-gilt", "137 141 137 140")])
+def test_a_carved_frame_is_a_72_px_moulding_of_its_file_and_the_picture_gives_room(tmp_path, frame, slice_):
+    artsettings.put({"frame": frame})
+    html = page(tmp_path / "a")
+    assert f"/design/textures/frames/{frame}.png) {slice_} / 72px stretch" in html and "border:72px solid" in html
+    assert ".tpl .hang::before{display:none}" in html and "max-width:calc(100% - 176px);max-height:calc(100% - 308px)" in html
+    assert ".tpl .hang img{max-height:632px}" in html and ".tpl .art.has-cr .hang{max-height:calc(100% - 342px)}" in html
+    assert (ROOT / "design" / "textures" / "frames" / f"{frame}.png").is_file()
+    assert "textures/frames" not in page(tmp_path / "b", "1")  # Art 100 % approved: no hang
+
+
+def test_the_carved_files_have_no_white_outside_the_frame():
+    """The generator's white corners are transparent (make-carved-frames.py), so no white shows against a wall."""
+    from PIL import Image
+    for name in ("walnut", "black", "gilt"):
+        image = Image.open(ROOT / "design" / "textures" / "frames" / f"carved-{name}.png")
+        assert image.mode == "RGBA"
+        width, height = image.size
+        for corner in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
+            red, green, blue, alpha = image.getpixel(corner)
+            assert alpha == 0 or min(red, green, blue) < 235, (name, corner)

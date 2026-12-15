@@ -139,11 +139,27 @@ def test_the_screen_reads_as_frame_64(show):
     assert page.locator("input[type=checkbox]").evaluate_all("els => els.map(e => e.checked)") == [True] * 5
 
 
-def test_carved_cannot_be_chosen_yet(show):
+def test_the_frames_can_all_be_chosen(show):
     page, _ = show()
-    assert page.locator("button:text-is('Carved')").is_disabled()
-    for text in ["Wall texture", "Wood", "Solid"]:
+    for text in ["Wall texture", "Wood", "Solid", "Carved"]:
         assert page.locator(f"button:text-is('{text}')").is_enabled()
+
+
+def test_carved_has_its_choice_and_saves_the_finish(show):
+    """Frame 149: Carved shows Walnut, Black lacquer and Gilded under the Frame row, Walnut first; the frame colour is off."""
+    page, api = show()
+    assert page.locator("[aria-label='Carved frame']").count() == 0
+    page.click("button:text-is('Carved')")
+    assert pressed(page, "Frame") == ["Carved"] and pressed(page, "Carved frame") == ["Walnut"]
+    assert page.locator("[aria-label='Carved frame'] button").all_inner_texts() == ["Walnut", "Black lacquer", "Gilded"]
+    assert page.locator("button:text-is('Pick a colour')").is_disabled() and "Wood and carved frames keep their own colour." in page.inner_text("body")
+    page.click("button:text-is('Black lacquer')")
+    assert "carved-black.png" in page.get_attribute("#preview-screen span.fr", "style") and "carved" in page.get_attribute("#preview-screen span.fr", "class")
+    page.click("button:text-is('Save')")
+    page.wait_for_selector("text=Saved")
+    assert puts(api)[-1]["frame"] == "carved-black"
+    page.click("button:text-is('Wood')")
+    assert page.locator("[aria-label='Carved frame']").count() == 0 and pressed(page, "Frame") == ["Wood"]
 
 
 def test_a_wall_texture_is_chosen_after_wall_texture_and_saved(show):

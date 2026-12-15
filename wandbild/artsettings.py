@@ -5,7 +5,7 @@ One object, `check` makes it whole and refuses what it cannot keep. `check` is p
 (`tvs.art_settings`, null meaning the display uses the house's). The defaults draw today's look.
 
 - `wall`: `slot` (the wall of the template's own time of day), `white`, `warm-grey` or a texture: `plaster`, `brick`, `wood-panel` (#24).
-- `frame`: `solid` or `wood` (a plain 44 px moulding). Carved frames wait for their pack (#24 slice 4) and are refused until then.
+- `frame`: `solid`, `wood` (a plain 44 px moulding) or a carved 72 px moulding: `carved-walnut`, `carved-black`, `carved-gilt` (#24).
 - `frame_colour`: `mat` (the approved coloured mat) or a hex colour `#rrggbb`.
 - `shadow_box`: true or false.
 - `art_full`: how the Art 100 % screen hangs, `approved` (the coloured mat) or `white-wall` (framed on the white wall; Ulf, 13.12.).
@@ -23,8 +23,8 @@ from . import store
 
 TEXTURE_WALLS = ("plaster", "brick", "wood-panel")  # files in design/textures/walls (#24)
 WALLS = ("slot", "white", "warm-grey", *TEXTURE_WALLS)
-FRAMES = ("solid", "wood")
-PLANNED_FRAMES = ("carved",)  # #24 slice 4: named so the refusal says why
+CARVED_FRAMES = ("carved-walnut", "carved-black", "carved-gilt")  # files in design/textures/frames (#24)
+FRAMES = ("solid", "wood", *CARVED_FRAMES)
 ART_FULL = ("approved", "white-wall")
 KINDS = ("artworks", "drawings", "photos", "posters")
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
@@ -59,8 +59,6 @@ def _apply(found: dict, settings) -> dict:
         if name == "wall":
             found[name] = _choice(name, value, WALLS)
         elif name == "frame":
-            if value in PLANNED_FRAMES:
-                raise SettingsError(f"frame {value!r} is not available yet (the frame packs come with #24)")
             found[name] = _choice(name, value, FRAMES)
         elif name == "frame_colour":
             if value != "mat" and not (isinstance(value, str) and HEX.fullmatch(value)):
@@ -89,9 +87,9 @@ def _apply(found: dict, settings) -> dict:
 
 def check(settings, base: dict | None = None) -> dict:
     """The whole, checked settings: `settings` laid over `base` (the defaults when none), every field validated.
-    `base` is checked by the same rules (a stored row that holds carved, an unknown field or a missing one is refused or
+    `base` is checked by the same rules (a stored row that holds an unknown frame, an unknown field or a missing one is refused or
     made whole from the defaults, never passed on), and is never changed. Raises SettingsError for an unknown field, a
-    value that is not allowed, a frame whose pack does not exist yet (carved) or a label switch for an
+    value that is not allowed, a frame that does not exist (`carved` without its finish) or a label switch for an
     unknown kind."""
     found = defaults()
     if base is not None:

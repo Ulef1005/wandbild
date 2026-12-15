@@ -55,8 +55,10 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     ".tpl .sign b{font-weight:800}.tpl .sign .cr{color:#555}.tpl .sign.has-cr{max-height:168px}"
     ".tpl .art.has-cr .hang{max-height:calc(100% - 266px)}</style>")
 MAT = ("--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)")
-MOULDING = {"solid": 34, "wood": 44}  # the frame's width on the TV, px (design, #24): the hang's border, the picture's box shrinks by twice the difference to 34
-WOOD_GRAIN = ("frames", "wood-frame.jpg")  # design/textures/: the plain wood frame (border-image)
+MOULDING = {"solid": 34, "wood": 44, "carved-walnut": 72, "carved-black": 72, "carved-gilt": 72}  # the frame's width on the TV, px (design, #24): the hang's border, the picture's box shrinks by twice the difference to 34
+# The frames drawn from a file in design/textures/frames (border-image): the file and its nine-slice insets, top right bottom left in the file's px.
+FRAME_FILES = {"wood": ("wood-frame.jpg", "128"), "carved-walnut": ("carved-walnut.png", "118 120 119 120"),
+               "carved-black": ("carved-black.png", "113"), "carved-gilt": ("carved-gilt.png", "137 141 137 140")}
 WALL_PAINT = {"white": "#FFFFFF", "warm-grey": "#E4E0DA"}  # the art-settings walls of design/components/components.css
 LABEL_KIND = {"poster": "posters", "artwork": "artworks", "drawing": "drawings", "photo": "photos"}  # a card's kind -> the label switch
 GAP, CONTENT_W, CONTENT_H = 36, 1848, 1008  # the wall's gap and the room inside its padding (design/components/blocks.css)
@@ -176,8 +178,8 @@ class Composer:
         if framed and look["wall"] in artsettings.TEXTURE_WALLS:  # a texture covers the art area only: the data column stays white
             texture = (design / "textures" / "walls" / f"{look['wall']}.jpg").as_uri()
             extra += f".tpl.framed .art{{background:url({texture}) 0 0/1024px 1024px repeat}}"
-        if framed and look["frame"] == "wood":
-            extra += self._wood(design)
+        if framed and look["frame"] in FRAME_FILES:
+            extra += self._moulding(design, look["frame"])
         if not look["shadow_box"]:
             extra += ".tpl .hang::after{display:none}"  # the picture is not set back
         extra = f"<style>{extra}</style>" if extra else ""
@@ -186,14 +188,15 @@ class Composer:
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
 
     @staticmethod
-    def _wood(design: Path) -> str:
-        """The plain wood frame (#24): a 44 px moulding of the wood-grain file replaces the mat border, with no bevel and no mat
-        inside it. The room the solid frame keeps (100 px beside, 232 px below, the picture 708 px high) grows by twice the
-        difference to its 34 px, so the picture's box shrinks and the frame stays clear of the art area's edges."""
-        grow = 2 * (MOULDING["wood"] - MOULDING["solid"])
-        grain = (design / "textures" / WOOD_GRAIN[0] / WOOD_GRAIN[1]).as_uri()
-        width = MOULDING["wood"]
-        return (f".tpl .hang{{border:{width}px solid #6b3a1e;border-image:url({grain}) 128 / {width}px stretch;"
+    def _moulding(design: Path, frame: str) -> str:
+        """A frame drawn from its file (#24): the wood moulding (44 px) or a carved one (72 px) replaces the mat border, with
+        no bevel and no mat inside it. The room the solid frame keeps (100 px beside, 232 px below, the picture 708 px high)
+        grows by twice the difference to its 34 px, so the picture's box shrinks and the frame stays clear of the art area's edges."""
+        grow = 2 * (MOULDING[frame] - MOULDING["solid"])
+        name, slice_ = FRAME_FILES[frame]
+        grain = (design / "textures" / "frames" / name).as_uri()
+        width = MOULDING[frame]
+        return (f".tpl .hang{{border:{width}px solid #6b3a1e;border-image:url({grain}) {slice_} / {width}px stretch;"
                 f"max-width:calc(100% - {100 + grow}px);max-height:calc(100% - {232 + grow}px)}}"
                 f".tpl .hang::before{{display:none}}.tpl .hang img{{max-height:{708 - grow}px}}"
                 f".tpl .hang.empty{{width:calc(100% - {100 + grow}px);height:calc(100% - {232 + grow}px)}}"
@@ -284,7 +287,7 @@ class Composer:
         label = framed and look["label"].get(LABEL_KIND.get(found.get("kind"), "artworks"), True)  # one switch per kind of picture
         credit = bool(label and self._credit(found) and self._text(found, "artist"))  # the sign's last line (#301): room for five lines
         room = framing.SIGN_ROOM_CREDIT if credit else framing.SIGN_ROOM
-        moulding = MOULDING[look["frame"]] if look["frame"] == "wood" else None  # a moulding replaces the card's mat (#24)
+        moulding = MOULDING[look["frame"]] if look["frame"] in FRAME_FILES else None  # a moulding replaces the card's mat (#24)
         framed_look = framing.art_style(found, framed, room, moulding) if found.get("framing") else None  # a card's own framing wins (#346)
         style = f' style="{framed_look["img"]}"' if framed_look else ""
         image = f'<img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}"{style}>'
