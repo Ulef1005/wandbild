@@ -67,6 +67,20 @@ function Secrets({ token, secrets, canEdit, reload, setError }) {
   const [editing, setEditing] = useState('');  // the name being written
   const [value, setValue] = useState('');       // typed once, sent, then dropped: never kept after the call
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);  // "Add a secret for a plug-in" (frames 119 and 120): the name and the value of a new PLUGIN_ secret
+  const [newName, setNewName] = useState('');
+  const [newValue, setNewValue] = useState('');
+  const [nameWrong, setNameWrong] = useState(false);
+  const closeAdd = () => { setAdding(false); setNewName(''); setNewValue(''); setNameWrong(false); };
+  async function add() {
+    const name = newName.trim();
+    if (busy || !newValue) return;
+    if (!name.startsWith('PLUGIN_')) { setNameWrong(true); return; }  // the server holds the same rule; this saves the trip and shows frame 120's line
+    setBusy(true);
+    try { await api(token, `/secrets/${encodeURIComponent(name)}`, { method: 'PUT', body: { value: newValue } }); setError(''); closeAdd(); await reload(); }
+    catch (failure) { setError(say(failure)); }  // the typed value stays, so a retry needs no second paste
+    setBusy(false);
+  }
   async function save(name) {
     if (busy || !value) return;
     setBusy(true);
@@ -87,6 +101,15 @@ function Secrets({ token, secrets, canEdit, reload, setError }) {
         <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm pri" type="submit" disabled=${busy || !value}>Save</button>
           <button class="btn sm" type="button" onClick=${() => { setEditing(''); setValue(''); }}>Cancel</button></div></form></td></tr>`}`)}
     </tbody></table>
+    ${canEdit && !adding && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" onClick=${() => setAdding(true)}><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 5v14M5 12h14"/></svg>Add a secret for a plug-in</button></div>`}
+    ${canEdit && adding && html`<section class="panel" aria-label="Add a secret for a plug-in" style="margin-top:var(--tw-s-2)"><form onSubmit=${event => { event.preventDefault(); add(); }}>
+      <h3 class="first">Add a secret for a plug-in</h3>
+      <label class="f" for="sn">Name</label><input type="text" id="sn" value=${newName} autocomplete="off" spellcheck="false" aria-invalid=${nameWrong ? 'true' : undefined} aria-describedby=${nameWrong ? 'snerr' : 'snh'} ref=${focusOnce}
+        onInput=${event => { setNewName(event.target.value); setNameWrong(false); }} />
+      ${nameWrong ? html`<p class="errt" id="snerr" role="alert" style="margin-top:var(--tw-s-1)"><b>The name must start with PLUGIN_.</b></p>`
+        : html`<p class="muted" id="snh" style="margin-top:var(--tw-s-1)">Starts with PLUGIN_. Only plug-ins can use it.</p>`}
+      <label class="f" for="sv">Value</label><input type="password" id="sv" autocomplete="off" spellcheck="false" value=${newValue} onInput=${event => setNewValue(event.target.value)} />
+      <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" type="submit" disabled=${busy || !newValue || !newName.trim()}>Save</button><button class="btn sm" type="button" onClick=${closeAdd}>Cancel</button></div></form></section>`}
     <p class="muted" style="margin-top:var(--tw-s-2)">You type a value once. Wandbild keeps it encrypted on the server and never shows it again; other screens name the secret, never its value.</p></section>`;
 }
 

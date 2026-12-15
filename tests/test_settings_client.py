@@ -90,7 +90,10 @@ class Api:
         if tail == "/secrets":
             answer = {"secrets": self.secrets}
         elif tail.startswith("/secrets/") and request.method == "PUT":
-            found = next(s for s in self.secrets if tail.endswith(s["name"]))
+            found = next((s for s in self.secrets if tail.endswith("/" + s["name"])), None)
+            if found is None:  # a new PLUGIN_ secret (#25): the route makes it
+                found = {"name": tail.split("/")[-1], "state": "set", "used_by": []}
+                self.secrets.append(found)
             found["state"] = "set"
             answer = found
         elif tail == "/connections/ha":
@@ -445,3 +448,41 @@ def test_a_secret_name_breaks_only_after_an_underscore_and_the_picture_count_sta
     assert name.evaluate("el => el.querySelectorAll('wbr').length") == 3
     assert page.evaluate("getComputedStyle(document.querySelector('td b').parentElement).overflowWrap") == "break-word"
     assert page.locator("span[style*=nowrap]", has_text="263 pictures").count() == 1
+
+
+def test_a_plug_in_secret_is_added_with_its_name_and_a_value_typed_once(show):
+    """Frames 30, 119: the button under the table opens the form; Save sends the name and the value, the row appears."""
+    page, api = show()
+    page.click("button:text-is('Add a secret for a plug-in')")
+    assert page.locator("[aria-label='Add a secret for a plug-in']").count() == 1
+    assert "Starts with PLUGIN_. Only plug-ins can use it." in page.inner_text("body") and page.get_attribute("#sv", "type") == "password"
+    page.fill("#sn", "PLUGIN_POLLEN_KEY")
+    page.fill("#sv", SECRET_VALUE)
+    page.click("[aria-label='Add a secret for a plug-in'] button:text-is('Save')")
+    page.wait_for_function("document.querySelector('[aria-label=\"Add a secret for a plug-in\"]') === null")
+    assert [s for s in api.seen if s[0] == "PUT"] == [("PUT", "/secrets/PLUGIN_POLLEN_KEY", {"value": SECRET_VALUE})]
+    assert "PLUGIN_POLLEN_KEY" in page.inner_text("table.t") and "Not used yet" in page.inner_text("table.t")
+    assert SECRET_VALUE not in page.content()
+
+
+def test_a_name_without_plugin_is_refused_on_the_spot_in_frame_120s_words(show):
+    page, api = show()
+    page.click("button:text-is('Add a secret for a plug-in')")
+    page.fill("#sn", "POLLEN_KEY")
+    page.fill("#sv", SECRET_VALUE)
+    page.click("[aria-label='Add a secret for a plug-in'] button:text-is('Save')")
+    assert page.inner_text("#snerr") == "The name must start with PLUGIN_." and page.get_attribute("#sn", "aria-invalid") == "true"
+    assert not [s for s in api.seen if s[0] == "PUT"] and "Starts with PLUGIN_." not in page.inner_text("body")
+    page.fill("#sn", "PLUGIN_POLLEN_KEY")  # typing again takes the line away
+    assert page.locator("#snerr").count() == 0 and "Starts with PLUGIN_. Only plug-ins can use it." in page.inner_text("body")
+
+
+def test_cancel_closes_the_add_form_and_family_has_no_button(show):
+    page, api = show()
+    page.click("button:text-is('Add a secret for a plug-in')")
+    page.fill("#sv", SECRET_VALUE)
+    page.click("[aria-label='Add a secret for a plug-in'] button:text-is('Cancel')")
+    assert page.locator("[aria-label='Add a secret for a plug-in']").count() == 0 and not [s for s in api.seen if s[0] == "PUT"]
+    assert page.locator("button:text-is('Add a secret for a plug-in')").count() == 1
+    family, _ = show(can_edit=False)
+    assert family.locator("button:text-is('Add a secret for a plug-in')").count() == 0
