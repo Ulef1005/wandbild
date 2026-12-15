@@ -24,7 +24,9 @@ B.plannumbers = plan('two', 'Jonas', '11:45', [['1.', 'Gesamtunterricht'], ['2.'
 const old = (b, s) => b.replace(/<\/section>$/, `<p class="asof">Stand ${s}</p></section>`), none = (c, n, x) => block('none ' + c, `<h3>${n}</h3><b class="big">${x}</b>`);
 B.planfull = plan('dense', 'Mia', '15:30', [['8:00', 'Mathematik'], ['8:55', 'Deutsch'], ['9:50', 'Englisch'], ['10:55', 'Digitale Grundbildung', 'new'], ['11:50', 'Biologie'], ['12:45', 'Mittagspause'], ['13:40', 'Bildnerische Erziehung', 'off'], ['14:35', 'Bewegung & Sport']], 'Turnsachen');
 B.weekfull = B.week.replace(/<li><b>Fr 11[^]*?<\/li>/, '<li><b>Fr 11.</b><span><b>14:30</b> Fußball Jonas</span><span>und 3 weitere</span></li>').replace('Oma und Opa kommen', 'Oma und Opa kommen zum Keksebacken und bleiben bis Sonntagabend');
-const STATES = [B.planfull, B.weekfull, old(B.weather, '18:00'), old(B.car, '6:40'), none('plan', 'Mia', 'Kein Stundenplan'), none('plan two', 'Jonas', 'Schulfrei'), none('', 'Bergwetter', 'Keine Daten')];
+// #25: the plain block, a plug-in's data as text: its name, one line per data key (_ as a space, first letter capital), Stand when old.
+const PLAIN = old(block('plain', `<h3>Pollen</h3>${[['Pollen birch', 2], ['Pollen grass', 0], ['Pollen hazel', 1]].map(([k, v]) => `<p>${k}: ${v}</p>`).join('')}`), '5:10');
+const STATES = [B.planfull, B.weekfull, old(B.weather, '18:00'), old(B.car, '6:40'), none('plan', 'Mia', 'Kein Stundenplan'), none('plan two', 'Jonas', 'Schulfrei'), none('', 'Bergwetter', 'Keine Daten'), PLAIN, none('', 'Pollen', 'Keine aktuellen Daten')];
 const C = [['CO13-WeekCalendar', 1, 'week'], ['CO14-Joke', 1, 'joke', 'jokelong'], ['CO15-Weather', 1, 'weather', 'nopic'], ['CO16-MountainWeather', 1, 'peaks'], ['CO17-Snow', 1, 'snow'], ['CO18-Timetable', 3, 'plan', 'plan2', 'plannumbers'], ['CO19-Monstera', 2, 'plant', 'plantdry'], ['CO20-Mini', 2, 'car', 'carcharging']];
 
 // Evening before a school day (#13): CO22 Tomorrow, CO23 Birthday, CO24 Bin. Content is invented; flowers and paper are CC0 from the Cleveland Museum of Art.
@@ -72,7 +74,7 @@ const S = { evening: `<main class="wall wall-evening">${B.week}${B.carcharging}$
   };
   for (const [dir, cols, ...names] of C) { const wide = B[names[0]].includes('block wide'), w = cols * (wide ? 1220 : 592) + (cols + 1) * 36, rows = Math.ceil(names.length / cols), h = rows * 486 + (rows + 1) * 36;
     await shoot('components/' + dir, `<div class="wall-day" style="display:flex;flex-wrap:wrap;gap:36px;padding:36px">${names.map(n => B[n]).join('')}</div>`, w, h, [['preview.html', 'light.png', 'light'], ['preview.html', 'dark.png', 'dark']]); }
-  await shoot('components/CO21-BlockStates', `<div class="wall wall-day" style="height:1602px;grid-template-rows:repeat(3,486px)">${STATES.join('')}</div>`, 1920, 1602, [['preview.html', 'light.png', 'light'], ['preview.html', 'dark.png', 'dark']]);
+  await shoot('components/CO21-BlockStates', `<div class="wall wall-day" style="height:2124px;grid-template-rows:repeat(4,486px)">${STATES.join('')}</div>`, 1920, 2124, [['preview.html', 'light.png', 'light'], ['preview.html', 'dark.png', 'dark']]);
   for (const [n, html] of Object.entries(S)) await shoot('screens/08-block-examples', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
   for (const [n, html] of Object.entries(MORNING)) await shoot('screens/02-school-morning', html, 1920, 1080, [[`light-1920${n}.html`, `light-1920${n}.png`, 'light']]);
   for (const [n, html] of Object.entries(EVENING)) await shoot('screens/09-evening', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
