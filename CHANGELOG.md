@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Picture page (#451): a picture held only by the slot plan's own tag reads "Next up on Hallway: Fri 18 Dec, Evening, from the Slot plan." with a muted line explaining it.
 - Art selection (#462): the rule and exception forms have a Weather field and an "On a birthday" checkbox under Season; saving sends `when.weather` and `when.birthday`.
 - Picture page (#451): "Next up on <display>" line, "Pin to a day" and the live pins with Unpin, over the pin and next routes; `GET /pictures/{id}/next` also names the display it asked (`display`).
 - Art selection (#290, #457): a rule's When line names weather and birthday ("In winter, when it snows", "On a birthday"); a day with no Wandbild picture reads "No Wandbild picture" with the explanation once above the week.
