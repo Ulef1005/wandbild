@@ -115,8 +115,9 @@ def test_a_refused_picture_is_named_and_the_rest_goes_on(commons):
     page, api = commons(setup=lambda api: api.refuse_id.update({"File:Flowers.jpg": "the licence cc-by is not one Wandbild imports"}))
     search(page)
     page.click("button:text-is('Import the 2 pictures')")
-    page.wait_for_selector("text=1 picture could not be read")
-    page.click("button:text-is('Show the files')")
+    page.wait_for_selector("text=1 picture could not be imported")
+    assert "From Wikimedia Commons" in page.inner_text("table.t") and "Uploaded" not in page.inner_text("table.t")  # frame 113; own files keep "Uploaded"
+    page.click("button:text-is('Show the pictures')")
     assert page.locator("li:has-text('Flowers')").count() == 1 and "the licence cc-by is not one Wandbild imports" in page.locator("li").inner_text()
 
 
@@ -134,7 +135,7 @@ def test_commons_not_answering_and_a_429_are_said_in_the_note(commons):
 def test_a_search_with_no_result_says_so_and_a_viewer_cannot_search_or_import(commons):
     page, _ = commons(setup=lambda api: setattr(api, "results", []))
     search(page, "nothing")
-    assert "0 pictures found" in text(page) and page.locator("button:text-is('Import the picture')").count() == 0
+    assert "No pictures found" in text(page) and "Check the spelling, or search for a category, for example Category:Paintings of winter." in text(page) and "0 pictures" not in text(page) and page.locator("button:text-is('Import the picture')").count() == 0
     page2, _ = commons(can_edit=False)
     page2.fill("#cq", "x")
     assert page2.is_disabled("button:text-is('Search')")
@@ -156,7 +157,7 @@ def test_a_picture_the_server_finds_already_held_is_shown_as_held_and_not_a_fail
     page.click("button:text-is('Import the 2 pictures')")
     page.wait_for_selector("text=Running now")
     assert page.locator("article.card:has-text('Flowers') >> text=Already in the vault").count() == 1
-    assert "could not be read" not in text(page)
+    assert "could not be read" not in text(page) and "could not be imported" not in text(page)
 
 
 def test_unticked_pictures_stay_unticked_after_an_import_and_a_failed_search_clears_the_old_pictures(commons):
