@@ -111,3 +111,27 @@ def test_settings_that_cannot_be_read_leave_the_defaults(tmp_path, monkeypatch):
 def test_a_display_that_is_gone_uses_the_houses_settings(tmp_path):
     artsettings.put({"wall": "white"})
     assert "wall-white" in classes(page(tmp_path, display_id=9999))
+
+
+def framing_of(mode, mat):
+    return {"framing": {"mode": mode, "zoom": 1.0, "mat": mat, "mat_colour": "#f4efe6"}}
+
+
+@pytest.mark.parametrize("mode", ["fit", "fill"])
+def test_a_card_with_mat_0_has_no_mat_at_all_beside_data_and_on_the_white_wall(tmp_path, mode):
+    artsettings.put({"art_full": "white-wall"})
+    for share in ("3/4", "1"):
+        html = page(tmp_path / f"{mode}{share.replace('/', '')}", share, **framing_of(mode, 0))
+        assert 'class="hang' not in html and 'class="sign"' not in html  # no hang, no frame, no sign
+        art = re.search(r'<div class="art"( style="[^"]*")?><img [^>]*style="([^"]*)"', html)
+        assert art, html
+        assert "border:0px solid" in art.group(2) and "- 0px" in art.group(2) and "100px" not in art.group(2) and "232px" not in art.group(2)
+        assert ("cover" if mode == "fill" else "contain") in art.group(2)
+
+
+@pytest.mark.parametrize("mode", ["fit", "fill"])
+def test_a_card_with_a_mat_still_hangs_and_a_card_without_framing_is_unchanged(tmp_path, mode):
+    matted = page(tmp_path / "a", **framing_of(mode, 0.03))
+    assert 'class="hang"' in matted and "border:32px solid #f4efe6" in matted and 'class="sign"' in matted
+    plain = page(tmp_path / "b")
+    assert 'class="hang"' in plain and 'class="sign"' in plain and "border:" not in re.search(r'<div class="hang" style="([^"]*)"', plain).group(1)

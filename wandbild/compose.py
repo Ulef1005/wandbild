@@ -239,6 +239,9 @@ class Composer:
             if framed:
                 return f'<div class="art"><div class="hang empty" style="{mat}"><div class="nopic">Kein Bild</div></div></div>'
             return '<div class="art"><div class="nopic">Kein Bild</div></div>'
+        own = found.get("framing")
+        if framed and own and framing.mat_px(own) == 0:  # a card whose mat is 0 has no mat at all (#431): no hang, no frame, no sign
+            framed = False
         label = framed and look["label"].get(LABEL_KIND.get(found.get("kind"), "artworks"), True)  # one switch per kind of picture
         credit = bool(label and self._credit(found) and self._text(found, "artist"))  # the sign's last line (#301): room for five lines
         room = framing.SIGN_ROOM_CREDIT if credit else framing.SIGN_ROOM
