@@ -2,7 +2,7 @@
 import copy
 import json
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -313,3 +313,33 @@ def test_next_names_the_first_day_the_card_is_a_candidate_and_the_rule_or_the_pi
         assert client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"] is None
         assert client.get(picture("zz") + "/next", headers=ADMIN).status_code == 404
         assert client.get(picture("a") + "/next", headers=ADMIN, params={"display": 999}).status_code == 404
+
+
+def test_next_asks_every_art_slot_reports_no_rule_for_a_pin_or_the_screens_word_and_bounds_start():
+    with TestClient(app) as client:
+        one, two, _, _ = tags()
+        card("a", [two])
+        card("b", ["sun"])
+        put(client, [{"name": "Winter", "words": [one], "when": {"season": "winter"}}])
+        slots = [s for s in check(client, WINTER, 1).json()["days"]]
+        assert slots[0]["slot"]
+        # a pin on one slot of the day (not necessarily the longest) still counts
+        for slot in ("Day", "Afternoon", "Morning", "Evening"):
+            client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-14", "slot": slot})
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"]
+        assert found and found["pinned"] is True and found["rule"] is None
+        # the rule's words leave nothing, so the screen's own word holds and no rule is named
+        held = client.get(picture("b") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"]
+        assert held and held["pinned"] is False and held["rule"] is None
+        for bad in ("9999-12-31", "0001-01-01"):
+            assert client.get(picture("a") + "/next", headers=ADMIN, params={"start": bad}).status_code == 422
+
+
+def test_next_lists_the_pins_that_have_not_ended_by_today_not_by_start():
+    with TestClient(app) as client:
+        card("a", [tags(1)[0]])
+        gone = date.today() - timedelta(days=30)
+        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": gone.isoformat(), "to": gone.isoformat()})
+        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2099-01-01"})
+        answer = client.get(picture("a") + "/next", headers=ADMIN, params={"start": gone.isoformat()}).json()
+        assert [p["from"] for p in answer["pins"]] == ["2099-01-01"]

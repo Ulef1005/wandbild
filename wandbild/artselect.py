@@ -64,9 +64,14 @@ def _none_left(words: list[str], rows: dict, never: list[str], day: date, kinds:
     return "never_show"
 
 
+def _slots_of(body: dict, on: date, lookup) -> list[dict]:
+    """The art slots of a day (a slot whose screen has a template), in time order."""
+    return [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("kind") == "screen"]
+
+
 def _slot_of(body: dict, on: date, lookup) -> dict | None:
-    """The art slot that is on longest that day (a slot whose screen has a template), or None for a day with none."""
-    slots = [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("kind") == "screen"]
+    """The art slot that is on longest that day, or None for a day with none."""
+    slots = _slots_of(body, on, lookup)
     if not slots:
         return None
     return max(slots, key=lambda e: (datetime.fromisoformat(e["end"]) - datetime.fromisoformat(e["start"]), e["start"]))
@@ -84,23 +89,27 @@ def _fit(chosen: dict, entry: dict, rows: dict, on: date, kinds: list[str] | Non
 
 
 def next_for(card_id: str, body: dict, display_id: int | None, start: date, days: int, lookup, path: Path | None = None) -> dict | None:
-    """The first of the coming `days` on which the card is pinned or is among the pictures the day's rule leaves, as
-    `{date, slot, rule, pinned}` (`rule` is `{id, name}`, None when the screen's own word holds), else None. Which of
-    several fitting pictures is drawn is not decided here: this is the first day the card is a candidate."""
+    """The first of the coming `days` on which the card is pinned or is among the pictures a slot's rule leaves, as
+    `{date, slot, rule, pinned}` (every art slot of the day is asked; `rule` is `{id, name}` when that rule's own words
+    hold the card, None for a pin or when the screen's own word holds), else None. Which of several fitting pictures is
+    drawn is not decided here: this is the first day the card is a candidate."""
     rows = store.vault_cards(path)
     kinds = store.display_kinds(display_id, path)
     for offset in range(days):
         on = start + timedelta(days=offset)
-        entry = _slot_of(body, on, lookup)
-        if entry is None:
-            continue
-        chosen = decide(display_id, on, entry["slot"], entry["day_type"], path)
-        rule = chosen["rule"]
-        found = {"date": on.isoformat(), "slot": entry["slot"], "rule": {"id": rule["id"], "name": rule["name"]} if rule else None}
-        if chosen["pin"] == card_id:
-            return {**found, "pinned": True}
-        if not chosen["pin"] and card_id in _fit(chosen, entry, rows, on, kinds)[0]:
-            return {**found, "pinned": False}
+        for entry in _slots_of(body, on, lookup):
+            chosen = decide(display_id, on, entry["slot"], entry["day_type"], path)
+            rule = chosen["rule"]
+            found = {"date": on.isoformat(), "slot": entry["slot"], "rule": None}
+            if chosen["pin"] == card_id:
+                return {**found, "pinned": True}
+            if chosen["pin"]:
+                continue  # another picture is pinned for this slot
+            fitting, _, _, fallback = _fit(chosen, entry, rows, on, kinds)
+            if card_id in fitting:
+                if rule and not fallback:
+                    found["rule"] = {"id": rule["id"], "name": rule["name"]}
+                return {**found, "pinned": False}
     return None
 
 
