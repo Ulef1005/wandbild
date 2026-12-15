@@ -448,7 +448,7 @@ def test_the_preview_is_drawn_with_the_chosen_displays_art_settings_and_names_it
     api.display_settings["2"] = {**HOUSE, "wall": "white"}
     open_preview(page, "Evening Snow")
     page.wait_for_selector(".vshow .tv.vt img")
-    assert "As on Hallway, with its Art settings." in page.inner_text(".vshow")
+    page.wait_for_selector(".vshow p:has-text('As on Hallway, with its Art settings.')")
     wall = lambda: page.locator(".vshow .tv.vt .scr").evaluate("el => getComputedStyle(el).backgroundColor")
     assert wall() == "rgb(228, 224, 218)"
     page.select_option("#sd", "2")

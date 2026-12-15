@@ -88,9 +88,9 @@ DAYS = [{"date": "2026-12-24", "slot": "Evening", "day_type": "School day", "rul
 
 class Api:
     """Stubbed routes: the rules and pins are kept, so a write shows in the next read."""
-    def __init__(self, rules=None, never=None, own=True, pins=None, matches=49):
+    def __init__(self, rules=None, never=None, own=True, pins=None, matches=49, topics=None):
         self.rules, self.never, self.own, self.pins, self.matches = rules if rules is not None else start_rules(), never if never is not None else start_never(), own, pins or [], matches
-        self.seen, self.refuse = [], None
+        self.seen, self.refuse, self.topics = [], None, topics if topics is not None else TOPICS
 
     def reply(self, route, body, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
@@ -128,7 +128,7 @@ class Api:
             self.pins = [item for item in self.pins if item["id"] != path.split("/")[-1]]
             return self.reply(route, {}, 200)
         if path == "/topics":
-            return self.reply(route, {"topics": TOPICS})
+            return self.reply(route, {"topics": self.topics})
         if path == "/selection/check":
             return self.reply(route, {"days": DAYS, "sample": False})
         if path == "/selection/matches":
@@ -458,3 +458,66 @@ def test_the_display_page_s_button_opens_it_with_that_display_selected(browser, 
     assert page.eval_on_selector("#sd", "select => select.value") == "1"
     assert any(tail.startswith("/selection/rules?display=1") for method, tail, sent in api.seen)
     page.close()
+
+
+def tag(name, main):
+    return {"id": hash(name) % 1000, "name": name, "main": main}
+
+
+SUGGEST = [{"id": 1, "name": "Seasons", "colour": "tag-1", "tags": [tag("winter", 52), tag("Spring", 31), tag("summer", 44), tag("autumn", 3)]},
+           {"id": 2, "name": "Occasions", "colour": "tag-5", "tags": [tag("Halloween", 6), tag("Birthday", 20), tag("Christmas", 14), tag("Easter", 2)]}]
+
+
+def suggest_page(show, **options):
+    page, api = show(rules=[], **options)
+    page.click("button:has-text('Suggest rules from your tags')")
+    page.wait_for_selector("h3:has-text('Start with these rules')")
+    return page, api
+
+
+def test_the_suggest_button_shows_only_while_there_are_no_rules(show):
+    page, _ = show()
+    assert page.locator("button:has-text('Suggest rules')").count() == 0
+    page, _ = show(rules=[])
+    assert page.locator("button:has-text('Suggest rules from your tags')").count() == 1
+    page, _ = show(rules=[], can_edit=False)
+    assert page.locator("button:has-text('Suggest rules')").count() == 0
+
+
+def test_the_suggestions_are_dated_tags_first_then_seasons_and_leave_out_few_and_undated_tags(show):
+    page, api = suggest_page(show, topics=SUGGEST)
+    text = page.inner_text(".panel:has(h3:has-text('Start with these rules'))")
+    assert page.locator(".panel li b:not(:has(b))").evaluate_all("els => els.filter(e => e.closest('label')).map(e => e.textContent)") == ["Christmas", "Halloween", "Spring", "summer", "winter"]
+    for line in ["Made from your tags. Untick a rule you do not want; you can change or delete each one later.", "When: 1 Dec to 26 Dec", "When: 24 Oct to 31 Oct",
+                 "When: In spring", "Show: Pictures tagged Christmas · 14 pictures", "Left out: tags with fewer than 5 main pictures, and tags with no date or season.", "Add 5 rules"]:
+        assert line in text
+    assert puts(api) == []
+
+
+def test_add_writes_the_ticked_rules_in_that_order_and_an_unticked_one_stays_out(show):
+    page, api = suggest_page(show, topics=SUGGEST)
+    page.uncheck("li:has-text('Halloween') input")
+    page.click("button:has-text('Add 4 rules')")
+    page.wait_for_selector("ol.rules li:has-text('In summer')")
+    sent = puts(api)
+    assert len(sent) == 1
+    assert [(r["name"], r["when"], r["words"], r["never"]) for r in sent[0]["rules"]] == [
+        ("Christmas", {"from": "12-01", "to": "12-26"}, ["Christmas"], []), ("Spring", {"season": "spring"}, ["Spring"], []),
+        ("summer", {"season": "summer"}, ["summer"], []), ("winter", {"season": "winter"}, ["winter"], [])]
+    assert page.locator("button:has-text('Suggest rules')").count() == 0
+
+
+def test_cancel_writes_nothing_and_the_empty_page_comes_back(show):
+    page, api = suggest_page(show, topics=SUGGEST)
+    page.click("button:has-text('Cancel')")
+    page.wait_for_selector("h3:has-text('No rule yet')")
+    assert puts(api) == []
+
+
+def test_a_refused_write_shows_the_servers_sentence_keeps_the_list_and_writes_nothing(show):
+    page, api = suggest_page(show, topics=SUGGEST)
+    api.refuse = "A rule needs a name."
+    page.click("button:has-text('Add 5 rules')")
+    page.wait_for_selector("[role=alert]:has-text('A rule needs a name.')")
+    assert page.locator("h3:has-text('Start with these rules')").count() == 1
+    assert api.rules == []

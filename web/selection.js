@@ -27,6 +27,23 @@ const CROSS = icon('M6 6l12 12M18 6L6 18');
 const PENCIL = icon('M14.5 5.5l4 4L9 19H5v-4z');
 const orList = names => names.join(' or ');
 
+// Starter rules from the house's tags (#427, frames 93 and 114): a fixed table of dated holiday tags, then one rule per
+// Seasons tag. A tag needs 5 main pictures (not Few); a house's own tags get no date rule.
+const HOLIDAYS = [['christmas', '12-01', '12-26'], ['halloween', '10-24', '10-31']];
+const SEASON_NAMES = ['spring', 'summer', 'autumn', 'winter'];
+const FEW = 5;
+export function starterRules(topics) {
+  const main = tag => Number(tag.main ?? 0);
+  const tags = (topics || []).flatMap(topic => (topic.tags || []).map(tag => ({ ...tag, topic: topic.name })));
+  const enough = tag => main(tag) >= FEW;
+  const dated = HOLIDAYS.map(([word, from, to]) => [tags.find(tag => String(tag.name).toLowerCase() === word && enough(tag)), from, to])
+    .filter(([tag]) => tag).map(([tag, from, to]) => ({ tag, when: { from, to } }));
+  const seasons = tags.filter(tag => tag.topic === 'Seasons' && SEASON_NAMES.includes(String(tag.name).toLowerCase()) && enough(tag))
+    .sort((a, b) => SEASON_NAMES.indexOf(String(a.name).toLowerCase()) - SEASON_NAMES.indexOf(String(b.name).toLowerCase()))
+    .map(tag => ({ tag, when: { season: String(tag.name).toLowerCase() } }));
+  return [...dated, ...seasons].map(({ tag, when }) => ({ name: tag.name, on: true, when, words: [tag.name], never: [], count: main(tag) }));
+}
+
 // "1 Dec" for a month and day (every year), "24 Dec 2026" for a date.
 export function dayText(text) {
   const yearly = /^(\d\d)-(\d\d)$/.exec(text || '');
@@ -84,6 +101,7 @@ export function Selection({ token, canEdit, first = '' }) {
   const [pictures, setPictures] = useState([]);
   const [topics, setTopics] = useState([]);
   const [plan, setPlan] = useState(null);
+  const [starter, setStarter] = useState(null);      // the suggested rules to confirm: [{...rule, count, ticked}]
   const [form, setForm] = useState(null);            // the open rule or exception form
   const [pinForm, setPinForm] = useState(null);      // {card_id, from, to, slot, query}
   const [adding, setAdding] = useState(null);        // 'words', 'never' or 'card': which chooser the form has open
@@ -170,7 +188,12 @@ export function Selection({ token, canEdit, first = '' }) {
   const remove = (list, index) => list === 'rules' ? write(state.rules.filter((_, at) => at !== index).map(strip), state.never.map(strip))
     : write(state.rules.map(strip), state.never.filter((_, at) => at !== index).map(strip));
 
-  const open = (kind, item = null) => { setAskShared(false); setForm(emptyForm(kind, item)); setAdding(null); setPinForm(null); setError(''); };
+  const open = (kind, item = null) => { setStarter(null); setAskShared(false); setForm(emptyForm(kind, item)); setAdding(null); setPinForm(null); setError(''); };
+  const suggest = () => { setForm(null); setPinForm(null); setError(''); setStarter(starterRules(topics).map(item => ({ ...item, ticked: true }))); };
+  const addStarter = () => {
+    const chosen = starter.filter(item => item.ticked).map(({ count, ticked, ...rule }) => rule);
+    if (chosen.length) write([...state.rules.map(strip), ...chosen], state.never.map(strip), () => setStarter(null));
+  };
   const close = () => { setForm(null); setAdding(null); setError(''); };
   const patch = changes => setForm(old => ({ ...old, ...changes }));
 
@@ -324,8 +347,13 @@ export function Selection({ token, canEdit, first = '' }) {
       ${!display && html`<span class="muted">For every display without its own rules. Choose a display to make own rules for it.</span>`}</div>
     ${display && displayPanel}
     <div class="two" style="margin-top:var(--tw-s-4)"><section><h2 class="first">Rules</h2>
-      ${state.rules.length === 0 && !(form && form.kind === 'rule') && html`<div class="panel empty" style="margin-bottom:var(--tw-s-2)"><h3 class="first">No rule yet</h3><p>Each slot shows pictures with the tag set in the Slot plan. Add a rule for certain dates, a day type, a slot or a season.</p>
-        ${editable && html`<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => open('rule')}>Add a rule</button></div>`}</div>`}
+      ${starter && state.rules.length === 0 && html`<div class="panel" style="margin-bottom:var(--tw-s-2)"><h3 class="first">Start with these rules</h3><p>Made from your tags. Untick a rule you do not want; you can change or delete each one later.</p>
+        <ul style="list-style:none;padding:0;margin-top:var(--tw-s-3)">${starter.map((item, at) => html`<li key=${item.name} style="border-top:1px solid var(--tw-divider);padding:var(--tw-s-2) 0"><label class="chk"><input type="checkbox" checked=${item.ticked} disabled=${busy} onChange=${event => setStarter(starter.map((one, to) => to === at ? { ...one, ticked: event.target.checked } : one))} /> <b>${item.name}</b></label>
+          <p><b>When:</b> ${whenText(item.when)}</p><p><b>Show:</b> ${showText(item, name)} <span class="muted">· ${plural(item.count, 'picture')}</span></p></li>`)}</ul>
+        <p class="muted">Left out: tags with fewer than 5 main pictures, and tags with no date or season.</p>
+        <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy || !starter.some(item => item.ticked)} onClick=${addStarter}>Add ${plural(starter.filter(item => item.ticked).length, 'rule')}</button><button class="btn" disabled=${busy} onClick=${() => setStarter(null)}>Cancel</button></div></div>`}
+      ${!starter && state.rules.length === 0 && !(form && form.kind === 'rule') && html`<div class="panel empty" style="margin-bottom:var(--tw-s-2)"><h3 class="first">No rule yet</h3><p>Each slot shows pictures with the tag set in the Slot plan. Add a rule for certain dates, a day type, a slot or a season.</p>
+        ${editable && html`<div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" disabled=${busy} onClick=${() => open('rule')}>Add a rule</button><button class="btn" disabled=${busy} onClick=${suggest}>Suggest rules from your tags</button></div>`}</div>`}
       ${form && form.kind === 'rule' && !form.id && ruleForm}
       ${rulesList}
       <p class="muted">${editable ? 'The first rule that matches picks the pictures. Up and Down change the order. A rule matches on dates, a day type, a slot or the season.' : 'The first rule that matches picks the pictures.'}</p>
