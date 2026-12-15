@@ -179,9 +179,9 @@ ${FILTERS.map(([t, xs]) => `<div class="topic"><h3>${t}</h3><div class="chips">$
 <label class="chk"><input type="checkbox"> Only Few tags</label></aside>
 <section><div class="ad-h" style="margin-bottom:0"><h2 class="first">${v === 'snow' ? '2 pictures · Poster · Weather › Snow' : '248 pictures'}</h2>${v === 'snow' ? '<button class="btn sm">Clear filters</button>' : ''}</div>
 <div class="bulk"><span class="muted">${v === 'snow' ? 0 : 2} selected</span><button class="btn sm">${ic('add')}Add a main tag</button><button class="btn sm">Remove a tag</button><button class="btn sm">Change kind</button><button class="btn sm">Family friendly</button></div>
-<p class="muted" style="margin-bottom:var(--tw-s-2)">Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture.</p>
+<p class="muted" style="margin-bottom:var(--tw-s-2)">Each picture shows as on the wall, with the shared Art settings. Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture.</p>
 <div class="cards">${(v === 'snow' ? ['snow', 'mountain'] : ['snow', 'winter', 'mountain', 'wave', 'clouds', 'rain', 'twilight', 'flowers']).map((id, i) => { const p = P(id);
-  return `<article class="card k-${p.kind.toLowerCase()}" aria-label="${p.kind}: ${p.title}"><label class="chk"><input type="checkbox"${i < 2 && v !== 'snow' ? ' checked' : ''}> Select</label><div class="mount"><img src="${R}${p.f}" alt="${p.title}"></div><h3>${p.title}</h3>
+  return `<article class="card k-${p.kind.toLowerCase()}" aria-label="${p.kind}: ${p.title}"><label class="chk"><input type="checkbox"${i < 2 && v !== 'snow' ? ' checked' : ''}> Select</label><div class="tv vt" role="img" aria-label="${p.title}, as on the wall"><div class="scr mat" style="background:${p.colour}">${fr(id)}</div></div><h3>${p.title}</h3>
 ${cardTags(id, v === 'snow' ? 'Snow' : '')}<div><button class="btn sm">${ic('edit')}Edit</button></div></article>`; }).join('')}</div>
 ${v === 'snow' ? '' : '<div class="foot"><button class="btn">Show more</button></div>'}</section></div></main>`;
 
