@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Re-tag, slice 3 (#472): `GET /api/v1/retag/preview`, `POST /api/v1/retag`, `POST /api/v1/imports/{id}/stop`; the settings key `RETAG_MODE` is a plain setting; a re-tagged folder card leaves the folder import.
 - Re-tag, slice 2 (#472): `wandbild/retag.py` runs a re-tag as an import job (`source = 'retag'`): the AI is asked, per picture, which of the given tags fit; add-only or replace (`RETAG_MODE`); never removes the owner's tags; stops at the cap, can be stopped and resumed; a failed picture stays as it was. `ai_tags` follows hand edits, renames, merges and removals. ADR 0017.
 - Re-tag, slice 1 (#472): the tagger has a re-tag mode (`tagging.propose(..., retag=True)`) that asks only which of the given tags fit and accepts an empty answer; a card the import tags keeps the tags the AI set as `ai_tags`.
 - Art selection (#478): the rule and exception forms have a Calendar entry field (a title, sent trimmed as `when.entry`; empty sends none); the list reads it as `when the calendar has "Birthday party"`, last after the other conditions.

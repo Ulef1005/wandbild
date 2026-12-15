@@ -30,6 +30,10 @@ MODES = ("add", "replace")
 MAX_CARDS = 20000
 
 
+class NotStoppable(Exception):
+    """The re-tag was not queued or running when the stop reached it (it finished, paused or was stopped first)."""
+
+
 class Busy(Exception):
     """A re-tag is already queued, running or paused: one at a time."""
 
@@ -40,6 +44,45 @@ def mode(path: Path | None = None) -> str:
     return found if found in MODES else "add"
 
 
+def last(path: Path | None = None) -> int | None:
+    """The id of the newest tag the last finished re-tag covered, or None before there was one."""
+    try:
+        found = json.loads(config_store.get(config_store.RETAG_LAST, path) or "null")
+    except ValueError:
+        return None
+    tag = found.get("tag_id") if isinstance(found, dict) else None
+    return tag if isinstance(tag, int) and not isinstance(tag, bool) and tag > 0 else None
+
+
+def all_tags(path: Path | None = None) -> list[dict]:
+    """Every tag as `{id, name}`, oldest first. Tag ids only grow, so a higher id is a newer tag."""
+    with closing(store.connect(path)) as connection:
+        return [{"id": row[0], "name": row[1]} for row in connection.execute("SELECT id, name FROM tags ORDER BY id")]
+
+
+def new_tags(path: Path | None = None) -> list[dict]:
+    """The tags added since the last finished re-tag. Before the first run there is no baseline: none are new, and the
+    owner picks the tags to ask about."""
+    since = last(path)
+    return [] if since is None else [tag for tag in all_tags(path) if tag["id"] > since]
+
+
+def live_cards(path: Path | None = None) -> list[str]:
+    """The ids of the pictures in the vault that are not retired."""
+    return sorted(card_id for card_id, row in store.vault_cards(path).items() if not row["retired_at"])
+
+
+def marker_for(tags: list[str], path: Path | None = None) -> int | None:
+    """The marker a run for `tags` over the whole vault saves when it finishes: the newest tag id, when `tags` holds every
+    tag newer than the last run (an unticked new tag stays new); else None."""
+    found = all_tags(path)
+    if not found:
+        return None
+    since = last(path)
+    missing = [tag for tag in found if since is not None and tag["id"] > since and tag["name"] not in tags]
+    return None if missing else found[-1]["id"]
+
+
 def unfinished(path: Path | None = None) -> int | None:
     """The id of the re-tag that is queued, running or paused, else None."""
     with closing(store.connect(path)) as connection:
@@ -48,12 +91,15 @@ def unfinished(path: Path | None = None) -> int | None:
     return row[0] if row else None
 
 
-def begin(card_ids: list[str], tags: list[str], *, marker: int | None = None, how: str | None = None,
+def begin(card_ids: list[str] | None, tags: list[str], *, marker: int | None = None, how: str | None = None,
           state: Path | None = None, path: Path | None = None, now: datetime | None = None) -> int:
     """A re-tag of `card_ids` for `tags`, queued: the AI is asked, per picture, which of these tags fit. `how` is `add` or
-    `replace` (default: the setting); `marker` is the newest tag id this run covers, kept as the last re-tag when the run
+    `replace` (default: the setting); `card_ids` None is every picture in the vault; `marker` is the newest tag id this run covers, kept as the last re-tag when the run
     finishes. `imports.Refused` for a bad list, an unknown tag or a card that is not in the vault; `Busy` while another
     re-tag is open."""
+    everything = card_ids is None
+    if everything:
+        card_ids = live_cards(path)  # read here, so a picture retired a moment ago is not asked for
     if not isinstance(card_ids, list) or not card_ids or len(card_ids) > MAX_CARDS or not all(isinstance(c, str) and c for c in card_ids):
         raise imports.Refused("there is no picture to re-tag")
     if not isinstance(tags, list) or not tags or not all(isinstance(t, str) for t in tags):
@@ -103,14 +149,16 @@ def _older_open(job: int, path: Path | None) -> bool:
 
 def stop(import_id: int, *, path: Path | None = None, now: datetime | None = None) -> dict | None:
     """Pause a queued or running re-tag for the reason `stopped`; the picture being asked about finishes first. Resume is the
-    import's own. None for an unknown id; the job as it is when it is not a re-tag that can be stopped."""
+    import's own. None for an unknown id; `NotStoppable` when the job is not a queued or running re-tag at that moment."""
     found = imports.status(import_id, path=path)
     if found is None:
         return None
     stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
     with closing(store.connect(path)) as connection, connection:
-        connection.execute("UPDATE imports SET state = 'paused', pause_reason = 'stopped', updated_at = ? "
-                           "WHERE id = ? AND source = 'retag' AND state IN ('queued', 'running')", (stamp, int(import_id)))
+        changed = connection.execute("UPDATE imports SET state = 'paused', pause_reason = 'stopped', updated_at = ? "
+                                     "WHERE id = ? AND source = 'retag' AND state IN ('queued', 'running')", (stamp, int(import_id))).rowcount
+    if not changed:
+        raise NotStoppable()
     return imports.status(import_id, path=path)
 
 

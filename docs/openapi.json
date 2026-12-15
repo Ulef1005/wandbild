@@ -732,6 +732,47 @@
         "title": "RefreshIn",
         "type": "object"
       },
+      "RetagStart": {
+        "additionalProperties": false,
+        "properties": {
+          "card_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 20000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Ids"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 30,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "title": "RetagStart",
+        "type": "object"
+      },
       "ReviewDecision": {
         "additionalProperties": false,
         "description": "`POST /api/v1/review/decisions`: one decision on the cards by id.",
@@ -3185,6 +3226,58 @@
         "summary": "Resume Import"
       }
     },
+    "/api/v1/imports/{import_id}/stop": {
+      "post": {
+        "description": "Pause a re-tag (#472) with the reason `stopped`: the picture being asked about finishes first, then the run waits;\n`POST /api/v1/imports/{id}/resume` goes on. 404 for an unknown id; 409 for an import that is not a queued or running re-tag.",
+        "operationId": "stop_import_api_v1_imports__import_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "title": "Import Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "no such import"
+          },
+          "409": {
+            "description": "only a queued or running re-tag can be stopped"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "the store cannot be written"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Import"
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "me_api_v1_me_get",
@@ -4718,6 +4811,94 @@
           }
         ],
         "summary": "Put Refresh"
+      }
+    },
+    "/api/v1/retag": {
+      "post": {
+        "description": "Start a re-tag (#472): the AI looks again at pictures already in the vault and says which of the tags asked about fit.\n`tags` (names) is the question, default the tags added since the last finished re-tag; `card_ids` the pictures,\ndefault every picture in the vault. The answer is 202 with the import, as `GET /api/v1/imports/{id}` shows it\n(`source` is `retag`); it counts and pauses like an import (`cap`, `key`, `provider`, `not_set`, `no_price`, and `stopped`),\n`POST /api/v1/imports/{id}/resume` goes on, `POST /api/v1/imports/{id}/stop` pauses it. What a run adds or removes follows the\n`mode` of the preview (`add` never removes a tag; `replace` removes only tags the AI set earlier, asked about and\nno longer fitting; the owner's tags stay). A run over the whole vault moves the last-run marker to the newest tag when it finishes, unless it left out a tag that was new (that one stays new); the first run sets the baseline.\n409 while another re-tag is queued, running or paused; 422 for no tag, an unknown tag or an unknown picture.",
+        "operationId": "start_retag_api_v1_retag_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetagStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "a re-tag is already open"
+          },
+          "422": {
+            "description": "no tag to ask about, an unknown tag, or a picture that is not in the vault"
+          },
+          "503": {
+            "description": "the store cannot be written"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Retag"
+      }
+    },
+    "/api/v1/retag/preview": {
+      "get": {
+        "description": "What a re-tag would do, before it starts (#472): `{tags, new, since, pictures, estimate_eur, cap_eur, spent_eur, provider,\nmodel, leaves_house, mode, running}`. `tags` (comma-separated names) is the question; left out, it is the tags added\nsince the last finished re-tag (`new`, none before the first run, then the owner picks). `pictures` counts the pictures\nin the vault, `estimate_eur` is that many calls at the expected price (0 on the device), `leaves_house` is true when\nthe pictures go to an outside provider, `mode` is `add` or `replace` and `running` the id of a re-tag that is open.",
+        "operationId": "retag_preview_api_v1_retag_preview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 16000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tags"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "a tag that is not in the tag list"
+          },
+          "503": {
+            "description": "the store cannot be read"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retag Preview"
       }
     },
     "/api/v1/review": {
