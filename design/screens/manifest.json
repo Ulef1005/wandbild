@@ -1950,7 +1950,7 @@
       "id": "AE05",
       "folder": "117-admin-plugin-designs",
       "screen": "Admin app: Plug-ins",
-      "state": "a plug-in's own designs, one approved, one waiting",
+      "state": "a plug-in's own designs with previews: approved, waiting, changed since approval, refused",
       "surface": "web",
       "sizes": [
         390,
@@ -2495,6 +2495,108 @@
       "folder": "149-admin-art-settings-carved",
       "screen": "Admin app: Art settings",
       "state": "pack in: carved walnut frame",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE38",
+      "folder": "150-admin-plugin-family-photos",
+      "screen": "Admin app: Plug-ins",
+      "state": "Family photos: Immich settings and album picker, tagging off",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE39",
+      "folder": "151-admin-plugin-family-photos-ai",
+      "screen": "Admin app: Plug-ins",
+      "state": "Family photos: tagging with AI on",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE40",
+      "folder": "152-admin-plugin-birthdays",
+      "screen": "Admin app: Plug-ins",
+      "state": "Birthdays from People, with its test fetch",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE41",
+      "folder": "153-admin-import-family",
+      "screen": "Admin app: Art import",
+      "state": "Art import from Family photos: new photos, ready",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE42",
+      "folder": "154-admin-import-family-running",
+      "screen": "Admin app: Art import",
+      "state": "Art import from Family photos: running",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE43",
+      "folder": "155-admin-import-family-down",
+      "screen": "Admin app: Art import",
+      "state": "Art import from Family photos: Immich does not answer",
       "surface": "web",
       "sizes": [
         390,
