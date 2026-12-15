@@ -19,7 +19,7 @@ PAGE = (ROOT / "web/vault.js").read_text()
 
 def test_the_page_keeps_no_token_and_calls_only_the_picture_and_topic_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE
-    assert set(re.findall(r"api\(token, [`']([^`'$]*)", PAGE)) == {"/pictures", "/topics"}
+    assert set(re.findall(r"api\(token, [`']([^`'$]*)", PAGE)) == {"/pictures", "/topics", "/art-settings"}
 
 
 def test_the_menu_opens_it_and_the_shell_caches_it():
@@ -32,9 +32,16 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Design(Quiet):
+    """The web folder at /, the design folder at /design, as the app serves them."""
+
+    def translate_path(self, path):
+        return str(ROOT / path.lstrip("/").split("?")[0]) if path.startswith("/design/") else super().translate_path(path)
+
+
 @pytest.fixture(scope="module")
 def server():
-    handler = functools.partial(Quiet, directory=str(ROOT / "web"))
+    handler = functools.partial(Design, directory=str(ROOT / "web"))
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
@@ -74,7 +81,7 @@ def topics():
 
 class Api:
     def __init__(self, rows):
-        self.rows, self.seen, self.refuse, self.no_thumb, self.topics = rows, [], None, set(), topics()
+        self.rows, self.seen, self.refuse, self.no_thumb, self.topics, self.settings = rows, [], None, set(), topics(), None
 
     def handle(self, route):
         request = route.request
@@ -84,6 +91,10 @@ class Api:
             if tail.split("/")[2] in self.no_thumb:
                 return route.fulfill(status=404, content_type="application/json", body=json.dumps({"detail": "No picture to show"}))
             return route.fulfill(status=200, content_type="image/png", body=PNG)
+        if request.method == "GET" and tail == "/art-settings":
+            if self.settings is None:
+                return route.fulfill(status=503, content_type="application/json", body=json.dumps({"detail": "down"}))
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"settings": self.settings}))
         if request.method == "GET" and tail == "/topics":
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"topics": self.topics}))
         if request.method == "GET":
@@ -97,15 +108,19 @@ class Api:
 def show(browser, server):
     pages = []
 
-    def make(rows=None, can_edit=True, width=1280, no_thumb=()):
+    def make(rows=None, can_edit=True, width=1280, no_thumb=(), settings=None, styled=False):
         page = browser.new_page(viewport={"width": width, "height": 900})
         pages.append(page)
         api = Api(cards() if rows is None else rows)
         api.no_thumb = set(no_thumb)
-        page.route(re.compile(r".*/api/v1/(pictures|topics).*"), api.handle)
+        api.settings = settings
+        page.route(re.compile(r".*/api/v1/(pictures|topics|art-settings).*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
+        if styled:  # the miniature's size comes from the design's style sheets
+            page.evaluate("""async (sheets) => { for (const href of sheets) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = href; document.head.appendChild(link); }
+                await new Promise(done => setTimeout(done, 400)); }""", ["/design/tokens/tokens.css", "/design/tokens/wandbild-tokens.css", "/design/components/components.css", "/design/components/admin.css", "/app.css"])
         page.evaluate("""async (canEdit) => {
-            document.body.innerHTML = '<div id="root"></div>';
+            document.body.innerHTML = '<div id="root" class="wb"></div>';
             const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
             const {Vault} = await import('/vault.js');
             render(html`<${Vault} token="tok" canEdit=${canEdit} />`, document.getElementById('root'));
@@ -318,9 +333,75 @@ def test_a_card_tag_adds_to_the_kind_and_family_filters(show):
 
 def test_the_picture_and_the_title_both_open_the_picture_page(show):
     page, _ = show([pic("a", "Evening Snow", ["winter"], "poster")])
+    page.wait_for_selector("article")
     links = page.locator("article a[href='#/art/vault/a']")
     assert links.count() == 2 and links.nth(0).locator(".mount, img, span").count() >= 0 and page.locator("article h3 a[href='#/art/vault/a']").count() == 1
 
 
 def test_art_review_keeps_its_small_tags_as_labels():
     assert "onPick" not in (ROOT / "web/review.js").read_text()
+
+
+HOUSE = {"wall": "warm-grey", "frame": "solid", "frame_colour": "#8b5a2b", "shadow_box": True, "art_full": "white-wall", "label": {}}
+
+
+def framed(card_id, title, **framing):
+    row = pic(card_id, title, ["winter"], "poster")
+    row.update({"w": 800, "h": 600, "focus": [0.5, 0.5], "framing": {"mode": "fit", "zoom": 1, "mat": 0.06, "mat_colour": "#112233", **framing}})
+    return row
+
+
+def test_a_card_is_drawn_as_on_the_wall_with_the_house_wall_frame_and_its_own_mat(show):
+    page, api = show(rows=[framed("a", "Evening Snow")], settings=HOUSE, styled=True)
+    page.wait_for_selector("article:has-text('Evening Snow') .tv.vt img")
+    assert page.locator(".tv.vt").get_attribute("aria-label") == "Evening Snow, as on the wall"
+    assert page.locator(".tv.vt").get_attribute("role") == "img"
+    assert page.locator(".tv.vt .scr").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(228, 224, 218)"
+    hang = page.locator(".tv.vt .scr > div").evaluate("el => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor, s.boxShadow !== 'none']; }")
+    assert hang == ["rgb(17, 34, 51)", "rgb(139, 90, 43)", True]
+    assert "Each picture shows as on the wall, with the shared Art settings." in page.inner_text(".vault")
+    assert ("GET", "/art-settings", None) in api.seen
+
+
+def test_fill_covers_the_area_and_fit_keeps_the_whole_picture(show):
+    page, _ = show(rows=[framed("a", "Fit one"), framed("b", "Fill one", mode="fill")], settings=HOUSE, styled=True)
+    page.wait_for_selector("article:has-text('Fill one') .tv.vt img")
+    page.wait_for_selector("article:has-text('Fit one') .tv.vt img")
+    box = lambda title: page.locator(f"article:has-text('{title}') .tv.vt img").evaluate(
+        "el => { const area = el.parentElement.getBoundingClientRect(), pic = el.getBoundingClientRect(); return [Math.round(area.width), Math.round(pic.width), Math.round(area.height), Math.round(pic.height)]; }")
+    fit, fill = box("Fit one"), box("Fill one")
+    assert fit[1] <= fit[0] + 1 and fit[3] <= fit[2] + 1   # the whole picture inside the area
+    assert fill[1] >= fill[0] - 1 and fill[3] >= fill[2] - 1  # the picture covers the area
+
+
+def test_a_card_whose_mat_is_0_shows_edge_to_edge_and_a_card_without_framing_hangs_in_the_house_frame(show):
+    page, _ = show(rows=[framed("a", "Bare", mat=0), pic("b", "No framing", ["sea"])], settings=HOUSE, styled=True)
+    page.wait_for_selector("article:has-text('Bare') .tv.vt img")
+    page.wait_for_selector("article:has-text('No framing') .tv.vt img")
+    look = lambda title: page.locator(f"article:has-text('{title}') .tv.vt .scr > div").evaluate("el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.boxShadow !== 'none']; }")
+    assert look("Bare") == ["0px", False]
+    assert look("No framing") == ["2px", True]  # as the server composes it: no framing hangs in the house frame
+
+
+def test_settings_that_cannot_be_read_leave_the_plain_picture_and_no_new_line(show):
+    page, _ = show(rows=[framed("a", "Evening Snow")], styled=True)
+    page.wait_for_selector("article:has-text('Evening Snow') .mount img")
+    assert page.locator(".tv.vt").count() == 0
+    assert "as on the wall" not in page.inner_text(".vault")
+
+
+def test_a_card_that_is_held_back_says_so_inside_the_miniature(show):
+    row = pic("a", "Evening Snow", ["winter"], "poster", "ask")
+    page, _ = show(rows=[row], settings=HOUSE, no_thumb={"a"}, styled=True)
+    page.wait_for_selector("article:has-text('Evening Snow') .tv.vt")
+    assert "Check first" in page.locator("article:has-text('Evening Snow') .tv.vt").inner_text()
+
+
+def test_a_settings_call_that_never_answers_does_not_hold_the_list_back(show, server):
+    page, _ = show(rows=[pic("a", "Evening Snow", ["winter"], "poster")], settings=HOUSE, styled=True)
+    page.unroute(re.compile(r".*/api/v1/(pictures|topics|art-settings).*"))
+    page.route(re.compile(r".*/api/v1/art-settings.*"), lambda route: None)  # never answered
+    page.route(re.compile(r".*/api/v1/(pictures|topics)(?!-).*"), Api([pic("a", "Evening Snow", ["winter"], "poster")]).handle)
+    page.reload()
+    page.evaluate("""async () => { document.body.innerHTML = '<div id="root" class="wb"></div>'; const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js'); const {Vault} = await import('/vault.js'); render(html`<${Vault} token="tok" canEdit=${true} />`, document.getElementById('root')); }""")
+    page.wait_for_selector("article:has-text('Evening Snow') .mount img")

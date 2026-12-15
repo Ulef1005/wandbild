@@ -45,7 +45,7 @@ export function Thumb({ token, id, alt, fallback = null, when = true }) {
 
 // The picture box of a card: its thumbnail is fetched when the box comes within a screen's height of the viewport, and
 // stays once fetched, so scrolling a long list does not ask the server for every card (#357).
-export function Mount({ token, id, alt, fallback = null }) {
+export function useNear() {
   const box = useRef(null);
   const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
   useEffect(() => {
@@ -54,5 +54,10 @@ export function Mount({ token, id, alt, fallback = null }) {
     watch.observe(box.current);
     return () => watch.disconnect();
   }, [near]);
+  return [box, near];
+}
+
+export function Mount({ token, id, alt, fallback = null }) {
+  const [box, near] = useNear();
   return html`<div class="mount" ref=${box}><${Thumb} token=${token} id=${id} alt=${alt} fallback=${fallback} when=${near} /></div>`;
 }
