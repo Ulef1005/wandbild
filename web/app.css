@@ -64,3 +64,11 @@ table.sec tr:not(:has(td[colspan])){border-bottom:1px solid var(--tw-divider)}}
 
 /* #469: the pinned framing preview paints the page colour edge to edge, so Safari tints its top band like the page and not like the TV frame inside it. */
 @media(max-width:720px){.wb .frm-view{box-shadow:0 0 0 100vmax var(--tw-bg);clip-path:inset(0 -100vmax)}}
+
+/* #480: a checkbox is a 22 px square in every colour scheme: the shared input height (44 px) would stretch the unframed dark box
+   into a tall rectangle. Checked in the dark schemes it takes the accent colour with a tick in the page colour, not the browser's grey. */
+.wb input[type=checkbox]{min-height:0;min-width:0;padding:0;box-sizing:border-box}
+@media (prefers-color-scheme: dark){html:not(.tw-light) .wb input[type=checkbox]:checked{appearance:none;-webkit-appearance:none;border:2px solid var(--tw-accent);background:var(--tw-accent);border-radius:0;position:relative}
+html:not(.tw-light) .wb input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid var(--tw-bg);border-width:0 2px 2px 0;transform:rotate(45deg)}}
+.tw-dark .wb input[type=checkbox]:checked{appearance:none;-webkit-appearance:none;border:2px solid var(--tw-accent);background:var(--tw-accent);border-radius:0;position:relative}
+.tw-dark .wb input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid var(--tw-bg);border-width:0 2px 2px 0;transform:rotate(45deg)}

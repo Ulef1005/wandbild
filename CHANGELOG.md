@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Phone, round 2 (#479, #480): Look > Templates, Slot plan and Day types sit in the design's `.wb` root like every other screen, so the template editor fits 390 and 430 px and Continue set-up keeps the button look in the dark; checkboxes are 22 px squares in both colour schemes; a checked box in the dark scheme is accent coloured with a tick in the page colour.
 - Pins (#465): `POST /api/v1/pictures/{card_id}/pin` for a picture, days and slot that already have a pin answers that pin with 200 and makes no second one, so a retry after a lost answer is safe.
 - Art selection (#455): an art rule can name a calendar entry (`when.entry`, a title). The calendars plug-in keeps, besides what the day-type rules read, only the titles that rules and exceptions name (derived from them); no other title is stored or readable, and a changed list starts a new calendar read.
 - Picture page (#469): on a phone the pinned framing preview paints the page colour edge to edge, so the phone's top band takes the page colour and not the TV frame's black.
