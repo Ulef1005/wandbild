@@ -1329,9 +1329,17 @@ def tv_names(path: Path | None = None) -> list[dict]:
 
 
 def picture_files(path: Path | None = None) -> set[str]:
-    """Every rendered file a picture row names: those stay, the bar shows them."""
+    """The rendered files that stay (#77): those of the pictures still on a TV (not marked deleted), the newest picture row of
+    each TV and the picture each TV's newest successful select named: the bar shows these. The file of a row marked deleted
+    is tidied like any other old picture of its screen."""
     with closing(connect(path)) as connection:
-        return {row[0] for row in connection.execute("SELECT DISTINCT file FROM pictures") if row[0]}
+        rows = connection.execute(
+            "SELECT file FROM pictures WHERE deleted_at IS NULL "
+            "UNION SELECT file FROM pictures WHERE id IN (SELECT MAX(id) FROM pictures GROUP BY tv_id) "
+            "UNION SELECT p.file FROM pictures p JOIN log l ON l.tv_id = p.tv_id AND l.tv_content_id = p.content_id "
+            "WHERE l.id IN (SELECT MAX(id) FROM log WHERE action='select' AND result='ok' AND tv_content_id IS NOT NULL "
+            "GROUP BY tv_id)")
+        return {row[0] for row in rows if row[0]}
 
 
 def live_picture_files(path: Path | None = None) -> set[str]:
