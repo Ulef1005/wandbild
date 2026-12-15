@@ -75,8 +75,8 @@ function Secrets({ token, secrets, canEdit, reload, setError }) {
     setBusy(false);
   }
   const state = secret => secret.state === 'set' ? 'Set' : secret.state === 'pairing' ? 'Set by pairing' : html`<b class="errt">Missing</b>`;
-  return html`<section><h2 class="first">Secrets</h2><table class="t"><tbody>
-    ${secrets.map(secret => html`<tr key=${secret.name}><td style="overflow-wrap:break-word"><b>${secret.name.split(/(?<=_)/).map((part, i) => i ? html`<wbr />${part}` : part)}</b><span class="src">${who(secret) || 'Not used yet'}${stopped(secret) ? ': stopped' : ''}</span></td>
+  return html`<section><h2 class="first">Secrets</h2><table class="t sec"><tbody>
+    ${secrets.map(secret => html`<tr key=${secret.name}><td style="overflow-wrap:break-word"><b>${String(secret.name).split(/(?<=_)/).map((part, i) => i ? html`<wbr />${part}` : part)}</b><span class="src">${who(secret) || 'Not used yet'}${stopped(secret) ? ': stopped' : ''}</span></td>
       <td style="width:110px">${state(secret)}</td>
       ${canEdit && html`<td style="width:120px">${secret.state === 'pairing' ? html`<span class="muted">On Displays</span>` :
         editing === secret.name ? null :

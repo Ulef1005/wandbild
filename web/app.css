@@ -56,4 +56,8 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 }
 
 /* #457: on a phone each option of the template's Art and data choice stays on one line, and the next label has room */
-@media(max-width:720px){.wb .range.wrap button{white-space:nowrap}}
+@media(max-width:720px){.range.wrap button{white-space:nowrap}
+/* Secrets: the name gets its own full-width line above the state and the button, and breaks only after an underscore */
+table.sec,table.sec tbody{display:block}table.sec tr{display:flex;flex-wrap:wrap;align-items:center}
+table.sec td{width:auto!important;flex:0 0 auto;border-bottom:0}table.sec td:first-child{flex:1 1 100%}table.sec td[colspan]{flex:1 1 100%}
+table.sec tr:not(:has(td[colspan])){border-bottom:1px solid var(--tw-divider)}}
