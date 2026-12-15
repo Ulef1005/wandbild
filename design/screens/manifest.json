@@ -1843,6 +1843,57 @@
       ],
       "approved": "2026-12-14",
       "built": false
+    },
+    {
+      "id": "AD98",
+      "folder": "111-admin-import-commons-down",
+      "screen": "Admin app: Art import",
+      "state": "Wikimedia Commons does not answer",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AD99",
+      "folder": "112-admin-import-commons-none",
+      "screen": "Admin app: Art import",
+      "state": "Wikimedia Commons: nothing found",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
+    },
+    {
+      "id": "AE01",
+      "folder": "113-admin-import-commons-running",
+      "screen": "Admin app: Art import",
+      "state": "Wikimedia Commons: running now, one picture could not be imported",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-14",
+      "built": false
     }
   ]
 }
