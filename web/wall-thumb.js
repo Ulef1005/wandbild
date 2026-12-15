@@ -48,7 +48,7 @@ export function WallMount({ token, card, settings, fallback = null }) {
 }
 
 // The same, large and fetched at once: the Vault's preview panel (#425). Its name says which display it is drawn for.
-export function WallLarge({ token, card, settings, name }) {
+export function WallLarge({ token, card, settings, name, fallback = null }) {
   const url = useThumb(token, card.card_id, true);
-  return html`<${WallScreen} url=${url} card=${card} settings=${settings} name=${name} />`;
+  return html`<${WallScreen} url=${url} card=${card} settings=${settings} name=${name} fallback=${fallback} />`;
 }

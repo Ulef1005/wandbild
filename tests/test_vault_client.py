@@ -462,7 +462,6 @@ def test_show_it_now_sends_the_card_to_the_display_and_says_the_answer_or_the_er
     open_preview(page, "Evening Snow")
     page.wait_for_selector("#sd")
     page.select_option("#sd", "2")
-    page.wait_for_function("() => !document.querySelector('.vshow button.btn:not([disabled])') || true")
     page.click(".vshow button:has-text('Show it now')")
     page.wait_for_selector(".vshow .done")
     assert "Showing on Kitchen until" in page.inner_text(".vshow .done")
@@ -478,3 +477,12 @@ def test_family_sees_preview_and_the_picture_link_but_no_show_it_now_or_edit(sho
     assert page.locator(".vshow button:has-text('Show it now')").count() == 0 and page.locator("article a:has-text('Edit')").count() == 0
     assert page.locator(".vshow a:has-text('Open the picture')").get_attribute("href") == "#/art/vault/a"
     page.wait_for_selector(".vshow p:has-text('As on Hallway')")
+
+
+def test_the_panel_goes_when_a_filter_hides_its_card(show):
+    page, _ = show(rows=[framed("a", "Evening Snow"), pic("b", "The Wave", ["sea"], "artwork")], settings=HOUSE, styled=True)
+    page.wait_for_selector("article:has-text('Evening Snow') .tv.vt img")
+    open_preview(page, "Evening Snow")
+    page.click(".kindkey button:has-text('Artwork')")
+    page.wait_for_selector("article:has-text('The Wave')")
+    assert page.locator(".vshow").count() == 0

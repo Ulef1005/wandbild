@@ -8,7 +8,7 @@ import { WallLarge, readSettings } from './wall-thumb.js';
 // An Admin chooses the display in ShowCard; Family, who cannot show a picture, sees the first display's look.
 const CHEVRON = html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M9 6l6 6-6 6"/></svg>`;
 
-export function VaultPreview({ token, card, canEdit, house, onClose, heading }) {
+export function VaultPreview({ token, card, canEdit, house, onClose, heading, fallback = '' }) {
   const [displays, setDisplays] = useState([]);
   const [display, setDisplay] = useState('');
   const [own, setOwn] = useState({});  // display id -> its Art settings (the house's when it has none of its own)
@@ -22,7 +22,7 @@ export function VaultPreview({ token, card, canEdit, house, onClose, heading }) 
     return () => { live = false; };
   }, [token]);
   useEffect(() => {
-    if (!display || own[display] !== undefined) return undefined;
+    if (!display || own[display]) return undefined;  // a failed look (null) is tried again when the display is chosen again
     let live = true;
     api(token, `/displays/${encodeURIComponent(display)}/art-settings`).then(readSettings, () => null).then(found => { if (live) setOwn(before => ({ ...before, [display]: found })); });
     return () => { live = false; };
@@ -33,8 +33,8 @@ export function VaultPreview({ token, card, canEdit, house, onClose, heading }) 
   return html`<section class="panel vshow" aria-label=${'Preview: ' + card.title} style="margin-bottom:var(--tw-s-3)">
     <div class="ad-h" style="margin-bottom:var(--tw-s-2)"><h2 class="first" ref=${heading} tabindex="-1">${card.title}</h2><button type="button" class="btn sm" onClick=${onClose}>Close</button></div>
     <div class="two" style="align-items:start">
-      <div><${WallLarge} token=${token} card=${card} settings=${settings} name=${card.title + ', as on ' + (shown ? shown.name : 'the wall')} />
-        ${shown && html`<p class="muted" style="margin-top:var(--tw-s-1)">As on ${shown.name}, with its Art settings.</p>`}</div>
+      <div><${WallLarge} token=${token} card=${card} settings=${settings} name=${card.title + ', as on ' + (shown && own[display] ? shown.name : 'the wall')} fallback=${fallback} />
+        ${shown && own[display] && html`<p class="muted" style="margin-top:var(--tw-s-1)">As on ${shown.name}, with its Art settings.</p>`}</div>
       <div>${canEdit && html`<${ShowCard} key=${card.card_id} token=${token} id=${card.card_id} always=${true} onDisplay=${setDisplay} />`}
         <div class="row" style="margin-top:var(--tw-s-3)"><a class="btn sm" href=${link}>${CHEVRON}Open the picture</a></div></div></div></section>`;
 }
