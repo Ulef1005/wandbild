@@ -5,6 +5,7 @@ import { Displays } from './displays.js';
 import { SlotPlan } from './plan-editor.js';
 import { DayTypes } from './daytypes.js';
 import { Templates } from './templates.js';
+import { Plugins } from './plugins.js';
 import { Start } from './start.js';
 import { People } from './people.js';
 import { Tags } from './tags.js';
@@ -76,6 +77,7 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
   if (group.id === 'plan' && page.id === 'day-types') return html`<div class="wb"><div class="ad-main"><${DayTypes} token=${token} canEdit=${role === 'admin'} /></div></div>`;  // design's rules are scoped to .wb
   const third = String(hash || '').replace(/^#\/?/, '').split('/')[2] || '';  // #/art/selection/<display id>: that display is shown first (the Display page's buttons)
   if (group.id === 'look' && page.id in LOOK_SCREENS) { const Screen = LOOK_SCREENS[page.id]; return html`<${Screen} key=${third} token=${token} canEdit=${role === 'admin'} first=${/^\d{1,10}$/.test(third) ? third : ''} />`; }
+  if (group.id === 'data' && page.id === 'plug-ins') return html`<${Plugins} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'look' && page.id === 'templates') return html`<${Templates} token=${token} canEdit=${role === 'admin'} />`;
   const picture = String(hash || '').replace(/^#\/?/, '').split('/')[2];  // #/art/vault/<picture id>: one picture's page
   if (group.id === 'art' && page.id === 'vault' && picture) return html`<${Picture} token=${token} id=${(() => { try { return decodeURIComponent(picture); } catch (_) { return picture; } })()} canEdit=${role === 'admin'} />`;
