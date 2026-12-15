@@ -1025,11 +1025,11 @@ def preview_plugin_design(plugin_id: str, design_id: str) -> JSONResponse:
         raise HTTPException(status_code=404, detail="No such plug-in")
     try:
         made = compose.render_design_previews(getattr(app.state, "plugins", None), plugin, design_id)
-    except KeyError:
+    except compose.NoSuchDesign:
         raise HTTPException(status_code=404, detail="No such design") from None
     except designs.DesignError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
-    except (render.RenderError, OSError, sqlite3.Error, ValueError, TypeError) as error:
+    except (render.RenderError, OSError, sqlite3.Error, ValueError, TypeError, KeyError, AttributeError) as error:
         log.warning("design preview of %s/%s not made: %s", plugin_id, design_id, type(error).__name__)
         raise HTTPException(status_code=503, detail="The preview could not be made") from None
     images = [{"size": item["size"], "image": "data:image/jpeg;base64," + base64.b64encode(item["jpeg"]).decode("ascii")}

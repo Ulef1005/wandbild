@@ -226,3 +226,27 @@ def test_approve_with_the_previewed_hash_refuses_a_file_that_changed(previews):
     fresh = client.get(url + "/preview", headers=ADMIN).json()["sha256"]
     assert client.post(url + "/approve", json={"sha256": fresh}, headers=ADMIN).json()["approved"] is True
     assert client.post(url + "/approve", headers=ADMIN).status_code == 200  # no body: as before
+
+
+def test_preview_of_a_plugin_without_designs_is_404_and_a_broken_sample_is_a_reason_not_a_500(previews):
+    client, plugin, folder, made = previews
+    monkey = SimpleNamespace(name="cfg", folder=folder, manifest=SimpleNamespace())
+    app.state.plugins.plugins["cfg"] = monkey
+    try:
+        assert client.get("/api/v1/plugins/cfg/designs/x/preview", headers=ADMIN).status_code == 404
+    finally:
+        app.state.plugins.plugins.pop("cfg", None)
+
+    def broken():
+        raise RuntimeError("no sample")
+    plugin.sample = broken
+    body = client.get("/api/v1/plugins/demo/designs/bignumber/preview", headers=ADMIN).json()
+    assert body["previews"] == [] and "sample" in body["refused"]
+
+
+def test_a_design_with_no_keys_is_previewed_without_sample_data(previews):
+    client, plugin, folder, made = previews
+    (folder / "designs/big-number.html").write_text("<b>hello</b>", encoding="utf-8")
+    plugin.sample = lambda: None
+    body = client.get("/api/v1/plugins/demo/designs/bignumber/preview", headers=ADMIN).json()
+    assert body["refused"] is None and len(body["previews"]) == 2

@@ -116,19 +116,24 @@ def render_design_previews(runner, plugin, design_id: str) -> dict:
     design fits (its `needs` and larger), from the plug-in's sample data, nothing stored. KeyError for an unknown design,
     designs.DesignError for a missing or oversized file, render.RenderError."""
     from . import render
-    design = next((item for item in plugin.manifest.designs if item.id == design_id), None)
+    design = next((item for item in getattr(plugin.manifest, "designs", []) if item.id == design_id), None)
     if design is None:
-        raise KeyError(design_id)
+        raise NoSuchDesign(design_id)
     source = designs.read_file(plugin.folder, design)
     try:
         checked = designcheck.check(source)
     except designcheck.DesignRefused as error:
         return {"sha256": hashlib.sha256(source).hexdigest(), "refused": str(error), "previews": []}
-    entry = runner.data(plugin.name, "sample") if runner is not None else None
-    data = entry.get("data") if entry else None
+    try:
+        entry = runner.data(plugin.name, "sample") if runner is not None else None
+        data = entry.get("data") if entry else None
+    except Exception as error:  # a bad sample file or a plug-in's own sample(): the reason, never a 500
+        log.warning("design preview of %s: the sample could not be read: %s", plugin.name, type(error).__name__)
+        return {"sha256": checked.sha256, "refused": "the plug-in's sample data could not be read", "previews": []}
     sizes = [size for size in ("cell", "wide", "full") if designs.fits(design, size)]
-    if data is None:
+    if data is None and checked.keys:
         return {"sha256": checked.sha256, "refused": "the plug-in brings no sample data to show the design with", "previews": []}
+    data = {} if data is None else data
     try:  # a dry run: the sample must hold every key the design names
         designcheck.render(checked, data)
     except (KeyError, ValueError, TypeError, IndexError) as error:
@@ -138,6 +143,7 @@ def render_design_previews(runner, plugin, design_id: str) -> dict:
     if not _preview_lock.acquire(timeout=RENDER_WAIT):
         raise render.RenderError("another render is running")
     try:
+        _sweep(parent)
         state = Path(tempfile.mkdtemp(dir=parent))
         try:
             composer = Composer(lambda name: blocks.Part(None), remember=False, state=state)
@@ -492,6 +498,20 @@ class Composer:
         return picture
 
 
+class NoSuchDesign(KeyError):
+    """The plug-in brings no design of that id."""
+
+
+def _sweep(parent: Path) -> None:
+    """A preview killed mid-render left its folder: gone after an hour."""
+    for stale in parent.iterdir():
+        try:
+            if stale.is_dir() and time.time() - stale.stat().st_mtime > 3600:
+                shutil.rmtree(stale, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def render_slot(slot: dict, runner, source: str = "live", resolution: str = "1920x1080") -> bytes:
     """One slot's screen (an html page of design/ or a template) rendered for a person to look at, from
     live or sample data. Nothing is stored: no vault picture is remembered and no file is kept. One at a time in
@@ -502,12 +522,7 @@ def render_slot(slot: dict, runner, source: str = "live", resolution: str = "192
     if not _preview_lock.acquire(timeout=RENDER_WAIT):  # a queue of renders never holds every worker thread
         raise render.RenderError("another render is running")
     try:  # one preview at a time in this process: one Chromium beside the engine's
-        for stale in parent.iterdir():  # a preview killed mid-render left its folder: gone after an hour
-            try:
-                if stale.is_dir() and time.time() - stale.stat().st_mtime > 3600:
-                    shutil.rmtree(stale, ignore_errors=True)
-            except OSError:
-                pass
+        _sweep(parent)
         state = Path(tempfile.mkdtemp(dir=parent))  # its own folder: another process's preview never touches it
         try:
             composer = Composer(runner_data(runner, source), remember=False, state=state, design_for=runner_designs(runner))
