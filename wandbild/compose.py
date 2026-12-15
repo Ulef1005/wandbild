@@ -242,10 +242,14 @@ class Composer:
             for number, column in enumerate(columns, 1):
                 sections = []
                 for index, entry in enumerate(column, 1):
-                    plugin = blocks.plugin_of(entry)
-                    if plugin not in cache:
-                        cache[plugin] = self.data_for(plugin)
-                    sections.append(blocks.render(entry, cache[plugin], day, self._picture(day),
+                    if entry["block"] == "birthday":
+                        part = self._birthday_part(day, cache)
+                    else:
+                        plugin = blocks.plugin_of(entry)
+                        if plugin not in cache:
+                            cache[plugin] = self.data_for(plugin)
+                        part = cache[plugin]
+                    sections.append(blocks.render(entry, part, day, self._picture(day),
                                                   f"{key}/{number}.{index}", self._art(day), colours))
                 parts.append(f'<div class="col" style="width:{widths[number - 1]}px">{"".join(sections)}</div>')
             data = f'<div class="data"><div class="cols" style="zoom:{zoom:.4f}">{"".join(parts)}</div></div>'
@@ -269,6 +273,22 @@ class Composer:
         return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
                 f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}{extra}</head><body class="wb">'
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
+
+    def _birthday_part(self, day: date, cache: dict[str, blocks.Part]) -> blocks.Part:
+        """Use the birthdays plug-in when fresh for `day`, falling back to hallway (#29)."""
+        if "birthdays" not in cache:
+            try:
+                cache["birthdays"] = self.data_for("birthdays")
+            except (sqlite3.Error, ValueError, TypeError, OSError) as error:  # a damaged row costs this plug-in, not the screen: the hallway data serves
+                log.warning("the birthdays data could not be read: %s", type(error).__name__)
+                cache["birthdays"] = blocks.Part(None)
+        mine = cache["birthdays"]
+        if (isinstance(mine.data, dict) and "birthday" in mine.data and "birthday_tomorrow" in mine.data
+                and isinstance(mine.fetched_at, datetime) and mine.fetched_at.date() == day and not mine.too_old):
+            return mine
+        if "hallway" not in cache:
+            cache["hallway"] = self.data_for("hallway")
+        return cache["hallway"]
 
     def area_html(self, template: dict, day: date, key: str = "area") -> str:
         """A plug-in's own area (#27): the whole screen holds the plug-in's approved design filled with its data. The design is
