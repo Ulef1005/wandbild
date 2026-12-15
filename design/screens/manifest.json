@@ -2081,6 +2081,23 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE13",
+      "folder": "125-admin-picture-slot-plan",
+      "screen": "Admin app: Picture",
+      "state": "next up from the Slot plan, no rule or pin",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
