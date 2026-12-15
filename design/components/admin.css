@@ -330,3 +330,8 @@ table.sp.eq{table-layout:fixed}
 .dpv-cell{width:170px;height:110px}.dpv-wide{width:250px;height:110px}.dpv-full{width:250px;height:160px}
 .dpv-plain{width:170px;min-height:110px;padding:6px 8px;font-weight:600;justify-content:flex-start}
 .dpv-week{display:flex;flex-wrap:wrap}.dpv-week span{flex:1 0 50%;padding:6px}.dpv-week b{display:block}
+/* #29: the album picker, one album a line */
+.albums{display:grid;gap:var(--tw-s-1)}
+/* #29: the four import sources wrap to two rows on a phone instead of clipping */
+.wb .ad-main .range[aria-label="Source"]{flex-wrap:wrap}
+.wb .ad-main .range[aria-label="Source"] button{flex:1 0 auto}
