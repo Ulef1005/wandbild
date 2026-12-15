@@ -782,14 +782,14 @@ def _known_plugins() -> dict:
 
 
 def _secret_name(name: str) -> str:
-    if name not in config_store.known(_known_plugins()):
+    if name not in config_store.known(_known_plugins()) and not config_store.is_plugin_name(name):
         raise HTTPException(status_code=404, detail="No such secret")
     return name
 
 
 @app.get("/api/v1/secrets", dependencies=[Depends(require_role("admin", "family"))])
 def list_secrets() -> JSONResponse:
-    """Each secret's name, state (`set`, `missing` or `pairing`) and the plug-ins that use it, never a value."""
+    """Each secret's name, state (`set`, `missing` or `pairing`) and the plug-ins that use it, never a value. Every stored `PLUGIN_` name is listed, used or not."""
     try:
         return JSONResponse({"secrets": config_store.listing(_known_plugins())}, headers=NO_STORE)
     except sqlite3.Error:
@@ -798,7 +798,7 @@ def list_secrets() -> JSONResponse:
 
 @app.put("/api/v1/secrets/{name}", dependencies=[Depends(require_role("admin"))])
 def put_secret(name: str, body: SecretValue) -> JSONResponse:
-    """Save a secret's value (encrypted). The answer has the state, never the value."""
+    """Save a secret's value (encrypted). The answer has the state, never the value. A `PLUGIN_` name that no plug-in declares is accepted (the secret of a config plug-in); any other unknown name is 404."""
     _secret_name(name)
     try:
         config_store.put_secret(name, body.value)
@@ -822,6 +822,145 @@ def delete_secret(name: str) -> JSONResponse:
         raise HTTPException(status_code=503, detail=str(error)) from None
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be written") from None
+
+
+def _plugin_runner() -> plugins.Runner:
+    runner = getattr(app.state, "plugins", None)  # None when the app runs without its lifespan
+    if runner is None:
+        raise HTTPException(status_code=503, detail="Plug-ins are not running")
+    return runner
+
+
+def _plugin_entry(runner: plugins.Runner, plugin: plugins.Plugin, detail: bool = False) -> dict:
+    """A data plug-in for the API: its status (`id` is the plug-in's name in the runner), its title, cadence in seconds and, for a config plug-in's detail, its definition (the secret by name only)."""
+    status = runner.status_of(plugin, runner.clock())
+    entry = {"id": status.pop("name"), "name": plugin.manifest.name, **status,
+             "interval": None if plugin.on_demand else int(plugin.interval.total_seconds()),
+             "old_after": int(plugin.old_after.total_seconds())}
+    if detail and plugin.kind == "config":
+        entry.update({key: plugin.body[key] for key in ("url", "secret", "header", "fields")})
+    return entry
+
+
+def _plugin_body(body: object) -> dict:
+    try:
+        return configured.check(body)
+    except configured.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+def _config_plugin(runner: plugins.Runner, plugin_id: str) -> plugins.Plugin:
+    """The plug-in `plugin_id` for a change: 404 when there is none, 409 for a plug-in folder."""
+    plugin = runner.plugins.get(plugin_id)
+    if plugin is None:
+        if plugin_id in plugins.folder_names():
+            raise HTTPException(status_code=409, detail="This plug-in comes with Wandbild and cannot be changed here")
+        raise HTTPException(status_code=404, detail="No such plug-in")
+    if plugin.kind != "config":
+        raise HTTPException(status_code=409, detail="This plug-in comes with Wandbild and cannot be changed here")
+    return plugin
+
+
+@app.get("/api/v1/plugins", dependencies=[Depends(require_role("admin", "family"))])
+def list_plugins() -> JSONResponse:
+    """Every data plug-in (art sources such as Commons are not listed): its kind (`standard`, `code` or `config`), cadence (`interval` in seconds, null when it is on demand), `configured`, `fetched_at`, `old`, `idle`, `busy_since`, `last_error` and `failing`."""
+    runner = _plugin_runner()
+    try:
+        return JSONResponse({"plugins": [_plugin_entry(runner, plugin) for plugin in sorted(runner.members(), key=lambda item: item.name)]}, headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+@app.get("/api/v1/plugins/{plugin_id}", dependencies=[Depends(require_role("admin", "family"))])
+def get_plugin(plugin_id: str) -> JSONResponse:
+    """One plug-in as the list has it; a config plug-in also has `url`, `secret` (a name, never a value), `header` and `fields`."""
+    runner = _plugin_runner()
+    plugin = runner.plugins.get(plugin_id)
+    if plugin is None:
+        raise HTTPException(status_code=404, detail="No such plug-in")
+    try:
+        return JSONResponse(_plugin_entry(runner, plugin, detail=True), headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+def _save_plugin(runner: plugins.Runner, plugin_id: str, body: dict, created: bool) -> JSONResponse:
+    plugin = configured.ConfiguredPlugin(plugin_id, body)
+    try:
+        store.save_config_plugin(plugin_id, body)
+        runner.put(plugin)
+    except ValueError as error:  # a plug-in folder took the id meanwhile
+        if created:
+            store.delete_config_plugin(plugin_id)
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+    return JSONResponse(_plugin_entry(runner, plugin, detail=True), status_code=201 if created else 200, headers=NO_STORE)
+
+
+@app.post("/api/v1/plugins", dependencies=[Depends(require_role("admin"))])
+def create_plugin(body: dict = Body(...)) -> JSONResponse:
+    """Add a config plug-in: `{name, url, secret?, header?, interval?, old_after?, fields: [{path, key}]}` (https only, no private address, `secret` a name starting with PLUGIN_). Its id is the slug of its name: 409 when a plug-in holds it, 422 for a body that does not pass."""
+    runner = _plugin_runner()
+    checked = _plugin_body(body)
+    plugin_id = configured.slug(checked["name"])
+    try:
+        taken = plugin_id in runner.plugins or plugin_id in plugins.folder_names() or store.config_plugin(plugin_id) is not None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    if taken:
+        raise HTTPException(status_code=409, detail="A plug-in with this id exists")
+    return _save_plugin(runner, plugin_id, checked, created=True)
+
+
+@app.put("/api/v1/plugins/{plugin_id}", dependencies=[Depends(require_role("admin"))])
+def replace_plugin(plugin_id: str, body: dict = Body(...)) -> JSONResponse:
+    """Replace a config plug-in's definition; its id stays, whatever the name becomes. What it fetched before is forgotten. 404 unknown, 409 a plug-in folder, 422 a body that does not pass."""
+    runner = _plugin_runner()
+    _config_plugin(runner, plugin_id)
+    return _save_plugin(runner, plugin_id, _plugin_body(body), created=False)
+
+
+@app.delete("/api/v1/plugins/{plugin_id}", dependencies=[Depends(require_role("admin"))])
+def delete_plugin(plugin_id: str) -> JSONResponse:
+    """Remove a config plug-in and the data it fetched. 404 unknown, 409 a plug-in folder."""
+    runner = _plugin_runner()
+    _config_plugin(runner, plugin_id)
+    try:
+        store.delete_config_plugin(plugin_id)
+        runner.remove(plugin_id)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
+    return JSONResponse({"id": plugin_id, "deleted": True}, headers=NO_STORE)
+
+
+@app.post("/api/v1/plugins/{plugin_id}/test", dependencies=[Depends(require_role("admin"))])
+def test_plugin(plugin_id: str, save: bool = False, body: dict | None = Body(default=None)) -> JSONResponse:
+    """Fetch a config plug-in once and answer `{ok, error, values}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. With a body, that unsaved definition is tested; without, the stored one. `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. It makes an outbound request."""
+    runner = _plugin_runner()
+    if body is None:
+        plugin = _config_plugin(runner, plugin_id)
+    else:
+        if save:
+            raise HTTPException(status_code=422, detail="save needs the stored definition: send no body")
+        if plugin_id in runner.plugins and runner.plugins[plugin_id].kind != "config" or plugin_id in plugins.folder_names():
+            raise HTTPException(status_code=409, detail="This plug-in comes with Wandbild and cannot be changed here")
+        plugin = configured.ConfiguredPlugin(plugin_id, _plugin_body(body))
+    if save:
+        error = runner.fetch_now(plugin_id)
+        found = runner.data(plugin_id) or {}
+        return JSONResponse({"ok": error is None, "error": error, "values": found.get("data") if error is None else None,
+                             "fetched_at": found.get("fetched_at")}, headers=NO_STORE)
+    try:
+        values = plugin.module.fetch(plugin.values(), runner.clock())
+        return JSONResponse({"ok": True, "error": None, "values": values, "fetched_at": None}, headers=NO_STORE)
+    except Exception as failure:  # noqa: BLE001 - the answer of a test is its result
+        error = f"{type(failure).__name__}: {failure}"
+        for secret in plugin.secrets():
+            error = error.replace(secret, "***")
+        return JSONResponse({"ok": False, "error": error[:200], "values": None, "fetched_at": None}, headers=NO_STORE)
 
 
 class HaConnection(BaseModel):

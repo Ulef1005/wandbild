@@ -124,7 +124,7 @@ def check(body: object, *, resolve: bool = True) -> dict:
         except config_store.ConfigError as error:
             raise ConfigError(f"secret: {error}") from None
         if not secret.startswith(SECRET_PREFIX) or secret == SECRET_PREFIX:
-            raise ConfigError(f"secret: a name that starts with {SECRET_PREFIX}, such as {SECRET_PREFIX}PLUGIN_POLLEN_KEY; the other secrets belong to Wandbild itself")
+            raise ConfigError(f"secret: a name that starts with {SECRET_PREFIX}, such as {SECRET_PREFIX}POLLEN_KEY; the other secrets belong to Wandbild itself")
     header = body.get("header")
     if header is not None and (not isinstance(header, str) or not HEADER.fullmatch(header)):
         raise ConfigError("header: letters, digits and hyphens, up to 40 characters")
