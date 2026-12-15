@@ -2,7 +2,7 @@
 import copy
 import json
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -273,3 +273,73 @@ def test_matches_counts_the_pictures_a_rule_would_pick_from():
         assert client.get(MATCHES).status_code in (401, 403)
         family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
         assert client.get(MATCHES, headers=family).status_code == 200
+
+
+def picture(card_id):
+    return f"/api/v1/pictures/{card_id}"
+
+
+def test_pin_this_picture_defaults_to_today_takes_a_range_and_404s_a_missing_card():
+    with TestClient(app) as client:
+        card("a", [tags(1)[0]])
+        made = client.post(picture("a") + "/pin", headers=ADMIN)
+        assert made.status_code == 201 and made.json()["card_id"] == "a" and made.json()["from"] == made.json()["to"]
+        ranged = client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-14", "to": "2026-12-16", "slot": None})
+        assert ranged.status_code == 201 and ranged.json()["to"] == "2026-12-16"
+        assert client.post(picture("a") + "/pin", headers=ADMIN, json={"card_id": "b"}).status_code == 422
+        assert client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "x"}).status_code == 422
+        assert client.post(picture("zz") + "/pin", headers=ADMIN).status_code == 404
+        assert len(client.get(PINS, headers=ADMIN).json()["pins"]) == 2
+
+
+def test_family_cannot_pin():
+    with TestClient(app) as client:
+        card("a", [tags(1)[0]])
+        assert client.post(picture("a") + "/pin").status_code in (401, 403)  # no token
+
+
+def test_next_names_the_first_day_the_card_is_a_candidate_and_the_rule_or_the_pin():
+    with TestClient(app) as client:
+        one, two, _, _ = tags()
+        card("a", [two])
+        put(client, [{"name": "Early", "words": [one], "when": {"from": "2026-12-01", "to": "2026-12-16"}},
+                     {"name": "Second", "words": [two], "when": {"from": "2026-12-17", "to": "2026-12-31"}}])
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 14}).json()
+        assert found["next"]["date"] == "2026-12-17" and found["next"]["rule"]["name"] == "Second" and found["next"]["pinned"] is False
+        assert found["pins"] == []
+        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-15"})
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14"}).json()
+        assert found["next"]["date"] == "2026-12-15" and found["next"]["pinned"] is True and len(found["pins"]) == 1
+        assert client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"] is None
+        assert client.get(picture("zz") + "/next", headers=ADMIN).status_code == 404
+        assert client.get(picture("a") + "/next", headers=ADMIN, params={"display": 999}).status_code == 404
+
+
+def test_next_asks_every_art_slot_reports_no_rule_for_a_pin_or_the_screens_word_and_bounds_start():
+    with TestClient(app) as client:
+        one, two, _, _ = tags()
+        card("a", [two])
+        card("b", ["sun"])
+        put(client, [{"name": "Winter", "words": [one], "when": {"season": "winter"}}])
+        slots = [s for s in check(client, WINTER, 1).json()["days"]]
+        assert slots[0]["slot"]
+        # a pin on one slot of the day (not necessarily the longest) still counts
+        for slot in ("Day", "Afternoon", "Morning", "Evening"):
+            client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-14", "slot": slot})
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"]
+        assert found and found["pinned"] is True and found["rule"] is None
+        # the rule's words leave nothing, so the screen's own word holds and no rule is named
+        held = client.get(picture("b") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"]
+        assert held and held["pinned"] is False and held["rule"] is None
+        for bad in ("9999-12-31", "0001-01-01"):
+            assert client.get(picture("a") + "/next", headers=ADMIN, params={"start": bad}).status_code == 422
+
+
+def test_next_lists_the_pins_that_have_not_ended_by_today_not_by_start():
+    with TestClient(app) as client:
+        card("a", [tags(1)[0]])
+        gone = date.today() - timedelta(days=30)
+        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": gone.isoformat(), "to": gone.isoformat()})
+        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2099-01-01"})
+        answer = client.get(picture("a") + "/next", headers=ADMIN, params={"start": gone.isoformat()}).json()
+        assert [p["from"] for p in answer["pins"]] == ["2099-01-01"]
