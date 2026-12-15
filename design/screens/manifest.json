@@ -1894,6 +1894,23 @@
       ],
       "approved": "2026-12-14",
       "built": false
+    },
+    {
+      "id": "AE02",
+      "folder": "114-admin-selection-starter",
+      "screen": "Admin app: Art selection",
+      "state": "starter rules from the house's tags, to confirm",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
