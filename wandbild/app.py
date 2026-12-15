@@ -1545,14 +1545,16 @@ def _retag_tags(names: list[str] | None) -> list[str]:
 
 @app.get("/api/v1/retag/preview", dependencies=[Depends(require_role("admin"))],
          responses={422: {"description": "a tag that is not in the tag list"}, 503: {"description": "the store cannot be read"}})
-def retag_preview(tags: str | None = None) -> JSONResponse:
+def retag_preview(tags: Annotated[str | None, Query(max_length=16000)] = None) -> JSONResponse:
     """What a re-tag would do, before it starts (#472): `{tags, new, since, pictures, estimate_eur, cap_eur, spent_eur, provider,
     model, leaves_house, mode, running}`. `tags` (comma-separated names) is the question; left out, it is the tags added
     since the last finished re-tag (`new`, none before the first run, then the owner picks). `pictures` counts the pictures
     in the vault, `estimate_eur` is that many calls at the expected price (0 on the device), `leaves_house` is true when
     the pictures go to an outside provider, `mode` is `add` or `replace` and `running` the id of a re-tag that is open."""
     try:
-        names = [name for name in tags.split(",") if name] if tags is not None else None
+        names = [name for name in tags.split(",") if name] if tags else None  # an empty `tags=` is no `tags`
+        if names is not None and len(names) > 500:
+            raise HTTPException(status_code=422, detail="Ask about at most 500 tags")
         known = {tag["name"] for tag in retag.all_tags()}
         asked = _retag_tags(names)
         unknown = sorted(set(asked) - known)
@@ -1572,8 +1574,8 @@ def retag_preview(tags: str | None = None) -> JSONResponse:
 
 class RetagStart(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    tags: list[str] | None = Field(default=None, max_length=500)
-    card_ids: list[str] | None = Field(default=None, max_length=20000)
+    tags: list[Annotated[str, Field(min_length=1, max_length=30)]] | None = Field(default=None, max_length=500)
+    card_ids: list[Annotated[str, Field(min_length=1, max_length=200)]] | None = Field(default=None, max_length=20000)
 
 
 @app.post("/api/v1/retag", status_code=202, dependencies=[Depends(require_role("admin"))],
@@ -1589,10 +1591,10 @@ def start_retag(body: RetagStart) -> JSONResponse:
     no longer fitting; the owner's tags stay). A run over the whole vault moves the last-run marker to the newest tag when it finishes, unless it left out a tag that was new (that one stays new); the first run sets the baseline.
     409 while another re-tag is queued, running or paused; 422 for no tag, an unknown tag or an unknown picture."""
     try:
-        asked = _retag_tags(body.tags)
-        everything = body.card_ids is None
-        marker = retag.marker_for(asked) if everything else None
-        found = retag.begin(retag.live_cards() if everything else body.card_ids, asked, marker=marker)
+        asked = _retag_tags(body.tags or None)  # an empty list is no list: the new tags
+        marker = retag.marker_for(asked) if body.card_ids is None else None
+        found = retag.begin(body.card_ids, asked, marker=marker)
+        started = imports.status(found)  # before the worker is woken: the 202 shows the job as queued
     except imports.Refused as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except retag.Busy:
@@ -1600,11 +1602,12 @@ def start_retag(body: RetagStart) -> JSONResponse:
     except (sqlite3.Error, OSError):
         raise HTTPException(status_code=503, detail="The re-tag could not be stored") from None
     imports.kick()
-    return JSONResponse(imports.status(found), status_code=202, headers=NO_STORE)
+    return JSONResponse(started, status_code=202, headers=NO_STORE)
 
 
 @app.post("/api/v1/imports/{import_id}/stop", dependencies=[Depends(require_role("admin"))],
-          responses={404: {"description": "no such import"}, 409: {"description": "only a queued or running re-tag can be stopped"}})
+          responses={404: {"description": "no such import"}, 409: {"description": "only a queued or running re-tag can be stopped"},
+                     503: {"description": "the store cannot be written"}})
 def stop_import(import_id: int) -> JSONResponse:
     """Pause a re-tag (#472) with the reason `stopped`: the picture being asked about finishes first, then the run waits;
     `POST /api/v1/imports/{id}/resume` goes on. 404 for an unknown id; 409 for an import that is not a queued or running re-tag."""
@@ -1615,6 +1618,8 @@ def stop_import(import_id: int) -> JSONResponse:
         if before["source"] != "retag" or before["state"] not in ("queued", "running"):
             raise HTTPException(status_code=409, detail="Only a queued or running re-tag can be stopped")
         found = retag.stop(import_id)
+    except retag.NotStoppable:  # it finished or paused between the check and the stop
+        raise HTTPException(status_code=409, detail="Only a queued or running re-tag can be stopped") from None
     except OverflowError:
         raise HTTPException(status_code=404, detail="No such import") from None
     except sqlite3.Error:

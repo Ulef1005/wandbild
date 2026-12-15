@@ -739,6 +739,8 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
                   "type": "string"
                 },
                 "maxItems": 20000,
@@ -754,6 +756,8 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 30,
+                  "minLength": 1,
                   "type": "string"
                 },
                 "maxItems": 500,
@@ -3261,6 +3265,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "the store cannot be written"
           }
         },
         "security": [
@@ -4859,6 +4866,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 16000,
                   "type": "string"
                 },
                 {

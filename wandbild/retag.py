@@ -30,6 +30,10 @@ MODES = ("add", "replace")
 MAX_CARDS = 20000
 
 
+class NotStoppable(Exception):
+    """The re-tag was not queued or running when the stop reached it (it finished, paused or was stopped first)."""
+
+
 class Busy(Exception):
     """A re-tag is already queued, running or paused: one at a time."""
 
@@ -87,12 +91,15 @@ def unfinished(path: Path | None = None) -> int | None:
     return row[0] if row else None
 
 
-def begin(card_ids: list[str], tags: list[str], *, marker: int | None = None, how: str | None = None,
+def begin(card_ids: list[str] | None, tags: list[str], *, marker: int | None = None, how: str | None = None,
           state: Path | None = None, path: Path | None = None, now: datetime | None = None) -> int:
     """A re-tag of `card_ids` for `tags`, queued: the AI is asked, per picture, which of these tags fit. `how` is `add` or
-    `replace` (default: the setting); `marker` is the newest tag id this run covers, kept as the last re-tag when the run
+    `replace` (default: the setting); `card_ids` None is every picture in the vault; `marker` is the newest tag id this run covers, kept as the last re-tag when the run
     finishes. `imports.Refused` for a bad list, an unknown tag or a card that is not in the vault; `Busy` while another
     re-tag is open."""
+    everything = card_ids is None
+    if everything:
+        card_ids = live_cards(path)  # read here, so a picture retired a moment ago is not asked for
     if not isinstance(card_ids, list) or not card_ids or len(card_ids) > MAX_CARDS or not all(isinstance(c, str) and c for c in card_ids):
         raise imports.Refused("there is no picture to re-tag")
     if not isinstance(tags, list) or not tags or not all(isinstance(t, str) for t in tags):
@@ -142,14 +149,16 @@ def _older_open(job: int, path: Path | None) -> bool:
 
 def stop(import_id: int, *, path: Path | None = None, now: datetime | None = None) -> dict | None:
     """Pause a queued or running re-tag for the reason `stopped`; the picture being asked about finishes first. Resume is the
-    import's own. None for an unknown id; the job as it is when it is not a re-tag that can be stopped."""
+    import's own. None for an unknown id; `NotStoppable` when the job is not a queued or running re-tag at that moment."""
     found = imports.status(import_id, path=path)
     if found is None:
         return None
     stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
     with closing(store.connect(path)) as connection, connection:
-        connection.execute("UPDATE imports SET state = 'paused', pause_reason = 'stopped', updated_at = ? "
-                           "WHERE id = ? AND source = 'retag' AND state IN ('queued', 'running')", (stamp, int(import_id)))
+        changed = connection.execute("UPDATE imports SET state = 'paused', pause_reason = 'stopped', updated_at = ? "
+                                     "WHERE id = ? AND source = 'retag' AND state IN ('queued', 'running')", (stamp, int(import_id))).rowcount
+    if not changed:
+        raise NotStoppable()
     return imports.status(import_id, path=path)
 
 

@@ -104,3 +104,27 @@ def test_the_marker_moves_only_for_a_run_over_the_whole_vault(client):
     imports._set(job, "done", None, None, NOW)
     full = client.post("/api/v1/retag", json={"tags": ["sunrise", "sunset"]}, headers=ADMIN).json()["id"]
     assert json.loads((imports._home(full) / retag.PARAMS).read_text())["marker"] == retag.all_tags()[-1]["id"]
+
+
+def test_an_empty_tags_query_is_no_tags_and_long_items_are_refused(client):
+    a_card()
+    assert client.get("/api/v1/retag/preview?tags=", headers=ADMIN).json()["tags"] == []
+    assert client.post("/api/v1/retag", json={"tags": ["x" * 31]}, headers=ADMIN).status_code == 422
+    assert client.post("/api/v1/retag", json={"tags": ["snow"], "card_ids": ["y" * 201]}, headers=ADMIN).status_code == 422
+    assert client.get("/api/v1/retag/preview?tags=" + ",".join(f"t{n}" for n in range(501)), headers=ADMIN).status_code == 422
+
+
+def test_the_default_start_asks_about_the_new_tags_and_a_finished_run_moves_the_marker(client):
+    a_card()
+    from wandbild import tags as tag_module
+    first = client.post("/api/v1/retag", json={"tags": ["snow"]}, headers=ADMIN).json()["id"]  # no baseline: the owner picks
+    imports.run(first, transport=Provider(words=["snow"]), now=NOW)
+    newest = retag.all_tags()[-1]["id"]
+    assert retag.last() == newest  # the first whole-vault run sets the baseline
+    with closing(store.connect()) as connection:
+        topic = connection.execute("SELECT id FROM topics LIMIT 1").fetchone()[0]
+    tag_module.add_tag("sunrise", topic)
+    assert client.get("/api/v1/retag/preview", headers=ADMIN).json()["new"] == ["sunrise"]
+    second = client.post("/api/v1/retag", json={}, headers=ADMIN).json()["id"]
+    imports.run(second, transport=Provider(words=["sunrise"]), now=NOW)
+    assert retag.last() == retag.all_tags()[-1]["id"] and retag.new_tags() == []
