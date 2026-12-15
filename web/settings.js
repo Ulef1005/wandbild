@@ -44,7 +44,7 @@ export function Settings({ token, canEdit, children }) {
       const [list, haNow, aiNow, quietNow, rateNow] = await Promise.all([api(token, '/secrets'), api(token, '/connections/ha'), api(token, '/connections/ai'),
         canEdit ? api(token, '/quiet-hours') : Promise.resolve({ quiet_hours: null }), api(token, '/refresh').catch(() => null)]);
       if (!Array.isArray(list && list.secrets) || !haNow || !aiNow || !quietNow) throw new Error('The server sent an answer Wandbild does not understand.');
-      if (mine === asked.current) { setSecrets(list.secrets); setHa(haNow); setAi(aiNow); setRate(rateNow && RATES.some(([hours]) => hours === rateNow.refresh) ? rateNow : null); setQuiet(canEdit ? quietNow : null); setError(''); }
+      if (mine === asked.current) { setSecrets(list.secrets); setHa(haNow); setAi(aiNow); setRate(rateNow && typeof rateNow.refresh === 'number' ? rateNow : null); setQuiet(canEdit ? quietNow : null); setError(''); }
       return mine === asked.current;
     } catch (failure) { if (mine === asked.current) setError(say(failure)); return false; }
   }
@@ -154,7 +154,7 @@ function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, se
     try { if (await work() !== false) setError(''); } catch (failure) { setError(say(failure)); }
     setBusy('');
   }
-  const save = () => run('save', async () => { await saveHa(); await saveAi(); await saveLimits(); await saveQuiet(); await saveRate(); return reload(); });  // a failed refresh keeps its own error
+  const save = () => run('save', async () => { await saveHa(); await saveAi(); await saveLimits(); await saveRate(); await saveQuiet(); return reload(); });  // a failed refresh keeps its own error
   const test = (which) => run(which, async () => {
     if (which === 'ha') { await saveHa(); setHa({ ...(await api(token, '/connections/ha')), last_test: await api(token, '/connections/ha/test', { method: 'POST' }) }); }
     else { await saveAi(); setAi({ ...(await api(token, '/connections/ai')), last_test: await api(token, '/connections/ai/test', { method: 'POST' }) }); }
@@ -212,5 +212,5 @@ function ReadOnly({ ha, ai, rate }) {
     <dt>Home Assistant</dt><dd>${ha.url ? line(ha.last_test, ha.last_test && ha.last_test.version ? ' · ' + ha.last_test.version : '') : 'Not set up'}</dd>
     <dt>AI for tagging</dt><dd>${ai.provider ? `${PROVIDER[ai.provider] || ai.provider} · ${line(ai.last_test, '')}` : 'Not set up'}</dd></dl>
     <p class="muted" style="margin-top:var(--tw-s-3)">You can see what is set up. An Admin changes it.</p></section>
-    ${rate && html`<section><h2 class="first">Change the picture</h2><p>How often a display gets a new picture.</p><p><b>${(RATES.find(([value]) => value === rate.refresh) || [])[1]}</b></p></section>`}`;
+    ${rate && html`<section><h2 class="first">Change the picture</h2><p>How often a display gets a new picture.</p>${RATES.some(([value]) => value === rate.refresh) && html`<p><b>${RATES.find(([value]) => value === rate.refresh)[1]}</b></p>`}</section>`}`;
 }

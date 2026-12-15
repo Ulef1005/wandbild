@@ -150,3 +150,11 @@ def test_once_a_day_says_no_slot_and_the_other_rates_keep_it(show):
     page.wait_for_selector("text=The house default is once a day")
     assert hint(page).startswith(f"Hallway changes the picture once a day. The house default is once a day. ")
     assert "inside a slot" not in hint(page)
+
+
+def test_kinds_the_page_does_not_know_read_as_all_four(show):
+    data = rows()
+    data["detail"][1]["kinds"] = ["sticker"]
+    page, api = show(data)
+    page.wait_for_selector("[aria-labelledby=lk]")
+    assert kinds_of(page) == [True] * 4

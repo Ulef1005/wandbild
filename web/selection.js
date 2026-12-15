@@ -118,7 +118,7 @@ export function Selection({ token, canEdit, first = '' }) {
       if (chosen && chosen.plan) api(token, '/plans/' + encodeURIComponent(chosen.plan)).then(body => { if (mine === newest.current) setPlan(body); }, () => { if (mine === newest.current) setPlan(null); });
       else setPlan(null);
       return rules;
-    } catch (failure) { if (mine === newest.current) setError(say(failure)); return null; }
+    } catch (failure) { if (mine === newest.current) { setError(say(failure)); if (display && !state) setDisplay(''); } return null; }  // a display the address named that cannot be read: the shared view, which can
   }
   useEffect(() => { load(); }, [token, display, loadTry]);
 

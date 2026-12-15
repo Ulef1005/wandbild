@@ -75,11 +75,11 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
   if (group.id === 'plan' && page.id === 'slot-plan') return html`<${SlotPlan} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'plan' && page.id === 'day-types') return html`<${DayTypes} token=${token} canEdit=${role === 'admin'} />`;
   const third = String(hash || '').replace(/^#\/?/, '').split('/')[2] || '';  // #/art/selection/<display id>: that display is shown first (the Display page's buttons)
-  if (group.id === 'look' && page.id in LOOK_SCREENS) { const Screen = LOOK_SCREENS[page.id]; return html`<${Screen} token=${token} canEdit=${role === 'admin'} first=${/^\d{1,10}$/.test(third) ? third : ''} />`; }
+  if (group.id === 'look' && page.id in LOOK_SCREENS) { const Screen = LOOK_SCREENS[page.id]; return html`<${Screen} key=${third} token=${token} canEdit=${role === 'admin'} first=${/^\d{1,10}$/.test(third) ? third : ''} />`; }
   if (group.id === 'look' && page.id === 'templates') return html`<${Templates} token=${token} canEdit=${role === 'admin'} />`;
   const picture = String(hash || '').replace(/^#\/?/, '').split('/')[2];  // #/art/vault/<picture id>: one picture's page
   if (group.id === 'art' && page.id === 'vault' && picture) return html`<${Picture} token=${token} id=${(() => { try { return decodeURIComponent(picture); } catch (_) { return picture; } })()} canEdit=${role === 'admin'} />`;
-  if (group.id === 'art' && page.id in ART_SCREENS) { const Screen = ART_SCREENS[page.id]; return html`<${Screen} token=${token} canEdit=${role === 'admin'} first=${/^\d{1,10}$/.test(third) ? third : ''} />`; }
+  if (group.id === 'art' && page.id in ART_SCREENS) { const Screen = ART_SCREENS[page.id]; return html`<${Screen} key=${third} token=${token} canEdit=${role === 'admin'} first=${/^\d{1,10}$/.test(third) ? third : ''} />`; }
   if (group.id === 'art' && page.id === 'review') return html`<${Review} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'art' && page.id === 'vault') return html`<${Vault} token=${token} canEdit=${role === 'admin'} />`;
   if (group.id === 'art' && page.id === 'tags') return html`<${Tags} token=${token} canEdit=${role === 'admin'} />`;

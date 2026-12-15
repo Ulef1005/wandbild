@@ -154,7 +154,7 @@ const EVERY = { 1: 'every hour', 3: 'every 3 hours', 6: 'every 6 hours', 24: 'on
 // The card kinds a display may show (#415, frames 73 and 74), in the order of the frames; the server keeps them in this order.
 const KINDS = [['artwork', 'Artworks'], ['drawing', 'Drawings'], ['photo', 'Photos'], ['poster', 'Posters']];
 const allKinds = () => KINDS.map(([id]) => id);
-const kindsOf = found => (Array.isArray(found) && found.length ? KINDS.map(([id]) => id).filter(id => found.includes(id)) : allKinds());  // anything else is all four: no limit
+const kindsOf = found => { const some = Array.isArray(found) ? allKinds().filter(id => found.includes(id)) : []; return some.length ? some : allKinds(); };  // anything else is all four: no limit
 const known = hours => (Object.hasOwn(EVERY, hours) ? Number(hours) : null);  // anything but the four rates is the house's
 
 // A log row with no reason of its own: what the engine did.

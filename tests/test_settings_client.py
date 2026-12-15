@@ -416,3 +416,23 @@ def test_family_reads_the_rate_and_cannot_change_it(show):
 def test_the_section_is_left_out_when_the_rate_cannot_be_read(show):
     page, _ = show(setup=lambda a: a.fail.update({"/refresh": 500}))
     assert page.locator("[aria-label='Change the picture']").count() == 0 and page.input_value("#qs") == "22:00"
+
+
+def test_a_window_and_a_rate_changed_together_are_both_saved_and_stay(show):
+    page, api = show()
+    page.fill("#qs", "21:30")
+    page.click("[aria-label='Change the picture'] >> text=Every 6 hours")
+    page.click("button.btn.pri")
+    for _ in range(100):  # the save runs its calls one after the other: wait for the last one
+        if len([1 for m, t, b in api.seen if m == "PUT"]) == 2:
+            break
+        page.wait_for_timeout(50)
+    page.wait_for_timeout(300)
+    assert [(t, b) for m, t, b in api.seen if m == "PUT"] == [("/refresh", {"refresh": 6}), ("/quiet-hours", {"quiet_hours": "21:30-06:00"})]
+    assert page.locator("[aria-label='Change the picture'] button[aria-pressed=true]").inner_text() == "Every 6 hours"
+
+
+def test_a_stored_rate_that_is_none_of_the_four_shows_the_section_with_none_chosen(show):
+    page, _ = show(setup=lambda a: setattr(a, "rate", {"refresh": 5}))
+    page.wait_for_selector("[aria-label='Change the picture']")
+    assert page.locator("[aria-label='Change the picture'] button[aria-pressed=true]").count() == 0

@@ -47,7 +47,7 @@ export function ArtSettings({ token, canEdit, first = '' }) {
       setSaved(found); setDraft(whole(found)); setLoaded(id); setLost(false);
       setColour(/^#[0-9a-fA-F]{6}$/.test(found.frame_colour) ? found.frame_colour : '#8b5a2b');
       setError('');
-    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); } }
+    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); if (id && loaded === null) setTarget(''); } }  // a display the address named that cannot be read: the shared view, which can
   }
   useEffect(() => { load(target); }, [token, target, loadTry]);
 
