@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Picture page (#469): on a phone the pinned framing preview paints the page colour edge to edge, so the phone's top band takes the page colour and not the TV frame's black.
+- Phone layout (#457): a secret's name on Setup > Settings breaks only after an underscore, "on 263 pictures" stays together, and each option of the template's Art and data choice keeps one line on a phone.
 - Art pages on a phone (#456): a picture card's Edit and Preview fit their buttons, the import's Kind options stack at the content width, a numbered list keeps its numbers inside the margin, and the AI model line says when no AI for tagging is set up instead of ending in "Settings: .".
 - Picture page (#451): a picture held only by the slot plan's own tag reads "Next up on Hallway: Fri 18 Dec, Evening, from the Slot plan." with a muted line explaining it.
 - Art selection (#462): the rule and exception forms have a Weather field and an "On a birthday" checkbox under Season; saving sends `when.weather` and `when.birthday`.

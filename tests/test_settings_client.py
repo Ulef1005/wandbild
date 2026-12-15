@@ -436,3 +436,12 @@ def test_a_stored_rate_that_is_none_of_the_four_shows_the_section_with_none_chos
     page, _ = show(setup=lambda a: setattr(a, "rate", {"refresh": 5}))
     page.wait_for_selector("[aria-label='Change the picture']")
     assert page.locator("[aria-label='Change the picture'] button[aria-pressed=true]").count() == 0
+
+
+def test_a_secret_name_breaks_only_after_an_underscore_and_the_picture_count_stays_together(show):
+    page, _ = show()
+    name = page.locator("td b", has_text="HA_LONG_LIVED_TOKEN").first
+    assert name.inner_text() == "HA_LONG_LIVED_TOKEN"
+    assert name.evaluate("el => el.querySelectorAll('wbr').length") == 3
+    assert page.evaluate("getComputedStyle(document.querySelector('td b').parentElement).overflowWrap") == "break-word"
+    assert page.locator("span[style*=nowrap]", has_text="263 pictures").count() == 1

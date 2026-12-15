@@ -75,8 +75,8 @@ function Secrets({ token, secrets, canEdit, reload, setError }) {
     setBusy(false);
   }
   const state = secret => secret.state === 'set' ? 'Set' : secret.state === 'pairing' ? 'Set by pairing' : html`<b class="errt">Missing</b>`;
-  return html`<section><h2 class="first">Secrets</h2><table class="t"><tbody>
-    ${secrets.map(secret => html`<tr key=${secret.name}><td style="overflow-wrap:anywhere"><b>${secret.name}</b><span class="src">${who(secret) || 'Not used yet'}${stopped(secret) ? ': stopped' : ''}</span></td>
+  return html`<section><h2 class="first">Secrets</h2><table class="t sec"><tbody>
+    ${secrets.map(secret => html`<tr key=${secret.name}><td style="overflow-wrap:break-word"><b>${String(secret.name).split(/(?<=_)/).map((part, i) => i ? html`<wbr />${part}` : part)}</b><span class="src">${who(secret) || 'Not used yet'}${stopped(secret) ? ': stopped' : ''}</span></td>
       <td style="width:110px">${state(secret)}</td>
       ${canEdit && html`<td style="width:120px">${secret.state === 'pairing' ? html`<span class="muted">On Displays</span>` :
         editing === secret.name ? null :
@@ -188,7 +188,7 @@ function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, se
         <div><label class="f" for="po">Output price</label><input type="text" id="po" value=${priceOut} inputmode="decimal" aria-describedby="pn" aria-invalid=${Number.isNaN(nOut) ? 'true' : null} onInput=${e => setPriceOut(e.target.value)} /></div></div>
         <p class="muted" id="pn">EUR per million tokens. Anthropic lists them in US dollars, so convert them first.</p>`}
       ${provider !== 'on-device' && !pricesMissing && ai.estimate_per_picture_eur != null && html`<p style="margin-top:var(--tw-s-2)"><b>About ${eur(ai.estimate_per_picture_eur)} EUR a picture</b> with this model.</p>`}
-      ${provider !== 'on-device' && ai.spent && html`<p><b>Spent in ${MONTHS[Number(String(ai.spent.month).slice(5, 7)) - 1] || ai.spent.month}: ${eur(ai.spent.eur)} EUR of ${eur(lim.cap_eur ?? 5)} EUR</b> <span class="muted">on ${ai.spent.pictures} pictures</span></p>`}
+      ${provider !== 'on-device' && ai.spent && html`<p><b>Spent in ${MONTHS[Number(String(ai.spent.month).slice(5, 7)) - 1] || ai.spent.month}: ${eur(ai.spent.eur)} EUR of ${eur(lim.cap_eur ?? 5)} EUR</b> <span class="muted">on <span style="white-space:nowrap">${ai.spent.pictures} pictures</span></span></p>`}
       ${provider !== 'on-device' && html`<label class="f" for="cap">Monthly cap (EUR)</label><input type="text" id="cap" value=${cap} inputmode="decimal" style="max-width:8rem" aria-invalid=${Number.isNaN(nCap) ? 'true' : null} onInput=${e => setCap(e.target.value)} />
         <p class="muted">Default 5 EUR. At the cap, tagging pauses until next month or until you raise it.</p>`}
       <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${!!busy} onClick=${() => test('ai')}>Test the connection</button></div></div>
