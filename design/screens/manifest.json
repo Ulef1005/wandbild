@@ -1945,6 +1945,23 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE05",
+      "folder": "117-admin-plugin-designs",
+      "screen": "Admin app: Plug-ins",
+      "state": "a plug-in's own designs, one approved, one waiting",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }

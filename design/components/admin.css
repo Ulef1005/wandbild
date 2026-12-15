@@ -283,3 +283,10 @@ table.sp.eq{table-layout:fixed}
 /* #432: a day-part label that does not fit ends in an ellipsis; a slot row fits a 320 px phone */
 .timeline>span{min-width:0}.timeline .tl{display:block;padding:0;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .slotcard>.row input:not(.time){flex:1 1 0;min-width:0}
+/* #27: a plug-in's own designs (WF11): sample, name, the space it needs, approval; the plain-text block as the TV shows it */
+.dsg{display:grid;grid-template-columns:180px 1fr;gap:var(--tw-s-3);padding:var(--tw-s-3) 0;border-top:1px solid var(--tw-divider)}
+.dsg .thumb{background:#2E6B4F;padding:6px;align-self:start}.dsg .thumb img{display:block;width:100%}
+.dsg .ok{display:flex;align-items:center;gap:var(--tw-s-1);margin-top:var(--tw-s-1)}.dsg .ok .ic{width:16px;height:16px}
+.strip{background:#FBF7EE;color:#1E2235;font-size:12px;line-height:1.3}.strip>div{display:flex}.strip span{flex:1;min-width:0;padding:6px 3px;border-left:1px solid #DDD3BF}.strip span:first-child{border-left:0}.strip b{display:block}.strip p{margin:0;padding:4px 3px 6px;border-top:1px solid #DDD3BF}
+.tvblk{background:#FBF7EE;color:#1E2235;border:1px solid #DDD3BF;padding:var(--tw-s-2) var(--tw-s-3);font-weight:600}
+@media(max-width:720px){.dsg{grid-template-columns:1fr}}
