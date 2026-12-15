@@ -410,7 +410,11 @@ const quietHouse = bad => `<section style="margin-top:var(--tw-s-5)"><h2 class="
 <div class="row" style="margin-top:var(--tw-s-2)"><label for="qs" class="muted">From</label>${timeIn('qs', bad ? '22:00' : '22:00', bad)}<label for="qe" class="muted">To</label>${timeIn('qe', bad ? '22:00' : '06:00', bad)}</div>
 ${bad ? '<p class="errt" id="qerr" role="alert" style="margin-top:var(--tw-s-2)"><b>From and To must differ.</b></p>' : ''}
 <p class="muted" style="margin-top:var(--tw-s-2)">Vienna time. A window can cross midnight: 22:00 to 06:00 runs overnight. Leave both empty for no quiet hours. A display can have its own window, which replaces this one for that display.</p></section>`;
-const settingsQuiet = bad => () => settings(0, 0)().replace('<div class="foot">', quietHouse(bad) + '<div class="foot">');
+// The house default of "Change the picture" (#60): a display's own rate replaces it (frames 73 and 74).
+const rateHouse = `<section style="margin-top:var(--tw-s-5)"><h2 class="first">Change the picture</h2><p>How often a display gets a new picture.</p>
+<div style="margin-top:var(--tw-s-2)"><div class="range wrap" role="group" aria-label="Change the picture">${['Every hour', 'Every 3 hours', 'Every 6 hours', 'Once a day'].map(x => `<button aria-pressed="${x === 'Once a day'}">${x}</button>`).join('')}</div></div>
+<p class="muted" style="margin-top:var(--tw-s-2)">A display can have its own rate, which replaces this one for that display. A Frame TV gets a new upload with each change.</p></section>`;
+const settingsQuiet = bad => () => settings(0, 0)().replace('<div class="foot">', quietHouse(bad) + rateHouse + '<div class="foot">');
 const displayQuiet = () => displays().replace('<div class="foot">', `<h2>Quiet hours</h2><div class="two"><div>${rng('Quiet hours', ['House window', 'Own window'], 'Own window')}
 <div class="row" style="margin-top:var(--tw-s-2)"><label for="dqs" class="muted">From</label>${timeIn('dqs', '21:30')}<label for="dqe" class="muted">To</label>${timeIn('dqe', '07:00')}</div></div>
 <div><p class="muted">The house window is 22:00 to 06:00 (Settings). An own window replaces it for Hallway.</p></div></div><div class="foot">`);
@@ -449,6 +453,8 @@ const SELRULES = [['Christmas', '1 Dec to 26 Dec', 'Pictures tagged Christmas or
 const NOPIC = 'No Wandbild picture in the plan, for example because the TV shows its own Art Mode';
 const WEEK = [['Thu 24 Dec', 'Christmas (also matches: First holidays, its rule comes later)', '38'], ['Fri 25 Dec', 'Christmas', '38'], ['Sat 26 Dec', 'Christmas', '38'], ['Sun 27 Dec', 'First holidays', '31'], ['Mon 28 Dec', 'First holidays', '31'], ['Tue 29 Dec', NOPIC, '—'], ['Wed 30 Dec', 'Otherwise: Winter, from the Slot plan', '52']];
 const WEEKPIN = WEEK.map((r, i) => i === 0 ? [r[0], 'Pinned: Evening Snow at Kambara', '1'] : i === 3 ? [r[0], 'First holidays: every picture tagged Snow or Skiing is under Never show', '0'] : r);
+// Hallway shows artworks and drawings only (frame 73), so two days have no picture left.
+const WEEKKIND = WEEK.map((r, i) => i === 3 || i === 4 ? [r[0], 'First holidays: every picture tagged Snow or Skiing is of a kind this display does not show', '0'] : r);
 const WEEKNONE = WEEK.map(r => r[1] === NOPIC ? r : [r[0], 'Otherwise: Winter, from the Slot plan', '52']);
 const rmTag = t => `<span class="tg tg-${OF[t] || 7}">${t}<button class="icbtn" aria-label="Remove ${t}">${ic('remove')}</button></span>`;
 const addTag = `<button class="btn sm" aria-label="Add a tag">${ic('add')}</button>`;
@@ -483,7 +489,7 @@ const OWNNOTE = {
   own: '<div class="note row" style="justify-content:space-between;margin-top:var(--tw-s-3)"><p><b>Hallway has its own rules</b>The shared rules do not count here. Pinned pictures still show.</p><button class="btn">Use the shared rules</button></div>',
   back: '<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>Use the shared rules for Hallway?</b></p><p class="muted">This deletes its 2 own rules and 1 own exception.</p><div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Use the shared rules</button><button class="btn sm">Keep its own rules</button></div></div>',
 };
-const selection = (v = 'list') => { const own = v === 'own' || v === 'back', read = v === 'shared', RULES = own ? OWNRULES : SELRULES; const empty = v === 'empty' || v === 'add', week = own ? WEEKOWN : v === 'pins' ? WEEKPIN : empty ? WEEKNONE : WEEK, at = v === 'edit' ? 0 : v === 'notag' ? 3 : -1;
+const selection = (v = 'list') => { const own = v === 'own' || v === 'back', read = v === 'shared', RULES = own ? OWNRULES : SELRULES; const empty = v === 'empty' || v === 'add', week = own ? WEEKOWN : read ? WEEKKIND : v === 'pins' ? WEEKPIN : empty ? WEEKNONE : WEEK, at = v === 'edit' ? 0 : v === 'notag' ? 3 : -1;
 return `${menu('Selection')}<main class="ad-main"><div class="ad-h"><h1>Art selection</h1>${empty || read ? '' : '<button class="btn sm">Add a rule</button>'}</div>
 <div class="row"><label for="sd" class="muted">Display</label><select id="sd" style="width:auto"><option>All displays (shared)</option><option${OWNNOTE[v] ? ' selected' : ''}>Hallway</option></select>${OWNNOTE[v] ? '' : '<span class="muted">For every display without its own rules. Choose a display to make own rules for it.</span>'}</div>${OWNNOTE[v] || ''}
 <div class="two" style="margin-top:var(--tw-s-4)"><section><h2 class="first">Rules</h2>${v === 'add' ? ruleForm(v).replace('class="panel"', 'class="panel" style="margin-bottom:var(--tw-s-2)"') : empty ? `<div class="panel empty" style="margin-bottom:var(--tw-s-2)"><h3 class="first">No rule yet</h3><p>Each slot shows pictures with the tag set in the Slot plan. Add a rule for certain dates, a day type, a slot or a season.</p><div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri">Add a rule</button></div></div>` : ''}
@@ -568,13 +574,14 @@ const settingsCost = on => () => settings(0, 0)().replace(KEYLINE, KEYLINE + (on
   + (on ? '<p style="margin-top:var(--tw-s-2)"><b>About 0.007 EUR a picture</b> with this model.</p><p><b>Spent in December: 1.84 EUR of 5 EUR</b> <span class="muted">on 263 pictures</span></p>' : ''));
 // ---------- Milestone 3 (#60 s3): per display, how often the picture changes and which art it may show
 const CHK = (t, on) => `<label class="chk"><input type="checkbox"${on ? ' checked' : ''}> ${t}</label>`;
+// The kinds belong to the display and hold over its rules, shared or own; the rules themselves live on Art selection (frames 100 to 102).
 const dispPictures = (own) => `<h2>Pictures</h2><div class="two"><div><label class="f">Change the picture</label><div class="range wrap" role="group" aria-label="Refresh">${['House default', 'Every hour', 'Every 3 hours', 'Every 6 hours', 'Once a day'].map(x => `<button aria-pressed="${x === (own ? 'Every hour' : 'House default')}">${x}</button>`).join('')}</div>
 <p class="muted" style="margin-top:var(--tw-s-1)">${own ? 'Hallway changes the picture every hour, inside a slot. The house default is once a day.' : 'This display follows the house default, set in Settings.'}${own ? ' A Frame TV gets a new upload with each change.' : ' A web screen just shows the new picture.'}</p></div>
-<div><label class="f">Art this display may show</label>${rng('Art rules', ['Same as the house', 'Own rules'], 'Own rules')}
-<p class="muted" style="margin-top:var(--tw-s-1)">${own ? 'Kinds, tags and moods below. The house rules in Art selection still apply to what is not set here.' : 'Only photos, from the family albums. Paintings and posters never show here.'}</p>
-<div style="margin-top:var(--tw-s-2)">${own ? [['Artworks', 1], ['Drawings', 1], ['Photos', 0], ['Posters', 0]] .map(([k, on]) => CHK(k, on)).join('') : [['Artworks', 0], ['Drawings', 0], ['Photos', 1], ['Posters', 0]].map(([k, on]) => CHK(k, on)).join('')}</div>
-<p class="muted">Tags: ${own ? 'Calm, Winter' : 'Family'} · Moods: ${own ? 'Quiet' : 'Any'}</p>
-<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm">Edit tags and moods</button><button class="btn sm">Art settings for this display</button></div></div></div><div class="foot">`;
+<div><label class="f" id="lk">Art this display may show</label>
+<div role="group" aria-labelledby="lk">${(own ? [['Artworks', 1], ['Drawings', 1], ['Photos', 0], ['Posters', 0]] : [['Artworks', 0], ['Drawings', 0], ['Photos', 1], ['Posters', 0]]).map(([k, on]) => CHK(k, on)).join('')}</div>
+<p class="muted">A kind without a tick never shows here, whatever the rules say. Pinned pictures still show.</p>
+<p style="margin-top:var(--tw-s-3)"><b>${own ? 'Hallway uses the shared rules' : 'Kitchen tablet has its own rules'}</b></p>${own ? '<div class="note" style="margin:var(--tw-s-2) 0"><p>No picture fits on 2 of the next 7 days. Art selection shows why.</p></div>' : ''}
+<div class="row" style="margin-top:var(--tw-s-1)"><button class="btn sm">Open Art selection</button><button class="btn sm">Art settings for this display</button></div></div></div><div class="foot">`;
 const displayPictures = () => displays().replace('<div class="foot">', dispPictures(1));
 const webPictures = () => webScreen().replace('<div class="foot">', dispPictures(0));
 // ---------- The header on the phone (#323): the account panel in the installed app, and a server that answers with an error (no line while all is well)
