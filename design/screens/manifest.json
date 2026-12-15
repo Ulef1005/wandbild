@@ -1595,7 +1595,7 @@
       "id": "AD60",
       "folder": "73-admin-displays-pictures",
       "screen": "Admin app: Displays",
-      "state": "Hallway: how often the picture changes and which art it may show",
+      "state": "Hallway: how often the picture changes and which art it may show; on 2 days no picture fits",
       "surface": "web",
       "sizes": [
         390,
