@@ -305,27 +305,32 @@ def test_each_template_shape_renders_to_a_4k_jpeg(tmp_path, name):
     assert data[:2] == b"\xff\xd8" and jpeg_size(data) == (3840, 2160)
 
 
-def test_the_files_of_deleted_rows_go_but_a_live_row_and_a_tvs_newest_stay(isolated_db):
+def test_the_files_of_deleted_rows_go_but_a_live_row_a_shared_file_and_a_tvs_newest_stay(isolated_db):
     """#77: a row marked deleted no longer keeps its file; what a TV still holds and what its bar shows stay."""
     import sqlite3
     from wandbild import store
     store.migrate()
     folder = store.state_dir() / "pictures"
     folder.mkdir(parents=True)
-    names = {key: folder / f"s-{key * 32}.jpg" for key in "abcde"}
+    names = {key: folder / f"s-{key * 32}.jpg" for key in "abcdefg"}
+    names["h"] = names["g"]  # a deleted and a live row naming one file
     with sqlite3.connect(isolated_db) as connection:
         connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('A', 'a', 'm', 'x', 'r')")
         connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('B', 'b', 'm', 'x', 'r')")
     at = "2026-12-09T06:00:00+01:00"
-    for tv, key in ((1, "a"), (1, "b"), (1, "c"), (2, "d"), (2, "e")):
+    rows = ((1, "a"), (1, "b"), (1, "c"), (1, "f"), (2, "d"), (2, "e"), (2, "g"), (2, "h"))
+    for tv, key in rows:
         store.record_picture(tv, f"id-{key}", "s", "Early", at, key, str(names[key]), at)
         names[key].write_bytes(b"x")
         os.utime(names[key], (time.time() - 2 * 24 * 3600,) * 2)
-    store.mark_deleted(1, ["id-a", "id-b", "id-c"], at)  # TV 1 lost all three; its newest select named id-b
-    store.mark_deleted(2, ["id-d", "id-e"], at)
-    store.log(at=at, tv_id=1, slot="Early", slot_start=at, day_type="school", action="select", result="ok", tv_content_id="id-b")
+    store.mark_deleted(1, ["id-a", "id-b", "id-c", "id-f"], at)
+    store.mark_deleted(2, ["id-d", "id-e", "id-g"], at)  # id-h stays live and names the same file as id-g
+    log = dict(at=at, slot="Early", slot_start=at, day_type="school")
+    store.log(tv_id=1, action="select", result="ok", tv_content_id="id-b", **log)
+    store.log(tv_id=1, action="check", result="ok", tv_content_id="id-a", **log)  # the bar still names a deleted one
     kept = store.picture_files()
-    assert {str(names[key]) for key in "bce"} <= kept  # b: the bar's select; c, e: each TV's newest row
-    assert str(names["a"]) not in kept and str(names["d"]) not in kept
-    render.Renderer._tidy(folder, "s", folder / f"s-{'f' * 32}.jpg")
-    assert not names["a"].exists() and not names["d"].exists() and names["b"].exists() and names["c"].exists() and names["e"].exists()
+    assert {str(names[key]) for key in "abfh"} <= kept  # b select, a bar, f newest row of TV 1, g/h live shared file
+    assert str(names["c"]) not in kept and str(names["d"]) not in kept
+    render.Renderer._tidy(folder, "s", folder / f"s-{'z' * 32}.jpg")
+    assert not names["c"].exists() and not names["d"].exists() and not names["e"].exists()
+    assert all(names[key].exists() for key in "abfgh")
