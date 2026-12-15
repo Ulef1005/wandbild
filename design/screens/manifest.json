@@ -1911,6 +1911,40 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE03",
+      "folder": "115-admin-vault-preview",
+      "screen": "Admin app: Vault",
+      "state": "Preview of a card, choose a display and Show it now",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE04",
+      "folder": "116-admin-vault-shown",
+      "screen": "Admin app: Vault",
+      "state": "Preview of a card, shown on Hallway",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
