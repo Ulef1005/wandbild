@@ -2489,6 +2489,23 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE37",
+      "folder": "149-admin-art-settings-carved",
+      "screen": "Admin app: Art settings",
+      "state": "pack in: carved walnut frame",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
