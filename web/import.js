@@ -260,7 +260,7 @@ export function Import({ token, canEdit }) {
           <button type="button" class="btn sm" disabled=${!canEdit || busy} onClick=${() => camera.current.click()}>Take a photo</button></div>
         <input type="file" ref=${picker} multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,.zip,application/zip" hidden aria-label="Choose files" onChange=${e => { take(e.target.files); e.target.value = ''; }} />
         <input type="file" ref=${camera} accept="image/*" capture="environment" hidden aria-label="Take a photo" onChange=${e => { take(e.target.files); e.target.value = ''; }} /></div>
-      <label class="f" id="lKind">Kind</label><div class="range" role="group" aria-labelledby="lKind">${KINDS.map(([id, text]) => html`<button type="button" key=${id} aria-pressed=${kind === id} disabled=${busy} onClick=${() => setKind(id)}>${text}</button>`)}</div>
+      <label class="f" id="lKind">Kind</label><div class="range kindpick" role="group" aria-labelledby="lKind">${KINDS.map(([id, text]) => html`<button type="button" key=${id} aria-pressed=${kind === id} disabled=${busy} onClick=${() => setKind(id)}>${text}</button>`)}</div>
       <p class="muted" style="margin-top:var(--tw-s-1)">A mixed batch is fine: the AI sets the kind of each picture, and you change it in Art review. For drawings, Art review asks who drew it.</p>
       ${chosen.length > 0 && html`<div class="note" style="margin-top:var(--tw-s-3)">
         <p><b>${hasZip ? `${chosen.length} ${plural(chosen.length, 'file', 'files')} chosen.` : `${pictures} ${plural(pictures, 'picture', 'pictures')} chosen.`}${!hasZip && per != null && !pricesMissing ? ` Expected cost: about ${eur(pictures * per)} EUR.` : ''}</b></p>
@@ -269,10 +269,10 @@ export function Import({ token, canEdit }) {
           <button type="button" class="btn sm" disabled=${busy} onClick=${() => setChosen([])}>Cancel</button></div></div>`}
       ${running}
     </section>
-    <section><h2 class="first">How it works</h2><ol><li>Wandbild skips pictures the vault already has.</li><li>The server finds the mat colour for the frame. A picture always hangs whole.</li>
+    <section><h2 class="first">How it works</h2><ol class="howto"><li>Wandbild skips pictures the vault already has.</li><li>The server finds the mat colour for the frame. A picture always hangs whole.</li>
       <li>The AI writes the tags from your tag list, the title, artist and year, a Family friendly tag, and a proposal for the framing.</li>
       <li>Marked pictures and pictures it is unsure about go to Art review. The rest are ready to show.</li></ol>
-      <h2>AI model</h2><p class="muted">Uses the AI for tagging in Settings: ${name}${model ? `, ${model}` : ''}.${per != null && !pricesMissing ? ` About ${eur(per)} EUR a picture.` : ''}${provider && provider !== 'on-device' ? ` One 1024 px copy of each picture, EXIF removed, goes to that provider. Private cards are included. Monthly cap: ${eur(lim.cap_eur ?? 5)} EUR.` : ''}</p>
+      <h2>AI model</h2><p class="muted">${name ? `Uses the AI for tagging in Settings: ${name}${model ? `, ${model}` : ''}.` : 'AI for tagging is not set up.'}${name && per != null && !pricesMissing ? ` About ${eur(per)} EUR a picture.` : ''}${provider && provider !== 'on-device' ? ` One 1024 px copy of each picture, EXIF removed, goes to that provider. Private cards are included. Monthly cap: ${eur(lim.cap_eur ?? 5)} EUR.` : ''}</p>
       ${recent.length > 0 && html`<h2>Last imports</h2>${recent.map(row => html`<div class="panel row" style="justify-content:space-between;margin-bottom:var(--tw-s-2)" key=${row.id}>
         <div><b>${day(row.created_at)} · ${row.total} ${plural(row.total, 'picture', 'pictures')}</b><br /><span class="muted">${row.counts.done} ready${row.counts.skipped ? ` · ${row.counts.skipped} skipped` : ''}${row.counts.failed ? ` · ${row.counts.failed} could not be read` : ''}</span></div>
         <button type="button" class="btn sm" onClick=${() => openOne(row.id)}>Open</button></div>`)}`}</section></div></div></div>`;

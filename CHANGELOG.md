@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art pages on a phone (#456): a picture card's Edit and Preview fit their buttons, the import's Kind options stack at the content width, a numbered list keeps its numbers inside the margin, and the AI model line says when no AI for tagging is set up instead of ending in "Settings: .".
 - Picture page (#451): a picture held only by the slot plan's own tag reads "Next up on Hallway: Fri 18 Dec, Evening, from the Slot plan." with a muted line explaining it.
 - Art selection (#462): the rule and exception forms have a Weather field and an "On a birthday" checkbox under Season; saving sends `when.weather` and `when.birthday`.
 - Picture page (#451): "Next up on <display>" line, "Pin to a day" and the live pins with Unpin, over the pin and next routes; `GET /pictures/{id}/next` also names the display it asked (`display`).
