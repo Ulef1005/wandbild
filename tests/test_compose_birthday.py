@@ -86,3 +86,13 @@ def test_page_without_birthday_and_cache_reuse(tmp_path):
     )
     assert "Opa Beispiel" in html_both and "Oma Beispiel" in html_both
     assert calls_both == ["birthdays", "hallway"]
+
+
+def test_a_birthdays_row_that_cannot_be_read_falls_back_to_hallway(tmp_path):
+    def data_for(name):
+        if name == "birthdays":
+            raise ValueError("Invalid isoformat string")
+        return blocks.Part(HALLWAY, fetched_at=NOW)
+    composer = compose.Composer(data_for, state=tmp_path / "state", folder=tmp_path / "none")
+    html = composer.template_html(TEMPLATE, [[{"block": "birthday"}]], "sunny", DAY, "t")
+    assert "Oma Beispiel" in html

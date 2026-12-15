@@ -277,7 +277,11 @@ class Composer:
     def _birthday_part(self, day: date, cache: dict[str, blocks.Part]) -> blocks.Part:
         """Use the birthdays plug-in when fresh for `day`, falling back to hallway (#29)."""
         if "birthdays" not in cache:
-            cache["birthdays"] = self.data_for("birthdays")
+            try:
+                cache["birthdays"] = self.data_for("birthdays")
+            except (sqlite3.Error, ValueError, TypeError, OSError) as error:  # a damaged row costs this plug-in, not the screen: the hallway data serves
+                log.warning("the birthdays data could not be read: %s", type(error).__name__)
+                cache["birthdays"] = blocks.Part(None)
         mine = cache["birthdays"]
         if (isinstance(mine.data, dict) and "birthday" in mine.data and "birthday_tomorrow" in mine.data
                 and isinstance(mine.fetched_at, datetime) and mine.fetched_at.date() == day and not mine.too_old):
