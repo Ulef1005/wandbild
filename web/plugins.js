@@ -11,8 +11,8 @@ const EVERY = [3600, 21600, 43200, 86400];  // the "Fetch every" choices, second
 const hours = seconds => seconds % 3600 === 0 ? `${seconds / 3600} h` : seconds % 60 === 0 && seconds < 3600 ? `${seconds / 60} min` : `${Math.round(seconds / 360) / 10} h`;
 const clock = iso => { const date = new Date(iso); return Number.isNaN(date.getTime()) ? '' : `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`; };
 const cadence = plugin => plugin.interval ? `every ${hours(plugin.interval)}` : 'only when a screen needs it';
-const CHECK = html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
-const PLUS = html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 5v14M5 12h14"/></svg>`;
+const CHECK = () => html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+const PLUS = () => html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 5v14M5 12h14"/></svg>`;
 const blank = () => ({ name: '', url: '', secret: '', interval: null, old_after: 43200, header: '', fields: [{ path: '', key: '' }] });
 
 // The line under a plug-in's name in the list: what it last did.
@@ -20,7 +20,7 @@ function Status({ plugin }) {
   if (plugin.failing) {
     return html`<span class="err">${plugin.old ? 'Old: ' : ''}the last fetch failed${plugin.last_error ? ` (${plugin.last_error})` : ''}${plugin.fetched_at ? ` · last good ${clock(plugin.fetched_at)}` : ''}</span>`;
   }
-  if (plugin.fetched_at) return html`<span class="muted ok">${CHECK}Last fetch ${clock(plugin.fetched_at)}</span>`;
+  if (plugin.fetched_at) return html`<span class="muted ok"><${CHECK} />Last fetch ${clock(plugin.fetched_at)}</span>`;
   return null;
 }
 
@@ -35,6 +35,7 @@ export function Plugins({ token, canEdit }) {
   const [busy, setBusy] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
   const newest = useRef(0);
+  const chosen = useRef(0);                 // the newest click on a row; a slower detail answer for an earlier click is dropped
 
   async function load(keep) {
     const mine = ++newest.current;
@@ -45,22 +46,25 @@ export function Plugins({ token, canEdit }) {
       setList(plugins.plugins); setLost(false); setError('');
       setSecrets(((secret && secret.secrets) || []).map(item => item.name).filter(name => String(name).startsWith('PLUGIN_')));
       if (keep !== undefined) setOpen(keep);
-    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); } }
+      return true;
+    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); } return false; }
   }
   useEffect(() => { load(); }, [token, loadTry]);
 
   async function choose(plugin) {
     if (busy) return;
     setTest(null); setError('');
+    const mine = ++chosen.current;
     setOpen(plugin.id); setDraft(null);
     if (plugin.kind !== 'config') return;
     try {
       const full = await api(token, `/plugins/${encodeURIComponent(plugin.id)}`);
+      if (mine !== chosen.current) return;
       if (!full || !Array.isArray(full.fields)) throw new Error('The server sent a plug-in that cannot be read.');
       setDraft({ name: full.name, url: full.url, secret: full.secret || '', interval: full.interval, old_after: full.old_after, header: full.header || '', fields: full.fields.map(item => ({ ...item })) });
-    } catch (failure) { setError(say(failure)); }
+    } catch (failure) { if (mine === chosen.current) setError(say(failure)); }
   }
-  const startNew = () => { if (busy) return; setOpen('new'); setDraft(blank()); setTest(null); setError(''); };
+  const startNew = () => { if (busy) return; chosen.current++; setOpen('new'); setDraft(blank()); setTest(null); setError(''); };
   const set = changes => setDraft(old => ({ ...old, ...changes }));
   const setField = (at, changes) => setDraft(old => ({ ...old, fields: old.fields.map((item, i) => i === at ? { ...item, ...changes } : item) }));
   const body = () => {
@@ -76,15 +80,16 @@ export function Plugins({ token, canEdit }) {
     try {
       const kept = open === 'new' ? await api(token, '/plugins', { method: 'POST', body: body() })
         : await api(token, `/plugins/${encodeURIComponent(open)}`, { method: 'PUT', body: body() });
-      await load(kept && kept.id ? kept.id : open);
+      const fresh = await load(kept && kept.id ? kept.id : open);
       if (kept && kept.id) await choose({ id: kept.id, kind: 'config' });
+      if (!fresh) { setError('Saved, but the list could not be reloaded. Try again.'); setLost(true); }
     } catch (failure) { setError(say(failure)); }
     finally { setBusy(false); }
   }
   async function remove() {
     if (busy || !draft || open === 'new') return;
     setBusy(true); setError('');
-    try { await api(token, `/plugins/${encodeURIComponent(open)}`, { method: 'DELETE' }); setDraft(null); setTest(null); await load(''); }
+    try { await api(token, `/plugins/${encodeURIComponent(open)}`, { method: 'DELETE' }); chosen.current++; setList(old => old.filter(item => item.id !== open)); setOpen(''); setDraft(null); setTest(null); await load(''); }
     catch (failure) { setError(say(failure)); }  // a plug-in a screen uses is refused with the places named
     finally { setBusy(false); }
   }
@@ -97,7 +102,7 @@ export function Plugins({ token, canEdit }) {
   }
   const cancel = () => { if (open === 'new') { setOpen(''); setDraft(null); } else { const shown = list.find(item => item.id === open); if (shown) choose(shown); } setError(''); setTest(null); };
 
-  const head = html`<div class="ad-h"><h1>Plug-ins</h1>${canEdit && html`<button class="btn sm" disabled=${busy || !list} onClick=${startNew}>${PLUS}Add a plug-in</button>`}</div>`;
+  const head = html`<div class="ad-h"><h1>Plug-ins</h1>${canEdit && html`<button class="btn sm" disabled=${busy || !list} onClick=${startNew}><${PLUS} />Add a plug-in</button>`}</div>`;
   if (!list) return html`<div class="wb"><div class="ad-main">${head}${error ? html`<p class="error" role="alert">${error}</p><button class="btn" style="margin-top:var(--tw-s-3)" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>` : html`<p class="muted">Loading…</p>`}</div></div>`;
 
   const shown = list.find(item => item.id === open);
@@ -135,7 +140,7 @@ function Form({ draft, set, setField, offered, every, oldAfter, canEdit, busy, t
     <label class="f">Fields</label><table class="t"><tbody><tr><td class="muted">In the answer</td><td class="muted">Data key</td></tr>
       ${draft.fields.map((item, at) => html`<tr key=${at}><td><input type="text" aria-label=${`In the answer, field ${at + 1}`} value=${item.path} disabled=${off} spellcheck="false" onInput=${event => setField(at, { path: event.target.value })} /></td>
         <td><input type="text" aria-label=${`Data key, field ${at + 1}`} value=${item.key} disabled=${off} spellcheck="false" onInput=${event => setField(at, { key: event.target.value })} /></td></tr>`)}</tbody></table>
-    ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy || draft.fields.length >= 20} onClick=${() => set({ fields: [...draft.fields, { path: '', key: '' }] })}>${PLUS}Add a field</button>
+    ${canEdit && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${busy || draft.fields.length >= 20} onClick=${() => set({ fields: [...draft.fields, { path: '', key: '' }] })}><${PLUS} />Add a field</button>
       <button class="btn sm" disabled=${busy} onClick=${trial}>Test fetch</button></div>`}
     ${lastTest && html`<p class=${test.ok ? 'muted' : 'errt'} role="status" style="margin-top:var(--tw-s-1)">${lastTest}</p>`}`;
 }

@@ -108,7 +108,7 @@ function Secrets({ token, secrets, canEdit, reload, setError }) {
         onInput=${event => { setNewName(event.target.value); setNameWrong(false); }} />
       ${nameWrong ? html`<p class="errt" id="snerr" role="alert" style="margin-top:var(--tw-s-1)"><b>The name must start with PLUGIN_.</b></p>`
         : html`<p class="muted" id="snh" style="margin-top:var(--tw-s-1)">Starts with PLUGIN_. Only plug-ins can use it.</p>`}
-      <label class="f" for="sv">Value</label><input type="password" id="sv" autocomplete="off" spellcheck="false" value=${newValue} onInput=${event => setNewValue(event.target.value)} />
+      <label class="f" for="nsv">Value</label><input type="password" id="nsv" autocomplete="off" spellcheck="false" value=${newValue} onInput=${event => setNewValue(event.target.value)} />
       <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" type="submit" disabled=${busy || !newValue || !newName.trim()}>Save</button><button class="btn sm" type="button" onClick=${closeAdd}>Cancel</button></div></form></section>`}
     <p class="muted" style="margin-top:var(--tw-s-2)">You type a value once. Wandbild keeps it encrypted on the server and never shows it again; other screens name the secret, never its value.</p></section>`;
 }

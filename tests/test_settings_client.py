@@ -455,9 +455,9 @@ def test_a_plug_in_secret_is_added_with_its_name_and_a_value_typed_once(show):
     page, api = show()
     page.click("button:text-is('Add a secret for a plug-in')")
     assert page.locator("[aria-label='Add a secret for a plug-in']").count() == 1
-    assert "Starts with PLUGIN_. Only plug-ins can use it." in page.inner_text("body") and page.get_attribute("#sv", "type") == "password"
+    assert "Starts with PLUGIN_. Only plug-ins can use it." in page.inner_text("body") and page.get_attribute("#nsv", "type") == "password"
     page.fill("#sn", "PLUGIN_POLLEN_KEY")
-    page.fill("#sv", SECRET_VALUE)
+    page.fill("#nsv", SECRET_VALUE)
     page.click("[aria-label='Add a secret for a plug-in'] button:text-is('Save')")
     page.wait_for_function("document.querySelector('[aria-label=\"Add a secret for a plug-in\"]') === null")
     assert [s for s in api.seen if s[0] == "PUT"] == [("PUT", "/secrets/PLUGIN_POLLEN_KEY", {"value": SECRET_VALUE})]
@@ -469,7 +469,7 @@ def test_a_name_without_plugin_is_refused_on_the_spot_in_frame_120s_words(show):
     page, api = show()
     page.click("button:text-is('Add a secret for a plug-in')")
     page.fill("#sn", "POLLEN_KEY")
-    page.fill("#sv", SECRET_VALUE)
+    page.fill("#nsv", SECRET_VALUE)
     page.click("[aria-label='Add a secret for a plug-in'] button:text-is('Save')")
     assert page.inner_text("#snerr") == "The name must start with PLUGIN_." and page.get_attribute("#sn", "aria-invalid") == "true"
     assert not [s for s in api.seen if s[0] == "PUT"] and "Starts with PLUGIN_." not in page.inner_text("body")
@@ -480,7 +480,7 @@ def test_a_name_without_plugin_is_refused_on_the_spot_in_frame_120s_words(show):
 def test_cancel_closes_the_add_form_and_family_has_no_button(show):
     page, api = show()
     page.click("button:text-is('Add a secret for a plug-in')")
-    page.fill("#sv", SECRET_VALUE)
+    page.fill("#nsv", SECRET_VALUE)
     page.click("[aria-label='Add a secret for a plug-in'] button:text-is('Cancel')")
     assert page.locator("[aria-label='Add a secret for a plug-in']").count() == 0 and not [s for s in api.seen if s[0] == "PUT"]
     assert page.locator("button:text-is('Add a secret for a plug-in')").count() == 1

@@ -181,7 +181,10 @@ def test_save_sends_the_whole_definition_and_the_secret_is_only_a_name(show):
     page.locator(".panel.ed table input").nth(4).fill("data.alder")
     page.locator(".panel.ed table input").nth(5).fill("pollen_alder")
     page.click("button:text-is('Save')")
-    page.wait_for_function("window.__saved === undefined || true")
+    for _ in range(100):  # the request is on its way; wait until the stub has seen it
+        if any(seen[0] == "PUT" for seen in api.seen):
+            break
+        page.wait_for_timeout(50)
     sent = [s for s in api.seen if s[0] == "PUT"][-1]
     assert sent[1] == "/plugins/pollen" and sent[2]["name"] == "Pollen count" and sent[2]["interval"] == 21600 and sent[2]["secret"] == "PLUGIN_POLLEN_KEY"
     assert sent[2]["fields"][-1] == {"path": "data.alder", "key": "pollen_alder"} and sent[2]["header"] == "Authorization"
