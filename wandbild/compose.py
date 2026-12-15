@@ -33,7 +33,7 @@ STYLES = ("tokens/tokens.css", "tokens/wandbild-tokens.css", "components/compone
 DataFor = Callable[[str], blocks.Part]
 DesignFor = Callable[[str, str], "designcheck.Checked | None"]
 ART_SHARE = {"1": "100%", "3/4": "75%", "2/3": "66.667%", "1/2": "50%", "1/3": "33.333%"}  # the template's --art
-AREA_STYLE = ("<style>.wall.area{display:block}.wall.area .design{position:relative;width:1848px;height:1008px;overflow:hidden;contain:strict}</style>")  # a plug-in's own area (#27): the design is clipped to it
+AREA_STYLE = ("<style>.wall.area{display:block}.wall.area .design{position:relative;overflow:hidden;contain:strict}</style>")  # a plug-in's own area (#27): the design is clipped to it
 TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the blocks is design's, in blocks.css
     "<style>.tpl{display:flex;gap:36px;box-sizing:border-box}.tpl.side-right{flex-direction:row-reverse}"
     ".tpl .art{flex:0 0 calc(var(--art) - 36px);display:flex;align-items:center;justify-content:center;min-width:0}"
@@ -107,6 +107,51 @@ def runner_designs(runner) -> DesignFor:
         found = getattr(runner, "plugins", {}).get(name) if runner is not None else None
         return designs.usable(found, design_id) if found is not None else None
     return design_for
+
+
+def render_design_previews(runner, plugin, design_id: str) -> dict:
+    """What an Admin looks at before approving a design (#27): `{sha256, refused, previews: [{size, jpeg}]}`. The file is read
+    once and checked before every preview; the sha256 is that of those bytes, so an approval can name them. `refused` is the
+    reason when the check or the plug-in's sample data refuses it, and then there is no preview. One preview per size the
+    design fits (its `needs` and larger), from the plug-in's sample data, nothing stored. KeyError for an unknown design,
+    designs.DesignError for a missing or oversized file, render.RenderError."""
+    from . import render
+    design = next((item for item in plugin.manifest.designs if item.id == design_id), None)
+    if design is None:
+        raise KeyError(design_id)
+    source = designs.read_file(plugin.folder, design)
+    try:
+        checked = designcheck.check(source)
+    except designcheck.DesignRefused as error:
+        return {"sha256": hashlib.sha256(source).hexdigest(), "refused": str(error), "previews": []}
+    entry = runner.data(plugin.name, "sample") if runner is not None else None
+    data = entry.get("data") if entry else None
+    sizes = [size for size in ("cell", "wide", "full") if designs.fits(design, size)]
+    if data is None:
+        return {"sha256": checked.sha256, "refused": "the plug-in brings no sample data to show the design with", "previews": []}
+    try:  # a dry run: the sample must hold every key the design names
+        designcheck.render(checked, data)
+    except (KeyError, ValueError, TypeError, IndexError) as error:
+        return {"sha256": checked.sha256, "refused": f"the sample data has no {error}"[:200], "previews": []}
+    parent = store.state_dir() / "preview"
+    parent.mkdir(parents=True, exist_ok=True)
+    if not _preview_lock.acquire(timeout=RENDER_WAIT):
+        raise render.RenderError("another render is running")
+    try:
+        state = Path(tempfile.mkdtemp(dir=parent))
+        try:
+            composer = Composer(lambda name: blocks.Part(None), remember=False, state=state)
+            renderer = render.Renderer(state, composer=composer)
+            previews = []
+            for size in sizes:
+                page = composer.design_preview(checked, data, size)
+                file = renderer({"html": str(page), "screen": f"design-{size}"}, {"resolution": "1920x1080"})
+                previews.append({"size": size, "jpeg": file.read_bytes()})
+            return {"sha256": checked.sha256, "refused": None, "previews": previews}
+        finally:
+            shutil.rmtree(state, ignore_errors=True)
+    finally:
+        _preview_lock.release()
 
 
 def child_colours(path=None) -> dict[str, str]:
@@ -215,11 +260,21 @@ class Composer:
                 log.warning("design %s of %s is not shown, the plain block does: %s: %s", template["design"], plugin, type(error).__name__, error)
         if inner is None:
             inner = blocks.render({"block": "plain", "plugin": plugin}, part, day, self._picture(day), f"{key}/area", self._art(day), {})
+        return self._design_page(inner, template.get("wall", "day"), CONTENT_W, CONTENT_H)
+
+    def _design_page(self, inner: str, wall: str, width: int, height: int) -> str:
+        """The page that holds a design's markup in its clipping box of `width` x `height` (numbers of ours)."""
         head = "".join(f'<link rel="stylesheet" href="{(self.root / store.PAGES / sheet).as_uri()}">' for sheet in STYLES)
-        wall = template.get("wall", "day")
         return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
                 f'<meta name="frame-size" content="1920 1080">{head}{AREA_STYLE}</head><body class="wb">'
-                f'<main class="wall wall-{blocks.e(wall)} area"><div class="design">{inner}</div></main></body></html>\n')
+                f'<main class="wall wall-{blocks.e(wall)} area"><div class="design" style="width:{int(width)}px;height:{int(height)}px">'
+                f'{inner}</div></main></body></html>\n')
+
+    def design_preview(self, checked, data, size: str) -> Path:
+        """The page of one design filled with `data` in the room of `size` (cell, wide or full), for a preview (#27). KeyError
+        when the data lacks a key the design names."""
+        width, height = {"cell": (BLOCK_W, BLOCK_H), "wide": (WIDE_W, BLOCK_H), "full": (CONTENT_W, CONTENT_H)}[size]
+        return self._write(self._design_page(designcheck.render(checked, data), "day", width, height), f"design-{size}")
 
     @staticmethod
     def _moulding(design: Path, frame: str) -> str:

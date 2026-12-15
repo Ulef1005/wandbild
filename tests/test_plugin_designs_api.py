@@ -151,3 +151,78 @@ def test_a_good_designs_entry_loads(tmp_path):
     (folder / "plugin.json").write_text(json.dumps({**PLUGIN, "designs": [DESIGN]}), encoding="utf-8")
     loaded = manifest.plugin(folder)
     assert [(item.id, item.needs, item.file) for item in loaded.designs] == [("bignumber", "wide", "designs/big-number.html")]
+
+
+# ---- the preview (#27 slice 6c) ------------------------------------------------------------------------------------
+
+import base64
+import hashlib
+
+from wandbild import compose
+
+
+@pytest.fixture
+def previews(demo, monkeypatch):
+    """The renderer is replaced by one that returns a tiny JPEG, so the tests need no Chromium; the page it was asked for is kept."""
+    client, plugin, folder = demo
+    plugin.sample = lambda: {"value": "7"}
+    made = []
+
+    def fake_call(self, slot, tv):
+        page = open(slot["html"], encoding="utf-8").read()
+        made.append((slot["screen"], page))
+        out = self.state / "pictures"
+        out.mkdir(parents=True, exist_ok=True)
+        file = out / f"{slot['screen']}.jpg"
+        file.write_bytes(b"\xff\xd8\xff\xd9")
+        return file
+    from wandbild import render
+    monkeypatch.setattr(render.Renderer, "__call__", fake_call)
+    return client, plugin, folder, made
+
+
+def test_preview_gives_one_picture_per_fitting_size_and_the_hash_of_the_bytes(previews):
+    client, plugin, folder, made = previews
+    answer = client.get("/api/v1/plugins/demo/designs/bignumber/preview", headers=ADMIN)
+    assert answer.status_code == 200
+    body = answer.json()
+    assert body["design"] == "bignumber" and body["refused"] is None
+    assert [item["size"] for item in body["previews"]] == ["wide", "full"]  # it needs wide
+    assert base64.b64decode(body["previews"][0]["image"].split(",", 1)[1]) == b"\xff\xd8\xff\xd9"
+    assert body["sha256"] == hashlib.sha256((folder / "designs/big-number.html").read_bytes()).hexdigest()
+    assert "<b>7</b>" in made[0][1] and "width:1220px;height:486px" in made[0][1]
+    assert client.get("/api/v1/plugins/demo/designs/tiny/preview", headers=ADMIN).json()["previews"][0]["size"] == "cell"
+
+
+def test_preview_checks_the_file_every_time_and_a_refused_one_has_no_picture(previews):
+    client, plugin, folder, made = previews
+    (folder / "designs/big-number.html").write_text('<b onclick="x()">{{ value }}</b>', encoding="utf-8")
+    body = client.get("/api/v1/plugins/demo/designs/bignumber/preview", headers=ADMIN).json()
+    assert body["previews"] == [] and body["refused"] and made == []
+    (folder / "designs/big-number.html").write_text("<b>{{ nothere }}</b>", encoding="utf-8")
+    body = client.get("/api/v1/plugins/demo/designs/bignumber/preview", headers=ADMIN).json()
+    assert body["previews"] == [] and "nothere" in body["refused"]
+
+
+def test_preview_is_admin_only_and_unknown_or_missing_files_answer_404_409(previews):
+    client, plugin, folder, made = previews
+    url = "/api/v1/plugins/demo/designs/bignumber/preview"
+    assert client.get(url).status_code == 401
+    assert client.get("/api/v1/plugins/nothing/designs/bignumber/preview", headers=ADMIN).status_code == 404
+    assert client.get("/api/v1/plugins/demo/designs/nothing/preview", headers=ADMIN).status_code == 404
+    (folder / "designs/big-number.html").unlink()
+    assert client.get(url, headers=ADMIN).status_code == 409
+    (folder / "designs/tiny.html").write_bytes(b"<i>x</i>" * 5000)
+    assert client.get("/api/v1/plugins/demo/designs/tiny/preview", headers=ADMIN).status_code == 409
+
+
+def test_approve_with_the_previewed_hash_refuses_a_file_that_changed(previews):
+    client, plugin, folder, made = previews
+    url = "/api/v1/plugins/demo/designs/bignumber"
+    seen = client.get(url + "/preview", headers=ADMIN).json()["sha256"]
+    (folder / "designs/big-number.html").write_text("<b>{{ value }} changed</b>", encoding="utf-8")
+    assert client.post(url + "/approve", json={"sha256": seen}, headers=ADMIN).status_code == 409
+    assert client.post(url + "/approve", json={"sha256": "x"}, headers=ADMIN).status_code == 422
+    fresh = client.get(url + "/preview", headers=ADMIN).json()["sha256"]
+    assert client.post(url + "/approve", json={"sha256": fresh}, headers=ADMIN).json()["approved"] is True
+    assert client.post(url + "/approve", headers=ADMIN).status_code == 200  # no body: as before
