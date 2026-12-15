@@ -2472,6 +2472,23 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE36",
+      "folder": "148-admin-vault-retag-pick-tags",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: choosing the tags",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
