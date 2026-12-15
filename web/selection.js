@@ -8,6 +8,7 @@ import { slotsOf, typesOf } from './plan-model.js';
 // it refuses; a refused change keeps its form open with the server's sentence. Every text is design's (frames 60, 61 and
 // 93 to 98); where a case is not drawn the text is the nearest drawn one and the PR names it.
 const DAY_TYPES = ['School day', 'Free day', 'School holidays', 'Public holiday', 'Day off'];
+const WEATHER = [['sun', 'Sun'], ['clouds', 'Clouds'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog'], ['wind', 'Wind'], ['hail', 'Hail']];
 const SEASONS = [['spring', 'Spring (March to May)'], ['summer', 'Summer (June to August)'], ['autumn', 'Autumn (September to November)'], ['winter', 'Winter (December to February)']];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const REASONS = {
@@ -88,12 +89,13 @@ const emptyForm = (kind, item = null) => {
   const yearly = /^\d\d-\d\d$/.test(when.from || '') || /^\d\d-\d\d$/.test(when.to || '');
   const date = text => text && yearly && /^\d\d-\d\d$/.test(text) ? `${new Date().getFullYear()}-${text}` : (text || '');  // the date input holds a full date; "every year" keeps its month and day
   return { kind, id: item ? item.id : null, name: item ? item.name : '', day_type: when.day_type || '', slot: when.slot || '',
-    from: date(when.from), to: date(when.to), yearly, season: when.season || '', kept: { ...(when.weather ? { weather: when.weather } : {}), ...(when.birthday ? { birthday: when.birthday } : {}) }, words: item && item.words ? [...item.words] : [], never: item ? [...(item.never || [])] : [] };
+    from: date(when.from), to: date(when.to), yearly, season: when.season || '', weather: when.weather || '', birthday: when.birthday === true, words: item && item.words ? [...item.words] : [], never: item ? [...(item.never || [])] : [] };
 };
 const whenOf = form => {
   const cut = text => form.yearly && text ? text.slice(5) : text;  // a full date keeps its month and day
   return { ...(form.day_type ? { day_type: form.day_type } : {}), ...(form.day_type && form.slot ? { slot: form.slot } : {}),
-    ...(form.from ? { from: cut(form.from) } : {}), ...(form.to ? { to: cut(form.to) } : {}), ...(form.season ? { season: form.season } : {}), ...(form.kept || {}) };  // weather and birthday conditions have no field yet: an edit keeps them
+    ...(form.from ? { from: cut(form.from) } : {}), ...(form.to ? { to: cut(form.to) } : {}), ...(form.season ? { season: form.season } : {}),
+    ...(form.weather ? { weather: form.weather } : {}), ...(form.birthday ? { birthday: true } : {}) };
 };
 
 export function Selection({ token, canEdit, first = '' }) {
@@ -266,7 +268,11 @@ export function Selection({ token, canEdit, first = '' }) {
       <div><label class="f" for=${id + 'u'}>To</label><input type="date" id=${id + 'u'} value=${form.to} onInput=${event => patch({ to: event.target.value })} /></div></div>
     <label class="chk" style="margin-top:var(--tw-s-1)"><input type="checkbox" checked=${form.yearly} onChange=${event => patch({ yearly: event.target.checked })} /> Every year</label>
     <p class="muted">Without From there is no start, without To no end. With Every year, they count as 1 Jan and 31 Dec.</p>
-    <label class="f" for=${id + 'z'}>Season</label><select id=${id + 'z'} value=${form.season} onChange=${event => patch({ season: event.target.value })}><option value="">Any season</option>${SEASONS.map(([key, text]) => html`<option value=${key}>${text}</option>`)}</select>`;
+    <label class="f" for=${id + 'z'}>Season</label><select id=${id + 'z'} value=${form.season} onChange=${event => patch({ season: event.target.value })}><option value="">Any season</option>${SEASONS.map(([key, text]) => html`<option value=${key}>${text}</option>`)}</select>
+    <label class="f" for=${id + 'w'}>Weather</label><select id=${id + 'w'} value=${form.weather} onChange=${event => patch({ weather: event.target.value })}><option value="">Any weather</option>${WEATHER.map(([key, text]) => html`<option value=${key}>${text}</option>`)}</select>
+    <p class="muted">Weather counts for today only, from the forecast.</p>
+    <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox" checked=${form.birthday} onChange=${event => patch({ birthday: event.target.checked })} /> On a birthday</label>
+    <p class="muted">A day when someone in People has a birthday.</p>`;
 
   const picker = html`<${PicturePicker} token=${token} pictures=${pictures} label="Choose a picture" onPick=${card => { setAdding(null); if (!form.never.includes(card.card_id)) patch({ never: [...form.never, card.card_id] }); }} onCancel=${() => setAdding(null)} />`;
 
