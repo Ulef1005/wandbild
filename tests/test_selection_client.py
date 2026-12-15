@@ -433,3 +433,28 @@ def test_with_nothing_to_delete_there_is_no_question_and_the_display_switches_at
     page.click("button:text-is('Use the shared rules')")
     page.wait_for_selector("text=Hallway uses the shared rules")
     assert page.locator("text=Use the shared rules for Hallway?").count() == 0 and any(sent == {"shared": True} for _, _, sent in api.seen)
+
+
+def test_a_day_the_display_s_kinds_leave_empty_says_so_in_the_words_of_frame_100(show, monkeypatch):
+    changed = [*DAYS[:3], {**DAYS[3], "none_left": {"reason": "kind_limit", "words": ["snow", "skiing"]}}, *DAYS[4:]]
+    monkeypatch.setitem(globals(), "DAYS", changed)
+    page, _ = show()
+    rows = [row.split("\t") for row in page.locator("table.t tbody tr").all_inner_texts()]
+    assert rows[3][1] == "First holidays: every picture tagged snow or skiing is of a kind this display does not show" and rows[3][2] == "0"
+
+
+def test_the_display_page_s_button_opens_it_with_that_display_selected(browser, server):
+    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+    api = Api()
+    page.route(re.compile(r".*/api/v1/.*"), api.handle)
+    page.goto(f"{server}/vendor/README.md")
+    page.evaluate("""async () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        const {Selection} = await import('/selection.js');
+        render(html`<${Selection} token="tok" canEdit=${true} first="1" />`, document.getElementById('root'));
+    }""")
+    page.wait_for_selector("ol.rules")
+    assert page.eval_on_selector("#sd", "select => select.value") == "1"
+    assert any(tail.startswith("/selection/rules?display=1") for method, tail, sent in api.seen)
+    page.close()

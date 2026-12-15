@@ -30,7 +30,7 @@ def status(id, name, **extra):
 
 
 def detail(id, name, adapter="frame-2022", address="192.0.2.60", resolution="3840x2160"):
-    return {"id": id, "name": name, "adapter": adapter, "model": adapter, "address": address, "resolution": resolution, "retired_at": None, "plan": None, "quiet_hours": None}
+    return {"id": id, "name": name, "adapter": adapter, "model": adapter, "address": address, "resolution": resolution, "retired_at": None, "plan": None, "quiet_hours": None, "kinds": ["artwork", "drawing", "photo", "poster"]}
 
 
 def rows(plan=None):
@@ -43,7 +43,7 @@ def rows(plan=None):
 
 def test_the_page_keeps_no_token_and_calls_only_the_display_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a screen address is shown once, never kept"
-    assert set(re.findall(r"api\(token, [`']([^`'$?]*)", PAGE)) == {"/displays", "/display-types", "/displays/", "/quiet-hours", "/refresh"}
+    assert set(re.findall(r"api\(token, [`']([^`'$?]*)", PAGE)) == {"/displays", "/display-types", "/displays/", "/quiet-hours", "/refresh", "/selection/rules", "/selection/check"}
 
 
 def test_the_menu_opens_it_and_the_shell_caches_it():
@@ -90,6 +90,9 @@ class Api:
 
     house = "22:00-06:00"
     house_rate = 24
+    own_rules = {2: True}  # display ids with rules of their own
+    none_left = 0  # days of the next 7 the check says no picture fits
+    check_fails = False
 
     def handle(self, route):
         request = route.request
@@ -108,6 +111,13 @@ class Api:
             return self.reply(route, {"quiet_hours": self.house})
         if tail == "/refresh":
             return self.reply(route, {"refresh": self.house_rate})
+        if tail.startswith("/selection/rules?display="):
+            return self.reply(route, {"rules": [], "never": [], "own": int(tail.rsplit("=", 1)[1]) in self.own_rules})
+        if tail.startswith("/selection/check?"):
+            if self.check_fails:
+                return self.reply(route, {"detail": "The art selection could not be read"}, 503)
+            return self.reply(route, {"days": [{"date": f"2026-12-{15 + n}", "slot": "Evening", "pictures": 0 if n < self.none_left else 5,
+                                                "none_left": {"reason": "kind_limit", "words": ["snow"]} if n < self.none_left else None} for n in range(7)], "sample": False})
         if tail == "/display-types":
             return self.reply(route, {"display_types": TYPES})
         if tail == "/displays" and method == "GET":
@@ -165,10 +175,12 @@ class Api:
 def show(browser, server):
     pages = []
 
-    def make(data=None, can_edit=True, width=1280):
+    def make(data=None, can_edit=True, width=1280, setup=None):
         page = browser.new_page(viewport={"width": width, "height": 900})
         pages.append(page)
         api = Api(data if data is not None else rows())
+        if setup:
+            setup(api)
         page.route(re.compile(r".*/api/v1/.*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
         page.evaluate("""async (canEdit) => {

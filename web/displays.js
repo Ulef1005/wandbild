@@ -151,6 +151,10 @@ const parts = text => (/^\d\d:\d\d-\d\d:\d\d$/.test(text || '') ? text.split('-'
 // How often a display changes its picture (#60, frames 73 and 74): the hours the routes take, and the words for them.
 const RATES = [[null, 'House default'], [1, 'Every hour'], [3, 'Every 3 hours'], [6, 'Every 6 hours'], [24, 'Once a day']];
 const EVERY = { 1: 'every hour', 3: 'every 3 hours', 6: 'every 6 hours', 24: 'once a day' };
+// The card kinds a display may show (#415, frames 73 and 74), in the order of the frames; the server keeps them in this order.
+const KINDS = [['artwork', 'Artworks'], ['drawing', 'Drawings'], ['photo', 'Photos'], ['poster', 'Posters']];
+const allKinds = () => KINDS.map(([id]) => id);
+const kindsOf = found => (Array.isArray(found) && found.length ? KINDS.map(([id]) => id).filter(id => found.includes(id)) : allKinds());  // anything else is all four: no limit
 const known = hours => (Object.hasOwn(EVERY, hours) ? Number(hours) : null);  // anything but the four rates is the house's
 
 // A log row with no reason of its own: what the engine did.
@@ -168,6 +172,9 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
   const [house, setHouse] = useState(null);  // the house window's text, for the line beside the choice
   const [rate, setRate] = useState(current ? known(current.refresh) : null);  // hours between pictures; null follows the house
   const [houseRate, setHouseRate] = useState(null);  // the house's rate, for the line under the choice
+  const [kinds, setKinds] = useState(current ? kindsOf(current.kinds) : allKinds());  // the kinds ticked; all four is no limit
+  const [ownRules, setOwnRules] = useState(null);  // whether the display has rules of its own; null until read: the line is left out
+  const [noneLeft, setNoneLeft] = useState(0);  // days of the next 7 on which no picture fits (the saved state)
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [removing, setRemoving] = useState(false);
@@ -176,6 +183,8 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
     let live = true;
     api(token, '/quiet-hours').then(found => { if (live) setHouse((found && found.quiet_hours) || null); }, () => {});  // the line is left out when it cannot be read
     api(token, '/refresh').then(found => { if (live) setHouseRate(found ? known(found.refresh) : null); }, () => {});
+    api(token, `/selection/rules?display=${current.id}`).then(found => { if (live) setOwnRules(found && typeof found.own === 'boolean' ? found.own : null); }, () => {});
+    api(token, `/selection/check?days=7&display=${current.id}`).then(found => { if (live) setNoneLeft(found && Array.isArray(found.days) ? found.days.filter(day => day && day.none_left).length : 0); }, () => {});  // left out when it cannot be read
     return () => { live = false; };
   }, [token, current && current.id]);
   const same = own && !!from && from === to;
@@ -183,6 +192,8 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
   const windowText = own && from && to && !same ? `${from}-${to}` : null;
   const dirtyQ = !!current && !same && !half && (own ? windowText : null) !== (current.quiet_hours || null) && !(own && !windowText);
   const dirtyR = !!current && rate !== known(current.refresh);
+  const was = current ? kindsOf(current.kinds) : allKinds();
+  const dirtyK = !!current && kinds.join() !== was.join();
   const kind = types.find(type => type.id === adapter);
   const caps = (kind && kind.capabilities) || {};
   const pull = !!kind && caps.delivery === 'pull';
@@ -192,10 +203,11 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
   async function save(event) {
     event.preventDefault();
     if (busy || !name.trim()) return;
+    if (current && kinds.length === 0) { setProblem('Tick at least one kind.'); return; }
     setBusy(true);
     if (onSaved) onSaved(false);
     try {
-      if (current) { await api(token, `/displays/${current.id}`, { method: 'PUT', body: { name: name.trim(), resolution: size, ...(dirtyQ ? { quiet_hours: windowText } : {}), ...(dirtyR ? { refresh: rate } : {}) } }); await onChange(current); if (onSaved) onSaved(true); }
+      if (current) { await api(token, `/displays/${current.id}`, { method: 'PUT', body: { name: name.trim(), resolution: size, ...(dirtyQ ? { quiet_hours: windowText } : {}), ...(dirtyR ? { refresh: rate } : {}), ...(dirtyK ? { kinds } : {}) } }); await onChange(current); if (onSaved) onSaved(true); }
       else {
         const made = await api(token, '/displays', { method: 'POST', body: { name: name.trim(), adapter, resolution: size, ...(pull ? {} : { address: where.trim() }) } });
         if (made.token) onSecret(made, made.token);
@@ -242,10 +254,17 @@ function Connection({ token, types, current, saved, onSaved, onChange, onGone, o
     <h2>Pictures</h2><div class="two"><div><label class="f" id="drl">Change the picture</label>
       <div class="range wrap" role="group" aria-label="Refresh">${RATES.map(([hours, label]) => html`<button type="button" key=${label} aria-pressed=${rate === hours} onClick=${() => setRate(hours)}>${label}</button>`)}</div>
       <p class="muted" style="margin-top:var(--tw-s-1)">${rate === null ? 'This display follows the house default, set in Settings.'
-        : `${current.name} changes the picture ${EVERY[rate]}, inside a slot.${houseRate ? ` The house default is ${EVERY[houseRate]}.` : ''}`} ${pull ? 'A web screen just shows the new picture.' : 'A Frame TV gets a new upload with each change.'}</p></div><div></div></div>`}
+        : `${current.name} changes the picture ${EVERY[rate]}${rate === 24 ? '' : ', inside a slot'}.${houseRate ? ` The house default is ${EVERY[houseRate]}.` : ''}`} ${pull ? 'A web screen just shows the new picture.' : 'A Frame TV gets a new upload with each change.'}</p></div>
+      <div><label class="f" id="lk">Art this display may show</label>
+        <div role="group" aria-labelledby="lk">${KINDS.map(([id, label]) => html`<label class="chk" key=${id}><input type="checkbox" checked=${kinds.includes(id)}
+          onChange=${e => setKinds(KINDS.map(([kind]) => kind).filter(kind => (kind === id ? e.target.checked : kinds.includes(kind))))} /> ${label}</label>`)}</div>
+        <p class="muted">A kind without a tick never shows here, whatever the rules say. Pinned pictures still show.</p>
+        ${ownRules !== null && html`<p style="margin-top:var(--tw-s-3)"><b>${current.name} ${ownRules ? 'has its own rules' : 'uses the shared rules'}</b></p>`}
+        ${noneLeft > 0 && html`<div class="note" role="status" style="margin:var(--tw-s-2) 0"><p>No picture fits on ${noneLeft} of the next 7 days. Art selection shows why.</p></div>`}
+        <div class="row" style="margin-top:var(--tw-s-1)"><a class="btn sm" href=${`#/art/selection/${current.id}`}>Open Art selection</a><a class="btn sm" href=${`#/look/art-settings/${current.id}`}>Art settings for this display</a></div></div></div>`}
     <div class="foot"><button class="btn pri" type="submit" disabled=${busy || !ready}>${current ? 'Save' : 'Add'}</button>
-      <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); setOwn(!!current.quiet_hours); setFrom(parts(current.quiet_hours)[0]); setTo(parts(current.quiet_hours)[1]); setRate(known(current.refresh)); } else onCancel(); }}>Cancel</button>
-      ${current && saved && name.trim() === current.name && size === current.resolution && !dirtyQ && !dirtyR && own === !!current.quiet_hours && html`<span class="muted" role="status">Saved</span>`}
+      <button class="btn" type="button" onClick=${() => { setRemoving(false); if (current) { setName(current.name); setSize(current.resolution); setOwn(!!current.quiet_hours); setFrom(parts(current.quiet_hours)[0]); setTo(parts(current.quiet_hours)[1]); setRate(known(current.refresh)); setKinds(kindsOf(current.kinds)); setProblem(''); } else onCancel(); }}>Cancel</button>
+      ${current && saved && name.trim() === current.name && size === current.resolution && !dirtyQ && !dirtyR && !dirtyK && own === !!current.quiet_hours && html`<span class="muted" role="status">Saved</span>`}
       ${current && !removing && html`<button class="btn del" type="button" onClick=${() => setRemoving(true)}>Remove this display</button>`}
       ${current && removing && html`<span role="status">Remove ${current.name}? Its pictures and log stay.
         <button class="btn del" type="button" ref=${el => el && el.focus()} disabled=${busy} onClick=${remove}>Yes, remove</button>

@@ -24,6 +24,8 @@ const num = (text, top) => { const t = String(text).trim().replace(',', '.'); if
 const show = n => n === null || n === undefined ? '' : String(n);
 const eur = n => String(Number(n.toFixed(n < 0.1 ? 3 : 2)));
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// How often a display gets a new picture (#418, frames 51 and 52): the house's rate, which a display can replace with its own.
+const RATES = [[1, 'Every hour'], [3, 'Every 3 hours'], [6, 'Every 6 hours'], [24, 'Once a day']];
 const stopped = secret => (secret.used_by || []).some(use => use.stopped);
 
 export function Settings({ token, canEdit, children }) {
@@ -31,6 +33,7 @@ export function Settings({ token, canEdit, children }) {
   const [ha, setHa] = useState(null);
   const [ai, setAi] = useState(null);
   const [quiet, setQuiet] = useState(null);  // {quiet_hours}: the house window, an Admin's to read and write
+  const [rate, setRate] = useState(null);    // {refresh}: the house's rate, read by Family too; null when it cannot be read (the section is left out)
   const [error, setError] = useState('');
   const [loadTry, setLoadTry] = useState(0);
   const asked = useRef(0);
@@ -38,10 +41,10 @@ export function Settings({ token, canEdit, children }) {
   async function load() {
     const mine = ++asked.current;  // only the newest answer counts
     try {
-      const [list, haNow, aiNow, quietNow] = await Promise.all([api(token, '/secrets'), api(token, '/connections/ha'), api(token, '/connections/ai'),
-        canEdit ? api(token, '/quiet-hours') : Promise.resolve({ quiet_hours: null })]);
+      const [list, haNow, aiNow, quietNow, rateNow] = await Promise.all([api(token, '/secrets'), api(token, '/connections/ha'), api(token, '/connections/ai'),
+        canEdit ? api(token, '/quiet-hours') : Promise.resolve({ quiet_hours: null }), api(token, '/refresh').catch(() => null)]);
       if (!Array.isArray(list && list.secrets) || !haNow || !aiNow || !quietNow) throw new Error('The server sent an answer Wandbild does not understand.');
-      if (mine === asked.current) { setSecrets(list.secrets); setHa(haNow); setAi(aiNow); setQuiet(canEdit ? quietNow : null); setError(''); }
+      if (mine === asked.current) { setSecrets(list.secrets); setHa(haNow); setAi(aiNow); setRate(rateNow && RATES.some(([hours]) => hours === rateNow.refresh) ? rateNow : null); setQuiet(canEdit ? quietNow : null); setError(''); }
       return mine === asked.current;
     } catch (failure) { if (mine === asked.current) setError(say(failure)); return false; }
   }
@@ -53,8 +56,8 @@ export function Settings({ token, canEdit, children }) {
   }
   return html`<div class="wb"><div class="ad-main">${head}${error && html`<p class="error" role="alert">${error}</p>`}
     <div class="two"><${Secrets} token=${token} secrets=${secrets} canEdit=${canEdit} reload=${load} setError=${setError} />
-      ${canEdit ? html`<${Connections} key=${String(quiet.quiet_hours)} token=${token} ha=${ha} ai=${ai} quiet=${quiet} secrets=${secrets} reload=${load} setError=${setError} setHa=${setHa} setAi=${setAi} setQuiet=${setQuiet} />`
-        : html`<${ReadOnly} ha=${ha} ai=${ai} />`}</div>
+      ${canEdit ? html`<${Connections} key=${String(quiet.quiet_hours)} token=${token} ha=${ha} ai=${ai} quiet=${quiet} rate=${rate} secrets=${secrets} reload=${load} setError=${setError} setHa=${setHa} setAi=${setAi} setRate=${setRate} setQuiet=${setQuiet} />`
+        : html`<${ReadOnly} ha=${ha} ai=${ai} rate=${rate} />`}</div>
     ${children}</div></div>`;
 }
 
@@ -96,7 +99,7 @@ function Status({ test, ok, what }) {
 // The house window as the two time fields: "22:00-06:00" is ['22:00', '06:00'], none is two empty fields.
 const parts = text => (/^\d\d:\d\d-\d\d:\d\d$/.test(text || '') ? text.split('-') : ['', '']);
 
-function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, setAi, setQuiet }) {
+function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, setHa, setAi, setRate, setQuiet }) {
   const [url, setUrl] = useState(ha.url || '');
   // Nothing saved yet: Anthropic and its first model are offered, and Save writes them.
   const [provider, setProvider] = useState(ai.provider || 'anthropic');
@@ -108,6 +111,7 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
   const [cap, setCap] = useState(show(lim.cap_eur));
   const [from, setFrom] = useState(parts(quiet.quiet_hours)[0]);
   const [to, setTo] = useState(parts(quiet.quiet_hours)[1]);
+  const [hours, setHours] = useState(rate ? rate.refresh : null);
   const [busy, setBusy] = useState('');
   const haUses = who(secrets.find(secret => secret.name === HA_TOKEN) || {});
   const aiKey = secrets.find(secret => secret.name === AI_KEY);
@@ -117,6 +121,7 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
   const asText = from && to && !same ? `${from}-${to}` : null;
   const was = parts(quiet.quiet_hours)[0] ? quiet.quiet_hours : null;  // a stored text the fields cannot show counts as none
   const dirtyQ = !same && !half && asText !== was;
+  const dirtyR = !!rate && hours !== rate.refresh;
   const nIn = num(priceIn, 100000), nOut = num(priceOut, 100000), nCap = num(cap, 10000);
   const priced = provider === 'anthropic';  // OpenRouter reports its cost and the device costs nothing
   const capped = provider !== 'on-device';
@@ -134,6 +139,7 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
 
   async function saveHa() { if (dirtyHa) setHa(await api(token, '/connections/ha', { method: 'PUT', body: { url: url.trim() } })); }
   async function saveQuiet() { if (dirtyQ) { const next = await api(token, '/quiet-hours', { method: 'PUT', body: { quiet_hours: asText } }); setQuiet(next && typeof next === 'object' ? next : { quiet_hours: asText }); } }
+  async function saveRate() { if (dirtyR) { const next = await api(token, '/refresh', { method: 'PUT', body: { refresh: hours } }); setRate(next && typeof next === 'object' ? next : { refresh: hours }); } }
   async function saveAi() { if (dirtyAi) setAi(await api(token, '/connections/ai', { method: 'PUT', body: aiBody() })); }
   async function saveLimits() {
     if (!dirtyLimits) return;
@@ -148,7 +154,7 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
     try { if (await work() !== false) setError(''); } catch (failure) { setError(say(failure)); }
     setBusy('');
   }
-  const save = () => run('save', async () => { await saveHa(); await saveAi(); await saveLimits(); await saveQuiet(); return reload(); });  // a failed refresh keeps its own error
+  const save = () => run('save', async () => { await saveHa(); await saveAi(); await saveLimits(); await saveQuiet(); await saveRate(); return reload(); });  // a failed refresh keeps its own error
   const test = (which) => run(which, async () => {
     if (which === 'ha') { await saveHa(); setHa({ ...(await api(token, '/connections/ha')), last_test: await api(token, '/connections/ha/test', { method: 'POST' }) }); }
     else { await saveAi(); setAi({ ...(await api(token, '/connections/ai')), last_test: await api(token, '/connections/ai/test', { method: 'POST' }) }); }
@@ -193,14 +199,18 @@ function Connections({ token, ha, ai, quiet, secrets, reload, setError, setHa, s
         <label for="qe" class="muted">To</label><input type="time" id="qe" value=${to} style="width:8em" aria-invalid=${same ? 'true' : null} aria-describedby=${same ? 'qerr' : null} onInput=${e => setTo(e.target.value)} /></div>
       ${same && html`<p class="errt" id="qerr" role="alert" style="margin-top:var(--tw-s-2)"><b>From and To must differ.</b></p>`}
       <p class="muted" style="margin-top:var(--tw-s-2)">Vienna time. A window can cross midnight: 22:00 to 06:00 runs overnight. Leave both empty for no quiet hours. A display can have its own window, which replaces this one for that display.</p></section>
-      <div class="foot" style="grid-column:1 / -1"><button class="btn pri" disabled=${!!busy || !(dirtyHa || dirtyAi || dirtyQ || dirtyLimits) || (dirtyAi && !model.trim()) || same || half || badLimit} onClick=${save}>Save</button>
-        <button class="btn" disabled=${!!busy} onClick=${() => { setUrl(ha.url || ''); setProvider(ai.provider || 'anthropic'); setModel(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : '')); setBaseUrl(ai.base_url || ''); setPriceIn(show(lim.price_in_eur)); setPriceOut(show(lim.price_out_eur)); setCap(show(lim.cap_eur)); setFrom(parts(quiet.quiet_hours)[0]); setTo(parts(quiet.quiet_hours)[1]); }}>Cancel</button></div>`;
+    ${rate && html`<section style="grid-column:1 / -1"><h2 class="first">Change the picture</h2><p>How often a display gets a new picture.</p>
+      <div style="margin-top:var(--tw-s-2)"><div class="range wrap" role="group" aria-label="Change the picture">${RATES.map(([value, text]) => html`<button type="button" key=${value} aria-pressed=${hours === value} onClick=${() => setHours(value)}>${text}</button>`)}</div></div>
+      <p class="muted" style="margin-top:var(--tw-s-2)">A display can have its own rate, which replaces this one for that display. A Frame TV gets a new upload with each change.</p></section>`}
+      <div class="foot" style="grid-column:1 / -1"><button class="btn pri" disabled=${!!busy || !(dirtyHa || dirtyAi || dirtyQ || dirtyLimits || dirtyR) || (dirtyAi && !model.trim()) || same || half || badLimit} onClick=${save}>Save</button>
+        <button class="btn" disabled=${!!busy} onClick=${() => { setUrl(ha.url || ''); setProvider(ai.provider || 'anthropic'); setModel(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : '')); setBaseUrl(ai.base_url || ''); setPriceIn(show(lim.price_in_eur)); setPriceOut(show(lim.price_out_eur)); setCap(show(lim.cap_eur)); setFrom(parts(quiet.quiet_hours)[0]); setTo(parts(quiet.quiet_hours)[1]); setHours(rate ? rate.refresh : null); }}>Cancel</button></div>`;
 }
 
-function ReadOnly({ ha, ai }) {
+function ReadOnly({ ha, ai, rate }) {
   const line = (test, what) => !test ? 'Not tested yet' : test.ok ? `Connected${what} · tested ${when(test.at)}` : `${(SAYS[test.error] || 'Failed').split(':')[0]} · tested ${when(test.at)}`;
   return html`<section><h2 class="first">Connections</h2><dl class="meta ro">
     <dt>Home Assistant</dt><dd>${ha.url ? line(ha.last_test, ha.last_test && ha.last_test.version ? ' · ' + ha.last_test.version : '') : 'Not set up'}</dd>
     <dt>AI for tagging</dt><dd>${ai.provider ? `${PROVIDER[ai.provider] || ai.provider} · ${line(ai.last_test, '')}` : 'Not set up'}</dd></dl>
-    <p class="muted" style="margin-top:var(--tw-s-3)">You can see what is set up. An Admin changes it.</p></section>`;
+    <p class="muted" style="margin-top:var(--tw-s-3)">You can see what is set up. An Admin changes it.</p></section>
+    ${rate && html`<section><h2 class="first">Change the picture</h2><p>How often a display gets a new picture.</p><p><b>${(RATES.find(([value]) => value === rate.refresh) || [])[1]}</b></p></section>`}`;
 }

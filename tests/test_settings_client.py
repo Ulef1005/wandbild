@@ -20,7 +20,7 @@ SECRET_VALUE = "TEST-VALUE-not-a-secret"
 
 def test_the_page_keeps_no_value_and_calls_only_its_routes():
     assert "localStorage" not in PAGE and "sessionStorage" not in PAGE, "a typed value is sent, never kept"
-    assert set(re.findall(r"api\(token, [`']/([a-z]+)", PAGE)) == {"secrets", "connections", "quiet"}
+    assert set(re.findall(r"api\(token, [`']/([a-z]+)", PAGE)) == {"secrets", "connections", "quiet", "refresh"}
     assert 'type="password"' in PAGE and 'autocomplete="new-password"' in PAGE
 
 
@@ -74,6 +74,7 @@ class Api:
                    "limits": {"cap_eur": 5.0, "price_in_eur": 2.0, "price_out_eur": 10.0}, "estimate_per_picture_eur": 0.007,
                    "spent": {"month": "2026-12", "eur": 1.84, "pictures": 263}}
         self.quiet = {"quiet_hours": "22:00-06:00"}
+        self.rate = {"refresh": 24}
         self.fail = {}
 
     def handle(self, route):
@@ -107,6 +108,10 @@ class Api:
             if request.method == "PUT":
                 self.quiet = {"quiet_hours": body["quiet_hours"]}
             answer = self.quiet
+        elif tail == "/refresh":
+            if request.method == "PUT":
+                self.rate = {"refresh": body["refresh"]}
+            answer = self.rate
         elif tail == "/connections/ha/test":
             answer = {"at": NOW, "ok": False, "version": None, "error": "Offline"}
         elif tail == "/connections/ai/test":
@@ -124,7 +129,7 @@ def show(browser, server):
         api = Api()
         if setup:
             setup(api)
-        page.route(re.compile(r".*/api/v1/(secrets|connections|quiet-hours).*"), api.handle)
+        page.route(re.compile(r".*/api/v1/(secrets|connections|quiet-hours|refresh).*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
         page.evaluate("""async (canEdit) => {
             document.body.innerHTML = '<div id="root"></div>';
@@ -369,3 +374,45 @@ def test_an_emptied_cap_goes_back_to_the_default(show):
     page.wait_for_function("document.querySelector('#cap').value === '5'")
     assert [(m, t, b) for m, t, b in api.seen if m == "PUT"] == [("PUT", "/connections/ai/limits", {"cap_eur": None})]
     assert page.input_value("#cap") == "5"
+
+
+# --- #418: the house's rate, frames 51 and 52 ------------------------------------------------------------------
+
+
+def rate_buttons(page):
+    return page.locator("[aria-label='Change the picture'] button")
+
+
+def test_the_section_sits_under_quiet_hours_with_the_four_choices_and_once_a_day_chosen(show):
+    page, _ = show()
+    page.wait_for_selector("[aria-label='Change the picture']")
+    assert [h.strip() for h in page.locator(".ad-main h2").all_inner_texts()].index("Change the picture") == [h.strip() for h in page.locator(".ad-main h2").all_inner_texts()].index("Quiet hours") + 1
+    assert rate_buttons(page).all_inner_texts() == ["Every hour", "Every 3 hours", "Every 6 hours", "Once a day"]
+    assert page.locator("[aria-label='Change the picture'] button[aria-pressed=true]").inner_text() == "Once a day"
+    text = page.inner_text(".ad-main")
+    assert "How often a display gets a new picture." in text and "A display can have its own rate, which replaces this one for that display. A Frame TV gets a new upload with each change." in text
+    assert "House default" not in text and page.locator("button.btn.pri").is_disabled()
+
+
+def test_a_new_rate_is_saved_with_the_page_s_save_button_and_cancel_puts_it_back(show):
+    page, api = show()
+    page.click("[aria-label='Change the picture'] >> text=Every 6 hours")
+    page.click("button:text-is('Cancel')")
+    assert page.locator("[aria-label='Change the picture'] button[aria-pressed=true]").inner_text() == "Once a day"
+    page.click("[aria-label='Change the picture'] >> text=Every 6 hours")
+    assert not page.locator("button.btn.pri").is_disabled()
+    page.click("button.btn.pri")
+    page.wait_for_function("document.querySelector('button.btn.pri').disabled")
+    assert [(t, b) for m, t, b in api.seen if m == "PUT"] == [("/refresh", {"refresh": 6})]
+    assert page.locator("[aria-label='Change the picture'] button[aria-pressed=true]").inner_text() == "Every 6 hours"
+
+
+def test_family_reads_the_rate_and_cannot_change_it(show):
+    page, api = show(can_edit=False, setup=lambda a: setattr(a, "rate", {"refresh": 3}))
+    page.wait_for_selector("text=Change the picture")
+    assert "Every 3 hours" in page.inner_text(".ad-main") and page.locator("[aria-label='Change the picture']").count() == 0 and page.locator("button, input, select, textarea").count() == 0
+
+
+def test_the_section_is_left_out_when_the_rate_cannot_be_read(show):
+    page, _ = show(setup=lambda a: a.fail.update({"/refresh": 500}))
+    assert page.locator("[aria-label='Change the picture']").count() == 0 and page.input_value("#qs") == "22:00"

@@ -15,6 +15,7 @@ const REASONS = {
   no_picture: words => `no picture is tagged ${words}`,
   not_family_friendly: words => `no picture tagged ${words} is Family friendly: Yes`,
   not_a_poster: words => `no picture tagged ${words} fits the whole screen`,
+  kind_limit: words => `every picture tagged ${words} is of a kind this display does not show`,  // frame 100 (#415)
 };
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
 const shade = colour => 'tg-' + (/^tag-[1-8]$/.test(colour) ? colour.slice(4) : '8');
@@ -72,9 +73,9 @@ const whenOf = form => {
     ...(form.from ? { from: cut(form.from) } : {}), ...(form.to ? { to: cut(form.to) } : {}), ...(form.season ? { season: form.season } : {}) };
 };
 
-export function Selection({ token, canEdit }) {
+export function Selection({ token, canEdit, first = '' }) {
   const [displays, setDisplays] = useState([]);
-  const [display, setDisplay] = useState('');        // '' is the house's
+  const [display, setDisplay] = useState(first);   // '' is the house's; `first` is the display the Display page's button named
   const [state, setState] = useState(null);          // {rules, never, own}
   const [check, setCheck] = useState(null);          // {days, sample}
   const [pins, setPins] = useState([]);
