@@ -265,7 +265,7 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 ## Dated addenda
 
 ### 2026-12-15 (test fetch for standard plug-ins, #29)
-Add-only. `POST /api/v1/plugins/{id}/test` (admin) now also serves the plug-ins that come with Wandbild, with their stored settings: one fetch, answered `{ok, error, values, fetched_at: null}` as for a config plug-in (a failed fetch is `ok: false`, the plug-in's secrets cut out of the error) and saved nowhere. It takes no body and no `save` (422). 409 for the `vault` plug-in, whose fetch imports cards, and for an art source, which is searched and not fetched; a code plug-in and an unknown id are as before (409, 404). The plug-in makes its own outbound requests, so a test of `calendars` can take as long as its read.
+Add-only. `POST /api/v1/plugins/{id}/test` (admin) now also serves the plug-ins that come with Wandbild, with their stored settings: one fetch, answered `{ok, error, values, fetched_at: null}` as for a config plug-in (a failed fetch is `ok: false`, the plug-in's secrets cut out of the error); the test itself saves nothing. It takes no body and no `save` (422). 409 for the `vault` plug-in, whose fetch imports cards; an art source, a code plug-in and an unknown id are as before (409, 409, 404). One fetch of a plug-in runs at a time, the runner\'s too: a test while one runs answers `ok: false`. The secrets cut from an error include those a plan names (the calendars\' link, user and password). The plug-in makes its own outbound requests, so a test of `calendars` can take as long as its read.
 
 ### 2026-12-15 (designs in the admin app, #27 slice 7)
 

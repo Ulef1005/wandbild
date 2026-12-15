@@ -277,3 +277,28 @@ def test_one_damaged_screen_does_not_hide_a_later_use_from_the_delete_guard(clie
         connection.execute("INSERT INTO playlists(name, body) VALUES ('Main', ?)", (_json.dumps(plan),))
     refused = client.delete("/api/v1/plugins/pollen", headers=ADMIN)
     assert refused.status_code == 409 and "plan Main, screen b" in refused.json()["detail"]
+
+
+def test_the_error_of_a_test_cuts_out_the_secrets_the_plan_names(client, monkeypatch):
+    from wandbild.plugins import calendars
+    config_store.put_secret("WANDBILD_CAL_SCHULE", KEY)
+    monkeypatch.setattr(calendars, "config", lambda house=None: ([{"name": "schule", "kind": "ical", "url_env": "WANDBILD_CAL_SCHULE"}], (), ()))
+
+    def fail(settings, now):
+        raise RuntimeError(f"cannot read https://calendar.example.org/{KEY}.ics")
+    monkeypatch.setattr(app.state.plugins.plugins["calendars"].module, "fetch", fail)
+    answer = client.post("/api/v1/plugins/calendars/test", headers=ADMIN)
+    assert answer.json()["ok"] is False and KEY not in answer.text and "***" in answer.json()["error"]
+
+
+def test_a_plugin_that_exits_or_runs_already_answers_ok_false(client, monkeypatch):
+    def leave(settings, now):
+        raise SystemExit(1)
+    monkeypatch.setattr(app.state.plugins.plugins["hallway"].module, "fetch", leave)
+    answer = client.post("/api/v1/plugins/hallway/test", headers=ADMIN)
+    assert answer.status_code == 200 and answer.json()["ok"] is False and "exited" in answer.json()["error"]
+    state = app.state.plugins._state["hallway"]
+    assert state.busy_since is None
+    state.busy_since = app.state.plugins.clock()
+    busy = client.post("/api/v1/plugins/hallway/test", headers=ADMIN).json()
+    assert busy["ok"] is False and "already running" in busy["error"]

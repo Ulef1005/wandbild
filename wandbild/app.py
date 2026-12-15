@@ -1063,13 +1063,13 @@ def approve_plugin_design(plugin_id: str, design_id: str, body: dict | None = Bo
 
 @app.post("/api/v1/plugins/{plugin_id}/test", dependencies=[Depends(require_role("admin"))])
 def test_plugin(plugin_id: str, save: bool = False, body: dict | None = Body(default=None)) -> JSONResponse:
-    """Fetch a plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. For a config plug-in: with a body, that unsaved definition is tested; without, the stored one; `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. For a standard plug-in (#29): the stored settings only, no body and no `save` (422), nothing is saved; 409 for the vault plug-in (its fetch imports) and for an art source (it is searched, not fetched). It makes the plug-in's own outbound requests."""
+    """Fetch a plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. For a config plug-in: with a body, that unsaved definition is tested; without, the stored one; `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. For a standard plug-in (#29): the stored settings only, no body and no `save` (422), nothing is saved; 409 for the vault plug-in (its fetch imports); an art source is a plug-in folder and answers 409 as before; one fetch at a time (a running one makes `ok: false`). It makes the plug-in's own outbound requests."""
     runner = _plugin_runner()
     held = runner.plugins.get(plugin_id)
     if held is not None and held.kind == "standard":
         if body is not None or save:
             raise HTTPException(status_code=422, detail="A plug-in that comes with Wandbild is tested with its stored settings: send no body and no save")
-        if held.art or getattr(held.module, "FETCH_WRITES", False):
+        if getattr(held.module, "FETCH_WRITES", False):
             raise HTTPException(status_code=409, detail="This plug-in cannot be test-fetched")
         plugin = held
     elif body is None:
