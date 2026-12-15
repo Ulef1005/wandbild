@@ -839,6 +839,7 @@ def _plugin_entry(runner: plugins.Runner, plugin: plugins.Plugin, detail: bool =
              "old_after": int(plugin.old_after.total_seconds())}
     if detail and plugin.kind == "config":
         entry.update({key: plugin.body[key] for key in ("url", "secret", "header", "fields")})
+        entry["used_in"] = store.plugin_places().get(entry["id"], [])
     return entry
 
 
@@ -927,12 +928,15 @@ def replace_plugin(plugin_id: str, body: dict = Body(...)) -> JSONResponse:
 
 @app.delete("/api/v1/plugins/{plugin_id}", dependencies=[Depends(require_role("admin"))])
 def delete_plugin(plugin_id: str) -> JSONResponse:
-    """Remove a config plug-in and the data it fetched. 404 unknown, 409 a plug-in folder."""
+    """Remove a config plug-in and the data it fetched. 404 unknown, 409 a plug-in folder or a plug-in a template area or a block of a plan uses (the detail names where: `plan <name>, screen <screen>`)."""
     runner = _plugin_runner()
     try:
         orphan = plugin_id not in runner.plugins and plugin_id not in plugins.folder_names() and store.config_plugin(plugin_id) is not None
         if not orphan:  # a stored row the runner skipped (a body that no longer passes) can still be removed
             _config_plugin(runner, plugin_id)
+        used = store.plugin_places().get(plugin_id)
+        if used:
+            raise HTTPException(status_code=409, detail=f"A plan uses this plug-in: {'; '.join(used)}")
         runner.remove(plugin_id)  # first: a fetch in flight saves nothing once it is gone
         store.delete_config_plugin(plugin_id)
         store.delete_plugin_data(plugin_id)
