@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
+import { Designs } from './plugin-designs.js';
 
 // Plug-ins (#25 slice 4, screen 18 and 118): every data plug-in with its kind, cadence and last fetch, and the form for a
 // config plug-in (name, address, secret, cadence, the fields to keep, test, remove). An Admin adds, changes and removes
@@ -118,6 +119,7 @@ export function Plugins({ token, canEdit }) {
       <p class="muted">Standard plug-ins come with Wandbild and need only their settings; the Home Assistant ones use the connection in Settings. Code and Config plug-ins are added ones.</p></section>
       ${(shown || open === 'new') && html`<section class="panel ed" aria-label="Edit a plug-in"><h2 class="first">${open === 'new' ? 'Add a plug-in' : shown.name}</h2>
         ${shown && shown.failing && html`<p class="chk-note">The last fetch failed${shown.last_error ? ` (${shown.last_error})` : ''}.${shown.fetched_at ? ` The TV shows the values from ${clock(shown.fetched_at)}, the last good fetch, until they are ${hours(shown.old_after)} old.` : ''}</p>`}
+        ${shown && shown.kind !== 'config' && html`<p class="muted">${KINDS[shown.kind] || shown.kind} plug-in · ${cadence(shown)}</p><${Designs} key=${shown.id} token=${token} plugin=${shown} canEdit=${canEdit} />`}
         ${draft && html`<${Form} draft=${draft} set=${set} setField=${setField} offered=${offered} every=${every} oldAfter=${oldAfter} canEdit=${canEdit} busy=${busy} test=${test} trial=${trial} />
           ${canEdit && html`<div class="foot"><button class="btn pri" disabled=${busy} onClick=${save}>Save</button><button class="btn" disabled=${busy} onClick=${cancel}>Cancel</button>
             ${open !== 'new' && html`<button class="btn del" disabled=${busy} onClick=${remove}>Remove this plug-in</button>`}</div>`}`}

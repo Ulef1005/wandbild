@@ -75,6 +75,17 @@ def approved(plugin, design, path: Path | None = None) -> bool:
     return config_store.get(KEY.format(plugin=plugin.name, design=design.id), path) == now
 
 
+def approval(plugin, design, path: Path | None = None) -> tuple[bool, bool]:
+    """`(approved, changed)` from one read of the file: approved when it is the approved one, changed when an earlier version was
+    approved and the file, readable, is another now. A missing or unreadable file is neither."""
+    try:
+        now = file_hash(plugin.folder, design)
+    except DesignError:
+        return False, False
+    stored = config_store.get(KEY.format(plugin=plugin.name, design=design.id), path)
+    return stored == now, stored is not None and stored != now
+
+
 def fits(design, area_size: str) -> bool:
     """A design fits an area whose size word is the same or larger than what it needs."""
     return SIZE_RANK[area_size] >= SIZE_RANK[design.needs]
@@ -108,10 +119,15 @@ def used_in(plugin_id: str, design_id: str, path: Path | None = None) -> list[di
 
 
 def listing(plugin, path: Path | None = None) -> list[dict]:
-    """Every design of the plug-in: `{id, name, needs, approved, used_in}`; a plug-in with none lists none."""
+    """Every design of the plug-in: `{id, name, needs, approved, changed, used_in}` (`changed`: an earlier version was approved
+    and the file is another now); a plug-in with none lists none."""
     manifest = getattr(plugin, "manifest", None)
-    return [{"id": design.id, "name": design.name, "needs": design.needs, "approved": approved(plugin, design, path),
-             "used_in": used_in(plugin.name, design.id, path)} for design in getattr(manifest, "designs", [])]
+    found = []
+    for design in getattr(manifest, "designs", []):
+        ok, moved = approval(plugin, design, path)
+        found.append({"id": design.id, "name": design.name, "needs": design.needs, "approved": ok, "changed": moved,
+                      "used_in": used_in(plugin.name, design.id, path)})
+    return found
 
 
 def approve(plugin, design_id: str, path: Path | None = None, sha256: str | None = None) -> dict:

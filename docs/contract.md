@@ -264,6 +264,10 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-15 (designs in the admin app, #27 slice 7)
+
+Add-only. `GET /api/v1/plugins/{id}/designs` lists each design with `changed` (an earlier version was approved and the file is another now; with `approved: false` the design is *waiting* when `changed` is false and *changed since approval* when true). The preview answer has `plain`: the lines of the plain block for the sample data, which is what the TV shows instead of a design (also for a refused design), and `reason`: `file` when the check refuses the file, `sample` when the plug-in's sample data cannot fill it (the design may be approved all the same), else null. `changed` is false for a missing or unreadable file. The admin app's Plug-ins page shows, per design of a plug-in, the preview pictures per size, the plain text, the state and, for an Admin, "Approve this version", which sends the `sha256` of the previewed file.
+
 ### 2026-12-15 (design preview, #27)
 
 Add-only. `GET /api/v1/plugins/{id}/designs/{design}/preview` (Admin) answers `{design, sha256, refused, previews}`: the design file is read once and checked on every call; `sha256` is that of the bytes previewed; `previews` has one `{size, image}` per size the design fits (`cell`, `wide`, `full`: its `needs` and larger), `image` a `data:image/jpeg;base64,` URL rendered from the plug-in's sample data (nothing is stored; only the picture leaves the server, never the file). A file the check refuses, or sample data without a key the design names, answers 200 with the reason in `refused` and no picture. 404 for an unknown plug-in or design, 409 for a missing, unreadable or oversized file, 503 when the picture cannot be made. `POST .../approve` takes an optional body `{"sha256": "<64 hex>"}`: when given, it approves only if the file still has that hash (409 otherwise); without a body it approves the file as it is, as before.
