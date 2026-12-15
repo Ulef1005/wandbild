@@ -22,7 +22,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
-from . import artselect, artsettings, blocks, framing, people, playlist, store, templates, vault
+from . import artselect, artsettings, blocks, designcheck, designs, framing, people, playlist, store, templates, vault
 
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,7 +31,9 @@ _preview_lock = threading.Lock()
 RENDER_WAIT = 15  # seconds a render waits for the one before it
 STYLES = ("tokens/tokens.css", "tokens/wandbild-tokens.css", "components/components.css", "components/blocks.css")
 DataFor = Callable[[str], blocks.Part]
+DesignFor = Callable[[str, str], "designcheck.Checked | None"]
 ART_SHARE = {"1": "100%", "3/4": "75%", "2/3": "66.667%", "1/2": "50%", "1/3": "33.333%"}  # the template's --art
+AREA_STYLE = ("<style>.wall.area{display:block}.wall.area .design{position:relative;width:1848px;height:1008px;overflow:hidden;contain:strict}</style>")  # a plug-in's own area (#27): the design is clipped to it
 TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the blocks is design's, in blocks.css
     "<style>.tpl{display:flex;gap:36px;box-sizing:border-box}.tpl.side-right{flex-direction:row-reverse}"
     ".tpl .art{flex:0 0 calc(var(--art) - 36px);display:flex;align-items:center;justify-content:center;min-width:0}"
@@ -99,6 +101,14 @@ def runner_data(runner, source: str = "live") -> DataFor:
     return data_for
 
 
+def runner_designs(runner) -> DesignFor:
+    """The approved, checked design of a plug-in through the runner (#27); None for anything that is not usable."""
+    def design_for(name: str, design_id: str):
+        found = getattr(runner, "plugins", {}).get(name) if runner is not None else None
+        return designs.usable(found, design_id) if found is not None else None
+    return design_for
+
+
 def child_colours(path=None) -> dict[str, str]:
     """The stored colour of each person of kind child, by name casefolded (#333); a child with none is left out and
     its card keeps the alternation. Never raises: a store that cannot be read means no colours."""
@@ -115,7 +125,8 @@ def child_colours(path=None) -> dict[str, str]:
 
 class Composer:
     def __init__(self, data_for: DataFor, *, state: Path | None = None, root: Path = ROOT, remember: bool = True,
-                 folder: Path | None = None, path: Path | None = None):
+                 folder: Path | None = None, path: Path | None = None, design_for: DesignFor | None = None):
+        self.design_for = design_for  # (plug-in, design id) -> the checked, approved design, or None (#27)
         self.data_for, self.state, self.root = data_for, state, Path(root).resolve()
         self.remember, self.folder, self.path = remember, folder, path
         self._used: set[str] = set()  # the cards already on the page being composed
@@ -133,7 +144,7 @@ class Composer:
         template and the word. Raises TemplateError for a template or blocks that do not fit."""
         templates.check(template, "template")
         if "area" in template:
-            raise templates.TemplateError("template: a plug-in's own area is not composed here")
+            return self.area_html(template, day, key)
         columns = templates.check_blocks(template, columns, f"screen {key}")
         share = template["art"]
         if share not in ART_SHARE:  # the two lists must agree: a new fraction is added to both
@@ -186,6 +197,29 @@ class Composer:
         return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
                 f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}{extra}</head><body class="wb">'
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
+
+    def area_html(self, template: dict, day: date, key: str = "area") -> str:
+        """A plug-in's own area (#27): the whole screen holds the plug-in's approved design filled with its data. The design is
+        used only when its file is the approved one, it fits and it passes the check (`design_for`) and the data holds every
+        key it names; in every other case, and for a template with no design, the plug-in's data shows as the plain block.
+        The design sits in a box that clips and contains it: nothing of it reaches outside its area."""
+        plugin = template["area"]
+        part = self.data_for(plugin)
+        inner = None
+        if template.get("design") and self.design_for is not None and part.data is not None:
+            checked = self.design_for(plugin, template["design"])
+            if checked is not None:
+                try:
+                    inner = designcheck.render(checked, part.data)
+                except KeyError as error:
+                    log.warning("design %s of %s: the data has no %s, the plain block shows", template["design"], plugin, error)
+        if inner is None:
+            inner = blocks.render({"block": "plain", "plugin": plugin}, part, day, self._picture(day), f"{key}/area", self._art(day), {})
+        head = "".join(f'<link rel="stylesheet" href="{(self.root / store.PAGES / sheet).as_uri()}">' for sheet in STYLES)
+        wall = template.get("wall", "day")
+        return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
+                f'<meta name="frame-size" content="1920 1080">{head}{AREA_STYLE}</head><body class="wb">'
+                f'<main class="wall wall-{blocks.e(wall)} area"><div class="design">{inner}</div></main></body></html>\n')
 
     @staticmethod
     def _moulding(design: Path, frame: str) -> str:
@@ -421,7 +455,7 @@ def render_slot(slot: dict, runner, source: str = "live", resolution: str = "192
                 pass
         state = Path(tempfile.mkdtemp(dir=parent))  # its own folder: another process's preview never touches it
         try:
-            composer = Composer(runner_data(runner, source), remember=False, state=state)
+            composer = Composer(runner_data(runner, source), remember=False, state=state, design_for=runner_designs(runner))
             file = render.Renderer(state, composer=composer)(slot, {"resolution": resolution})
             return file.read_bytes()
         finally:  # a preview keeps nothing: its page holds family data

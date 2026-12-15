@@ -218,7 +218,7 @@ def effective(slot: dict, tv: dict, at: datetime, body: dict | None = None) -> t
         elif "inline" in held:
             inline = held["inline"]
             shown = {"screen": "hold", "title": "Show now", "sources": [], "picture": None, "html": None,
-                     "template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
+                     "template": inline["template"], "blocks": inline.get("blocks"), "word": inline.get("word")}
         elif "card" in held:  # Show it now (#353): one vault card in the art area of the slot's own screen
             card = held["card"]
             if not (isinstance(card, str) and card):

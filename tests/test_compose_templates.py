@@ -185,7 +185,7 @@ def test_a_fraction_the_composer_has_no_width_for_is_refused_by_name(tmp_path, m
 
 @pytest.mark.parametrize("template, cell, message", [
     ({"art": "2/3", "side": "left", "columns": 2}, [[], []], "two columns need"),
-    ({"area": "calendar"}, [], "own area"),
+    ({"area": "calendar", "art": "1"}, [], "no art, side or columns"),
     ({"art": "1/2", "side": "left", "columns": 2}, ONE, "blocks must be 2"),
     ({"art": "1"}, ONE, "no data columns"),
 ])

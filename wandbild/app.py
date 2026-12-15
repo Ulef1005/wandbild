@@ -38,7 +38,8 @@ def start_engine(app: FastAPI) -> engine.Engine | None:
     factory = getattr(app.state, "tv_factory", None) or displays.factory
     if os.environ.get("APP_PLUGINS") != "1":
         log.warning("APP_PLUGINS is not 1: nothing fetches data, so every block of a template screen says it has none")
-    composer = compose.Composer(compose.runner_data(getattr(app.state, "plugins", None)))
+    composer = compose.Composer(compose.runner_data(getattr(app.state, "plugins", None)),
+                                design_for=compose.runner_designs(getattr(app.state, "plugins", None)))
     renderer = getattr(app.state, "render", None) or render.Renderer(composer=composer)
     machine = engine.Engine(factory, renderer)
     machine.start()
@@ -342,8 +343,7 @@ def list_templates() -> JSONResponse:
     """The templates a screen may use (#14, #13), each as `{id, name, shipped, art, side, columns}`: the shipped files
     first, sorted by id (`name` is the id), then the saved ones, oldest first. `art` is the share of the screen
     (`1`, `3/4`, `2/3`, `1/2`, `1/3`), `side` the side it hangs on and `columns` the number of data columns beside
-    it. A file or row that fails its check is left out, and so is an area template (one with an `area`), which a plan's
-    screen cannot use."""
+    it. A file or row that fails its check is left out, and so is an area template (one with an `area`), which this list does not offer yet."""
     found = []
     try:
         names = templates.listing()

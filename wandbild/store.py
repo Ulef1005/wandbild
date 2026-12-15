@@ -443,10 +443,8 @@ def check_playlist(body: dict, connection: sqlite3.Connection | None = None) -> 
                 if template is not None:
                     from . import blocks, templates
                     shape = templates.load(template, connection)  # a wrong template refuses the playlist, never a broken screen
-                    if "area" in shape:
-                        raise ValueError(f"screen {screen_id}: template {template} is a plug-in's own area, not composed yet")
                     templates.check_blocks(shape, screen.get("blocks"), f"screen {screen_id}")
-                    if not (isinstance(screen.get("word"), str) and blocks.WORD.fullmatch(screen["word"])):
+                    if "area" not in shape and not (isinstance(screen.get("word"), str) and blocks.WORD.fullmatch(screen["word"])):  # an area has no art
                         raise ValueError(f"screen {screen_id}: word must be one lower-case vault word for the art")
                 else:
                     if not (isinstance(page, str) and page.strip()):
@@ -477,12 +475,10 @@ def check_inline(inline: object, connection: sqlite3.Connection) -> dict:
         shape = templates.load(inline["template"], connection)
     except (templates.TemplateError, TypeError, KeyError, OSError) as error:
         raise ValueError(f"template: {error}") from None
-    if "area" in shape:
-        raise ValueError("a plug-in's own area template cannot be shown yet")
     templates.check_blocks(shape, inline.get("blocks"), "inline")
-    if not (isinstance(inline.get("word"), str) and blocks.WORD.fullmatch(inline["word"])):
+    if "area" not in shape and not (isinstance(inline.get("word"), str) and blocks.WORD.fullmatch(inline["word"])):
         raise ValueError("word must be one lower-case vault word for the art")
-    return {"template": inline["template"], "blocks": inline.get("blocks"), "word": inline["word"]}
+    return {"template": inline["template"], "blocks": inline.get("blocks"), "word": inline.get("word")}
 
 
 def seed(data: dict, path: Path | None = None) -> None:
@@ -643,8 +639,6 @@ def template_input(name: object, body: object) -> str:
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
         raise ValueError("a template's name is 1 to 60 characters")
     templates.check(body, "template")
-    if "area" in body:
-        raise ValueError("a plug-in's own area cannot be saved as a template")
     return name.strip()
 
 
