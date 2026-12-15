@@ -40,19 +40,21 @@ export function Vault({ token, canEdit }) {
   async function load() {
     const mine = ++newest.current;  // only the newest answer counts
     try {
-      const [listed, grouped, drawn] = await Promise.all([api(token, '/pictures'), api(token, '/topics'), api(token, '/art-settings').then(readSettings, () => null)]);
+      const [listed, grouped] = await Promise.all([api(token, '/pictures'), api(token, '/topics')]);
       if (!Array.isArray(listed.pictures) || !Array.isArray(grouped.topics)) throw new Error('The server sent a list that cannot be read.');
       if (mine === newest.current) {
         const rows = listed.pictures.filter(row => row && typeof row === 'object' && typeof row.card_id === 'string')
           .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [], also: Array.isArray(row.also) ? row.also : [] }));
         const ids = new Set(rows.map(row => row.card_id));
-        setCards(rows); setTopics(grouped.topics); setSettings(drawn); setError('');
+        setCards(rows); setTopics(grouped.topics); setError('');
         setChosen(before => before.filter(id => ids.has(id)));   // a picture that vanished is no longer selected
       }
       return true;
     } catch (failure) { if (mine === newest.current) setError(say(failure)); return false; }
   }
   useEffect(() => { load(); }, [token, loadTry]);
+  // The settings never hold the list back: the cards show the plain picture until they arrive, and for good when they cannot be read.
+  useEffect(() => { let live = true; api(token, '/art-settings').then(readSettings, () => null).then(found => { if (live) setSettings(found); }); return () => { live = false; }; }, [token, loadTry]);
 
   const colourOf = {};
   const topicOf = {};

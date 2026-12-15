@@ -374,13 +374,13 @@ def test_fill_covers_the_area_and_fit_keeps_the_whole_picture(show):
     assert fill[1] >= fill[0] - 1 and fill[3] >= fill[2] - 1  # the picture covers the area
 
 
-def test_a_card_without_a_mat_shows_edge_to_edge_with_no_frame(show):
+def test_a_card_whose_mat_is_0_shows_edge_to_edge_and_a_card_without_framing_hangs_in_the_house_frame(show):
     page, _ = show(rows=[framed("a", "Bare", mat=0), pic("b", "No framing", ["sea"])], settings=HOUSE, styled=True)
     page.wait_for_selector("article:has-text('Bare') .tv.vt img")
     page.wait_for_selector("article:has-text('No framing') .tv.vt img")
-    for title in ("Bare", "No framing"):
-        hang = page.locator(f"article:has-text('{title}') .tv.vt .scr > div").evaluate("el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.boxShadow]; }")
-        assert hang == ["0px", "none"], title
+    look = lambda title: page.locator(f"article:has-text('{title}') .tv.vt .scr > div").evaluate("el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.boxShadow !== 'none']; }")
+    assert look("Bare") == ["0px", False]
+    assert look("No framing") == ["2px", True]  # as the server composes it: no framing hangs in the house frame
 
 
 def test_settings_that_cannot_be_read_leave_the_plain_picture_and_no_new_line(show):
@@ -395,3 +395,13 @@ def test_a_card_that_is_held_back_says_so_inside_the_miniature(show):
     page, _ = show(rows=[row], settings=HOUSE, no_thumb={"a"}, styled=True)
     page.wait_for_selector("article:has-text('Evening Snow') .tv.vt")
     assert "Check first" in page.locator("article:has-text('Evening Snow') .tv.vt").inner_text()
+
+
+def test_a_settings_call_that_never_answers_does_not_hold_the_list_back(show, server):
+    page, _ = show(rows=[pic("a", "Evening Snow", ["winter"], "poster")], settings=HOUSE, styled=True)
+    page.unroute(re.compile(r".*/api/v1/(pictures|topics|art-settings).*"))
+    page.route(re.compile(r".*/api/v1/art-settings.*"), lambda route: None)  # never answered
+    page.route(re.compile(r".*/api/v1/(pictures|topics)(?!-).*"), Api([pic("a", "Evening Snow", ["winter"], "poster")]).handle)
+    page.reload()
+    page.evaluate("""async () => { document.body.innerHTML = '<div id="root" class="wb"></div>'; const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js'); const {Vault} = await import('/vault.js'); render(html`<${Vault} token="tok" canEdit=${true} />`, document.getElementById('root')); }""")
+    page.wait_for_selector("article:has-text('Evening Snow') .mount img")
