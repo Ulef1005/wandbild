@@ -88,8 +88,14 @@ class Plugin:
     def secrets(self) -> list[str]:
         """The values of its secret settings that are set, longest first, to cut them from error texts."""
         values = self.values()
-        return sorted((values[setting.key] for setting in self.manifest.settings
-                       if setting.secret and values[setting.key]), key=len, reverse=True)
+        found = [values[setting.key] for setting in self.manifest.settings if setting.secret and values[setting.key]]
+        own = getattr(self.module, "secret_values", None)  # secrets a plug-in's own plan names (calendars)
+        if callable(own):
+            try:
+                found += [value for value in own() if isinstance(value, str) and value]
+            except Exception:  # noqa: BLE001 - the cut is best effort, never a failure of its own
+                log.warning("plug-in %s: secret values not read", self.name)
+        return sorted(set(found), key=len, reverse=True)
 
     def sample(self) -> dict:
         return json.loads((self.folder / self.manifest.sample).read_text(encoding="utf-8"))
@@ -275,6 +281,31 @@ class Runner:
             state.busy_since = state.last_try = now
         self._fetch(plugin, state, now, self._run)
         return state.last_error
+
+    def try_fetch(self, plugin: Plugin) -> dict:
+        """One fetch of `plugin` with its stored settings, returned and saved nowhere; raises what the fetch raises (a test, #29)."""
+        with self._members:
+            state = self._state.get(plugin.name)
+        state = state or _State()  # an unsaved definition under test has none: nothing to share
+        now = self.clock()
+        with state.lock:  # one fetch at a time, the runner's too: a test never doubles it
+            if state.busy_since is not None:
+                raise RuntimeError("a fetch is already running")
+            state.busy_since = now
+        try:
+            if plugin.manifest.reads:
+                result = plugin.module.fetch(plugin.values(), now, {name: self.data(name) for name in plugin.manifest.reads})
+            else:
+                result = plugin.module.fetch(plugin.values(), now)
+            data = result[0] if isinstance(result, tuple) else result
+            if not isinstance(data, dict):
+                raise TypeError(f"fetch returned {type(data).__name__}, not a dict")
+            return data
+        except SystemExit as stop:  # a plug-in that exits ends its test, not the request
+            raise RuntimeError("the plug-in exited") from stop
+        finally:
+            with state.lock:
+                state.busy_since = None
 
     def _fetch(self, plugin: Plugin, state: _State, now: datetime, run: int = 0) -> None:
         error = "fetch ended without an answer"  # kept when a BaseException (sys.exit in a plug-in) ends the thread

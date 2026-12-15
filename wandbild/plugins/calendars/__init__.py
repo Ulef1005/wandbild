@@ -150,6 +150,15 @@ def ready(source: dict) -> bool:
     return all(config_store.get(source[key]) for key in ENV_KEYS if key in source)
 
 
+def secret_values() -> list[str]:
+    """The stored values of the secrets the plan's calendars name (link, user, password), to cut them from an error text."""
+    try:
+        sources = config()[0]
+    except Exception:  # noqa: BLE001 - a bad plan names none
+        return []
+    return [value for source in sources for key in ENV_KEYS if key in source for value in [config_store.get(source[key])] if value]
+
+
 def configured() -> bool:
     """At least one calendar of the plan can be read (Plugin.configured asks this module, #11)."""
     try:

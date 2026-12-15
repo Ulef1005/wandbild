@@ -264,6 +264,9 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-15 (test fetch for standard plug-ins, #29)
+Add-only. `POST /api/v1/plugins/{id}/test` (admin) now also serves the plug-ins that come with Wandbild, with their stored settings: one fetch, answered `{ok, error, values, fetched_at: null}` as for a config plug-in (a failed fetch is `ok: false`, the plug-in's secrets cut out of the error); the test itself saves nothing. It takes no body and no `save` (422). 409 for the `vault` plug-in, whose fetch imports cards; an art source, a code plug-in and an unknown id are as before (409, 409, 404). One fetch of a plug-in runs at a time, the runner\'s too: a test while one runs answers `ok: false`. The secrets cut from an error include those a plan names (the calendars\' link, user and password). The plug-in makes its own outbound requests, so a test of `calendars` can take as long as its read.
+
 ### 2026-12-15 (birthdays plug-in, #29)
 Add-only. A standard plug-in `birthdays` joins `calendars`, `hallway` and `vault` in `GET /api/v1/plugins`: no settings, no host, read every hour. Its data is `{birthday, birthday_tomorrow}`, the names (People list order, joined with ", ") of the people born on today's and tomorrow's month and day, an empty text for none; a 29 February birthday counts on 28 February in a year without one. It reads the People list only and asks no source. A template or plan can show it through a plain block of that plug-in; the hallway data's birthday block is unchanged.
 
