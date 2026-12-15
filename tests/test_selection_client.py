@@ -580,3 +580,42 @@ def test_the_exception_form_has_the_same_two_fields(show):
     page.click("button:text-is('Save')")
     page.wait_for_function("document.body.innerText.includes('Never: storm')")
     assert puts(api)[-1]["never"][-1]["when"] == {"weather": "hail"}
+
+
+def test_a_rule_line_names_the_calendar_entry_last(show):
+    page, _ = show()
+    said = page.evaluate("""async () => { const {whenText} = await import('/selection.js');
+        return [{entry: 'Birthday party'}, {season: 'winter', entry: ' Birthday party '}, {birthday: true, entry: 'Party'}, {entry: ''}, {entry: 5}].map(whenText); }""")
+    assert said == ['When the calendar has "Birthday party"', 'In winter, when the calendar has "Birthday party"',
+                    'On a birthday, when the calendar has "Party"', "Every day", "Every day"]
+
+
+def test_the_rule_form_has_a_calendar_entry_field_that_is_sent_trimmed_filled_on_edit_and_empty_removes_it(show):
+    page, api = show(matches=38)
+    page.click("button:text-is('Add a rule')")
+    assert "Wandbild keeps only the titles that rules name." in page.inner_text("body")
+    page.fill("#rn", "Party days")
+    page.locator("button[aria-label='Add a tag']").first.click()
+    page.select_option("select[aria-label='Add a tag']", "snow")
+    page.fill("#rc", "  Birthday party ")
+    page.click("button:text-is('Save')")
+    page.wait_for_function("document.body.innerText.includes('When the calendar has \"Birthday party\"')")
+    assert puts(api)[-1]["rules"][-1]["when"] == {"entry": "Birthday party"}
+    page.click("button[aria-label='Edit Party days']")
+    assert page.input_value("#rc") == "Birthday party"
+    page.fill("#rc", "")
+    page.click("button:text-is('Save')")
+    page.wait_for_function("!document.body.innerText.includes('the calendar has')")
+    assert puts(api)[-1]["rules"][-1]["when"] == {}
+
+
+def test_the_exception_form_has_the_calendar_entry_field(show):
+    page, api = show()
+    page.click("button:text-is('Add an exception')")
+    assert page.locator("#xc").count() == 1
+    page.locator("button[aria-label='Add a tag']").first.click()
+    page.select_option("select[aria-label='Add a tag']", "storm")
+    page.fill("#xc", "Birthday party")
+    page.click("button:text-is('Save')")
+    page.wait_for_function("document.body.innerText.includes('the calendar has')")
+    assert puts(api)[-1]["never"][-1]["when"] == {"entry": "Birthday party"}
