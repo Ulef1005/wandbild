@@ -56,7 +56,7 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     ".tpl .art.has-cr .hang{max-height:calc(100% - 266px)}</style>")
 MAT = ("--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)")
 MOULDING = {"solid": 34, "wood": 44}  # the frame's width on the TV, px (design, #24): the hang's border, the picture's box shrinks by twice the difference to 34
-WOOD_GRAIN = ("frames", "wood-grain.jpg")  # design/textures/: the plain wood frame (border-image)
+WOOD_GRAIN = ("frames", "wood-frame.jpg")  # design/textures/: the plain wood frame (border-image)
 WALL_PAINT = {"white": "#FFFFFF", "warm-grey": "#E4E0DA"}  # the art-settings walls of design/components/components.css
 LABEL_KIND = {"poster": "posters", "artwork": "artworks", "drawing": "drawings", "photo": "photos"}  # a card's kind -> the label switch
 GAP, CONTENT_W, CONTENT_H = 36, 1848, 1008  # the wall's gap and the room inside its padding (design/components/blocks.css)

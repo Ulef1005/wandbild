@@ -173,7 +173,7 @@ def test_the_wood_frame_keeps_its_own_colour_and_says_so(show):
     assert pressed(page, "Frame") == ["Wood"]
     assert page.locator("button:text-is('From the picture (mat colour)')").is_disabled() and page.locator("button:text-is('Pick a colour')").is_disabled()
     assert "Wood and carved frames keep their own colour." in page.inner_text("body")
-    assert "wood" in page.get_attribute("#preview-screen span.fr", "class") and "wood-grain.jpg" in page.get_attribute("#preview-screen span.fr", "style")
+    assert "wood" in page.get_attribute("#preview-screen span.fr", "class") and "wood-frame.jpg" in page.get_attribute("#preview-screen span.fr", "style")
     page.click("button:text-is('Save')")
     page.wait_for_selector("text=Saved")
     assert puts(api)[-1]["frame"] == "wood"

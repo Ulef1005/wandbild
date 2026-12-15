@@ -214,7 +214,7 @@ def test_the_wood_frame_stays_inside_the_art_area_at_every_ratio(tmp_path, wall,
             return {a: [a.left, a.top, a.right, a.bottom], h: [h.left, h.top, h.right, h.bottom], s: [s.top, s.bottom], border: c.borderTopWidth,
                     image: c.borderImageSource, wall: g.backgroundImage, before: getComputedStyle(document.querySelector('.hang'), '::before').display}; }""")
         browser.close()
-    assert box["border"] == "44px" and "wood-grain.jpg" in box["image"] and f"{wall}.jpg" in box["wall"] and box["before"] == "none"
+    assert box["border"] == "44px" and "wood-frame.jpg" in box["image"] and f"{wall}.jpg" in box["wall"] and box["before"] == "none"
     a, h = box["a"], box["h"]
     assert h[0] >= a[0] + 10 and h[2] <= a[2] - 10 and h[1] >= a[1] and h[3] <= box["s"][0]  # inside the art area, above its sign
     assert box["s"][1] <= a[3] + 1
