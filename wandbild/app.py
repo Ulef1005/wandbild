@@ -1082,13 +1082,14 @@ class AiLimits(BaseModel):
     cap_eur: float | None = None
     price_in_eur: float | None = None
     price_out_eur: float | None = None
+    retag_mode: Literal["add", "replace"] | None = None
 
 
 @app.put("/api/v1/connections/ai/limits", dependencies=[Depends(require_role("admin"))])
 def put_ai_limits(body: AiLimits) -> JSONResponse:
     """The monthly cap and the two prices (#373): `cap_eur` (0 to 10000, default 5 when cleared), `price_in_eur` and
-    `price_out_eur` (EUR per million tokens, 0 to 100000; a provider that reports no cost is billed at them). Only the
-    names sent change; `null` clears one. Answers like `GET /api/v1/connections/ai`."""
+    `price_out_eur` (EUR per million tokens, 0 to 100000; a provider that reports no cost is billed at them) and `retag_mode`
+    (#472: `add`, the default, or `replace`: what a re-tag does with the AI's earlier tags). Only the names sent change; `null` clears one. Answers like `GET /api/v1/connections/ai`."""
     _connection(connections.save_limits, {name: getattr(body, name) for name in body.model_fields_set})
     return JSONResponse(_connection(connections.ai_status), headers=NO_STORE)
 
@@ -1524,9 +1525,10 @@ def list_imports() -> JSONResponse:
          responses={404: {"description": "no such import"}})
 def get_import(import_id: int) -> JSONResponse:
     """One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, with_mat, to_review, items}`. `state` is `queued`,
-    `running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set` or `no_price`), `done` or `failed`;
+    `running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set`, `no_price` or, for a re-tag, `stopped`), `done` or `failed`;
     `counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,
-    `error` and, once it has a card, `card_id`. Poll it for progress."""
+    `error` and, once it has a card, `card_id`. A re-tag (`source: retag`, #472) also has `retag: {tags, mode, added}`: the tags it
+    asks about, its mode and how many pictures got each tag so far. Poll it for progress."""
     try:
         found = imports.status(import_id)
     except OverflowError:  # an id no import can have
@@ -1535,7 +1537,14 @@ def get_import(import_id: int) -> JSONResponse:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
     if found is None:
         raise HTTPException(status_code=404, detail="No such import")
-    return JSONResponse(found, headers=NO_STORE)
+    return JSONResponse(_with_retag(found), headers=NO_STORE)
+
+
+def _with_retag(found: dict) -> dict:
+    """A re-tag's status carries what it asked and added (#472)."""
+    if found.get("source") != "retag":
+        return found
+    return {**found, "retag": retag.details(found["id"])}
 
 
 def _retag_tags(names: list[str] | None) -> list[str]:
@@ -1546,7 +1555,7 @@ def _retag_tags(names: list[str] | None) -> list[str]:
 @app.get("/api/v1/retag/preview", dependencies=[Depends(require_role("admin"))],
          responses={422: {"description": "a tag that is not in the tag list"}, 503: {"description": "the store cannot be read"}})
 def retag_preview(tags: Annotated[str | None, Query(max_length=16000)] = None) -> JSONResponse:
-    """What a re-tag would do, before it starts (#472): `{tags, new, since, pictures, estimate_eur, cap_eur, spent_eur, provider,
+    """What a re-tag would do, before it starts (#472): `{tags, new, since, since_at, pictures, estimate_eur, cap_eur, spent_eur, provider,
     model, leaves_house, mode, running}`. `tags` (comma-separated names) is the question; left out, it is the tags added
     since the last finished re-tag (`new`, none before the first run, then the owner picks). `pictures` counts the pictures
     in the vault, `estimate_eur` is that many calls at the expected price (0 on the device), `leaves_house` is true when
@@ -1562,7 +1571,7 @@ def retag_preview(tags: Annotated[str | None, Query(max_length=16000)] = None) -
             raise HTTPException(status_code=422, detail=f"Not in the tag list: {', '.join(unknown[:10])}")
         count = len(retag.live_cards())
         status = connections.ai_status(pictures=count)
-        return JSONResponse({"tags": asked, "new": [tag["name"] for tag in retag.new_tags()], "since": retag.last(), "pictures": count,
+        return JSONResponse({"tags": asked, "new": [tag["name"] for tag in retag.new_tags()], "since": retag.last(), "since_at": retag.last_at(), "pictures": count,
                              "estimate_eur": status["estimate_eur"] if status["estimate_eur"] is not None else 0.0,
                              "cap_eur": status["limits"]["cap_eur"], "spent_eur": status["spent"]["eur"],
                              "provider": status["provider"], "model": status["model"],
@@ -1594,7 +1603,7 @@ def start_retag(body: RetagStart) -> JSONResponse:
         asked = _retag_tags(body.tags or None)  # an empty list is no list: the new tags
         marker = retag.marker_for(asked) if body.card_ids is None else None
         found = retag.begin(body.card_ids, asked, marker=marker)
-        started = imports.status(found)  # before the worker is woken: the 202 shows the job as queued
+        started = _with_retag(imports.status(found))  # before the worker is woken: the 202 shows the job as queued
     except imports.Refused as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except retag.Busy:

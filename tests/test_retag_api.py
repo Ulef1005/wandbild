@@ -128,3 +128,23 @@ def test_the_default_start_asks_about_the_new_tags_and_a_finished_run_moves_the_
     second = client.post("/api/v1/retag", json={}, headers=ADMIN).json()["id"]
     imports.run(second, transport=Provider(words=["sunrise"]), now=NOW)
     assert retag.last() == retag.all_tags()[-1]["id"] and retag.new_tags() == []
+
+
+def test_a_re_tags_status_says_what_it_asked_and_added(client):
+    a_card()
+    job = client.post("/api/v1/retag", json={"tags": ["snow", "sea"]}, headers=ADMIN).json()["id"]
+    imports.run(job, transport=Provider(words=["snow"]), now=NOW)
+    body = client.get(f"/api/v1/imports/{job}", headers=ADMIN).json()
+    assert body["state"] == "done" and body["retag"] == {"tags": ["snow", "sea"], "mode": "add", "added": {"snow": 1}}
+    other = client.post("/api/v1/imports?name=a.jpg", content=jpeg(), headers={**ADMIN, "Content-Type": "image/jpeg"}).json()["id"]
+    assert "retag" not in client.get(f"/api/v1/imports/{other}", headers=ADMIN).json()
+
+
+def test_the_mode_is_read_and_saved_with_the_ai_limits(client):
+    assert client.get("/api/v1/connections/ai", headers=ADMIN).json()["retag_mode"] == "add"
+    saved = client.put("/api/v1/connections/ai/limits", json={"retag_mode": "replace"}, headers=ADMIN)
+    assert saved.status_code == 200 and saved.json()["retag_mode"] == "replace"
+    assert client.get("/api/v1/retag/preview", headers=ADMIN).json()["mode"] == "replace"
+    assert client.put("/api/v1/connections/ai/limits", json={"retag_mode": "both"}, headers=ADMIN).status_code == 422
+    assert client.put("/api/v1/connections/ai/limits", json={"retag_mode": None}, headers=ADMIN).json()["retag_mode"] == "add"
+    assert client.put("/api/v1/connections/ai/limits", json={"cap_eur": 7}, headers=ADMIN).json()["retag_mode"] == "add"

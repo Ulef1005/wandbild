@@ -4,6 +4,7 @@ import { Mount } from './thumb.js';
 import { WallMount, readSettings } from './wall-thumb.js';
 import { VaultPreview } from './vault-preview.js';
 import { TagChips } from './tag-chips.js';
+import { RetagArea } from './retag.js';
 
 // Vault (AD02, screen 14): the pictures with filters by kind, tag and family friendly, and, for an Admin, bulk edits.
 // One list from the server; the filters and counts are worked out here. Each card shows its thumbnail (thumb.js).
@@ -35,6 +36,7 @@ export function Vault({ token, canEdit }) {
   const [tool, setTool] = useState(null);         // add, remove, kind or family: the bulk form that is open
   const [value, setValue] = useState('');
   const [shown, setShown] = useState(PAGE);
+  const [want, setWant] = useState(null);         // re-tag (#472): 'new' (the new tags) or 'selected' (the chosen pictures), the panel that is open
   const [open, setOpen] = useState(null);         // the card id whose preview panel is open (#425)
   const panel = useRef(null);
   const heading = useRef(null);
@@ -78,7 +80,8 @@ export function Vault({ token, canEdit }) {
   const colourOf = {};
   const topicOf = {};
   topics.forEach(topic => topic.tags.forEach(item => { colourOf[item.name] = topic.colour; topicOf[item.name] = topic.name; }));
-  const head = total => html`<div class="ad-h"><h1>Vault</h1>${total !== null && html`<small>${total} ${total === 1 ? 'picture' : 'pictures'}</small>`}</div>`;
+  const head = (total, retag) => html`<div class="ad-h"><div class="row" style="align-items:baseline"><h1>Vault</h1>${total !== null && html`<small>${total} ${total === 1 ? 'picture' : 'pictures'}</small>`}</div>
+    ${retag && html`<button type="button" class="btn sm" aria-expanded=${want === 'new'} onClick=${() => setWant(want === 'new' ? null : 'new')}>Re-tag for new tags</button>`}</div>`;
   const problem = error && html`<p class="error" role="alert">${error}${cards === null && html` <button class="btn sm" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>`}</p>`;
   if (cards === null) return html`<div class="wb"><div class="ad-main">${head(null)}${problem}${!error && html`<p class="muted">Loading</p>`}</div></div>`;
   if (cards.length === 0) {
@@ -132,7 +135,7 @@ export function Vault({ token, canEdit }) {
   };
   const withKind = [...KINDS, ['none', 'No kind']].filter(([key]) => key !== 'none' || kind === 'none' || count(card => !card.kind) > 0);
 
-  return html`<div class="wb"><div class="ad-main">${head(cards.length)}${problem}
+  return html`<div class="wb"><div class="ad-main">${head(cards.length, canEdit)}${problem}
     <div class="vault"><aside><h2 class="first">Kind</h2>
       <div class="kindkey">${withKind.map(([key, name]) => html`<button type="button" key=${key} class=${'chip k-' + key} aria-pressed=${kind === key}
         onClick=${() => pick(setKind, kind, key)}>${name} · ${count(card => (card.kind || 'none') === key)}</button>`)}</div>
@@ -146,9 +149,11 @@ export function Vault({ token, canEdit }) {
           ${filtered && html`<button class="btn sm" onClick=${clear}>Clear filters</button>`}</div>
         ${canEdit && html`<div class="bulk"><span class="muted">${chosen.length} selected</span>
           ${Object.entries(options).map(([name, [label]]) => html`<button class="btn sm" key=${name} disabled=${busy || !chosen.length} aria-expanded=${tool === name} onClick=${() => openTool(name)}>${name === 'add' && PLUS}${label}</button>`)}
+          <button class="btn sm" disabled=${busy || !chosen.length} aria-expanded=${want === 'selected'} onClick=${() => setWant(want === 'selected' ? null : 'selected')}>Re-tag</button>
           ${chosen.length > 0 && html`<button class="btn sm" onClick=${() => { setChosen([]); setTool(null); }}>Clear selection</button>`}</div>${form}`}
         ${shownCards.length === 0 && html`<div class="panel empty"><h3 class="first">No picture matches</h3><p>Try fewer filters.</p><button class="btn sm" onClick=${clear}>Clear filters</button></div>`}
         <p class="muted" style="margin-bottom:var(--tw-s-2)">${settings && 'Each picture shows as on the wall, with the shared Art settings. '}Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture.</p>
+        ${canEdit && html`<${RetagArea} token=${token} want=${want} onClose=${() => setWant(null)} chosen=${chosen} cards=${cards} topics=${topics} onChanged=${load} />`}
         ${open && shownCards.some(card => card.card_id === open) && html`<div ref=${panel}><${VaultPreview} key=${open} token=${token} fallback=${held(shownCards.find(card => card.card_id === open))} card=${shownCards.find(card => card.card_id === open)} canEdit=${canEdit} house=${settings || PLAIN} heading=${heading} onClose=${closePreview} /></div>`}
         <div class="cards">${visible.map(card => html`<article class=${'card' + (card.kind ? ' k-' + card.kind : '') + (open === card.card_id ? ' on' : '')} key=${card.card_id} aria-label=${(KIND[card.kind] || 'Picture') + ': ' + card.title}>
           ${canEdit && html`<label class="chk"><input type="checkbox" aria-label=${'Select ' + card.title} checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}

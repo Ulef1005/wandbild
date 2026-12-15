@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Re-tag, slice 4 (#472): the Vault has "Re-tag for new tags" and a bulk "Re-tag" button; the panel shows the question, the run with progress and what it added, every pause (stopped, cap, key, provider, not set up, no prices), failed pictures with "Try them again" and the wait behind an Art import (`web/retag.js`); Settings has "When re-tagging" (add or replace); the rule form's From and To date fields fill their column on iOS.
 - Re-tag, slice 3 (#472): `GET /api/v1/retag/preview`, `POST /api/v1/retag`, `POST /api/v1/imports/{id}/stop`; the settings key `RETAG_MODE` is a plain setting; a re-tagged folder card leaves the folder import.
 - Re-tag, slice 2 (#472): `wandbild/retag.py` runs a re-tag as an import job (`source = 'retag'`): the AI is asked, per picture, which of the given tags fit; add-only or replace (`RETAG_MODE`); never removes the owner's tags; stops at the cap, can be stopped and resumed; a failed picture stays as it was. `ai_tags` follows hand edits, renames, merges and removals. ADR 0017.
 - Re-tag, slice 1 (#472): the tagger has a re-tag mode (`tagging.propose(..., retag=True)`) that asks only which of the given tags fit and accepts an empty answer; a card the import tags keeps the tags the AI set as `ai_tags`.

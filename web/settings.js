@@ -109,6 +109,7 @@ function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, se
   const [priceIn, setPriceIn] = useState(show(lim.price_in_eur));
   const [priceOut, setPriceOut] = useState(show(lim.price_out_eur));
   const [cap, setCap] = useState(show(lim.cap_eur));
+  const [mode, setMode] = useState(ai.retag_mode || 'add');  // what a re-tag does with the AI's earlier tags (#472)
   const [from, setFrom] = useState(parts(quiet.quiet_hours)[0]);
   const [to, setTo] = useState(parts(quiet.quiet_hours)[1]);
   const [hours, setHours] = useState(rate ? rate.refresh : null);
@@ -131,6 +132,7 @@ function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, se
   if (priced && nIn !== (lim.price_in_eur ?? null) && !Number.isNaN(nIn)) changes.price_in_eur = nIn;
   if (priced && nOut !== (lim.price_out_eur ?? null) && !Number.isNaN(nOut)) changes.price_out_eur = nOut;
   if (capped && nCap !== (lim.cap_eur ?? null) && !Number.isNaN(nCap)) changes.cap_eur = nCap;  // empty clears it: the default 5
+  if (mode !== (ai.retag_mode || 'add')) changes.retag_mode = mode;
   const dirtyLimits = Object.keys(changes).length > 0;
   const pricesMissing = priced && (lim.price_in_eur == null || lim.price_out_eur == null);
   const dirtyAi = provider !== ai.provider || model.trim() !== (ai.model || '') || (provider !== 'anthropic' && baseUrl.trim() !== (ai.base_url || ''));
@@ -146,7 +148,7 @@ function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, se
     const next = await api(token, '/connections/ai/limits', { method: 'PUT', body: changes });
     setAi(next);
     const now = (next && next.limits) || {};  // what the server keeps: an emptied cap comes back as the default
-    setPriceIn(show(now.price_in_eur)); setPriceOut(show(now.price_out_eur)); setCap(show(now.cap_eur));
+    setPriceIn(show(now.price_in_eur)); setPriceOut(show(now.price_out_eur)); setCap(show(now.cap_eur)); setMode(next.retag_mode || 'add');
   }
   async function run(label, work) {
     if (busy) return;
@@ -191,6 +193,10 @@ function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, se
       ${provider !== 'on-device' && ai.spent && html`<p><b>Spent in ${MONTHS[Number(String(ai.spent.month).slice(5, 7)) - 1] || ai.spent.month}: ${eur(ai.spent.eur)} EUR of ${eur(lim.cap_eur ?? 5)} EUR</b> <span class="muted">on <span style="white-space:nowrap">${ai.spent.pictures} pictures</span></span></p>`}
       ${provider !== 'on-device' && html`<label class="f" for="cap">Monthly cap (EUR)</label><input type="text" id="cap" value=${cap} inputmode="decimal" style="max-width:8rem" aria-invalid=${Number.isNaN(nCap) ? 'true' : null} onInput=${e => setCap(e.target.value)} />
         <p class="muted">Default 5 EUR. At the cap, tagging pauses until next month or until you raise it.</p>`}
+      <label class="f" id="lRetag">When re-tagging</label><div class="range" role="group" aria-labelledby="lRetag">
+        <button type="button" aria-pressed=${mode === 'add'} onClick=${() => setMode('add')}>Add tags only</button>
+        <button type="button" aria-pressed=${mode === 'replace'} onClick=${() => setMode('replace')}>Replace the AI's tags</button></div>
+      <p class="muted">Add tags only never removes a tag. Replace the AI's tags takes off tags the AI set that no longer fit. Tags you set yourself always stay.</p>
       <div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" disabled=${!!busy} onClick=${() => test('ai')}>Test the connection</button></div></div>
       <div><h2 class="first">Where the pictures go</h2><p>With Anthropic or OpenRouter, one 1024 px copy of each picture, EXIF removed, goes to the provider named here. Private cards are included.</p>
         <p class="muted" style="margin-top:var(--tw-s-2)">On the device: no picture leaves the house. It needs a Mac running the Wandbild helper.</p></div></div></section>
@@ -203,7 +209,7 @@ function Connections({ token, ha, ai, quiet, rate, secrets, reload, setError, se
       <div style="margin-top:var(--tw-s-2)"><div class="range wrap" role="group" aria-label="Change the picture">${RATES.map(([value, text]) => html`<button type="button" key=${value} aria-pressed=${hours === value} onClick=${() => setHours(value)}>${text}</button>`)}</div></div>
       <p class="muted" style="margin-top:var(--tw-s-2)">A display can have its own rate, which replaces this one for that display. A Frame TV gets a new upload with each change.</p></section>`}
       <div class="foot" style="grid-column:1 / -1"><button class="btn pri" disabled=${!!busy || !(dirtyHa || dirtyAi || dirtyQ || dirtyLimits || dirtyR) || (dirtyAi && !model.trim()) || same || half || badLimit} onClick=${save}>Save</button>
-        <button class="btn" disabled=${!!busy} onClick=${() => { setUrl(ha.url || ''); setProvider(ai.provider || 'anthropic'); setModel(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : '')); setBaseUrl(ai.base_url || ''); setPriceIn(show(lim.price_in_eur)); setPriceOut(show(lim.price_out_eur)); setCap(show(lim.cap_eur)); setFrom(parts(quiet.quiet_hours)[0]); setTo(parts(quiet.quiet_hours)[1]); setHours(rate ? rate.refresh : null); }}>Cancel</button></div>`;
+        <button class="btn" disabled=${!!busy} onClick=${() => { setUrl(ha.url || ''); setProvider(ai.provider || 'anthropic'); setModel(ai.model || ((ai.provider || 'anthropic') === 'anthropic' ? MODELS[0][0] : '')); setBaseUrl(ai.base_url || ''); setPriceIn(show(lim.price_in_eur)); setPriceOut(show(lim.price_out_eur)); setCap(show(lim.cap_eur)); setMode(ai.retag_mode || 'add'); setFrom(parts(quiet.quiet_hours)[0]); setTo(parts(quiet.quiet_hours)[1]); setHours(rate ? rate.refresh : null); }}>Cancel</button></div>`;
 }
 
 function ReadOnly({ ha, ai, rate }) {
