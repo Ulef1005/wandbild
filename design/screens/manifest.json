@@ -2404,6 +2404,23 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE32",
+      "folder": "144-admin-selection-add-entry",
+      "screen": "Admin app: Art selection",
+      "state": "adding a rule for a calendar entry",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
