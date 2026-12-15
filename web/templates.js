@@ -109,11 +109,11 @@ export function Templates({ token, canEdit }) {
   }
 
   const head = html`<div class="ad-h"><h1>Templates</h1>${canEdit && html`<button class="btn sm" onClick=${() => choose('new')}>New template</button>`}</div>`;
-  if (!items) return html`<section aria-label="Templates">${head}${error ? html`<p class="note err" role="alert">${error} <button class="btn sm" onClick=${load}>Try again</button></p>` : html`<p class="muted">Loading.</p>`}</section>`;
+  if (!items) return html`<div class="wb"><div class="ad-main"><section aria-label="Templates">${head}${error ? html`<p class="note err" role="alert">${error} <button class="btn sm" onClick=${load}>Try again</button></p>` : html`<p class="muted">Loading.</p>`}</section></div></div>`;
 
   const used = adding ? [] : current ? current.used_by : [];
   const count = slotCount(used);
-  return html`<section aria-label="Templates">${head}
+  return html`<div class="wb"><div class="ad-main"><section aria-label="Templates">${head}
     ${error && html`<p class="note err" role="alert">${error}${blocked && blocked.length ? ` Used by ${usedByPlan(blocked)}.` : ''}</p>`}
     ${confirm && current && confirm === current.id && html`<div class="note err" role="alertdialog" aria-label=${`Remove ${current.name}`} style="margin-bottom:var(--tw-s-4)">
       <p><b>Remove ${current.name}?</b></p>
@@ -137,5 +137,5 @@ export function Templates({ token, canEdit }) {
           <div class="row" style="justify-content:space-between"><div><b>${item.name}</b><div class="muted">Used by ${plural(slotCount(item.used_by), 'slot')}${item.shipped ? ' · Shipped with Wandbild' : ''}</div></div>
             <div class="row tight"><button class="btn sm" onClick=${() => choose(item.id)}>Edit</button>
               ${canEdit && html`<button class=${item.shipped ? 'btn sm' : 'btn sm del'} disabled=${item.shipped || busy} onClick=${() => { choose(item.id); setConfirm(item.id); }}><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 6l12 12M18 6L6 18"/></svg>Remove</button>`}</div></div></div>`)}
-      </aside></div></section>`;
+      </aside></div></section></div></div>`;
 }

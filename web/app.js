@@ -72,8 +72,8 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
       </select></section><//>`;
   }
-  if (group.id === 'plan' && page.id === 'slot-plan') return html`<${SlotPlan} token=${token} canEdit=${role === 'admin'} />`;
-  if (group.id === 'plan' && page.id === 'day-types') return html`<${DayTypes} token=${token} canEdit=${role === 'admin'} />`;
+  if (group.id === 'plan' && page.id === 'slot-plan') return html`<div class="wb"><div class="ad-main"><${SlotPlan} token=${token} canEdit=${role === 'admin'} /></div></div>`;  // design's rules are scoped to .wb
+  if (group.id === 'plan' && page.id === 'day-types') return html`<div class="wb"><div class="ad-main"><${DayTypes} token=${token} canEdit=${role === 'admin'} /></div></div>`;  // design's rules are scoped to .wb
   const third = String(hash || '').replace(/^#\/?/, '').split('/')[2] || '';  // #/art/selection/<display id>: that display is shown first (the Display page's buttons)
   if (group.id === 'look' && page.id in LOOK_SCREENS) { const Screen = LOOK_SCREENS[page.id]; return html`<${Screen} key=${third} token=${token} canEdit=${role === 'admin'} first=${/^\d{1,10}$/.test(third) ? third : ''} />`; }
   if (group.id === 'look' && page.id === 'templates') return html`<${Templates} token=${token} canEdit=${role === 'admin'} />`;
