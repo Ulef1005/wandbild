@@ -45,6 +45,9 @@ def key(folder_part: str) -> str:
     return digest.hexdigest()
 
 
+FETCH_WRITES = True  # a fetch imports the cards: the test route refuses it (#29)
+
+
 def fetch(settings, now):
     folder = Path(settings["folder"]).expanduser()
     if not (folder / "cards.json").is_file():  # never a FIFO or a folder

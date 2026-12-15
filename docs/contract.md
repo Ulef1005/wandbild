@@ -264,6 +264,9 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-15 (test fetch for standard plug-ins, #29)
+Add-only. `POST /api/v1/plugins/{id}/test` (admin) now also serves the plug-ins that come with Wandbild, with their stored settings: one fetch, answered `{ok, error, values, fetched_at: null}` as for a config plug-in (a failed fetch is `ok: false`, the plug-in's secrets cut out of the error) and saved nowhere. It takes no body and no `save` (422). 409 for the `vault` plug-in, whose fetch imports cards, and for an art source, which is searched and not fetched; a code plug-in and an unknown id are as before (409, 404). The plug-in makes its own outbound requests, so a test of `calendars` can take as long as its read.
+
 ### 2026-12-15 (designs in the admin app, #27 slice 7)
 
 Add-only. `GET /api/v1/plugins/{id}/designs` lists each design with `changed` (an earlier version was approved and the file is another now; with `approved: false` the design is *waiting* when `changed` is false and *changed since approval* when true). The preview answer has `plain`: the lines of the plain block for the sample data, which is what the TV shows instead of a design (also for a refused design), and `reason`: `file` when the check refuses the file, `sample` when the plug-in's sample data cannot fill it (the design may be approved all the same), else null. `changed` is false for a missing or unreadable file. The admin app's Plug-ins page shows, per design of a plug-in, the preview pictures per size, the plain text, the state and, for an Admin, "Approve this version", which sends the `sha256` of the previewed file.

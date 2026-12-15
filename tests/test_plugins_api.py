@@ -81,12 +81,40 @@ def test_a_clash_is_409_and_unknown_ids_are_404(client):
     assert client.post("/api/v1/plugins/nothing/test", headers=ADMIN).status_code == 404
 
 
-def test_a_folder_plugin_cannot_be_replaced_deleted_or_tested_as_config(client, asked):
+def test_a_folder_plugin_cannot_be_replaced_deleted_or_tested_with_a_body(client, asked):
     assert client.put("/api/v1/plugins/hallway", json=BODY, headers=ADMIN).status_code == 409
     assert client.delete("/api/v1/plugins/hallway", headers=ADMIN).status_code == 409
-    assert client.post("/api/v1/plugins/hallway/test", headers=ADMIN).status_code == 409
-    assert client.post("/api/v1/plugins/hallway/test", json=BODY, headers=ADMIN).status_code == 409
+    assert client.post("/api/v1/plugins/hallway/test", json=BODY, headers=ADMIN).status_code == 422
+    assert client.post("/api/v1/plugins/hallway/test?save=true", headers=ADMIN).status_code == 422
     assert asked["calls"] == []
+
+
+def test_a_standard_plugin_is_test_fetched_with_its_stored_settings_and_nothing_is_saved(client, monkeypatch):
+    monkeypatch.setattr(app.state.plugins.plugins["hallway"].module, "fetch", lambda settings, now: {"birthday": "Mia"})
+    answer = client.post("/api/v1/plugins/hallway/test", headers=ADMIN)
+    assert answer.status_code == 200 and answer.json() == {"ok": True, "error": None, "values": {"birthday": "Mia"}, "fetched_at": None}
+    assert store.plugin("hallway") is None
+
+
+def test_a_failing_standard_plugin_is_ok_false_and_its_secret_is_cut_out(client, monkeypatch):
+    def fail(settings, now):
+        raise RuntimeError(f"the server refused {KEY}")
+    config_store.put_secret("HA_LONG_LIVED_TOKEN", KEY)
+    monkeypatch.setattr(app.state.plugins.plugins["calendars"].module, "fetch", fail)
+    answer = client.post("/api/v1/plugins/calendars/test", headers=ADMIN)
+    assert answer.status_code == 200 and answer.json()["ok"] is False and answer.json()["values"] is None
+    assert KEY not in answer.text and "***" in answer.json()["error"]
+
+
+def test_a_standard_plugin_without_its_settings_answers_ok_false_not_a_server_error(client):
+    answer = client.post("/api/v1/plugins/hallway/test", headers=ADMIN)
+    assert answer.status_code == 200 and answer.json()["ok"] is False
+
+
+def test_the_vault_plugin_and_an_art_source_are_not_test_fetched(client):
+    assert client.post("/api/v1/plugins/vault/test", headers=ADMIN).status_code == 409
+    assert client.post("/api/v1/plugins/commons/test", headers=ADMIN).status_code == 409
+    assert client.post("/api/v1/plugins/hallway/test", headers={}).status_code == 401
 
 
 @pytest.mark.parametrize("changes,text", [

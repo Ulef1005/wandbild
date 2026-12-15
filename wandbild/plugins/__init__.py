@@ -276,6 +276,18 @@ class Runner:
         self._fetch(plugin, state, now, self._run)
         return state.last_error
 
+    def try_fetch(self, plugin: Plugin) -> dict:
+        """One fetch of `plugin` with its stored settings, returned and saved nowhere; raises what the fetch raises (a test, #29)."""
+        now = self.clock()
+        if plugin.manifest.reads:
+            result = plugin.module.fetch(plugin.values(), now, {name: self.data(name) for name in plugin.manifest.reads})
+        else:
+            result = plugin.module.fetch(plugin.values(), now)
+        data = result[0] if isinstance(result, tuple) else result
+        if not isinstance(data, dict):
+            raise TypeError(f"fetch returned {type(data).__name__}, not a dict")
+        return data
+
     def _fetch(self, plugin: Plugin, state: _State, now: datetime, run: int = 0) -> None:
         error = "fetch ended without an answer"  # kept when a BaseException (sys.exit in a plug-in) ends the thread
         try:

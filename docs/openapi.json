@@ -4558,7 +4558,7 @@
     },
     "/api/v1/plugins/{plugin_id}/test": {
       "post": {
-        "description": "Fetch a config plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. With a body, that unsaved definition is tested; without, the stored one. `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. It makes an outbound request.",
+        "description": "Fetch a plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. For a config plug-in: with a body, that unsaved definition is tested; without, the stored one; `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. For a standard plug-in (#29): the stored settings only, no body and no `save` (422), nothing is saved; 409 for the vault plug-in (its fetch imports) and for an art source (it is searched, not fetched). It makes the plug-in's own outbound requests.",
         "operationId": "test_plugin_api_v1_plugins__plugin_id__test_post",
         "parameters": [
           {
