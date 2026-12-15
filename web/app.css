@@ -54,3 +54,6 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 .wb .card .row.tight>.btn.sm{padding:0 var(--tw-s-2);flex:1 1 auto}
 .wb .ad-main .range.kindpick{display:flex;flex-direction:column;width:100%}
 }
+
+/* #457: on a phone each option of the template's Art and data choice stays on one line, and the next label has room */
+@media(max-width:720px){.wb .range.wrap button{white-space:nowrap}}

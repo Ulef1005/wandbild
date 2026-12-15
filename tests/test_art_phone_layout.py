@@ -69,3 +69,11 @@ def test_desktop_and_other_lists_and_kind_groups_are_unchanged(phone):
     assert other == "row"
     assert page.evaluate("getComputedStyle(document.querySelector('.kindpick')).flexDirection") == "row"
     assert page.evaluate("getComputedStyle(document.querySelector('.card .btn')).whiteSpace") == "nowrap"
+
+
+def test_a_choice_option_keeps_one_line_on_a_phone(phone):
+    page = phone(390)
+    page.evaluate("""() => { const d = document.createElement('div'); d.className = 'range wrap'; d.id = 'art';
+        d.innerHTML = '<button>Art 100 %</button><button>Art 3/4 \u00b7 Data 1/4</button><button>Art 2/3 \u00b7 Data 1/3</button>'; document.querySelector('.ad-main').appendChild(d); }""")
+    heights = page.evaluate("[...document.querySelectorAll('#art button')].map(b => b.getBoundingClientRect().height)")
+    assert max(heights) <= 60, heights
