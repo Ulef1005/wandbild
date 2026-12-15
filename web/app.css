@@ -73,4 +73,4 @@ html:not(.tw-light) .wb input[type=checkbox]:checked::after{content:"";position:
 .tw-dark .wb input[type=checkbox]:checked{appearance:none;-webkit-appearance:none;border:2px solid var(--tw-accent);background:var(--tw-accent);border-radius:0;position:relative}
 .tw-dark .wb input[type=checkbox]:checked::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid var(--tw-bg);border-width:0 2px 2px 0;transform:rotate(45deg)}
 /* A date field on iOS shows as an empty narrow box without a width: it fills its column like the selects beside it (the rule form's From and To). */
-.wb input[type=date]{display:block;width:100%;min-width:0;box-sizing:border-box;min-height:2.75rem;-webkit-appearance:none;appearance:none}
+.wb input[type=date]{display:block;width:100%;min-width:0;box-sizing:border-box;min-height:2.75rem}

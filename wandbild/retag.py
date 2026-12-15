@@ -358,7 +358,9 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
 
 def _tally(import_id: int, params: dict, got: list[str], state: Path | None) -> None:
     """Count the tags a run has added, per tag, in the question's file (for the progress line). Best effort."""
-    added = params.setdefault("added", {})
+    if not isinstance(params.get("added"), dict):
+        params["added"] = {}
+    added = params["added"]
     for tag in got:
         added[tag] = added.get(tag, 0) + 1
     try:
@@ -367,6 +369,8 @@ def _tally(import_id: int, params: dict, got: list[str], state: Path | None) -> 
         descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w") as out:
             json.dump(params, out)
+            out.flush()
+            os.fsync(out.fileno())
         os.replace(part, place / PARAMS)
     except OSError:
         log.warning("re-tag %s: the tally was not saved", import_id)

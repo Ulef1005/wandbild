@@ -33,13 +33,15 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const told = useRef(0);
+  const current = useRef(0);                   // the job the page follows: a late answer about an older one is dropped
+  current.current = job ? job.id : 0;
   const allTags = topics.flatMap(topic => topic.tags.map(item => item.name));
 
   async function readPreview(loud = true) {
     try { const found = await api(token, '/retag/preview'); setPreview(found); return found; } catch (failure) { if (loud) setError(say(failure)); return null; }
   }
   async function readJob(id) {
-    try { const found = await api(token, `/imports/${id}`); setJob(found); return found; } catch (failure) { setError(say(failure)); return null; }
+    try { const found = await api(token, `/imports/${id}`); if (current.current === 0 || current.current === id) setJob(found); return found; } catch (failure) { setError(say(failure)); return null; }
   }
   useEffect(() => { setError(''); readPreview(!!want).then(found => { if (found && found.running) { setSeen(found.running); readJob(found.running); } }); }, [token, want]);
   useEffect(() => {  // while it runs: the status every 2 seconds, and whether an Art import is ahead of it
@@ -48,7 +50,7 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
       const found = await readJob(job.id);
       if (found && found.state === 'queued') {
         try {
-          const ahead = ((await api(token, '/imports')).imports || []).filter(item => item.source !== 'retag' && ACTIVE.includes(item.state));
+          const ahead = ((await api(token, '/imports')).imports || []).filter(item => item.source !== 'retag' && item.id < job.id && ACTIVE.includes(item.state));
           setOthers(ahead.reduce((sum, item) => sum + ((item.counts || {}).waiting || 0) + ((item.counts || {}).working || 0), 0));
         } catch (_) { /* the panel stays as it is */ }
       } else setOthers(0);
@@ -58,7 +60,9 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
     return () => clearInterval(timer);
   }, [job && job.id, job && job.state]);
   useEffect(() => {  // a run ended: the cards are read again, once
-    if (job && seen === job.id && !ACTIVE.includes(job.state) && told.current !== job.id) { told.current = job.id; onChanged(); readPreview(); }
+    if (!job || seen !== job.id || ACTIVE.includes(job.state)) return;
+    const over = job.state === 'done' || job.state === 'failed';  // a pause is not the end: the run's end is told once it comes
+    if (!over || told.current !== job.id) { if (over) told.current = job.id; onChanged(); readPreview(); }
   }, [job && job.id, job && job.state]);
 
   async function start(body) {
@@ -84,7 +88,9 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
   const note = (title, text, buttons) => html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>${title}</b></p><p class="muted">${text}</p><div class="row" style="margin-top:var(--tw-s-2)">${buttons}</div></div>`;
   const problem = error && html`<p class="error" role="alert">${error}</p>`;
 
-  const shownJob = job && gone !== job.id && seen === job.id ? job : null;
+  // A run that is over gives way to the start panel when the admin asks for another; a paused one stays (a second re-tag is refused).
+  const ended = job && (job.state === 'done' || job.state === 'failed');
+  const shownJob = job && gone !== job.id && seen === job.id && !(ended && want) ? job : null;
   if (shownJob) {
     const counts = shownJob.counts || {};
     const total = (shownJob.items || []).length || Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -121,7 +127,7 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
       if (failedItems.length) {
         const titles = failedItems.map(item => (cards.find(card => card.card_id === item.card_id) || {}).title || item.card_id);
         return html`<div>${problem}${note(`${pictures(failedItems.length)} could not be re-tagged`, `They stay as they were: ${titles.join(', ')}.`,
-          html`<button type="button" class="btn sm" disabled=${busy} onClick=${() => start({ tags: shownJob.retag.tags, card_ids: failedItems.map(item => item.card_id) })}>Try them again</button>`)}</div>`;
+          shownJob.retag && shownJob.retag.tags && html`<button type="button" class="btn sm" disabled=${busy} onClick=${() => start({ tags: shownJob.retag.tags, card_ids: failedItems.map(item => item.card_id) })}>Try them again</button>`)}</div>`;
       }
       const done = (counts.done || 0) + (counts.skipped || 0);
       return html`<div>${problem}<p class="done" role="status"><span class="done"></span><b>Re-tagged ${done} of ${total}${onSelected ? ' selected' : ''} ${total === 1 ? 'picture' : 'pictures'}${added ? ` · ${added}` : ''}</b></p></div>`;

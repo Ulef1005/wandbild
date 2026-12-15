@@ -244,3 +244,14 @@ def test_the_end_of_a_run_over_selected_pictures_says_what_was_added(show):
     api.job = {**job("done", done=2, total=2), "retag": {"tags": ["snow"], "mode": "add", "added": {"Fog": 1, "Bridge": 1}}}
     page.wait_for_selector("p.done:has-text('Re-tagged 2 of 2 selected pictures')", timeout=6000)
     assert page.inner_text("p.done") == "Re-tagged 2 of 2 selected pictures · Fog added to 1, Bridge to 1"
+
+
+def test_a_finished_run_gives_way_to_the_next_question(show):
+    api = Api()
+    api.preview.update(running=7)
+    api.job = job("done", done=248)
+    page, _ = show(api)
+    page.wait_for_selector("p.done:has-text('Re-tagged 248 of 248 pictures')")
+    page.click("button:text-is('Re-tag for new tags')")
+    page.wait_for_selector(".panel:has-text('Tags added since the last re-tag')")
+    assert page.locator("p.done").count() == 0
