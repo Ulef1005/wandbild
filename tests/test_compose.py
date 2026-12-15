@@ -118,7 +118,7 @@ def test_a_plain_block_reads_the_data_of_its_own_plugin_not_the_hallway(tmp_path
     page = made.template_page("art-1-3-right-2col", [[{"block": "plain", "plugin": "pollen"}], [{"block": "bin"}]], "sun", "evening", DAY)
     assert sorted(asked) == ["hallway", "pollen"]
     html = page.read_text()
-    assert "<h3>Pollen</h3>" in html and "<li>today: 4</li>" in html and "Papier" in html
+    assert "<h3>Pollen</h3>" in html and "<li>Today: 4</li>" in html and "Papier" in html
 
 
 def test_runner_data_gives_a_config_plugin_its_name_and_marks_data_older_than_three_old_afters(tmp_path):

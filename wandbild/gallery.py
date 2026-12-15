@@ -27,29 +27,35 @@ class Card:
     error: str = ""
 
 
+def _label(prefix: str, raw: bool) -> str:
+    """The key as a screen prints it (`raw`): every _ a space, the first letter a capital, all else as it is."""
+    text = prefix.replace("_", " ") if raw else prefix
+    return text[:1].upper() + text[1:] if raw else text
+
+
 def _walk(value, prefix: str = "", raw: bool = False):
     """The lines of `_lines`, one at a time, so a caller that needs a few reads no more."""
     if isinstance(value, dict):
         if not value:
             if prefix:
-                yield f"{prefix}: {{}}"
+                yield f"{_label(prefix, raw)}: {{}}"
             return
         for key, item in value.items():
             yield from _walk(item, f"{prefix}.{key}" if prefix else str(key), raw)
     elif isinstance(value, list):
         if not value:
-            yield f"{prefix}: []"
+            yield f"{_label(prefix, raw)}: []"
         for index, item in enumerate(value):
             yield from _walk(item, f"{prefix}[{index}]", raw)
     elif raw:
-        yield f"{prefix}: {'–' if value is None else value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
+        yield f"{_label(prefix, raw)}: {'–' if value is None else value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
     else:
         yield f"{prefix}: {json.dumps(value, ensure_ascii=False)}"
 
 
 def _lines(value, prefix: str = "", raw: bool = False) -> list[str]:
     """The sample as plain `path: value` lines, nested keys joined with dots and list items by index. `raw` (the plain
-    block of a screen) prints a text without quotes and a missing value as a dash."""
+    block of a screen) prints a text without quotes, a missing value as a dash and each key as `_label` words it."""
     return list(_walk(value, prefix, raw))
 
 
