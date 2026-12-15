@@ -123,7 +123,7 @@ Read-only, from the store alone: it never talks to a TV. Query: `at` (as for `/p
 
 ## GET /api/v1/preview/plugins/{name}
 
-Read-only. Query: `source`, `live` (default) or `sample`. 200 JSON: `{"name", "source", "data", "fetched_at", "old"}`; `data` is the plug-in's invented sample, or its last good data (null when it was never fetched) with the time of that data and whether it is old (more than twice the plug-in's interval). An unknown name is 404.
+Read-only. Query: `source`, `live` (default) or `sample`. 200 JSON: `{"name", "source", "data", "fetched_at", "old"}`; `data` is the plug-in's invented sample, or its last good data (null when it was never fetched) with the time of that data and whether it is old (older than the plug-in's `old_after`: twice its interval; a config plug-in's own value, #25). An unknown name is 404.
 
 ## GET /api/v1/display-types
 

@@ -34,6 +34,7 @@ from .. import config_store, manifest, store
 log = logging.getLogger(__name__)
 
 CHECK = 60  # seconds between the runner's looks at what is due
+STANDARD = ("calendars", "hallway", "vault")  # the data plug-ins Wandbild ships in this folder; any other folder is "code"
 
 
 @dataclass
@@ -55,6 +56,21 @@ class Plugin:
     @property
     def timeout(self) -> float:
         return float(self.manifest.timeout)
+
+    @property
+    def old_after(self) -> timedelta:
+        """How old its data may get before it counts as old: twice its interval."""
+        return 2 * self.interval
+
+    @property
+    def on_demand(self) -> bool:
+        """Fetched only while a template or plan uses it (a config plug-in without an interval, #25)."""
+        return False
+
+    @property
+    def kind(self) -> str:
+        """`standard` for a plug-in Wandbild ships, `code` for any other folder (`config` is a ConfiguredPlugin)."""
+        return "standard" if self.name in STANDARD else "code"
 
     def configured(self) -> bool:
         values = self.values()
@@ -124,6 +140,12 @@ def discover(folder: Path | None = None, package: str = __name__) -> list[Plugin
     return kept
 
 
+def folder_names(folder: Path | None = None) -> list[str]:
+    """The name of every plug-in folder, also one that does not load: a config plug-in may never take such a name."""
+    folder = folder or Path(__file__).parent
+    return sorted(info.name for info in pkgutil.iter_modules([str(folder)]) if info.ispkg and not info.name.startswith("_"))
+
+
 @dataclass
 class _State:
     busy_since: datetime | None = None
@@ -133,10 +155,12 @@ class _State:
 
 
 class Runner:
-    def __init__(self, plugins: list[Plugin], *, path: Path | None = None, clock=None):
+    def __init__(self, plugins: list[Plugin], *, path: Path | None = None, clock=None, used=None):
         self.plugins = {plugin.name: plugin for plugin in plugins if not plugin.art}  # art sources are never fetched
         self.path = path
         self.clock = clock or (lambda: datetime.now().astimezone())
+        self._used = used or (lambda: store.plugins_used(self.path))  # the names a plan uses; asked only for on-demand ones
+        self._members = threading.Lock()  # put() and remove() change the two dicts below under it
         self._state = {name: _State() for name in self.plugins}
         self._stopping = threading.Event()
         self._saving = threading.Lock()
@@ -171,9 +195,11 @@ class Runner:
     def tick(self, now: datetime) -> list[threading.Thread]:
         """Starts a fetch for every configured plug-in that is due and not busy; returns the started threads."""
         started = []
-        for name, plugin in self.plugins.items():
-            state = self._state[name]
-            if not plugin.configured():
+        with self._members:
+            members = [(name, plugin, self._state[name]) for name, plugin in self.plugins.items()]
+        used = self._used_names(plugin for _, plugin, _ in members)
+        for name, plugin, state in members:
+            if not plugin.configured() or (plugin.on_demand and name not in used):
                 continue
             with state.lock:
                 if state.busy_since is not None:  # a thread cannot be ended: a hanging fetch is not started again
@@ -196,6 +222,43 @@ class Runner:
             started.append(thread)
         return started
 
+    def _used_names(self, plugins) -> set[str]:
+        """The names a stored plan uses, asked of the store only when a plug-in is on demand; an unreadable store counts
+        as none used, so nothing is fetched for a plan nobody can read."""
+        if not any(plugin.on_demand for plugin in plugins):
+            return set()
+        try:
+            return set(self._used())
+        except Exception as failure:  # noqa: BLE001 - the loop outlives a failed look
+            log.warning("plug-in runner: the plans' plug-ins not read: %s", type(failure).__name__)
+            return set()
+
+    def put(self, plugin: Plugin) -> None:
+        """Adds a plug-in, or replaces the config plug-in of the same name, without a restart. A name that a folder
+        plug-in holds is refused (ValueError). The replacement starts with fresh state, so it is fetched at the next look."""
+        with self._saving, self._members:  # a fetch of the old definition saves nothing after this
+            held = self.plugins.get(plugin.name)
+            if held is not None and held.kind != "config":
+                raise ValueError(f"{plugin.name!r} is a plug-in folder")
+            if plugin.art:
+                raise ValueError("an art source is not fetched")
+            if held is not None:
+                store.delete_plugin_data(plugin.name, self.path)  # what the old definition fetched is not this one's
+            self.plugins[plugin.name] = plugin
+            self._state[plugin.name] = _State()
+
+    def remove(self, name: str) -> bool:
+        """Drops a config plug-in; False when there is none by that name. A folder plug-in is refused (ValueError)."""
+        with self._saving, self._members:  # a fetch in flight saves nothing once the plug-in is gone
+            held = self.plugins.get(name)
+            if held is None:
+                return False
+            if held.kind != "config":
+                raise ValueError(f"{name!r} is a plug-in folder")
+            del self.plugins[name]
+            self._state.pop(name, None)
+            return True
+
     def _fetch(self, plugin: Plugin, state: _State, now: datetime, run: int = 0) -> None:
         error = "fetch ended without an answer"  # kept when a BaseException (sys.exit in a plug-in) ends the thread
         try:
@@ -215,7 +278,7 @@ class Runner:
             if not isinstance(data, dict):
                 raise TypeError(f"fetch returned {type(data).__name__}, not a dict")
             with self._saving:  # stop() takes this lock too: once it returns, nothing of this run is saved
-                if self._stopping.is_set() or run != self._run:
+                if self._stopping.is_set() or run != self._run or self.plugins.get(plugin.name) is not plugin:
                     error = "stopped before saving"
                 else:
                     store.save_plugin(plugin.name, data, as_of, self.path)
@@ -238,26 +301,33 @@ class Runner:
         if source == "sample":
             return {"name": name, "source": "sample", "data": plugin.sample(), "fetched_at": None, "old": False}
         row = store.plugin(name, self.path)
-        entry = self.status_of(plugin, self.clock(), row)
+        entry = self.status_of(plugin, self.clock(), row, used=None)
         return {"name": name, "source": "live", "data": row[0] if row else None,
                 "fetched_at": entry["fetched_at"], "old": entry["old"]}
 
-    def status_of(self, plugin: Plugin, now: datetime, row=False) -> dict:
+    def status_of(self, plugin: Plugin, now: datetime, row=False, used=None) -> dict:
+        """`used` is the set of names a plan uses, for an on-demand plug-in's `idle`; None asks the store when needed."""
         row = store.plugin(plugin.name, self.path) if row is False else row  # data() passes the row it read
         fetched_at = row[1] if row else None
-        state = self._state[plugin.name]
+        state = self._state.get(plugin.name) or _State()  # removed while this ran: an empty state
         with state.lock:
             busy, error = state.busy_since, state.last_error
+        if used is None:
+            used = self._used_names([plugin])
         return {"name": plugin.name, "configured": plugin.configured(),
+                "kind": plugin.kind, "on_demand": plugin.on_demand, "idle": plugin.on_demand and plugin.name not in used,
                 "fetched_at": fetched_at.isoformat() if fetched_at else None,
-                "old": fetched_at is None or now - fetched_at > 2 * plugin.interval,
+                "old": fetched_at is None or now - fetched_at > plugin.old_after,
                 "busy_since": busy.isoformat() if busy else None, "last_error": error,
-                "failing": _failing(row[0] if row else None, now, 2 * plugin.interval)}
+                "failing": _failing(row[0] if row else None, now, plugin.old_after)}
 
     def status(self, now: datetime) -> list[dict]:
-        """One entry per plug-in: {name, configured, fetched_at, old, busy_since, last_error, failing} (the notice reads
-        it)."""
-        return [self.status_of(plugin, now) for plugin in self.plugins.values()]
+        """One entry per plug-in: {name, configured, kind, on_demand, idle, fetched_at, old, busy_since, last_error,
+        failing}. The notice reads it; `idle` is an on-demand plug-in no plan uses, which is never fetched."""
+        with self._members:
+            members = list(self.plugins.values())
+        used = self._used_names(members)
+        return [self.status_of(plugin, now, used=used) for plugin in members]
 
 
 def _failing(data, now: datetime, old_after: timedelta) -> list[dict]:

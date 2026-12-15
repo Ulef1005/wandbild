@@ -4,6 +4,7 @@ The tables and their writers are in docs/data-model.md.
 """
 import argparse
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -13,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from . import daytype, playlist
+
 
 ON_TIME = timedelta(minutes=5)  # the measure: the expected screen up within 5 minutes of the slot's start (#42)
 MEASURED_SLOT, MEASURED_DAY_TYPE = "Early", "School day"
@@ -339,7 +341,20 @@ def display_kinds(display_id: int | None, path: Path | None = None) -> list[str]
     return read_kinds(row[0]) if row else None
 
 
-MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8, migration_9, migration_10, migration_11]
+def migration_12(connection: MigrationConnection) -> None:
+    """Config plug-ins (#25): a data source the admin defines (address, secret name, fields) as one JSON body, with the
+    plug-in's id (the slug of its name) as the key. The settings table holds values of 4096 characters at most, so it
+    cannot hold a definition. Nothing is copied. The code before this one refuses a database of a newer version, so a
+    rollback after the deploy restores the backup taken before it."""
+    connection.execute(
+        """CREATE TABLE config_plugins(
+            id TEXT PRIMARY KEY,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""")
+
+
+MIGRATIONS = [migration_1, migration_2, migration_3, migration_4, migration_5, migration_6, migration_7, migration_8, migration_9, migration_10, migration_11, migration_12]
 
 
 def migrate(path: Path | None = None) -> None:
@@ -1001,6 +1016,88 @@ def plugin(plugin: str, path: Path | None = None) -> tuple[dict, datetime] | Non
     with closing(connect(path)) as connection:
         row = connection.execute("SELECT data, fetched_at FROM plugin_data WHERE plugin=?", (plugin,)).fetchone()
     return (json.loads(row[0]), aware(row[1])) if row else None
+
+def config_plugins(path: Path | None = None) -> list[dict]:
+    """Every config plug-in, by id: `{id, body, created_at, updated_at}`. A row whose body is no JSON object is left out
+    and logged, so one damaged row hides no other."""
+    with closing(connect(path)) as connection:
+        rows = connection.execute("SELECT id, body, created_at, updated_at FROM config_plugins ORDER BY id").fetchall()
+    found = []
+    for plugin_id, text, created, updated in rows:
+        try:
+            body = json.loads(text)
+        except (TypeError, ValueError, RecursionError):
+            body = None
+        if isinstance(body, dict):
+            found.append({"id": plugin_id, "body": body, "created_at": created, "updated_at": updated})
+        else:
+            logging.getLogger(__name__).warning("config plug-in %s: its stored body is no JSON object; left out", plugin_id)
+    return found
+
+
+def config_plugin(plugin_id: str, path: Path | None = None) -> dict | None:
+    """One config plug-in as `config_plugins` lists it, or None."""
+    return next((item for item in config_plugins(path) if item["id"] == plugin_id), None)
+
+
+def save_config_plugin(plugin_id: str, body: dict, path: Path | None = None) -> dict:
+    """Create the config plug-in `plugin_id` or replace its body (its creation time stays); returns it as
+    `config_plugin` does. The body is checked before (wandbild.plugins.configured.check), not here."""
+    now = datetime.now(UTC).isoformat()
+    with closing(connect(path)) as connection, connection:
+        connection.execute(
+            "INSERT INTO config_plugins(id, body, created_at, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at",
+            (plugin_id, json.dumps(body, ensure_ascii=False, sort_keys=True, allow_nan=False), now, now))
+    return config_plugin(plugin_id, path)
+
+
+def delete_config_plugin(plugin_id: str, path: Path | None = None) -> bool:
+    """Remove a config plug-in and the data it fetched. False when there was none."""
+    with closing(connect(path)) as connection, connection:
+        if connection.execute("DELETE FROM config_plugins WHERE id = ?", (plugin_id,)).rowcount == 0:
+            return False  # none by this name: a folder plug-in's data is not touched
+        connection.execute("DELETE FROM plugin_data WHERE plugin = ?", (plugin_id,))
+        return True
+
+
+def delete_plugin_data(plugin_id: str, path: Path | None = None) -> None:
+    """Forget what a plug-in last fetched (a config plug-in whose definition changed)."""
+    with closing(connect(path)) as connection, connection:
+        connection.execute("DELETE FROM plugin_data WHERE plugin = ?", (plugin_id,))
+
+
+def plugins_used(path: Path | None = None) -> set[str]:
+    """The plug-ins a stored plan names (#25): the area of a template a screen uses, and a block that names a plug-in
+    (`{"block": ..., "plugin": id}`). A plan or template that cannot be read names none, and hides no other."""
+    from . import templates
+    names: set[str] = set()
+    areas: dict[str, str | None] = {}
+    with closing(connect(path)) as connection:
+        bodies = [row[0] for row in connection.execute("SELECT body FROM playlists").fetchall()]
+        for text in bodies:
+            try:
+                screens = json.loads(text)["screens"].values()
+                for screen in screens:
+                    if not isinstance(screen, dict):
+                        continue
+                    template_id = screen.get("template")
+                    if isinstance(template_id, str):
+                        if template_id not in areas:
+                            try:
+                                areas[template_id] = templates.load(template_id, connection).get("area")
+                            except (templates.TemplateError, sqlite3.DatabaseError):
+                                areas[template_id] = None
+                        if areas[template_id]:
+                            names.add(areas[template_id])
+                    for column in screen.get("blocks") or ():
+                        for entry in column if isinstance(column, list) else ():
+                            if isinstance(entry, dict) and isinstance(entry.get("plugin"), str):
+                                names.add(entry["plugin"])
+            except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+                continue
+    return names
+
 
 # --- The send and check log, and the measure --------------------------------------------------------------------
 

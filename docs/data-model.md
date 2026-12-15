@@ -134,6 +134,16 @@ Writers: `wandbild/tags.py` (the Tags routes, #267) and migration 8, which seeds
 
 One row, `id` 1 (a check keeps it single): `body` TEXT NOT NULL, the house's day-type configuration as JSON with `calendars` and `rules` (the shape the calendars plug-in reads, ADR 0016); `updated_at` TEXT NOT NULL. No row means the defaults. Writer: the day-type rules route (#11 slice 3). Migration 5 copies `calendars` and `rules` from the first live display's plan when it has them; the children are not copied, they come from People. Calendar links are never stored, only the `WANDBILD_CAL_*` names. Migration 5 copies only keys the calendars plug-in accepts, from the plan of the first live display, else nothing.
 
+### config_plugins (migration 12, #25)
+
+The data sources the admin defines in Settings, with no code. Writer: the plug-in routes (#25 slice 2); the runner reads it at start and `Runner.put` adds a change without a restart. The `settings` table holds values of 4096 characters at most, so it cannot hold a definition.
+
+- `id`: TEXT PRIMARY KEY; the slug of the plug-in's name (lower-case, hyphens). It is also the plug-in's name in `plugin_data`, and it never equals a plug-in folder's id.
+- `body`: TEXT NOT NULL; JSON: `name`, `url` (https), `secret` (the name of a secret saved in Settings, or null), `header` (the header the secret travels in, or null for `Authorization`), `interval` (seconds, or null: fetched only while a template or plan uses it), `old_after` (seconds, or null), `fields` (`[{path, key}]`, a dotted path of the answer to a key of the data).
+- `created_at`, `updated_at`: TEXT NOT NULL, ISO 8601.
+
+Deleting a config plug-in deletes its `plugin_data` row. Rollback: the migration only adds a table, but the code before it refuses a database of a newer schema version, so a rollback after the deploy restores the backup taken before it.
+
 ### templates (migration 6)
 
 The saved templates of the house (#13): layouts the family makes in the admin app. A shipped template is a file in `wandbild/templates/`; a saved one is a row here, and a plan's screen names it as `my-<id>`.
