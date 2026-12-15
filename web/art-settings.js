@@ -4,8 +4,10 @@ import { api } from './api.js';
 // Art settings (#23 slice 4, frame 64, AD51): how a picture hangs on the TV. One screen holds the wall, the frame, the
 // frame colour, the shadow box, the Art 100 percent choice and the museum label per kind, with a miniature that follows
 // the choices. An Admin changes and saves them; Family reads. The server checks every change and says why it refuses.
-// Wall textures, Wood and Carved wait for their packs: they are drawn, say so, and cannot be chosen.
+// The wall textures and the Wood frame are in (#24 slice 3); Carved waits for its files (slice 4) and cannot be chosen yet.
 const WALLS = [['white', 'White'], ['warm-grey', 'Warm grey'], ['slot', 'Slot colour']];
+const TEXTURES = [['plaster', 'Plaster', 'wt-plaster'], ['brick', 'Brick', 'wt-brick'], ['wood-panel', 'Wood panel', 'wt-panel']];
+const CARVED_READY = false;  // slice 4 turns Carved on with its files
 const KINDS = [['artworks', 'Artworks'], ['drawings', 'Drawings'], ['photos', 'Photos'], ['posters', 'Posters']];
 const PREVIEW = [['artworks', 'Artwork'], ['drawings', 'Drawing'], ['posters', 'Poster']];
 const WALL_PAINT = { white: '#FFFFFF', 'warm-grey': '#E4E0DA', slot: 'var(--wb-day)' };  // the walls of design/components/components.css
@@ -88,6 +90,8 @@ export function ArtSettings({ token, canEdit, first = '' }) {
   if (!draft) return html`<div class="wb"><div class="ad-main">${head}${error ? html`<p class="error" role="alert">${error}</p><button class="btn" style="margin-top:var(--tw-s-3)" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>` : html`<p class="muted">Loading</p>`}</div></div>`;
 
   const picked = /^#[0-9a-fA-F]{6}$/.test(draft.frame_colour);
+  const textured = TEXTURES.some(([id]) => id === draft.wall);
+  const ownColour = draft.frame === 'wood' || draft.frame === 'carved';  // these frames keep their own colour
   const frame = picked ? draft.frame_colour : MAT;
   const approved = draft.art_full === 'approved';
   const wallPaint = approved ? MAT : WALL_PAINT[draft.wall] || WALL_PAINT.white;
@@ -108,13 +112,13 @@ export function ArtSettings({ token, canEdit, first = '' }) {
       : html`<div class="note" style="margin-top:var(--tw-s-3)"><p><b>${shown.name} uses the shared settings</b>${canEdit ? 'Saving here gives it its own.' : ''}</p></div>`}
     ${error && html`<p class="error" role="alert" style="margin-top:var(--tw-s-2)">${error}</p>${lost && html`<button class="btn" style="margin-top:var(--tw-s-2)" onClick=${() => setLoadTry(n => n + 1)}>Try again</button>`}`}
     <div class="two" style="margin-top:var(--tw-s-4)"><section>
-      <h2 class="first">Wall</h2>${range('Wall', html`<button type="button" aria-pressed="true" disabled=${!canEdit}>Colour</button><button type="button" aria-pressed="false" disabled>Wall texture</button>`)}
-      <div style="margin-top:var(--tw-s-2)">${range('Wall colour', WALLS.map(([id, text]) => pick(id, draft.wall, text, () => set({ wall: id }))))}</div>
-      <p class="muted" style="margin-top:var(--tw-s-1)">Wall textures come with the texture pack.</p>
-      <h2>Frame</h2>${range('Frame', html`<button type="button" aria-pressed="true" disabled=${!canEdit}>Solid</button><button type="button" aria-pressed="false" disabled>Wood</button><button type="button" aria-pressed="false" disabled>Carved</button>`)}
-      <p class="muted" style="margin-top:var(--tw-s-1)">Wood and Carved come with the frame pack. A picture always hangs in a frame.</p>
-      <label class="f" id="lfc">Frame colour</label>${range('Frame colour', html`${pick('mat', picked ? 'colour' : 'mat', 'From the picture (mat colour)', () => set({ frame_colour: 'mat' }))}${pick('colour', picked ? 'colour' : 'mat', 'Pick a colour', () => set({ frame_colour: colour }))}`)}
-      ${picked && html`<input type="color" aria-label="Frame colour" value=${draft.frame_colour} disabled=${!canEdit || wait} onInput=${event => { setColour(event.target.value); set({ frame_colour: event.target.value }); }} style="margin-left:var(--tw-s-2)" />`}
+      <h2 class="first">Wall</h2>${range('Wall', html`${pick(false, textured, 'Colour', () => set({ wall: 'white' }))}${pick(true, textured, 'Wall texture', () => set({ wall: 'plaster' }))}`)}
+      <div style="margin-top:var(--tw-s-2)">${textured ? range('Wall texture', TEXTURES.map(([id, text]) => pick(id, draft.wall, text, () => set({ wall: id })))) : range('Wall colour', WALLS.map(([id, text]) => pick(id, draft.wall, text, () => set({ wall: id }))))}</div>
+      <h2>Frame</h2>${range('Frame', html`${pick('solid', draft.frame, 'Solid', () => set({ frame: 'solid' }))}${pick('wood', draft.frame, 'Wood', () => set({ frame: 'wood' }))}${pick('carved', draft.frame, 'Carved', () => set({ frame: 'carved' }), { disabled: !CARVED_READY })}`)}
+      <p class="muted" style="margin-top:var(--tw-s-1)">Wood is a plain moulding. A picture always hangs in a frame.</p>
+      <label class="f" id="lfc">Frame colour</label>${range('Frame colour', html`${pick('mat', picked ? 'colour' : 'mat', 'From the picture (mat colour)', () => set({ frame_colour: 'mat' }), { disabled: ownColour })}${pick('colour', picked ? 'colour' : 'mat', 'Pick a colour', () => set({ frame_colour: colour }), { disabled: ownColour })}`)}
+      ${ownColour && html`<p class="muted" style="margin-top:var(--tw-s-1)">Wood and carved frames keep their own colour.</p>`}
+      ${picked && !ownColour && html`<input type="color" aria-label="Frame colour" value=${draft.frame_colour} disabled=${!canEdit || wait} onInput=${event => { setColour(event.target.value); set({ frame_colour: event.target.value }); }} style="margin-left:var(--tw-s-2)" />`}
       <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox" checked=${draft.shadow_box} disabled=${!canEdit || wait} onChange=${event => set({ shadow_box: event.target.checked })} /> Shadow box (the picture set back)</label>
       <h2>Art 100 percent</h2><p class="muted">The screens that show only a picture.</p>
       <div style="margin-top:var(--tw-s-2)">${range('Art 100 percent', html`${pick('approved', draft.art_full, 'Keep the approved look', () => set({ art_full: 'approved' }))}${pick('white-wall', draft.art_full, 'Hang framed on the white wall', () => set({ art_full: 'white-wall' }))}`)}</div>
@@ -122,8 +126,8 @@ export function ArtSettings({ token, canEdit, first = '' }) {
       <h2>Museum label</h2><p class="muted">Show a label under:</p>
       ${KINDS.map(([id, text]) => html`<label class="chk" key=${id}><input type="checkbox" checked=${draft.label[id] !== false} disabled=${!canEdit || wait} onChange=${event => set({ label: { ...draft.label, [id]: event.target.checked } })} /> ${text}</label>`)}
       <p class="muted">Without a label, the picture hangs alone.</p></section>
-    <section><h2 class="first">Preview</h2><div class="panel"><div class="tv"><div class="scr mat" id="preview-screen" data-wall=${approved ? 'approved' : draft.wall} style=${`background:${wallPaint}`}>
-        <span class="fr" style=${`--m:${frame};${draft.shadow_box ? 'box-shadow:inset 0 0 0 1px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.25)' : ''}`}><span style="display:block;height:100%;aspect-ratio:3/2;background:linear-gradient(160deg,#6d7f94,#c9b9a2)"></span></span>
+    <section><h2 class="first">Preview</h2><div class="panel"><div class="tv"><div class=${`scr mat${!approved && textured ? ' ' + TEXTURES.find(([id]) => id === draft.wall)[2] : ''}`} id="preview-screen" data-wall=${approved ? 'approved' : draft.wall} style=${!approved && textured ? `background:url(/design/textures/walls/${draft.wall}.jpg) 0 0/160px 160px repeat` : `background:${wallPaint}`}>
+        <span class=${`fr${draft.frame === 'wood' ? ' wood' : ''}`} style=${`--m:${frame};${draft.frame === 'wood' ? 'background:url(/design/textures/frames/wood-grain.jpg) center/cover;' : ''}${draft.shadow_box ? 'box-shadow:inset 0 0 0 1px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.25)' : ''}`}><span style="display:block;height:100%;aspect-ratio:3/2;background:linear-gradient(160deg,#6d7f94,#c9b9a2)"></span></span>
         ${draft.label[kind] !== false && html`<span id="preview-label" style="align-self:flex-end;width:14%;height:12%;background:#FBFAF6;border:1px solid #D8D4CA"></span>`}</div></div></div>
       <div class="range" role="group" aria-label="Preview kind">${PREVIEW.map(([id, text]) => html`<button type="button" key=${id} aria-pressed=${kind === id} onClick=${() => setKind(id)}>${text}</button>`)}</div></section></div>
     ${canEdit && html`<div class="foot"><button class="btn pri" disabled=${wait} onClick=${save}>Save</button><button class="btn" disabled=${wait} onClick=${cancel}>Cancel</button>${done && html`<span class="done" role="status"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Saved</span>`}</div>`}</div></div>`;
