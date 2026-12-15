@@ -19,3 +19,4 @@ The public record starts with this snapshot and keeps the numbers of the private
 | [0015](0015-secrets-encrypted-with-a-key-file.md) | Secrets: encrypted in the database with a key file | accepted | 2026-12-10 |
 | [0016](0016-plan-day-types-and-templates.md) | Plan, day types and templates | accepted | 2026-12-13 |
 | [0017](0017-retag-and-ai-tags.md) | Re-tagging the vault and the record of the AI's tags | accepted | 2026-12-15 |
+| [0018](0018-home-assistant-dashboard.md) | A Home Assistant dashboard on the TV | proposed | 2026-12-15 |
