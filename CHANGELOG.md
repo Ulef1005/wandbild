@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Re-tag, slice 5 (#472): "Choose other tags" opens the tag picker (frame 148) in the re-tag panel: "Select all", the tags by topic, and a count line ("248 pictures, 6 of 33 tags. Expected cost: ..."); the run asks about the tags picked. Offered on the new-tags and first-run panels, not for selected pictures.
 - Re-tag, slice 4 (#472): the Vault has "Re-tag for new tags" and a bulk "Re-tag" button; the panel shows the question, the run with progress and what it added, every pause (stopped, cap, key, provider, not set up, no prices), failed pictures with "Try them again" and the wait behind an Art import (`web/retag.js`); Settings has "When re-tagging" (add or replace); the rule form's From and To date fields fill their column on iOS.
 - Re-tag, slice 3 (#472): `GET /api/v1/retag/preview`, `POST /api/v1/retag`, `POST /api/v1/imports/{id}/stop`; the settings key `RETAG_MODE` is a plain setting; a re-tagged folder card leaves the folder import.
 - Re-tag, slice 2 (#472): `wandbild/retag.py` runs a re-tag as an import job (`source = 'retag'`): the AI is asked, per picture, which of the given tags fit; add-only or replace (`RETAG_MODE`); never removes the owner's tags; stops at the cap, can be stopped and resumed; a failed picture stays as it was. `ai_tags` follows hand edits, renames, merges and removals. ADR 0017.
