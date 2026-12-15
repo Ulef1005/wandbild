@@ -629,9 +629,9 @@ def pin_picture(card_id: str, body: dict | None = Body(default=None)) -> JSONRes
 @app.get("/api/v1/pictures/{card_id}/next", dependencies=[Depends(require_role("admin", "family"))], responses=_CARD_GONE)
 def get_picture_next(card_id: str, days: int = Query(default=14, ge=1, le=31), display: int | None = Query(default=None, ge=1, le=2**31),
                       start: date_type | None = None) -> JSONResponse:
-    """When this picture is next up and by which rule (#21 slice 4): `{next: {date, slot, rule, pinned} | null, sample, pins}`.
+    """When this picture is next up and by which rule (#21 slice 4): `{next: {date, slot, rule, pinned} | null, display: {id, name} | null, sample, pins}`.
     `next` is the first of the coming `days` (1 to 31, default 14, from `start`, default today in Europe/Vienna, within a year of today) on which the picture is pinned or is among the pictures
-    the day's rule leaves, for a display's plan (the first display's, or `?display=`); `rule` is `{id, name}` of the rule whose own words hold the
+    the day's rule leaves, for a display's plan (the first display's, or `?display=`; `display` names the one asked, null when there is none); `rule` is `{id, name}` of the rule whose own words hold the
     picture, null for a pin or when the screen's own word holds; every art slot of a day is asked; `pinned` is true for a pin. Which of several fitting pictures is drawn is not decided: this is the
     first day it is a candidate. `pins` lists this picture's pins that have not ended. Writes nothing. 404 for a card that is not
     there or is retired or a display that is not there."""
@@ -642,9 +642,10 @@ def get_picture_next(card_id: str, days: int = Query(default=14, ge=1, le=31), d
         raise HTTPException(status_code=422, detail="start runs from a year ago to a year ahead")
     try:
         shown = display
+        live = store.tvs()
         if display is None:
-            live = store.tvs()
             shown = live[0]["id"] if live else None
+        named = next(({"id": tv["id"], "name": tv["name"]} for tv in live if tv["id"] == shown), None)
         stored = store.preview_playlist() if display is None else store.display_playlist(display)
         found = artselect.next_for(card_id, stored or SAMPLE, shown, first, days, calendars.load())
         mine = [pin for pin in _selection(artrules.pins) if pin["card_id"] == card_id and pin["to"] >= today.isoformat()]
@@ -654,7 +655,7 @@ def get_picture_next(card_id: str, days: int = Query(default=14, ge=1, le=31), d
         raise HTTPException(status_code=error.status, detail=str(error)) from None
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
         raise HTTPException(status_code=503, detail="The art selection could not be read") from None
-    return JSONResponse({"next": found, "sample": not stored, "pins": mine}, headers=NO_STORE)
+    return JSONResponse({"next": found, "display": named, "sample": not stored, "pins": mine}, headers=NO_STORE)
 
 
 @app.get("/api/v1/pictures/{card_id}/thumb", dependencies=[Depends(caller)], response_class=Response,

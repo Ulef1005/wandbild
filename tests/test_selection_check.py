@@ -306,7 +306,7 @@ def test_next_names_the_first_day_the_card_is_a_candidate_and_the_rule_or_the_pi
                      {"name": "Second", "words": [two], "when": {"from": "2026-12-17", "to": "2026-12-31"}}])
         found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 14}).json()
         assert found["next"]["date"] == "2026-12-17" and found["next"]["rule"]["name"] == "Second" and found["next"]["pinned"] is False
-        assert found["pins"] == []
+        assert found["pins"] == [] and found["display"] is None  # no display in the house yet
         client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-15"})
         found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14"}).json()
         assert found["next"]["date"] == "2026-12-15" and found["next"]["pinned"] is True and len(found["pins"]) == 1
@@ -399,3 +399,17 @@ def test_a_weather_rule_ignores_data_that_is_old_or_from_another_day_and_a_malfo
     for bad in (False, 0, "yes", 1):
         assert not selection.matches({"when": {"birthday": bad}}, WINTER, "Day", "school", {"birthday": True})
         assert not selection.matches({"when": {"birthday": bad}}, WINTER, "Day", "school", {"birthday": False})
+
+
+def test_next_names_the_display_it_asked_the_first_one_or_the_one_in_the_query():
+    with TestClient(app) as client:
+        card("a", [tags()[0]])
+        with closing(store.connect()) as connection:
+            for name in ("Hallway", "Kitchen"):
+                connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES (?, 'a', 'm', 'x', 'r')", (name,))
+            connection.commit()
+        ids = {tv["name"]: tv["id"] for tv in store.tvs()}
+        first = client.get(picture("a") + "/next", headers=ADMIN).json()
+        assert first["display"] == {"id": ids["Hallway"], "name": "Hallway"}
+        other = client.get(picture("a") + "/next", headers=ADMIN, params={"display": ids["Kitchen"]}).json()
+        assert other["display"] == {"id": ids["Kitchen"], "name": "Kitchen"}

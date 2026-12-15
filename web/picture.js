@@ -2,6 +2,7 @@ import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.mod
 import { api } from './api.js';
 import { useThumb } from './thumb.js';
 import { ShowCard } from './show-card.js';
+import { PicturePin } from './picture-pin.js';
 
 // Picture (AD03, frame 15; the delete question is frame 80): one vault picture's card, its framing with a live preview
 // in the shape of the display, and what the wall did with it. An Admin edits; Family reads. The preview is worked out
@@ -282,6 +283,7 @@ export function Picture({ token, id, canEdit }) {
         </section>
         <h2>On the wall</h2>
         <p class="muted">${card.shown && card.shown.count > 0 ? `Shown on ${card.shown.count} ${card.shown.count === 1 ? 'day' : 'days'} · last ${dayName(card.shown.last)}` : 'Not shown yet.'}</p>
+        <${PicturePin} key=${'pin' + id} token=${token} id=${id} canEdit=${canEdit} />
         ${canEdit && html`<${ShowCard} key=${id} token=${token} id=${id} unsaved=${dirty} />`}
         <h2>About the file</h2>
         <dl class="meta">
