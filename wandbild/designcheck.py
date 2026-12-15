@@ -185,7 +185,7 @@ def _find(data, key: str):
     for part in key.split("."):
         if isinstance(value, dict) and part in value:
             value = value[part]
-        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+        elif isinstance(value, list) and part.isdigit() and len(part) <= 6 and int(part) < len(value):
             value = value[int(part)]
         else:
             raise KeyError(key)

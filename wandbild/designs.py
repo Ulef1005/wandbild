@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from contextlib import closing
 from pathlib import Path
 
-from . import config_store, store, templates
+from . import config_store, designcheck, store, templates
+
+log = logging.getLogger(__name__)
 
 KEY = "DESIGN_OK_{plugin}_{design}"
 SIZE_RANK = {"cell": 0, "wide": 1, "full": 2}
@@ -21,16 +24,46 @@ class DesignError(ValueError):
     """A design that cannot be read or found."""
 
 
-def file_hash(folder: Path, design) -> str:
-    """The sha256 of the design file, or DesignError when it is missing or lies outside the folder."""
+AREA_SIZE = "full"  # a plug-in's area template gives it the whole screen
+
+
+def read_file(folder: Path, design) -> bytes:
+    """The design file's bytes, read once, or DesignError when it is missing or lies outside the folder."""
     try:
         root = folder.resolve()
         path = (root / design.file).resolve()
         if root not in path.parents or not path.is_file():
             raise DesignError(f"{design.id}: the design file {design.file} is missing")
-        return hashlib.sha256(path.read_bytes()).hexdigest()
+        with path.open("rb") as file:
+            found = file.read(designcheck.MAX_BYTES + 1)  # never the whole of a file that is far too large
+        if len(found) > designcheck.MAX_BYTES:
+            raise DesignError(f"{design.id}: the design file {design.file} is larger than {designcheck.MAX_BYTES} bytes")
+        return found
     except (OSError, RuntimeError):  # unreadable, or a link that loops
         raise DesignError(f"{design.id}: the design file {design.file} cannot be read") from None
+
+
+def file_hash(folder: Path, design) -> str:
+    """The sha256 of the design file, or DesignError when it is missing or lies outside the folder."""
+    return hashlib.sha256(read_file(folder, design)).hexdigest()
+
+
+def usable(plugin, design_id: str, area_size: str = AREA_SIZE, path: Path | None = None) -> designcheck.Checked | None:
+    """The design to compose, or None: the plug-in brings it, its file is the one an Admin approved (the bytes are read once;
+    the hash compared and the markup composed are those bytes), it fits the area's size word and it passes the check. Never
+    raises: whatever is wrong, the screen shows the plain block."""
+    try:
+        design = next((item for item in getattr(getattr(plugin, "manifest", None), "designs", []) if item.id == design_id), None)
+        if design is None or not fits(design, area_size):
+            return None
+        source = read_file(plugin.folder, design)
+        checked = designcheck.check(source)
+        if config_store.get(KEY.format(plugin=plugin.name, design=design.id), path) != checked.sha256:
+            return None
+        return checked
+    except (DesignError, designcheck.DesignRefused, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        log.warning("design %s of %s is not used: %s", design_id, plugin.name, str(error)[:200])
+        return None
 
 
 def approved(plugin, design, path: Path | None = None) -> bool:

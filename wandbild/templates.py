@@ -28,6 +28,7 @@ FRACTIONS = ("1", "3/4", "2/3", "1/2", "1/3")
 SIDES = ("left", "right")
 MAX_BLOCKS = 3  # in one column: the blocks keep their size, so more would be drawn too small to read
 TWO_COLUMNS_AT = ("1/2", "1/3")  # a second data column needs the art at half the screen or less
+DESIGN = re.compile(r"[a-z][a-z0-9]{0,23}")  # a design's id, as in its plugin.json (wandbild/manifest.py)
 AREA = re.compile(r"[a-z][a-z0-9_]*")  # a plug-in's id, as in its plugin.json (wandbild/manifest.py)
 
 
@@ -39,14 +40,18 @@ def check(template, name: str = "template") -> dict:
     """The template when it is valid, else TemplateError naming the file and the field."""
     if not isinstance(template, dict):
         raise TemplateError(f"{name}: not a JSON object")
-    extra = sorted(set(template) - {"art", "side", "columns", "area", "wall"})
+    extra = sorted(set(template) - {"art", "side", "columns", "area", "wall", "design"})
     if extra:
-        raise TemplateError(f"{name}: unknown key {extra[0]!r} (art, side, columns, area and wall)")
+        raise TemplateError(f"{name}: unknown key {extra[0]!r} (art, side, columns, area, design and wall)")
+    if "design" in template and "area" not in template:
+        raise TemplateError(f"{name}: design belongs to a plug-in's area")
     if "wall" in template and template["wall"] not in block_files.WALLS:
         raise TemplateError(f"{name}: wall must be one of {', '.join(block_files.WALLS)}")
     if "area" in template:
-        if set(template) - {"area", "wall"}:
+        if set(template) - {"area", "wall", "design"}:
             raise TemplateError(f"{name}: a plug-in's area has no art, side or columns")
+        if "design" in template and not (isinstance(template["design"], str) and DESIGN.fullmatch(template["design"])):
+            raise TemplateError(f"{name}: design must be one of the plug-in's design ids (lower-case letters and digits)")
         if not (isinstance(template["area"], str) and AREA.fullmatch(template["area"])):
             raise TemplateError(f"{name}: area must be a plug-in's id (lower-case letters, digits and underscores)")
         return template

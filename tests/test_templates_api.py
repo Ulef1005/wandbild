@@ -69,7 +69,7 @@ def test_family_reads_and_cannot_write(client, family):
     assert client.post("/api/v1/templates", json={"name": "X", "body": TWO}).status_code == 401
 
 
-@pytest.mark.parametrize("body", [{"art": "3/4", "side": "left", "columns": 2}, {"area": "hallway"},
+@pytest.mark.parametrize("body", [{"art": "3/4", "side": "left", "columns": 2}, {"area": "Hallway"},
                                   {"art": "1/2", "side": "left"}, {"art": "1/2", "side": "up", "columns": 1}, {}])
 def test_a_body_the_template_check_refuses_is_422(client, body):
     assert make(client, body=body).status_code == 422
@@ -161,7 +161,7 @@ def test_a_database_that_cannot_be_read_is_503(client, monkeypatch):
 
 
 def test_a_shipped_template_refuses_a_bad_body_with_422_before_the_409(client):
-    bad = client.put("/api/v1/templates/art-2-3-left", json={"name": "X", "body": {"area": "hallway"}}, headers=ADMIN)
+    bad = client.put("/api/v1/templates/art-2-3-left", json={"name": "X", "body": {"area": "Hallway"}}, headers=ADMIN)
     assert bad.status_code == 422
     assert client.put("/api/v1/templates/art-2-3-left", json={"name": "X", "body": {"art": "3/4", "side": "left", "columns": 2}},
                       headers=ADMIN).status_code == 422

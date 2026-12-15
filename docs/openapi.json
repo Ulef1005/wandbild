@@ -5800,7 +5800,7 @@
     },
     "/api/v1/templates": {
       "get": {
-        "description": "The templates a screen may use (#14, #13), each as `{id, name, shipped, art, side, columns}`: the shipped files\nfirst, sorted by id (`name` is the id), then the saved ones, oldest first. `art` is the share of the screen\n(`1`, `3/4`, `2/3`, `1/2`, `1/3`), `side` the side it hangs on and `columns` the number of data columns beside\nit. A file or row that fails its check is left out, and so is an area template (one with an `area`), which a plan's\nscreen cannot use.",
+        "description": "The templates a screen may use (#14, #13), each as `{id, name, shipped, art, side, columns}`: the shipped files\nfirst, sorted by id (`name` is the id), then the saved ones, oldest first. `art` is the share of the screen\n(`1`, `3/4`, `2/3`, `1/2`, `1/3`), `side` the side it hangs on and `columns` the number of data columns beside\nit. A file or row that fails its check is left out, and so is an area template (one with an `area`), which this list does not offer yet.",
         "operationId": "list_templates_api_v1_templates_get",
         "responses": {
           "200": {
