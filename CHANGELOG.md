@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A display named in the address of Art selection or Art settings that is gone or cannot be read now also puts the shared view in the address (replaced, no new history entry), so a reload or a bookmark does not meet it again.
 - Display page, art half (#294, #415, frames 73 and 74): "Art this display may show" with four kind checkboxes (saved with the page, "Tick at least one kind." when none is ticked), the line "<Display> uses the shared rules" or "has its own rules", the warning "No picture fits on N of the next 7 days" from the check, and the buttons "Open Art selection" and "Art settings for this display", which open those screens with that display selected. Once a day reads "<Display> changes the picture once a day." Art selection's Next 7 days says when a display's kinds leave a day empty.
 - Settings, "Change the picture" under Quiet hours (#418, frames 51 and 52): the house's rate, Every hour, Every 3 hours, Every 6 hours or Once a day, saved with the page's Save button; Family reads it.
 - Art import, Wikimedia Commons tab: the texts of frames 111 to 113 (No pictures found with the spelling line, From Wikimedia Commons in the progress table, "could not be imported" and Show the pictures). Own files keep their texts (#303).
