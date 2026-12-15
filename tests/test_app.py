@@ -107,6 +107,7 @@ def test_api_is_read_only():
               "/api/v1/connections/ha": {"PUT"}, "/api/v1/connections/ha/test": {"POST"},
               "/api/v1/connections/ai": {"PUT"}, "/api/v1/connections/ai/test": {"POST"},
               "/api/v1/templates": {"POST"}, "/api/v1/templates/{template_id}": {"PUT", "DELETE"},
+              "/api/v1/plugins": {"POST"}, "/api/v1/plugins/{plugin_id}": {"PUT", "DELETE"}, "/api/v1/plugins/{plugin_id}/test": {"POST"},
               "/api/v1/imports": {"POST"}, "/api/v1/art-search/import": {"POST"}, "/api/v1/imports/{import_id}/resume": {"POST"},
               "/api/v1/connections/ai/limits": {"PUT"}}
     for route in app.routes:

@@ -3925,6 +3925,278 @@
         "summary": "Put Plan"
       }
     },
+    "/api/v1/plugins": {
+      "get": {
+        "description": "Every data plug-in (art sources such as Commons are not listed): its kind (`standard`, `code` or `config`), cadence (`interval` in seconds, null when it is on demand), `configured`, `fetched_at`, `old`, `idle`, `busy_since`, `last_error` and `failing`.",
+        "operationId": "list_plugins_api_v1_plugins_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Plugins"
+      },
+      "post": {
+        "description": "Add a config plug-in: `{name, url, secret?, header?, interval?, old_after?, fields: [{path, key}]}` (https only, no private address, `secret` a name starting with PLUGIN_). Its id is the slug of its name: 409 when a plug-in holds it, 422 for a body that does not pass.",
+        "operationId": "create_plugin_api_v1_plugins_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Plugin"
+      }
+    },
+    "/api/v1/plugins/{plugin_id}": {
+      "delete": {
+        "description": "Remove a config plug-in and the data it fetched. 404 unknown, 409 a plug-in folder.",
+        "operationId": "delete_plugin_api_v1_plugins__plugin_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Plugin"
+      },
+      "get": {
+        "description": "One plug-in as the list has it; a config plug-in also has `url`, `secret` (a name, never a value), `header` and `fields`.",
+        "operationId": "get_plugin_api_v1_plugins__plugin_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Plugin"
+      },
+      "put": {
+        "description": "Replace a config plug-in's definition; its id stays, whatever the name becomes. What it fetched before is forgotten. 404 unknown, 409 a plug-in folder, 422 a body that does not pass.",
+        "operationId": "replace_plugin_api_v1_plugins__plugin_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replace Plugin"
+      }
+    },
+    "/api/v1/plugins/{plugin_id}/test": {
+      "post": {
+        "description": "Fetch a config plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. With a body, that unsaved definition is tested; without, the stored one. `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. It makes an outbound request.",
+        "operationId": "test_plugin_api_v1_plugins__plugin_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "save",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Save",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Test Plugin"
+      }
+    },
     "/api/v1/preview": {
       "get": {
         "description": "The coming slots with their screens, from the stored playlist (the first TV's, or the live display `display`'s),\nor the sample while none is stored; the day types come from the calendars, which this may read again from Home\nAssistant when they are older than 6 hours. With `date` (YYYY-MM-DD, from yesterday to 62 days ahead) the slots\nthat start on that day instead; `date` and `at` together are 422. Each entry carries `why` and `gate` (#15).",
@@ -4385,7 +4657,7 @@
     },
     "/api/v1/secrets": {
       "get": {
-        "description": "Each secret's name, state (`set`, `missing` or `pairing`) and the plug-ins that use it, never a value.",
+        "description": "Each secret's name, state (`set`, `missing` or `pairing`) and the plug-ins that use it, never a value. Every stored `PLUGIN_` name is listed, used or not.",
         "operationId": "list_secrets_api_v1_secrets_get",
         "responses": {
           "200": {
@@ -4448,7 +4720,7 @@
         "summary": "Delete Secret"
       },
       "put": {
-        "description": "Save a secret's value (encrypted). The answer has the state, never the value.",
+        "description": "Save a secret's value (encrypted). The answer has the state, never the value. A `PLUGIN_` name that no plug-in declares is accepted (the secret of a config plug-in); any other unknown name is 404.",
         "operationId": "put_secret_api_v1_secrets__name__put",
         "parameters": [
           {

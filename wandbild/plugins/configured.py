@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import logging
 import re
 import sqlite3
@@ -124,7 +125,7 @@ def check(body: object, *, resolve: bool = True) -> dict:
         except config_store.ConfigError as error:
             raise ConfigError(f"secret: {error}") from None
         if not secret.startswith(SECRET_PREFIX) or secret == SECRET_PREFIX:
-            raise ConfigError(f"secret: a name that starts with {SECRET_PREFIX}, such as {SECRET_PREFIX}PLUGIN_POLLEN_KEY; the other secrets belong to Wandbild itself")
+            raise ConfigError(f"secret: a name that starts with {SECRET_PREFIX}, such as {SECRET_PREFIX}POLLEN_KEY; the other secrets belong to Wandbild itself")
     header = body.get("header")
     if header is not None and (not isinstance(header, str) or not HEADER.fullmatch(header)):
         raise ConfigError("header: letters, digits and hyphens, up to 40 characters")
@@ -168,6 +169,8 @@ def pick(answer: object, path: str):
             return None
     if isinstance(answer, str):
         return answer[:500]
+    if isinstance(answer, float) and not math.isfinite(answer):  # 1e999 reads as infinity: not a value the API can send
+        return None
     return answer if isinstance(answer, (int, float, bool)) or answer is None else None
 
 

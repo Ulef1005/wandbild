@@ -259,6 +259,19 @@ class Runner:
             self._state.pop(name, None)
             return True
 
+    def fetch_now(self, name: str) -> str | None:
+        """One fetch of a plug-in, here and now, saved as a normal one is (Fetch now, #25). None when it worked, else the
+        error text (the secret cut out of it); KeyError for an unknown name. A fetch already running is not doubled."""
+        with self._members:
+            plugin, state = self.plugins[name], self._state[name]
+        now = self.clock()
+        with state.lock:
+            if state.busy_since is not None:
+                return "a fetch is already running"
+            state.busy_since = state.last_try = now
+        self._fetch(plugin, state, now, self._run)
+        return state.last_error
+
     def _fetch(self, plugin: Plugin, state: _State, now: datetime, run: int = 0) -> None:
         error = "fetch ended without an answer"  # kept when a BaseException (sys.exit in a plug-in) ends the thread
         try:
@@ -320,6 +333,10 @@ class Runner:
                 "old": fetched_at is None or now - fetched_at > plugin.old_after,
                 "busy_since": busy.isoformat() if busy else None, "last_error": error,
                 "failing": _failing(row[0] if row else None, now, plugin.old_after)}
+
+    def members(self) -> list[Plugin]:
+        with self._members:
+            return list(self.plugins.values())
 
     def status(self, now: datetime) -> list[dict]:
         """One entry per plug-in: {name, configured, kind, on_demand, idle, fetched_at, old, busy_since, last_error,
