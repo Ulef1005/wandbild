@@ -4,8 +4,8 @@ One object, `check` makes it whole and refuses what it cannot keep. `check` is p
 (#23, slice 2) read and write the house's object (the `settings` column of the `art` row) and a display's own
 (`tvs.art_settings`, null meaning the display uses the house's). The defaults draw today's look.
 
-- `wall`: `slot` (the wall of the template's own time of day), `white` or `warm-grey`.
-- `frame`: `solid`. Wood, carved and textures wait for their packs (#24) and are refused until then.
+- `wall`: `slot` (the wall of the template's own time of day), `white`, `warm-grey` or a texture: `plaster`, `brick`, `wood-panel` (#24).
+- `frame`: `solid` or `wood` (a plain 44 px moulding). Carved frames wait for their pack (#24 slice 4) and are refused until then.
 - `frame_colour`: `mat` (the approved coloured mat) or a hex colour `#rrggbb`.
 - `shadow_box`: true or false.
 - `art_full`: how the Art 100 % screen hangs, `approved` (the coloured mat) or `white-wall` (framed on the white wall; Ulf, 13.12.).
@@ -21,9 +21,10 @@ from pathlib import Path
 
 from . import store
 
-WALLS = ("slot", "white", "warm-grey")
-FRAMES = ("solid",)
-PLANNED_FRAMES = ("wood", "carved", "texture", "textures")  # #24: named so the refusal says why
+TEXTURE_WALLS = ("plaster", "brick", "wood-panel")  # files in design/textures/walls (#24)
+WALLS = ("slot", "white", "warm-grey", *TEXTURE_WALLS)
+FRAMES = ("solid", "wood")
+PLANNED_FRAMES = ("carved",)  # #24 slice 4: named so the refusal says why
 ART_FULL = ("approved", "white-wall")
 KINDS = ("artworks", "drawings", "photos", "posters")
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
@@ -90,7 +91,7 @@ def check(settings, base: dict | None = None) -> dict:
     """The whole, checked settings: `settings` laid over `base` (the defaults when none), every field validated.
     `base` is checked by the same rules (a stored row that holds wood, an unknown field or a missing one is refused or
     made whole from the defaults, never passed on), and is never changed. Raises SettingsError for an unknown field, a
-    value that is not allowed, a frame whose pack does not exist yet (wood, carved, textures) or a label switch for an
+    value that is not allowed, a frame whose pack does not exist yet (carved) or a label switch for an
     unknown kind."""
     found = defaults()
     if base is not None:

@@ -59,7 +59,7 @@ def test_a_display_has_its_own_until_null_gives_it_back():
 def test_what_cannot_be_kept_is_422_and_stores_nothing():
     with TestClient(app) as client:
         tv = display()
-        for body in ({"frame": "wood"}, {"wall": "red"}, {"colour": "x"}, {"label": {"stamps": True}}):
+        for body in ({"frame": "carved"}, {"wall": "red"}, {"colour": "x"}, {"label": {"stamps": True}}):
             assert client.put(HOUSE, headers=ADMIN, json=body).status_code == 422
             assert client.put(own(tv), headers=ADMIN, json=body).status_code == 422
         assert client.get(HOUSE, headers=ADMIN).json() == {"settings": artsettings.defaults(), "own": False}
