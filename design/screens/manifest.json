@@ -2421,6 +2421,57 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE33",
+      "folder": "145-admin-art-settings-plaster-wood",
+      "screen": "Admin app: Art settings",
+      "state": "pack in: plaster wall, plain wood frame",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE34",
+      "folder": "146-admin-art-settings-brick",
+      "screen": "Admin app: Art settings",
+      "state": "pack in: brick wall, plain wood frame",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE35",
+      "folder": "147-admin-art-settings-wood-panel",
+      "screen": "Admin app: Art settings",
+      "state": "pack in: wood panel wall, solid frame",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
