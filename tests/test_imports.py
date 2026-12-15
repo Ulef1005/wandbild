@@ -33,14 +33,15 @@ def jpeg(colour=(200, 30, 30), size=(60, 40)):
 class Provider:
     """A stand-in for the network: counts calls, keeps what was sent, answers with a cost."""
 
-    def __init__(self, cost=0.01, family="ask", fail=None):
+    def __init__(self, cost=0.01, family="ask", fail=None, words=None, also=None):
         self.cost, self.family, self.fail, self.sent = cost, family, fail, []
+        self.words, self.also = words or ["rain"], also or []
 
     def __call__(self, url, headers, body):
         self.sent.append(body)
         if self.fail:
             raise self.fail
-        text = json.dumps({"words": ["rain"], "title": "Rainy Linz", "family": self.family, "kind": "photo"})
+        text = json.dumps({"words": self.words, "also": self.also, "title": "Rainy Linz", "family": self.family, "kind": "photo"})
         return json.dumps({"choices": [{"message": {"content": text}}],
                            "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": self.cost}}).encode()
 
@@ -62,6 +63,7 @@ def test_a_picture_becomes_a_card_with_the_tagging_and_the_usage_is_counted(home
     assert row["origin"] == "app" and row["card"]["words"] == ["rain"] and row["card"]["kind"] == "photo"
     assert row["card"]["title"] == "Rainy Linz"  # the provider's title; the file's name only when it gave none
     assert row["card"]["family"] == "ok" and row["card"].get("review") == "done"
+    assert row["card"]["ai_tags"] == ["rain"]  # the tags the AI set, so a re-tag can tell them from the owner's (#472)
     assert ai.spend("2026-12") == 0.012
     assert not (store.state_dir() / "imports" / str(job)).exists()
 
@@ -358,3 +360,15 @@ def test_staging_card_fields_that_a_caller_may_not_set_is_refused_and_a_damaged_
     place = imports._home(job)
     (place / f"{item}{imports.FIELDS}").write_text("[not an object", encoding="utf-8")
     assert imports._fields(place, item) == {}
+
+
+def test_ai_tags_hold_words_and_also_and_are_left_out_when_the_caller_gave_tags(home):
+    job = start(("a.jpg", jpeg((10, 20, 30))))
+    done = imports.run(job, transport=Provider(words=["rain"], also=["snow"]), now=NOW)
+    assert store.vault_cards()[done["items"][0]["card_id"]]["card"]["ai_tags"] == ["rain", "snow"]
+    job = imports.begin("commons", now=NOW, staging=True)
+    imports.stage_with_fields(job, "b", jpeg((30, 20, 10)), {"words": ["snow"]})
+    imports.queue(job, now=NOW)
+    done = imports.run(job, transport=Provider(), now=NOW)
+    card = store.vault_cards()[done["items"][0]["card_id"]]["card"]
+    assert card["words"] == ["snow"] and "ai_tags" not in card  # the caller's tags are not the AI's

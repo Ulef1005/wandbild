@@ -133,3 +133,48 @@ def test_no_connection_or_no_key_is_said_before_anything_is_sent(home):
     connections.save_ai("openrouter", "m/one", None)
     with pytest.raises(tagging.KeyRefused):
         tagging.config()
+
+
+@pytest.mark.parametrize("provider,base", [("openrouter", None), ("anthropic", None), ("on-device", "http://127.0.0.1:11434")])
+def test_a_retag_request_asks_only_for_tags_and_sends_the_same_small_copy_without_names(home, provider, base):
+    import base64
+    import io
+    cfg = connect(provider, "m1", base, key=None if provider == "on-device" else "sk-secret-key", price=(3, 15))
+    seen = []
+    answers = {"anthropic": json.dumps({"content": [{"type": "text", "text": '{"words": []}'}], "usage": {"input_tokens": 10, "output_tokens": 5}}).encode()}
+
+    def transport(url, headers, body):
+        seen.append(body)
+        return answers.get(provider) or chat('{"words": []}', {"prompt_tokens": 10, "completion_tokens": 5, "cost": 0.004})
+    data = exif_jpeg(home / "Holiday in Linz.jpg")
+    found = tagging.propose(data, cfg, ["snow"], transport=transport, record=lambda usage: None, retag=True)
+    assert found == {"words": [], "also": []}  # "none fits" is an answer, not an error
+    text = seen[0].decode()
+    for secret in ("Holiday", "Linz", "SECRET", ".jpg", "sk-secret-key", '\"family\"', '\"title\"', '\"framing\"', '\"focus\"'):
+        assert secret not in text
+    assert "snow" in text
+    body = json.loads(text)
+    content = body["messages"][0]["content"]
+    image = next(part for part in content if part["type"] in ("image", "image_url"))
+    encoded = image["source"]["data"] if image["type"] == "image" else image["image_url"]["url"].split(",", 1)[1]
+    with Image.open(io.BytesIO(base64.b64decode(encoded))) as shown:
+        assert shown.format == "JPEG" and max(shown.size) <= 1024 and not shown.getexif()
+
+
+def test_a_retag_reply_holds_only_words_and_also_and_may_be_empty(home):
+    text = json.dumps({"words": ["rain", "nope"], "also": ["rain", "sea"], "family": "ok", "title": "T", "kind": "poster"})
+    assert tagging.sanitize(text, set(WORDS), retag=True) == {"words": ["rain"], "also": ["sea"]}
+    assert tagging.sanitize('{"words": ["unknown"]}', set(WORDS), retag=True) == {"words": [], "also": []}
+    assert tagging.sanitize('{}', set(WORDS), retag=True) == {"words": [], "also": []}
+    for text in ("no json here", "[1, 2]"):
+        with pytest.raises(tagging.BadAnswer):
+            tagging.sanitize(text, set(WORDS), retag=True)
+
+
+def test_a_retag_reply_keeps_every_tag_that_fits_and_refuses_a_wrong_type(home):
+    many = [f"t{n}" for n in range(12)]
+    found = tagging.sanitize(json.dumps({"words": many, "also": many}), set(many), retag=True)
+    assert found["words"] == many and found["also"] == []  # no cap of 8 on words: the prompt asks for every tag that fits
+    for text in ('{"words": "rain"}', '{"words": {"rain": true}}', '{"words": [], "also": "sea"}'):
+        with pytest.raises(tagging.BadAnswer):
+            tagging.sanitize(text, set(WORDS), retag=True)

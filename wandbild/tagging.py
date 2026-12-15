@@ -46,6 +46,11 @@ not, else "ask"; "focus": [x, y], each 0 to 1, the main subject's centre; "frami
 "zoom": 1.0 to 1.5, "mat": 0 to 0.10 of the screen height}. Use only tags from this list, spelled exactly:
 """
 
+RETAG_PROMPT = """You look at one picture in a family's art collection. Answer with one JSON object and nothing else.
+Fields: "words": every tag from the list below that clearly fits the picture (most important first), or an empty list
+when none fits; "also": up to 8 more tags from the list that fit less. Use only tags from this list, spelled exactly:
+"""
+
 
 class KeyRefused(Exception):
     """The provider refused the key (401 or 403): the import pauses until the value is replaced."""
@@ -137,9 +142,9 @@ def known_words(path: Path | None = None) -> list[str]:
     return sorted({name for tags in store.tag_groups(path).values() for name in tags.split()})
 
 
-def build(cfg: dict, image: bytes, words: list[str]) -> tuple[str, dict, bytes]:
+def build(cfg: dict, image: bytes, words: list[str], retag: bool = False) -> tuple[str, dict, bytes]:
     """The request: address, headers and body. Only the copy, the fixed prompt and the word list go in."""
-    text = PROMPT + " ".join(words)
+    text = (RETAG_PROMPT if retag else PROMPT) + " ".join(words)
     encoded = base64.b64encode(image).decode("ascii")
     if cfg["provider"] == "anthropic":
         body = {"model": cfg["model"], "max_tokens": 700, "messages": [{"role": "user", "content": [
@@ -208,8 +213,9 @@ def _number(value, low: float, high: float, default: float) -> float:
     return min(max(value, low), high) if math.isfinite(value) else default
 
 
-def sanitize(text: str, known: set[str]) -> dict:
-    """The card fields the reply may set. Anything else in the reply is ignored; nothing here can fail a card."""
+def sanitize(text: str, known: set[str], retag: bool = False) -> dict:
+    """The card fields the reply may set. Anything else in the reply is ignored; nothing here can fail a card.
+    With `retag` only `words` and `also` are read, and an empty answer is a valid answer ("none of them fits")."""
     start, end = text.find("{"), text.rfind("}")
     try:
         raw = json.loads(text[start:end + 1]) if 0 <= start < end else None
@@ -217,12 +223,18 @@ def sanitize(text: str, known: set[str]) -> dict:
         raw = None
     if not isinstance(raw, dict):
         raise BadAnswer("the provider's answer is not a description")
-    def tags(value):
+    def tags(value, limit=MAX_WORDS):
         out = []
         for word in value if isinstance(value, list) else []:
             if isinstance(word, str) and word in known and word not in out:
                 out.append(word)
-        return out[:MAX_WORDS]
+        return out[:limit]
+    if retag:  # every tag that fits counts, however many; a wrong type is a bad answer, "none fits" is an empty list
+        for field in ("words", "also"):
+            if field in raw and not isinstance(raw[field], list):
+                raise BadAnswer(f"{field} in the provider's answer is not a list")
+        words = tags(raw.get("words"), len(known))
+        return {"words": words, "also": [word for word in tags(raw.get("also")) if word not in words]}
     words = tags(raw.get("words"))
     if not words:
         raise BadAnswer("no usable tag in the provider's answer")
@@ -251,13 +263,14 @@ def sanitize(text: str, known: set[str]) -> dict:
     return proposal
 
 
-def propose(data: bytes, cfg: dict, words: list[str], *, transport=None, record=None) -> dict:
+def propose(data: bytes, cfg: dict, words: list[str], *, transport=None, record=None, retag: bool = False) -> dict:
     """Ask the provider about one picture and return the card fields it proposes. `record(usage)` is called with
     `{tokens_in, tokens_out, cost}` as soon as the answer is in, before it is read: a call that cost money is counted
     even when its text is useless. `transport(url, headers, body) -> bytes` replaces the network in tests. The
-    failures are the classes above."""
+    failures are the classes above. With `retag` (#472) the question is only which of `words` fit: the answer holds
+    `words` and `also` and may be empty."""
     image = copy_for_provider(data)
-    url, headers, body = build(cfg, image, words)
+    url, headers, body = build(cfg, image, words, retag)
     try:
         if transport is not None:
             answer = transport(url, headers, body)
@@ -274,4 +287,4 @@ def propose(data: bytes, cfg: dict, words: list[str], *, transport=None, record=
     usage = {"tokens_in": tokens_in, "tokens_out": tokens_out, "cost": cost_of(cfg, tokens_in, tokens_out, reported)}
     if record is not None:
         record(usage)
-    return sanitize(text, set(words))
+    return sanitize(text, set(words), retag)
