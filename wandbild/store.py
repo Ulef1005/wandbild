@@ -344,7 +344,8 @@ def display_kinds(display_id: int | None, path: Path | None = None) -> list[str]
 def migration_12(connection: MigrationConnection) -> None:
     """Config plug-ins (#25): a data source the admin defines (address, secret name, fields) as one JSON body, with the
     plug-in's id (the slug of its name) as the key. The settings table holds values of 4096 characters at most, so it
-    cannot hold a definition. Nothing is copied; the old code runs with the table present."""
+    cannot hold a definition. Nothing is copied. The code before this one refuses a database of a newer version, so a
+    rollback after the deploy restores the backup taken before it."""
     connection.execute(
         """CREATE TABLE config_plugins(
             id TEXT PRIMARY KEY,
@@ -1054,8 +1055,16 @@ def save_config_plugin(plugin_id: str, body: dict, path: Path | None = None) -> 
 def delete_config_plugin(plugin_id: str, path: Path | None = None) -> bool:
     """Remove a config plug-in and the data it fetched. False when there was none."""
     with closing(connect(path)) as connection, connection:
+        if connection.execute("DELETE FROM config_plugins WHERE id = ?", (plugin_id,)).rowcount == 0:
+            return False  # none by this name: a folder plug-in's data is not touched
         connection.execute("DELETE FROM plugin_data WHERE plugin = ?", (plugin_id,))
-        return connection.execute("DELETE FROM config_plugins WHERE id = ?", (plugin_id,)).rowcount > 0
+        return True
+
+
+def delete_plugin_data(plugin_id: str, path: Path | None = None) -> None:
+    """Forget what a plug-in last fetched (a config plug-in whose definition changed)."""
+    with closing(connect(path)) as connection, connection:
+        connection.execute("DELETE FROM plugin_data WHERE plugin = ?", (plugin_id,))
 
 
 def plugins_used(path: Path | None = None) -> set[str]:

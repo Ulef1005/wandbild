@@ -142,7 +142,7 @@ The data sources the admin defines in Settings, with no code. Writer: the plug-i
 - `body`: TEXT NOT NULL; JSON: `name`, `url` (https), `secret` (the name of a secret saved in Settings, or null), `header` (the header the secret travels in, or null for `Authorization`), `interval` (seconds, or null: fetched only while a template or plan uses it), `old_after` (seconds, or null), `fields` (`[{path, key}]`, a dotted path of the answer to a key of the data).
 - `created_at`, `updated_at`: TEXT NOT NULL, ISO 8601.
 
-Deleting a config plug-in deletes its `plugin_data` row. Rollback: the migration only adds a table; the code before it runs with the table present.
+Deleting a config plug-in deletes its `plugin_data` row. Rollback: the migration only adds a table, but the code before it refuses a database of a newer schema version, so a rollback after the deploy restores the backup taken before it.
 
 ### templates (migration 6)
 

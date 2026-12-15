@@ -48,7 +48,7 @@ def start_engine(app: FastAPI) -> engine.Engine | None:
 def start_plugins(app: FastAPI) -> plugins.Runner:
     """The plug-ins are found on every start, for the preview; they are fetched only with APP_PLUGINS=1."""
     folders = plugins.discover()
-    runner = plugins.Runner(folders + configured.load(taken={plugin.name for plugin in folders}))
+    runner = plugins.Runner(folders + configured.load(taken=set(plugins.folder_names())))
     app.state.plugins = runner
     if os.environ.get("APP_PLUGINS") == "1":
         try:

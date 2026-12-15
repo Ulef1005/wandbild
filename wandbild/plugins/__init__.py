@@ -140,6 +140,12 @@ def discover(folder: Path | None = None, package: str = __name__) -> list[Plugin
     return kept
 
 
+def folder_names(folder: Path | None = None) -> list[str]:
+    """The name of every plug-in folder, also one that does not load: a config plug-in may never take such a name."""
+    folder = folder or Path(__file__).parent
+    return sorted(info.name for info in pkgutil.iter_modules([str(folder)]) if info.ispkg and not info.name.startswith("_"))
+
+
 @dataclass
 class _State:
     busy_since: datetime | None = None
@@ -230,18 +236,20 @@ class Runner:
     def put(self, plugin: Plugin) -> None:
         """Adds a plug-in, or replaces the config plug-in of the same name, without a restart. A name that a folder
         plug-in holds is refused (ValueError). The replacement starts with fresh state, so it is fetched at the next look."""
-        with self._members:
+        with self._saving, self._members:  # a fetch of the old definition saves nothing after this
             held = self.plugins.get(plugin.name)
             if held is not None and held.kind != "config":
                 raise ValueError(f"{plugin.name!r} is a plug-in folder")
             if plugin.art:
                 raise ValueError("an art source is not fetched")
+            if held is not None:
+                store.delete_plugin_data(plugin.name, self.path)  # what the old definition fetched is not this one's
             self.plugins[plugin.name] = plugin
             self._state[plugin.name] = _State()
 
     def remove(self, name: str) -> bool:
         """Drops a config plug-in; False when there is none by that name. A folder plug-in is refused (ValueError)."""
-        with self._members:
+        with self._saving, self._members:  # a fetch in flight saves nothing once the plug-in is gone
             held = self.plugins.get(name)
             if held is None:
                 return False

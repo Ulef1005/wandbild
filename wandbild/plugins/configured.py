@@ -2,11 +2,12 @@
 
 A config plug-in is a stored JSON body (`store.config_plugins`):
 
-    {"name": "Pollen", "url": "https://example.org/api/pollen", "secret": "POLLEN_KEY", "header": "Authorization",
+    {"name": "Pollen", "url": "https://example.org/api/pollen", "secret": "PLUGIN_POLLEN_KEY", "header": "Authorization",
      "interval": 3600, "old_after": 7200, "fields": [{"path": "daily.0.max", "key": "today"}]}
 
 - `url` is https only and never a private or loopback address; the secret is sent in a header, never in the address.
-  `secret` is the name of a secret saved in Settings (optional); `header` is the header it travels in (default
+  `secret` is the name of a secret saved in Settings (optional), always starting with `PLUGIN_`, so a plug-in can never
+  send one of Wandbild's own secrets or an environment variable to its address; `header` is the header it travels in (default
   `Authorization`, sent as `Bearer <secret>`; any other header gets the bare secret).
 - `interval` is the seconds between fetches, or null: then the plug-in is fetched only while a template or plan uses it,
   every `old_after` / 2. `old_after` defaults to twice the interval (six hours with neither).
@@ -23,6 +24,7 @@ import ipaddress
 import json
 import logging
 import re
+import sqlite3
 import urllib.parse
 from datetime import timedelta
 from time import monotonic
@@ -33,6 +35,7 @@ from .. import config_store, manifest, store
 log = logging.getLogger(__name__)
 SLUG = re.compile(r"[a-z][a-z0-9-]{0,39}")
 KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
+SECRET_PREFIX = "PLUGIN_"  # a config plug-in names only its own kind of secret: never TELEGRAM_BOT_TOKEN, HA_*, or an environment variable
 HEADER = re.compile(r"[A-Za-z0-9-]{1,40}")
 MAX_FIELDS = 20
 DEFAULT_OLD_AFTER = 6 * 3600  # seconds, when neither an interval nor old_after is given
@@ -74,12 +77,14 @@ def _is_ip(text: str) -> bool:
     return True
 
 
-def address_refused(host: str) -> str | None:
-    """Why `host` may not be called: it is, or resolves to, an address that is not public. None when it is fine, or when
-    the name does not resolve now (the fetch then fails as offline and says so)."""
+def address_refused(host: str, resolve: bool = True) -> str | None:
+    """Why `host` may not be called: it is, or (with `resolve`) resolves to, an address that is not public. None when it
+    is fine, or when the name does not resolve now (the fetch then fails as offline and says so)."""
     literal = host.strip("[]")
     if _is_ip(literal):
         return None if http.public(literal) else REFUSED
+    if not resolve:
+        return None
     try:
         addresses = {info[4][0] for info in http._resolve(host, 443, monotonic() + NAME_LOOKUP, "address")}
     except (OSError, http.FetchError):
@@ -118,6 +123,8 @@ def check(body: object, *, resolve: bool = True) -> dict:
             config_store.check_name(secret)
         except config_store.ConfigError as error:
             raise ConfigError(f"secret: {error}") from None
+        if not secret.startswith(SECRET_PREFIX) or secret == SECRET_PREFIX:
+            raise ConfigError(f"secret: a name that starts with {SECRET_PREFIX}, such as {SECRET_PREFIX}PLUGIN_POLLEN_KEY; the other secrets belong to Wandbild itself")
     header = body.get("header")
     if header is not None and (not isinstance(header, str) or not HEADER.fullmatch(header)):
         raise ConfigError("header: letters, digits and hyphens, up to 40 characters")
@@ -143,7 +150,7 @@ def check(body: object, *, resolve: bool = True) -> dict:
             raise ConfigError(f"fields {number}: the key {key!r} is used twice")
         seen.add(key)
         kept.append({"path": path, "key": key})
-    if resolve and (why := address_refused(host)):
+    if why := address_refused(host, resolve=resolve):
         raise ConfigError(f"url: {why} is refused")
     return {"name": name, "url": url, "secret": secret, "header": header, "interval": interval, "old_after": old_after,
             "fields": kept}
@@ -155,7 +162,7 @@ def pick(answer: object, path: str):
     for part in path.split("."):
         if isinstance(answer, dict):
             answer = answer.get(part)
-        elif isinstance(answer, list) and part.isdigit() and int(part) < len(answer):
+        elif isinstance(answer, list) and part.isascii() and part.isdigit() and int(part) < len(answer):
             answer = answer[int(part)]
         else:
             return None
@@ -167,6 +174,10 @@ def pick(answer: object, path: str):
 def values(body: dict, answer: object) -> dict:
     """The plug-in's data: each field's key and the value at its path."""
     return {field["key"]: pick(answer, field["path"]) for field in body["fields"]}
+
+
+def _no_constant(text: str):
+    raise ValueError(f"{text} is not JSON")  # NaN and Infinity are not JSON: the API could not send them on
 
 
 class _Module:
@@ -186,7 +197,7 @@ class _Module:
         answer = http.request(self.body["url"], label=self.id, timeout=10, headers=headers, keep=False,
                               public_only=True)
         try:
-            return values(self.body, json.loads(answer))
+            return values(self.body, json.loads(answer, parse_constant=_no_constant))
         except (ValueError, RecursionError):
             raise http.HTTPFailed(f"{self.id}: the answer is not JSON") from None
 
@@ -242,7 +253,12 @@ def load(rows: list[dict] | None = None, taken=()) -> list[ConfiguredPlugin]:
     """Every stored config plug-in. A body that no longer passes the check (it is checked again here, without a name
     lookup) and an id a folder plug-in holds (`taken`) are logged and left out."""
     found = []
-    for row in store.config_plugins() if rows is None else rows:
+    try:
+        listed = store.config_plugins() if rows is None else rows
+    except sqlite3.Error as error:  # an unreadable store means no config plug-ins, not an app that cannot start
+        log.warning("config plug-ins not read: %s", type(error).__name__)
+        return []
+    for row in listed:
         try:
             if row["id"] in taken:
                 raise ConfigError("a plug-in folder has this id")

@@ -11,7 +11,7 @@ from wandbild import config_store, notice, playlist, plugins, store
 from wandbild.plugins import configured, http
 
 T0 = datetime(2026, 12, 15, 8, 0, tzinfo=playlist.TZ)
-BODY = {"name": "Pollen", "url": "https://pollen.example.org/api?city=linz", "secret": "POLLEN_KEY", "interval": 3600,
+BODY = {"name": "Pollen", "url": "https://pollen.example.org/api?city=linz", "secret": "PLUGIN_POLLEN_KEY", "interval": 3600,
         "fields": [{"path": "daily.0.max", "key": "today"}, {"path": "daily.1.max", "key": "tomorrow"}]}
 
 
@@ -150,13 +150,13 @@ def test_an_answer_that_is_not_json_fails_and_a_missing_secret_is_not_configured
     with pytest.raises(http.HTTPFailed, match="not JSON"):
         make().module.fetch({"secret": "s"}, T0)
     assert make().configured() is False  # the secret named in the body is not set
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     assert make().configured() is True and make().secrets() == ["s3cret"]
     assert make(secret=None).configured() is True
 
 
 def test_the_runner_saves_the_mapped_values_and_cuts_the_secret_from_an_error(asked):
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     runner = plugins.Runner([make()], clock=lambda: T0, used=lambda: set())
     for thread in runner.tick(T0):
         thread.join(5)
@@ -180,7 +180,7 @@ def test_old_after_is_the_body_s_or_twice_the_interval_or_six_hours():
 
 
 def test_data_is_old_by_old_after_in_the_status_and_the_notice(asked):
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     plugin = make(interval=None, old_after=3600)
     runner = plugins.Runner([plugin], clock=lambda: T0, used=lambda: {"pollen"})
     store.save_plugin("pollen", {"today": 1}, T0 - timedelta(minutes=50))
@@ -192,7 +192,7 @@ def test_data_is_old_by_old_after_in_the_status_and_the_notice(asked):
 
 
 def test_an_on_demand_plugin_is_fetched_only_while_a_plan_uses_it_and_never_reported_old_while_idle(asked):
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     used = set()
     runner = plugins.Runner([make(interval=None, old_after=7200)], clock=lambda: T0, used=lambda: used)
     assert runner.tick(T0) == [] and asked["calls"] == []
@@ -210,7 +210,7 @@ def test_an_on_demand_plugin_is_fetched_only_while_a_plan_uses_it_and_never_repo
 
 
 def test_a_plugin_with_an_interval_is_fetched_whether_a_plan_uses_it_or_not(asked):
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     runner = plugins.Runner([make()], clock=lambda: T0, used=lambda: set())
     for thread in runner.tick(T0):
         thread.join(5)
@@ -225,7 +225,7 @@ def test_an_unreadable_store_counts_as_none_used(asked, monkeypatch):
 
 
 def test_the_default_used_names_are_the_stored_plans(asked):
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     runner = plugins.Runner([make(interval=None)], clock=lambda: T0)
     assert runner.tick(T0) == []
     plan = {"screens": {"s1": {"kind": "screen", "template": "art-3-4-left", "blocks": [[{"block": "plain", "plugin": "pollen"}]]}}}
@@ -239,7 +239,7 @@ def test_the_default_used_names_are_the_stored_plans(asked):
 # --- put and remove -------------------------------------------------------------------------------------------------
 
 def test_put_and_remove_change_the_running_runner_without_a_restart(asked):
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     runner = plugins.Runner([], clock=lambda: T0, used=lambda: set())
     runner.put(make())
     assert list(runner.plugins) == ["pollen"]
@@ -254,7 +254,7 @@ def test_put_and_remove_change_the_running_runner_without_a_restart(asked):
 
 
 def test_a_fetch_that_finishes_after_its_plugin_was_removed_saves_nothing(monkeypatch):
-    config_store.put_secret("POLLEN_KEY", "s3cret")
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
     gate, started = threading.Event(), threading.Event()
 
     def slow(url, **kwargs):
@@ -339,7 +339,70 @@ def test_plugins_used_reads_areas_and_blocks_of_every_plan_and_skips_a_plan_it_c
 
 
 def test_config_store_knows_the_secret_name_a_config_plugin_names():
-    assert "POLLEN_KEY" not in config_store.known({})
+    assert "PLUGIN_POLLEN_KEY" not in config_store.known({})
     names = config_store.known({"pollen": make()})
-    assert names["POLLEN_KEY"] == ["pollen"]
-    assert config_store.entry("POLLEN_KEY", {"pollen": make()})["used_by"] == [{"plugin": "pollen", "stopped": True}]
+    assert names["PLUGIN_POLLEN_KEY"] == ["pollen"]
+    assert config_store.entry("PLUGIN_POLLEN_KEY", {"pollen": make()})["used_by"] == [{"plugin": "pollen", "stopped": True}]
+
+
+# --- the review's findings ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["TELEGRAM_BOT_TOKEN", "HA_TOKEN", "PATH", "POLLEN_KEY", "PLUGIN_"])
+def test_a_config_plugin_can_name_only_its_own_kind_of_secret(name):
+    with pytest.raises(configured.ConfigError, match="secret"):
+        configured.check(body(secret=name), resolve=False)
+
+
+def test_a_literal_private_address_is_refused_also_without_a_name_lookup():
+    with pytest.raises(configured.ConfigError, match="private or loopback"):
+        configured.check(body(url="https://127.0.0.1/x"), resolve=False)
+    assert configured.load([{"id": "pollen", "body": body(url="https://10.0.0.5/x")}]) == []
+
+
+def test_not_a_number_the_api_cannot_send_and_not_a_unicode_digit(asked):
+    asked["answer"] = '{"daily": [{"max": NaN}]}'
+    with pytest.raises(http.HTTPFailed, match="not JSON"):
+        make().module.fetch({"secret": "s"}, T0)
+    assert configured.pick({"a": [1, 2]}, "a.²") is None
+
+
+def test_the_folder_names_include_every_folder_and_taken_ones_are_left_out():
+    from wandbild import plugins
+    assert {"calendars", "hallway", "vault"} <= set(plugins.folder_names())
+    assert configured.load([{"id": "hallway", "body": body()}], taken=set(plugins.folder_names())) == []
+
+
+def test_an_unreadable_table_means_no_config_plugins_not_an_app_that_cannot_start(monkeypatch):
+    import sqlite3
+
+    def broken(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(store, "config_plugins", broken)
+    assert configured.load() == []
+
+
+def test_deleting_a_name_no_config_plugin_holds_keeps_a_folder_plugins_data():
+    store.save_plugin("hallway", {"x": 1}, T0)
+    assert store.delete_config_plugin("hallway") is False
+    assert store.plugin("hallway") is not None
+
+
+def test_replacing_a_config_plugin_forgets_what_the_old_definition_fetched():
+    from wandbild import plugins
+    runner = plugins.Runner([make()])
+    store.save_plugin("pollen", {"today": 1}, T0)
+    runner.put(make(url="https://other.example.org/x"))
+    assert store.plugin("pollen") is None
+
+
+def test_an_old_plugin_that_goes_idle_is_unread_so_the_notice_never_calls_it_fixed(asked):
+    config_store.put_secret("PLUGIN_POLLEN_KEY", "s3cret")
+    used = {"pollen"}
+    runner = plugins.Runner([make(interval=None, old_after=7200)], clock=lambda: T0, used=lambda: used)
+    for thread in runner.tick(T0):
+        thread.join(5)
+    used.clear()
+    later = T0 + timedelta(hours=3)
+    unread = set()
+    assert notice.problems(later, runner, unread=unread) == {} or not any("pollen" in text for text, *_ in notice.problems(later, runner).values())
+    assert "plugin:pollen:old" in unread
