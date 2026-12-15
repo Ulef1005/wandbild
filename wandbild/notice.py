@@ -129,7 +129,8 @@ def problems(now: datetime, runner=None, path: Path | None = None, started: date
         entries = []
     for entry in entries:
         try:
-            if entry["configured"] and entry["old"]:  # a malformed entry raises: unread, never fixed
+            if entry["configured"] and entry["old"] and not entry.get("idle"):  # idle: on demand and no plan uses it
+                # a malformed entry raises: unread, never fixed
                 text = f"plug-in {entry['name']}: its data is old"
                 error = (entry.get("last_error") or "").split(":", 1)[0]
                 if ERROR_KIND.fullmatch(error):  # the error's kind only: its text may name a URL or a path

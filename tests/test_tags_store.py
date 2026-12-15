@@ -40,6 +40,7 @@ def test_a_database_at_the_previous_schema_migrates_and_keeps_its_cards(isolated
     with closing(sqlite3.connect(isolated_db)) as connection, connection:  # rebuild schema 7: no topics, no new columns
         for table in ("ai_usage", "import_items", "imports"):  # migration 10
             connection.execute(f"DROP TABLE {table}")
+        connection.execute("DROP TABLE config_plugins")  # migration 12
         connection.execute("DROP TABLE art")
         for column in ("art_rules", "art_settings", "refresh", "kinds"):
             connection.execute(f"ALTER TABLE tvs DROP COLUMN {column}")

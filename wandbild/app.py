@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
+from .plugins import configured
 from . import __version__, artrules, artsearch, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, refresh, render, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +47,8 @@ def start_engine(app: FastAPI) -> engine.Engine | None:
 
 def start_plugins(app: FastAPI) -> plugins.Runner:
     """The plug-ins are found on every start, for the preview; they are fetched only with APP_PLUGINS=1."""
-    runner = plugins.Runner(plugins.discover())
+    folders = plugins.discover()
+    runner = plugins.Runner(folders + configured.load(taken={plugin.name for plugin in folders}))
     app.state.plugins = runner
     if os.environ.get("APP_PLUGINS") == "1":
         try:

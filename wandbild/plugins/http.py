@@ -9,6 +9,7 @@ lookup and every connect count against the same deadline. Not a plug-in: `discov
 """
 import hashlib
 import http.client
+import ipaddress
 import socket
 import ssl
 import threading
@@ -117,6 +118,18 @@ def _resolve(host, port, deadline: float, label: str) -> list:
     return result["infos"]
 
 
+def public(address: str) -> bool:
+    """Whether `address` (an IP as text) is a public one: not private, loopback, link-local, shared, multicast, reserved
+    or unspecified, for IPv4 and IPv6 (an IPv4 address inside an IPv6 one is judged as the IPv4 address)."""
+    try:
+        found = ipaddress.ip_address(address.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(found, ipaddress.IPv6Address) and found.ipv4_mapped is not None:
+        found = found.ipv4_mapped
+    return found.is_global and not found.is_multicast
+
+
 def _connect(address, timeout, source_address=None) -> socket.socket:
     """socket.create_connection with the lookup and each address's connect held to the running attempt's deadline.
     With no attempt running (`_watch.state` unset) it is the plain call."""
@@ -127,6 +140,9 @@ def _connect(address, timeout, source_address=None) -> socket.socket:
     host, port = address
     error: OSError | None = None
     for family, kind, proto, _, target in _resolve(host, port, deadline, label):
+        if state.get("public_only") and not public(target[0]):  # the address the name resolved to, not the name
+            error = HTTPFailed(f"{label}: the address is not a public one")
+            continue
         left = deadline - monotonic()
         if left <= 0:
             raise Offline(f"{label}: no connection within the deadline")
@@ -146,6 +162,8 @@ def _connect(address, timeout, source_address=None) -> socket.socket:
             if sock is not None:
                 sock.close()
             raise
+    if isinstance(error, HTTPFailed):
+        raise error
     raise error or OSError(f"{label}: the name has no address")
 
 
@@ -226,7 +244,7 @@ _kept_lock = threading.Lock()
 
 
 def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int = MAX_BYTES,
-         deadline: float | None = None) -> tuple[bytes, object]:
+         deadline: float | None = None, public_only: bool = False) -> tuple[bytes, object]:
     """One attempt: the whole answer within `limit` bytes, and by `deadline` (monotonic; default now + timeout).
     Returns the body and the response's headers (None from a test fake). A watchdog shuts the attempt's sockets
     when the deadline passes, so the TLS handshake, the headers and the body are held to it, and the name lookup
@@ -235,7 +253,7 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
     Content-Length."""
     deadline = min(deadline, monotonic() + timeout) if deadline is not None else monotonic() + timeout
     state = {"socks": [], "expired": False, "done": False, "lock": threading.Lock(), "deadline": deadline,
-             "label": label}
+             "label": label, "public_only": public_only}
 
     def expire():
         with state["lock"]:
@@ -313,7 +331,8 @@ def _copy(req: urllib.request.Request) -> urllib.request.Request:
 
 def request(target: str | urllib.request.Request, *, label: str, timeout: float = 10, method: str | None = None,
             data: bytes | None = None, headers: dict | None = None, limit: int = MAX_BYTES,
-            deadline: float | None = None, retries: int = 2, keep: bool = True, sleep=time.sleep) -> bytes:
+            deadline: float | None = None, retries: int = 2, keep: bool = True, public_only: bool = False,
+            sleep=time.sleep) -> bytes:
     """The whole answer of one request, or one of the kinds above.
 
     `target` is an http(s) URL or a prepared Request (then `method`, `data` and `headers` must be left out).
@@ -322,7 +341,9 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
     so a Retry-After longer than that raises RateLimited instead of holding the plug-in's thread; keep the default
     under the manifest's `timeout`. `retries` counts the attempts after the first and applies only to idempotent
     methods. Retry-After is honoured on 429 only. With `keep`, a plain GET keeps its ETag and body in memory (bounded) and asks with
-    If-None-Match; pass `keep=False` for an answer that must not stay in memory.
+    If-None-Match; pass `keep=False` for an answer that must not stay in memory. With `public_only` a connection is
+    made only to a public address (see `public`), checked on the address each name resolves to; any other raises
+    HTTPFailed (a redirect is never followed, so none can lead to a private one).
     """
     if deadline is None:
         deadline = monotonic() + (retries + 1) * timeout + BACKOFF * (2 ** retries - 1)
@@ -352,7 +373,8 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
     for attempt in range(retries + 1):
         last = attempt == retries
         try:
-            answer, response_headers = body(send, timeout=timeout, label=label, limit=limit, deadline=deadline)
+            answer, response_headers = body(send, timeout=timeout, label=label, limit=limit, deadline=deadline,
+                                            public_only=public_only)
         except urllib.error.HTTPError as error:
             code = error.code
             if code == 304 and kept:  # under _NoRedirect a 304 arrives as an error
