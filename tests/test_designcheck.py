@@ -84,6 +84,11 @@ def test_a_list_position_and_a_nested_key_are_read():
     (b"&nosuchname;", "not a known"),
     (b"a\x00b", "control"),
     (b"\xff\xfe<div>", "UTF-8"),
+    (b"<p>{</br>{a}</br>}</br>}</p>", "</br>"),
+    (b"<p>&#" + b"9" * 5000 + b";</p>", "character reference"),
+    (b'<div class="&#' + b"9" * 5000 + b'">x</div>', "character reference"),
+    (b'<div class="" class="big">x</div>', "twice"),
+    (b"<p>{%</>% if x %}</p>", "placeholder"),
     (b"", "empty"),
     (b"   \n ", "empty"),
 ])
@@ -91,6 +96,14 @@ def test_a_hostile_or_broken_fragment_is_refused_whole(fragment, why):
     with pytest.raises(DesignRefused) as caught:
         check(fragment)
     assert why in str(caught.value), str(caught.value)
+
+
+def test_a_placeholder_cut_by_a_dropped_token_is_one_recorded_placeholder_or_refused():
+    found = check(b"<p>{{a}</>}</p>")  # `</>` is dropped by the parser; the text is read whole, so the key is recorded
+    assert found.keys == ("a",) and found.markup == "<p>{{a}}</p>"
+    assert all(key in found.markup for key in found.keys)
+    with pytest.raises(DesignRefused):
+        check(b"<p>{{a}&amp;}</p>")
 
 
 def test_a_placeholder_never_sits_in_an_attribute():

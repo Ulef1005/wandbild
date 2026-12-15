@@ -27,7 +27,7 @@ VOID = frozenset({"br"})
 # The block classes of design/components/blocks.css that only shape text. Never a class that places something on the
 # screen (wall, tpl, hang, pic, nopic, side, top, ...): a fragment could use it to leave its area. More names are added
 # here, after design has named them; a name is never added for a plug-in's sake.
-CLASSES = frozenset({"big", "row", "box", "none", "asof", "act", "new", "free", "off", "long", "bar"})
+CLASSES = frozenset({"big", "row", "bar", "none", "asof", "free"})
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)*)\s*\}\}")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
@@ -50,22 +50,37 @@ class _Rewriter(HTMLParser):
         self.keys: list[str] = []
         self.stack: list[str] = []
         self.tags = 0
+        self.pending = ""  # text not yet written: placeholders are read from it whole, however the parser cut it up
+
+    def _flush(self) -> None:
+        text, self.pending = self.pending, ""
+        position = 0
+        for match in PLACEHOLDER.finditer(text):
+            self._plain(text[position:match.start()])
+            key = match.group(1)
+            if key not in self.keys:
+                self.keys.append(key)
+            self.out.append("{{" + key + "}}")
+            position = match.end()
+        self._plain(text[position:])
 
     def _refuse(self, text: str):
         raise DesignRefused(text)
 
     def _open(self, tag: str, attrs: list, close: bool) -> None:
+        self._flush()
         if tag not in TAGS and tag not in VOID:
             self._refuse(f"<{tag}> is not allowed")
         self.tags += 1
         if self.tags > MAX_TAGS:
             self._refuse(f"more than {MAX_TAGS} tags")
-        classes = ""
+        classes, seen = "", False
         for name, value in attrs:
             if name != "class":
                 self._refuse(f"the attribute {name!r} is not allowed (only class)")
-            if classes:
+            if seen:
                 self._refuse("class twice on one tag")
+            seen = True
             names = (value or "").split()
             for word in names:
                 if word not in CLASSES:
@@ -89,8 +104,9 @@ class _Rewriter(HTMLParser):
         self._open(tag, attrs, tag not in VOID)
 
     def handle_endtag(self, tag):
+        self._flush()
         if tag in VOID:
-            return  # </br> is a mistake, not a risk
+            self._refuse(f"</{tag}> is not allowed")
         if not self.stack or self.stack[-1] != tag:
             self._refuse(f"</{tag}> closes nothing that is open")
         self.stack.pop()
@@ -99,20 +115,9 @@ class _Rewriter(HTMLParser):
     def _text(self, text: str, literal: bool = False) -> None:
         if CONTROL.search(text):
             self._refuse("a control character in the text")
-        if literal:
-            if "{" in text or "}" in text:
-                self._refuse("a brace written as a character reference")
-            self.out.append(html.escape(text, quote=True))
-            return
-        position = 0
-        for match in PLACEHOLDER.finditer(text):
-            self._plain(text[position:match.start()])
-            key = match.group(1)
-            if key not in self.keys:
-                self.keys.append(key)
-            self.out.append("{{" + key + "}}")
-            position = match.end()
-        self._plain(text[position:])
+        if literal and ("{" in text or "}" in text):
+            self._refuse("a brace written as a character reference")
+        self.pending += text
 
     def _plain(self, text: str) -> None:
         if "{{" in text or "}}" in text or "{%" in text:
@@ -158,8 +163,14 @@ def check(source: bytes) -> Checked:
     except UnicodeDecodeError:
         raise DesignRefused("the file is not UTF-8") from None
     parser = _Rewriter()
-    parser.feed(text)
-    parser.close()
+    try:
+        parser.feed(text)
+        parser.close()
+        parser._flush()
+    except DesignRefused:
+        raise
+    except (ValueError, RecursionError, OverflowError):  # a character reference the standard library cannot read
+        raise DesignRefused("a character reference that cannot be read") from None
     if parser.stack:
         raise DesignRefused(f"<{parser.stack[-1]}> is never closed")
     markup = "".join(parser.out).strip()
