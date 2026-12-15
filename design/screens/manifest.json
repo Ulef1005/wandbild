@@ -2064,6 +2064,23 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE12",
+      "folder": "124-admin-selection-add-weather",
+      "screen": "Admin app: Art selection",
+      "state": "adding a rule for snow in winter",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
