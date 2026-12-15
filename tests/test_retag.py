@@ -183,3 +183,39 @@ def test_a_tag_added_or_removed_by_hand_and_a_rename_keep_the_record_right(home)
     found = next(tag for group in tags.listing() for tag in group["tags"] if tag["name"] == "rain")
     tags.change_tag(found["id"], {"name": "drizzle"})
     assert card_of(card_id)["words"][0] == "drizzle" and card_of(card_id)["ai_tags"] == ["drizzle"]
+
+
+def test_a_stop_is_never_overwritten_by_a_later_transition(home):
+    card_id = picture()
+    job = retag.begin([card_id], ["snow"], now=NOW)
+    retag.stop(job, now=NOW)
+    assert retag._to(job, "paused", "cap", None, NOW) is False
+    assert imports.status(job)["pause_reason"] == "stopped"
+    assert retag._to(job, "done", None, None, NOW) is False
+
+
+def test_a_damaged_question_file_fails_the_pictures_and_does_not_crash(home):
+    card_id = picture()
+    job = retag.begin([card_id], ["snow"], now=NOW)
+    (imports._home(job) / retag.PARAMS).write_text('{"tags": [1], "mode": "add"}')
+    done = imports.run(job, transport=Provider(words=["snow"]), now=NOW)
+    assert done["items"][0]["state"] == "failed" and card_of(card_id)["words"] == ["rain"]
+
+
+def test_a_failed_queue_leaves_no_ghost_job(home, monkeypatch):
+    card_id = picture()
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("disk full")
+    with monkeypatch.context() as patched:
+        patched.setattr(imports, "queue", boom)
+        with pytest.raises(RuntimeError):
+            retag.begin([card_id], ["snow"], now=NOW)
+    assert retag.unfinished() is None and retag.begin([card_id], ["snow"], now=NOW)
+
+
+def test_removing_and_merging_tags_keep_the_record_right(home):
+    card_id = picture(words=("rain", "snow"))
+    snow = next(t for g in tags.listing() for t in g["tags"] if t["name"] == "snow")
+    tags.remove_tag(snow["id"], confirm=True)
+    assert card_of(card_id)["ai_tags"] == ["rain"]

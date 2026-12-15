@@ -17,6 +17,7 @@ were asked about in this run and no longer fit; the owner's tags are never remov
 import json
 import logging
 import os
+import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -73,19 +74,31 @@ def begin(card_ids: list[str], tags: list[str], *, marker: int | None = None, ho
         raise Busy()
     job = imports.begin("retag", path=path, now=now, staging=True)
     try:
+        if _older_open(job, path):  # two starts at once: the later one gives way
+            raise Busy()
         for card_id in wanted:
             item = imports._item(job, card_id, None, path)
             imports._mark(item, "waiting", path, card_id=card_id)
         place = imports._home(job, state)
         place.mkdir(parents=True, exist_ok=True)
-        descriptor = os.open(place / PARAMS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        part = place / (PARAMS + ".part")
+        descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w") as out:
             json.dump({"tags": list(dict.fromkeys(tags)), "mode": how, "marker": marker}, out)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(part, place / PARAMS)
+        imports.queue(job, path=path, now=now)
     except BaseException:
         imports.discard(job, state=state, path=path)
         raise
-    imports.queue(job, path=path, now=now)
     return job
+
+
+def _older_open(job: int, path: Path | None) -> bool:
+    with closing(store.connect(path)) as connection:
+        return connection.execute("SELECT 1 FROM imports WHERE source = 'retag' AND id < ? AND state IN ('queued', 'running', 'paused')",
+                                  (job,)).fetchone() is not None
 
 
 def stop(import_id: int, *, path: Path | None = None, now: datetime | None = None) -> dict | None:
@@ -106,7 +119,8 @@ def _params(import_id: int, state: Path | None) -> dict | None:
         found = json.loads((imports._home(import_id, state) / PARAMS).read_text())
     except (OSError, ValueError):
         return None
-    ok = isinstance(found, dict) and isinstance(found.get("tags"), list) and found.get("mode") in MODES
+    ok = isinstance(found, dict) and isinstance(found.get("tags"), list) and found["tags"] \
+        and all(isinstance(tag, str) for tag in found["tags"]) and found.get("mode") in MODES
     return found if ok else None
 
 
@@ -114,6 +128,15 @@ def _state(import_id: int, path: Path | None) -> str:
     with closing(store.connect(path)) as connection:
         row = connection.execute("SELECT state FROM imports WHERE id = ?", (import_id,)).fetchone()
     return row[0] if row else "failed"
+
+
+def _to(import_id: int, state: str, reason: str | None, path: Path | None, now: datetime | None) -> bool:
+    """A state change that never overwrites a stop: False when the job was stopped (or is gone) meanwhile."""
+    stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
+    with closing(store.connect(path)) as connection, connection:
+        return connection.execute("UPDATE imports SET state = ?, pause_reason = ?, updated_at = ? "
+                                  "WHERE id = ? AND NOT (state = 'paused' AND pause_reason = 'stopped')",
+                                  (state, reason, stamp, import_id)).rowcount > 0
 
 
 def _start(import_id: int, path: Path | None, now: datetime | None) -> bool:
@@ -147,25 +170,38 @@ def decide(card: dict, asked: list[str], fit: list[str], how: str) -> tuple[list
 
 
 def _apply(card_id: str, asked: list[str], fit: list[str], how: str, path: Path | None, now: datetime | None) -> bool:
-    """Write the answer to the card in one transaction; whether the card changed. The card is read again inside it, so a
-    change made meanwhile (by hand, a rename) is part of what is decided on."""
-    with closing(store.connect(path)) as connection:
-        row = connection.execute("SELECT card, retired_at FROM vault_cards WHERE card_id = ?", (card_id,)).fetchone()
-        if row is None or row[1]:
-            raise imports.Refused("the picture is no longer in the vault")
-        result = decide(store._card(row[0]), asked, fit, how)
-        if result is None:
-            return False
-        words, also, ai_tags = result
+    """Write the answer to the card; whether the card changed. The card is read and written in one write transaction, so a
+    change made meanwhile (by hand, a rename) is part of what is decided on and is never overwritten. A busy vault or a
+    card changed meanwhile is tried again a few times before the picture counts as failed."""
+    for attempt in range(4):
         try:
-            cards.change(card_id, {"words": words, "also": also}, connection, now, ai_tags=ai_tags)
-            connection.commit()
+            with closing(store.connect(path)) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    row = connection.execute("SELECT card, retired_at FROM vault_cards WHERE card_id = ?", (card_id,)).fetchone()
+                    if row is None or row[1]:
+                        raise imports.Refused("the picture is no longer in the vault")
+                    result = decide(store._card(row[0]), asked, fit, how)
+                    if result is None:
+                        connection.rollback()
+                        return False
+                    words, also, ai_tags = result
+                    cards.change(card_id, {"words": words, "also": also}, connection, now, ai_tags=ai_tags)
+                    connection.commit()
+                    return True
+                except BaseException:
+                    if connection.in_transaction:
+                        connection.rollback()
+                    raise
         except cards.CardsError as error:
+            if error.status == 409 and attempt < 3:
+                continue
             raise imports.Refused(str(error)) from None
-        except BaseException:
-            connection.rollback()
+        except sqlite3.OperationalError as error:
+            if ("locked" in str(error) or "busy" in str(error)) and attempt < 3:
+                continue
             raise
-    return True
+    return False
 
 
 def run(import_id: int, *, state: Path | None = None, path: Path | None = None, transport=None,
@@ -187,10 +223,10 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         with closing(store.connect(path)) as connection, connection:
             connection.execute("UPDATE import_items SET state = 'failed', error = 'the re-tag lost its question' "
                                "WHERE import_id = ? AND state IN ('waiting', 'working')", (import_id,))
-        imports._set(import_id, "done", None, path, now)
+        _to(import_id, "done", None, path, now)
         return imports.status(import_id, path=path)
     with closing(store.connect(path)) as connection:
-        todo = connection.execute("SELECT id, name FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
+        todo = connection.execute("SELECT id, COALESCE(card_id, name) FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
                                   "ORDER BY id", (import_id,)).fetchall()
     asked, how = params["tags"], params["mode"]
     cfg = None
@@ -198,13 +234,13 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         try:
             cfg = tagging.config(path)
         except tagging.KeyRefused:
-            imports._set(import_id, "paused", "key", path, now)
+            _to(import_id, "paused", "key", path, now)
             return imports.status(import_id, path=path)
         except tagging.Unpriced:
-            imports._set(import_id, "paused", "not_set", path, now)
+            _to(import_id, "paused", "not_set", path, now)
             return imports.status(import_id, path=path)
         if not tagging.priced(cfg):
-            imports._set(import_id, "paused", "no_price", path, now)
+            _to(import_id, "paused", "no_price", path, now)
             return imports.status(import_id, path=path)
     if not _start(import_id, path, now):
         return imports.status(import_id, path=path)
@@ -214,6 +250,9 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             return imports.status(import_id, path=path)
         imports._mark(item, "working", path)
         try:
+            if _state(import_id, path) != "running":  # stopped while the picture was being looked up
+                imports._mark(item, "waiting", path)
+                return imports.status(import_id, path=path)
             clock = now or datetime.now(timezone.utc)
             if ai.spend(ai.month_of(clock), path) + ai.estimate(path) > ai.cap(path):
                 raise tagging.CapReached()
@@ -231,15 +270,15 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             changed = _apply(card_id, asked, [*answer["words"], *answer["also"]], how, path, now)
         except tagging.CapReached:
             imports._mark(item, "waiting", path)
-            imports._set(import_id, "paused", "cap", path, now)
+            _to(import_id, "paused", "cap", path, now)
             return imports.status(import_id, path=path)
         except tagging.KeyRefused:
             imports._mark(item, "waiting", path)
-            imports._set(import_id, "paused", "key", path, now)
+            _to(import_id, "paused", "key", path, now)
             return imports.status(import_id, path=path)
         except (tagging.Transient, tagging.Unpriced):
             imports._mark(item, "waiting", path)
-            imports._set(import_id, "paused", "provider", path, now)
+            _to(import_id, "paused", "provider", path, now)
             return imports.status(import_id, path=path)
         except (tagging.BadAnswer, imports.Refused) as error:
             imports._mark(item, "failed", path, error=str(error)[:200])
@@ -256,7 +295,10 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
 
 
 def _finish(import_id: int, params: dict, state: Path | None, path: Path | None, now: datetime | None) -> None:
-    """The run is over: the newest covered tag becomes the marker for the next run, and the question's file goes."""
+    """The run is over: the newest covered tag becomes the marker for the next run, and the question's file goes. A run
+    that was stopped meanwhile is not finished."""
+    if not _to(import_id, "done", None, path, now):
+        return
     marker = params.get("marker")
     if isinstance(marker, int) and not isinstance(marker, bool) and marker > 0:
         stamp = (now or datetime.now(timezone.utc)).astimezone().isoformat()
@@ -264,7 +306,6 @@ def _finish(import_id: int, params: dict, state: Path | None, path: Path | None,
             config_store.put_setting(config_store.RETAG_LAST, json.dumps({"tag_id": marker, "at": stamp}), path)
         except Exception:  # noqa: BLE001 - the pictures are done; the marker is retried by the next run's own list
             log.exception("re-tag %s: the marker was not saved", import_id)
-    imports._set(import_id, "done", None, path, now)
     try:
         (imports._home(import_id, state) / PARAMS).unlink(missing_ok=True)
         imports._home(import_id, state).rmdir()
