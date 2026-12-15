@@ -2013,6 +2013,40 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE09",
+      "folder": "121-admin-picture-pin",
+      "screen": "Admin app: Picture",
+      "state": "pinning a picture to a day; in no rule for the next 14 days",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE10",
+      "folder": "122-admin-picture-pinned",
+      "screen": "Admin app: Picture",
+      "state": "pinned to a day: the pin and next up",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
