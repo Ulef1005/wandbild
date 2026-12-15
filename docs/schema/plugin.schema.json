@@ -11,8 +11,8 @@
           "type": "string"
         },
         "id": {
-          "description": "The design's name in the store and in a template.",
-          "pattern": "^[a-z][a-z0-9_]{0,23}$",
+          "description": "The design's name in the store and in a template: no underscore, so the approval's name `DESIGN_OK_<plug-in>_<design>` has one reading.",
+          "pattern": "^[a-z][a-z0-9]{0,23}$",
           "title": "Id",
           "type": "string"
         },

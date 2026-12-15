@@ -1021,6 +1021,8 @@ def approve_plugin_design(plugin_id: str, design_id: str) -> JSONResponse:
         raise HTTPException(status_code=404, detail="No such design") from None
     except designs.DesignError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
+    except config_store.Unavailable:
+        raise HTTPException(status_code=503, detail="The store is not set up") from None
     except config_store.ConfigError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except sqlite3.Error:

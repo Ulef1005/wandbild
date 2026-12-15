@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import closing
 from pathlib import Path
 
 from . import config_store, store, templates
@@ -22,18 +23,21 @@ class DesignError(ValueError):
 
 def file_hash(folder: Path, design) -> str:
     """The sha256 of the design file, or DesignError when it is missing or lies outside the folder."""
-    root = folder.resolve()
-    path = (root / design.file).resolve()
-    if root not in path.parents or not path.is_file():
-        raise DesignError(f"{design.id}: the design file {design.file} is missing")
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    try:
+        root = folder.resolve()
+        path = (root / design.file).resolve()
+        if root not in path.parents or not path.is_file():
+            raise DesignError(f"{design.id}: the design file {design.file} is missing")
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except (OSError, RuntimeError):  # unreadable, or a link that loops
+        raise DesignError(f"{design.id}: the design file {design.file} cannot be read") from None
 
 
 def approved(plugin, design, path: Path | None = None) -> bool:
     """Whether the design's file is the one an Admin approved."""
     try:
         now = file_hash(plugin.folder, design)
-    except (DesignError, OSError):
+    except DesignError:
         return False
     return config_store.get(KEY.format(plugin=plugin.name, design=design.id), path) == now
 
@@ -47,15 +51,20 @@ def used_in(plugin_id: str, design_id: str, path: Path | None = None) -> list[di
     """The templates that place the design: a template whose area is the plug-in and whose `design` is this one, shipped
     ones and saved ones, each `{id, name}`. A template that cannot be read names none and hides no other."""
     found = []
-    for template_id in templates.listing():
-        try:
-            body = templates.load(template_id)
-        except templates.TemplateError:
+    try:
+        shipped = templates.listing()
+    except (templates.TemplateError, OSError):
+        shipped = []
+    for template_id in shipped:
+        try:  # the raw file: the template check learns the `design` key in slice 6
+            body = json.loads(templates.path_of(template_id).read_text(encoding="utf-8"))
+        except (templates.TemplateError, OSError, ValueError):
             continue
-        if body.get("area") == plugin_id and body.get("design") == design_id:
+        if isinstance(body, dict) and body.get("area") == plugin_id and body.get("design") == design_id:
             found.append({"id": template_id, "name": template_id})
     try:
-        saved = store.saved_templates()
+        with closing(store.connect(path)) as connection:
+            saved = store.saved_templates(connection)
     except store.sqlite3.Error:
         saved = []
     for item in saved:

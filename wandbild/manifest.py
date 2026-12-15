@@ -159,7 +159,7 @@ class Design(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,23}$", description="The design's name in the store and in a template.")
+    id: str = Field(pattern=r"^[a-z][a-z0-9]{0,23}$", description="The design's name in the store and in a template: no underscore, so the approval's name `DESIGN_OK_<plug-in>_<design>` has one reading.")
     name: str = Field(min_length=1, description="What the admin screen calls it.")
     needs: Literal["cell", "wide", "full"] = Field(description="The room it needs: it fits an area of this size word or a larger one.")
     file: str = Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$",
