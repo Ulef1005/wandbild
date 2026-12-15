@@ -613,6 +613,47 @@ def get_picture(card_id: str) -> JSONResponse:
     return JSONResponse({"picture": _cards(cards.get, card_id)}, headers=NO_STORE)
 
 
+@app.post("/api/v1/pictures/{card_id}/pin", status_code=201, dependencies=[Depends(require_role("admin"))], responses=_CARD_GONE)
+def pin_picture(card_id: str, body: dict | None = Body(default=None)) -> JSONResponse:
+    """Pin this picture (Admin, #21 slice 4): the body is optional `{from?, to?, slot?}` as `POST /api/v1/pins` takes it
+    without `card_id` (`from` defaults to today, `to` to `from`). Returns the pin `{id, card_id, from, to, slot}` with
+    201. 404 for a card that is not there or is retired; 422 for a bad date or more than 200 pins."""
+    _cards(cards.get, card_id)  # 404 first
+    given = dict(body or {})
+    if "card_id" in given:
+        raise HTTPException(status_code=422, detail="the card is the one in the address")
+    given.setdefault("from", datetime.now(playlist.TZ).date().isoformat())
+    return JSONResponse(_selection(artrules.add_pin, {**given, "card_id": card_id}), status_code=201, headers=NO_STORE)
+
+
+@app.get("/api/v1/pictures/{card_id}/next", dependencies=[Depends(require_role("admin", "family"))], responses=_CARD_GONE)
+def get_picture_next(card_id: str, days: int = Query(default=14, ge=1, le=60), display: int | None = Query(default=None, ge=1, le=2**31),
+                      start: date_type | None = None) -> JSONResponse:
+    """When this picture is next up and by which rule (#21 slice 4): `{next: {date, slot, rule, pinned} | null, pins}`.
+    `next` is the first of the coming `days` (1 to 60, default 14, from `start`, default today in Europe/Vienna) on which the picture is pinned or is among the pictures
+    the day's rule leaves, for a display's plan (the first display's, or `?display=`); `rule` is `{id, name}`, null when the
+    screen's own word holds; `pinned` is true for a pin. Which of several fitting pictures is drawn is not decided: this is the
+    first day it is a candidate. `pins` lists this picture's pins that have not ended. Writes nothing. 404 for a card that is not
+    there or is retired or a display that is not there."""
+    _cards(cards.get, card_id)
+    today = start or datetime.now(playlist.TZ).date()
+    try:
+        shown = display
+        if display is None:
+            live = store.tvs()
+            shown = live[0]["id"] if live else None
+        stored = store.preview_playlist() if display is None else store.display_playlist(display)
+        found = artselect.next_for(card_id, stored or SAMPLE, shown, today, days, calendars.load())
+        mine = [pin for pin in _selection(artrules.pins) if pin["card_id"] == card_id and pin["to"] >= today.isoformat()]
+    except store.NoSuchDisplay:
+        raise HTTPException(status_code=404, detail="no such display") from None
+    except artrules.RulesError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from None
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+        raise HTTPException(status_code=503, detail="The art selection could not be read") from None
+    return JSONResponse({"next": found, "sample": not stored, "pins": mine}, headers=NO_STORE)
+
+
 @app.get("/api/v1/pictures/{card_id}/thumb", dependencies=[Depends(caller)], response_class=Response,
          responses={200: {"content": {"image/jpeg": {}}, "description": "A JPEG, long edge at most 400 px, no metadata."},
                     404: {"description": "The picture is not in the vault, is retired, or its file cannot be read."}})

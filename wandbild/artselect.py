@@ -64,6 +64,46 @@ def _none_left(words: list[str], rows: dict, never: list[str], day: date, kinds:
     return "never_show"
 
 
+def _slot_of(body: dict, on: date, lookup) -> dict | None:
+    """The art slot that is on longest that day (a slot whose screen has a template), or None for a day with none."""
+    slots = [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("kind") == "screen"]
+    if not slots:
+        return None
+    return max(slots, key=lambda e: (datetime.fromisoformat(e["end"]) - datetime.fromisoformat(e["start"]), e["start"]))
+
+
+def _fit(chosen: dict, entry: dict, rows: dict, on: date, kinds: list[str] | None) -> tuple[dict, list, list, bool]:
+    """`(fitting, words, asked, fallback)` of one day: the pictures the rule's words leave, else the screen's own word's."""
+    own = [entry["word"]] if entry.get("word") else []
+    words = asked = chosen["words"] or own  # `asked`: what the rule wants, named when nothing is left
+    fitting = vault.fitting_cards(words, "f", rows, chosen["never"], on, kinds) if words else {}
+    fallback = False
+    if not fitting and chosen["words"] and own:  # the renderer then tries the screen's own word
+        fitting, words, fallback = vault.fitting_cards(own, "f", rows, chosen["never"], on, kinds), own, True
+    return fitting, words, asked, fallback
+
+
+def next_for(card_id: str, body: dict, display_id: int | None, start: date, days: int, lookup, path: Path | None = None) -> dict | None:
+    """The first of the coming `days` on which the card is pinned or is among the pictures the day's rule leaves, as
+    `{date, slot, rule, pinned}` (`rule` is `{id, name}`, None when the screen's own word holds), else None. Which of
+    several fitting pictures is drawn is not decided here: this is the first day the card is a candidate."""
+    rows = store.vault_cards(path)
+    kinds = store.display_kinds(display_id, path)
+    for offset in range(days):
+        on = start + timedelta(days=offset)
+        entry = _slot_of(body, on, lookup)
+        if entry is None:
+            continue
+        chosen = decide(display_id, on, entry["slot"], entry["day_type"], path)
+        rule = chosen["rule"]
+        found = {"date": on.isoformat(), "slot": entry["slot"], "rule": {"id": rule["id"], "name": rule["name"]} if rule else None}
+        if chosen["pin"] == card_id:
+            return {**found, "pinned": True}
+        if not chosen["pin"] and card_id in _fit(chosen, entry, rows, on, kinds)[0]:
+            return {**found, "pinned": False}
+    return None
+
+
 def check(body: dict, display_id: int | None, start: date, days: int, lookup, path: Path | None = None) -> list[dict]:
     """For each day from `start`: the art slot that is on longest (a slot whose screen has a template), the rule that
     picks for it (None: the screen's own word), the rules that also match but come later, how many pictures fit, and,
@@ -73,19 +113,13 @@ def check(body: dict, display_id: int | None, start: date, days: int, lookup, pa
     out = []
     for offset in range(days):
         on = start + timedelta(days=offset)
-        slots = [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("kind") == "screen"]
-        if not slots:
+        entry = _slot_of(body, on, lookup)
+        if entry is None:
             out.append({"date": on.isoformat(), "slot": None, "rule": None, "word": None, "later": [], "pictures": 0,
                         "pinned": None, "none_left": None})
             continue
-        entry = max(slots, key=lambda e: (datetime.fromisoformat(e["end"]) - datetime.fromisoformat(e["start"]), e["start"]))
         chosen = decide(display_id, on, entry["slot"], entry["day_type"], path)
-        own = [entry["word"]] if entry.get("word") else []
-        words = asked = chosen["words"] or own  # `asked`: what the rule wants, named when nothing is left
-        fitting = vault.fitting_cards(words, "f", rows, chosen["never"], on, kinds) if words else {}
-        fallback = False
-        if not fitting and chosen["words"] and own:  # the renderer then tries the screen's own word
-            fitting, words, fallback = vault.fitting_cards(own, "f", rows, chosen["never"], on, kinds), own, True
+        fitting, _, asked, fallback = _fit(chosen, entry, rows, on, kinds)
         rule = chosen["rule"]
         out.append({"date": on.isoformat(), "slot": entry["slot"], "day_type": entry["day_type"],
                     "rule": {"id": rule["id"], "name": rule["name"]} if rule else None,

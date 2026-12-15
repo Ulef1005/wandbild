@@ -273,3 +273,43 @@ def test_matches_counts_the_pictures_a_rule_would_pick_from():
         assert client.get(MATCHES).status_code in (401, 403)
         family = {"Authorization": f"Bearer {callers.add('mama', 'family')}"}
         assert client.get(MATCHES, headers=family).status_code == 200
+
+
+def picture(card_id):
+    return f"/api/v1/pictures/{card_id}"
+
+
+def test_pin_this_picture_defaults_to_today_takes_a_range_and_404s_a_missing_card():
+    with TestClient(app) as client:
+        card("a", [tags(1)[0]])
+        made = client.post(picture("a") + "/pin", headers=ADMIN)
+        assert made.status_code == 201 and made.json()["card_id"] == "a" and made.json()["from"] == made.json()["to"]
+        ranged = client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-14", "to": "2026-12-16", "slot": None})
+        assert ranged.status_code == 201 and ranged.json()["to"] == "2026-12-16"
+        assert client.post(picture("a") + "/pin", headers=ADMIN, json={"card_id": "b"}).status_code == 422
+        assert client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "x"}).status_code == 422
+        assert client.post(picture("zz") + "/pin", headers=ADMIN).status_code == 404
+        assert len(client.get(PINS, headers=ADMIN).json()["pins"]) == 2
+
+
+def test_family_cannot_pin():
+    with TestClient(app) as client:
+        card("a", [tags(1)[0]])
+        assert client.post(picture("a") + "/pin").status_code in (401, 403)  # no token
+
+
+def test_next_names_the_first_day_the_card_is_a_candidate_and_the_rule_or_the_pin():
+    with TestClient(app) as client:
+        one, two, _, _ = tags()
+        card("a", [two])
+        put(client, [{"name": "Early", "words": [one], "when": {"from": "2026-12-01", "to": "2026-12-16"}},
+                     {"name": "Second", "words": [two], "when": {"from": "2026-12-17", "to": "2026-12-31"}}])
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 14}).json()
+        assert found["next"]["date"] == "2026-12-17" and found["next"]["rule"]["name"] == "Second" and found["next"]["pinned"] is False
+        assert found["pins"] == []
+        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-15"})
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14"}).json()
+        assert found["next"]["date"] == "2026-12-15" and found["next"]["pinned"] is True and len(found["pins"]) == 1
+        assert client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"] is None
+        assert client.get(picture("zz") + "/next", headers=ADMIN).status_code == 404
+        assert client.get(picture("a") + "/next", headers=ADMIN, params={"display": 999}).status_code == 404

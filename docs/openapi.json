@@ -3678,6 +3678,163 @@
         "summary": "Put Picture"
       }
     },
+    "/api/v1/pictures/{card_id}/next": {
+      "get": {
+        "description": "When this picture is next up and by which rule (#21 slice 4): `{next: {date, slot, rule, pinned} | null, pins}`.\n`next` is the first of the coming `days` (1 to 60, default 14, from `start`, default today in Europe/Vienna) on which the picture is pinned or is among the pictures\nthe day's rule leaves, for a display's plan (the first display's, or `?display=`); `rule` is `{id, name}`, null when the\nscreen's own word holds; `pinned` is true for a pin. Which of several fitting pictures is drawn is not decided: this is the\nfirst day it is a candidate. `pins` lists this picture's pins that have not ended. Writes nothing. 404 for a card that is not\nthere or is retired or a display that is not there.",
+        "operationId": "get_picture_next_api_v1_pictures__card_id__next_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 14,
+              "maximum": 60,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "display",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483648,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Display"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "The picture is not in the vault or is retired."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Picture Next"
+      }
+    },
+    "/api/v1/pictures/{card_id}/pin": {
+      "post": {
+        "description": "Pin this picture (Admin, #21 slice 4): the body is optional `{from?, to?, slot?}` as `POST /api/v1/pins` takes it\nwithout `card_id` (`from` defaults to today, `to` to `from`). Returns the pin `{id, card_id, from, to, slot}` with\n201. 404 for a card that is not there or is retired; 422 for a bad date or more than 200 pins.",
+        "operationId": "pin_picture_api_v1_pictures__card_id__pin_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "The picture is not in the vault or is retired."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pin Picture"
+      }
+    },
     "/api/v1/pictures/{card_id}/thumb": {
       "get": {
         "description": "A small JPEG of the picture (any signed-in caller): long edge at most 400 px, made by a child process from the\nvault's file, no EXIF or other metadata, kept so each is made once. The original is never served. 404 for a card\nthat is not in the vault, is retired, or whose file cannot be read.",
