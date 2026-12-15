@@ -3,7 +3,7 @@
   "name": "Wikimedia Commons",
   "version": "0.1.0",
   "wandbild": ">=0.1,<1.0",
-  "description": "A source of public-domain pictures: search Wikimedia Commons by text, category or file title and import a picture with its licence and author.",
+  "description": "A source of public-domain and Creative Commons (BY, BY-SA, BY-NC) pictures: search Wikimedia Commons by text, category or file title and import a picture with its licence and author.",
   "author": "Ulef1005",
   "role": "art",
   "settings": [],

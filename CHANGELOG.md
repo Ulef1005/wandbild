@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- More licences (#302): the Commons source also takes Creative Commons BY, BY-SA and BY-NC pictures (any version, with their credit line); ND and NC-SA stay refused.
 - Pin and next by rule (#21 slice 4): `POST /api/v1/pictures/{id}/pin` pins a picture (today by default), and `GET /api/v1/pictures/{id}/next` names the first coming day it is pinned or a candidate of the day's rule, with the rule.
 - Plain block (#25 slice 3): a screen's blocks may name a config plug-in, `{"block": "plain", "plugin": id}`, and show its values as lines under its name (old data with its time, data older than three times `old_after` left out). `DELETE /plugins/{id}` is 409 while a plan uses the plug-in and names where; the detail has `used_in`.
 - Plug-in routes (#25 slice 2): `GET /plugins` and `/plugins/{id}` list every data plug-in with its kind and status; `POST`, `PUT` and `DELETE` add, replace and remove a config plug-in without a restart; `POST /plugins/{id}/test` fetches once (`?save=true` is Fetch now). `PUT /secrets/{name}` accepts a new `PLUGIN_` name, and `GET /secrets` lists every stored one, used or not.

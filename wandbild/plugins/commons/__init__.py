@@ -3,8 +3,8 @@
 
 What leaves the house: the search text, the category or file title, and the User-Agent; no key, no cookie. One request
 runs at a time (Commons asks for that). A picture is downloaded only by `item`, which the import calls, at a bounded
-width. The licence is read from Commons' machine-readable value and checked against an allow-list: public domain and
-CC0 for now (more licences are slice 5). A missing or unknown licence, or a missing author, is refused, never guessed:
+width. The licence is read from Commons' machine-readable value and checked against an allow-list: public domain, CC0
+and the Creative Commons licences BY, BY-SA and BY-NC (any version; no ND, and not NC-SA, #302). A missing or unknown licence, or a missing author, is refused, never guessed:
 `search` leaves such a picture out, `item` raises `Refused`.
 """
 import html
@@ -22,6 +22,7 @@ SITE = "https://commons.wikimedia.org/wiki/"
 HOSTS = ("upload.wikimedia.org", "thumb.wikimedia.org")  # where the picture itself may come from
 USER_AGENT = f"Wandbild/{manifest.__version__} (https://github.com/Ulef1005/wandbild; art import)"
 LICENCES = ("pd", "cc0", "pdm")  # exact values of Commons' machine-readable licence; "pd-..." (public-domain templates) too
+CC = re.compile(r"cc-by(-sa|-nc)?-\d\.\d(-[a-z]{2,3})?")  # BY, BY-SA, BY-NC with a version and maybe a country port; ND and NC-SA never match
 UNKNOWN_AUTHORS = ("unknown", "unknown author", "author unknown")
 MIMES = ("image/jpeg", "image/png", "image/webp")
 LIST_WIDTH = 400  # the search result's preview
@@ -104,7 +105,7 @@ def _read(page: dict) -> dict:
     if info.get("mime") not in MIMES:
         raise Refused("commons: not a picture Wandbild can show")
     code = _meta(page, "License").strip().lower()
-    if not (code in LICENCES or re.fullmatch(r"pd-[a-z0-9-]+", code)):
+    if not (code in LICENCES or re.fullmatch(r"pd-[a-z0-9-]+", code) or CC.fullmatch(code)):
         raise Refused(f"commons: the licence {code or 'is missing'} is not one Wandbild imports")
     author = _text(_meta(page, "Artist"))
     if not author or author.lower() in UNKNOWN_AUTHORS:
