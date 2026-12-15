@@ -13,10 +13,10 @@ const MAT = '#E8E2D4';  // the miniature's mat colour, as drawn in frame 64
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
 const whole = found => ({ ...found, label: { ...found.label } });
 
-export function ArtSettings({ token, canEdit }) {
+export function ArtSettings({ token, canEdit, first = '' }) {
   const [displays, setDisplays] = useState(null);
   const [own, setOwn] = useState({});            // display id -> whether it has its own settings
-  const [target, setTarget] = useState('');      // '' is the house's settings, else a display id
+  const [target, setTarget] = useState(first);   // '' is the house's settings, else a display id; `first` is the display the Display page's button named
   const [saved, setSaved] = useState(null);      // the settings the server holds for the target
   const [draft, setDraft] = useState(null);      // what the page shows and Save sends
   const [kind, setKind] = useState('artworks');  // the miniature's kind of picture
@@ -47,7 +47,7 @@ export function ArtSettings({ token, canEdit }) {
       setSaved(found); setDraft(whole(found)); setLoaded(id); setLost(false);
       setColour(/^#[0-9a-fA-F]{6}$/.test(found.frame_colour) ? found.frame_colour : '#8b5a2b');
       setError('');
-    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); } }
+    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); if (id && loaded === null) setTarget(''); } }  // a display the address named that cannot be read: the shared view, which can
   }
   useEffect(() => { load(target); }, [token, target, loadTry]);
 

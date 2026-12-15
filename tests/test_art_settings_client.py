@@ -307,3 +307,9 @@ def test_saved_has_the_done_icon(show):
     page.click("button:text-is('Save')")
     page.wait_for_selector(".done svg")
     assert "Saved" in page.inner_text(".done")
+
+
+def test_the_app_hands_the_display_named_in_the_address_to_both_screens():
+    app = (ROOT / "web/app.js").read_text()
+    assert "first=${/^\\d{1,10}$/.test(third) ? third : ''}" in app and app.count("first=${") == 2 and app.count("key=${third}") == 2  # the address changes the screen's display
+    assert "useState(first)" in (ROOT / "web/art-settings.js").read_text() and "useState(first)" in (ROOT / "web/selection.js").read_text()
