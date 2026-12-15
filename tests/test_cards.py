@@ -134,3 +134,12 @@ def test_a_naive_time_is_refused_and_a_busy_vault_is_said_so(tmp_path):
     finally:
         other.rollback()
         other.close()
+
+
+def test_the_listing_carries_what_the_vault_needs_to_draw_a_card_on_the_wall():
+    """#424: framing, focus and the picture's size come with the list, so the Vault needs no call per card."""
+    own = {"mode": "fill", "zoom": 1.2, "mat": 0.05, "mat_colour": "#e8e2d4"}
+    store.save_vault_cards([("f", card("f", framing=own, focus=[0.3, 0.6], w=900, h=700), "0" * 64, "2026-12-14T00:00:00+01:00", None)])
+    found = {row["card_id"]: row for row in cards.listing()}
+    assert found["f"]["framing"] == own and found["f"]["focus"] == [0.3, 0.6] and (found["f"]["w"], found["f"]["h"]) == (900, 700)
+    assert found["a"]["framing"] is None and found["a"]["focus"] == [0.5, 0.5]

@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/htm-preact-3.1.1.module.js';
 import { api } from './api.js';
 import { Mount } from './thumb.js';
+import { WallMount, readSettings } from './wall-thumb.js';
 import { TagChips } from './tag-chips.js';
 
 // Vault (AD02, screen 14): the pictures with filters by kind, tag and family friendly, and, for an Admin, bulk edits.
@@ -13,11 +14,13 @@ const PAGE = 24;
 const PLUS = html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 5v14M5 12h14" /></svg>`;
 const shade = colour => 'tg-' + (/^tag-[1-8]$/.test(colour) ? colour.slice(4) : '8');
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
+const held = card => card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : '';
 const has = (card, tag) => card.words.includes(tag) || card.also.includes(tag);
 
 export function Vault({ token, canEdit }) {
   const [cards, setCards] = useState(null);
   const [topics, setTopics] = useState([]);
+  const [settings, setSettings] = useState(null);  // the shared Art settings, or null when they cannot be read: the cards then show the plain picture
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [tag, setTag] = useState('');
@@ -37,13 +40,13 @@ export function Vault({ token, canEdit }) {
   async function load() {
     const mine = ++newest.current;  // only the newest answer counts
     try {
-      const [listed, grouped] = await Promise.all([api(token, '/pictures'), api(token, '/topics')]);
+      const [listed, grouped, drawn] = await Promise.all([api(token, '/pictures'), api(token, '/topics'), api(token, '/art-settings').then(readSettings, () => null)]);
       if (!Array.isArray(listed.pictures) || !Array.isArray(grouped.topics)) throw new Error('The server sent a list that cannot be read.');
       if (mine === newest.current) {
         const rows = listed.pictures.filter(row => row && typeof row === 'object' && typeof row.card_id === 'string')
           .map(row => ({ ...row, title: String(row.title ?? ''), words: Array.isArray(row.words) ? row.words : [], also: Array.isArray(row.also) ? row.also : [] }));
         const ids = new Set(rows.map(row => row.card_id));
-        setCards(rows); setTopics(grouped.topics); setError('');
+        setCards(rows); setTopics(grouped.topics); setSettings(drawn); setError('');
         setChosen(before => before.filter(id => ids.has(id)));   // a picture that vanished is no longer selected
       }
       return true;
@@ -124,11 +127,12 @@ export function Vault({ token, canEdit }) {
           ${Object.entries(options).map(([name, [label]]) => html`<button class="btn sm" key=${name} disabled=${busy || !chosen.length} aria-expanded=${tool === name} onClick=${() => openTool(name)}>${name === 'add' && PLUS}${label}</button>`)}
           ${chosen.length > 0 && html`<button class="btn sm" onClick=${() => { setChosen([]); setTool(null); }}>Clear selection</button>`}</div>${form}`}
         ${shownCards.length === 0 && html`<div class="panel empty"><h3 class="first">No picture matches</h3><p>Try fewer filters.</p><button class="btn sm" onClick=${clear}>Clear filters</button></div>`}
-        <p class="muted" style="margin-bottom:var(--tw-s-2)">Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture.</p>
+        <p class="muted" style="margin-bottom:var(--tw-s-2)">${settings && 'Each picture shows as on the wall, with the shared Art settings. '}Filled tags are main tags: Wandbild picks the picture for them. Outlined tags are other tags: you can see them in the picture.</p>
         <div class="cards">${visible.map(card => html`<article class=${'card' + (card.kind ? ' k-' + card.kind : '')} key=${card.card_id} aria-label=${(KIND[card.kind] || 'Picture') + ': ' + card.title}>
           ${canEdit && html`<label class="chk"><input type="checkbox" aria-label=${'Select ' + card.title} checked=${chosen.includes(card.card_id)} onChange=${() => toggle(card.card_id)} /> Select</label>`}
-          <a class="mountlink" style="display:block" href=${`#/art/vault/${encodeURIComponent(card.card_id)}`} tabindex="-1" aria-hidden="true"><${Mount} token=${token} id=${card.card_id} alt=${card.title}
-            fallback=${html`<span class="muted">${card.family === 'ask' ? 'Check first' : card.family === 'no' ? 'Not for the family' : ''}</span>`} /></a>
+          <a class="mountlink" style="display:block" href=${`#/art/vault/${encodeURIComponent(card.card_id)}`} tabindex="-1" aria-hidden=${settings ? null : 'true'}>${settings
+            ? html`<${WallMount} token=${token} card=${card} settings=${settings} fallback=${held(card)} />`
+            : html`<${Mount} token=${token} id=${card.card_id} alt=${card.title} fallback=${html`<span class="muted">${held(card)}</span>`} />`}</a>
           <h3><a href=${`#/art/vault/${encodeURIComponent(card.card_id)}`}>${card.title}</a></h3>
           <${TagChips} card=${card} shade=${shade} colourOf=${colourOf} active=${tag} onPick=${name => { pick(setTag, tag, name); setJump(n => n + 1); }} /></article>`)}</div>
         ${shownCards.length > shown && html`<button class="btn" style="margin-top:var(--tw-s-4)" onClick=${() => setShown(n => n + PAGE)}>Show more</button>`}
