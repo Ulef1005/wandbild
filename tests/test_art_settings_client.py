@@ -129,8 +129,7 @@ def puts(api):
 def test_the_screen_reads_as_frame_64(show):
     page, _ = show()
     text = page.inner_text("body")
-    for line in ["Each display can have its own wall and frame, or share one.", "Wall textures come with the texture pack.",
-                 "Wood and Carved come with the frame pack. A picture always hangs in a frame.", "Shadow box (the picture set back)",
+    for line in ["Each display can have its own wall and frame, or share one.", "Wood is a plain moulding. A picture always hangs in a frame.", "Shadow box (the picture set back)",
                  "The screens that show only a picture.", "The approved look has a coloured mat and a dark Evening. The white wall is the one the school morning uses.",
                  "Show a label under:", "Without a label, the picture hangs alone."]:
         assert line in text, line
@@ -140,10 +139,46 @@ def test_the_screen_reads_as_frame_64(show):
     assert page.locator("input[type=checkbox]").evaluate_all("els => els.map(e => e.checked)") == [True] * 5
 
 
-def test_the_packs_that_do_not_exist_yet_cannot_be_chosen(show):
+def test_carved_cannot_be_chosen_yet(show):
     page, _ = show()
-    for text in ["Wall texture", "Wood", "Carved"]:
-        assert page.locator(f"button:text-is('{text}')").is_disabled()
+    assert page.locator("button:text-is('Carved')").is_disabled()
+    for text in ["Wall texture", "Wood", "Solid"]:
+        assert page.locator(f"button:text-is('{text}')").is_enabled()
+
+
+def test_a_wall_texture_is_chosen_after_wall_texture_and_saved(show):
+    """Frames 145 to 147: the texture row replaces the colour row; the preview paints the file of the wall."""
+    page, api = show()
+    page.click("button:text-is('Wall texture')")
+    assert pressed(page, "Wall") == ["Wall texture"] and pressed(page, "Wall texture") == ["Plaster"]
+    assert page.locator("[aria-label='Wall colour']").count() == 0
+    for text, cls in [("Brick", "wt-brick"), ("Wood panel", "wt-panel"), ("Plaster", "wt-plaster")]:
+        page.click(f"button:text-is('{text}')")
+        assert cls in page.get_attribute("#preview-screen", "class") or page.get_attribute("#preview-screen", "data-wall") == "approved"
+    page.click("button:text-is('Hang framed on the white wall')")
+    page.click("button:text-is('Brick')")
+    assert "wt-brick" in page.get_attribute("#preview-screen", "class") and "textures/walls/brick.jpg" in page.get_attribute("#preview-screen", "style")
+    page.click("button:text-is('Save')")
+    page.wait_for_selector("text=Saved")
+    assert puts(api)[-1]["wall"] == "brick"
+    page.click("button:text-is('Colour')")
+    assert pressed(page, "Wall colour") == ["White"] and page.locator("[aria-label='Wall texture']").count() == 0
+
+
+def test_the_wood_frame_keeps_its_own_colour_and_says_so(show):
+    """Frames 145 to 147: with Wood both Frame colour buttons are off, with the line under them."""
+    page, api = show()
+    assert "keep their own colour" not in page.inner_text("body")
+    page.click("button:text-is('Wood')")
+    assert pressed(page, "Frame") == ["Wood"]
+    assert page.locator("button:text-is('From the picture (mat colour)')").is_disabled() and page.locator("button:text-is('Pick a colour')").is_disabled()
+    assert "Wood and carved frames keep their own colour." in page.inner_text("body")
+    assert "wood" in page.get_attribute("#preview-screen span.fr", "class") and "wood-frame.jpg" in page.get_attribute("#preview-screen span.fr", "style")
+    page.click("button:text-is('Save')")
+    page.wait_for_selector("text=Saved")
+    assert puts(api)[-1]["frame"] == "wood"
+    page.click("button:text-is('Solid')")
+    assert page.locator("button:text-is('Pick a colour')").is_enabled() and "keep their own colour" not in page.inner_text("body")
 
 
 def test_a_choice_is_saved_whole_and_cancel_takes_it_back(show):

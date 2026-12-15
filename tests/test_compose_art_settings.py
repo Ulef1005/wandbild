@@ -154,9 +154,9 @@ def test_the_wood_frame_is_a_44_px_moulding_without_bevel_and_the_picture_gives_
     assert "textures/frames" not in plain and plain.count("<style>") == 1
     artsettings.put({"frame": "wood"})
     wood = page(tmp_path / "b")
-    assert "/design/textures/frames/wood-grain.jpg" in wood and "border:44px solid" in wood and ".tpl .hang::before{display:none}" in wood
+    assert "/design/textures/frames/wood-frame.jpg" in wood and "border:44px solid" in wood and ".tpl .hang::before{display:none}" in wood
     assert "max-width:calc(100% - 120px);max-height:calc(100% - 252px)" in wood and ".tpl .hang img{max-height:688px}" in wood
-    assert (ROOT / "design" / "textures" / "frames" / "wood-grain.jpg").is_file()
+    assert (ROOT / "design" / "textures" / "frames" / "wood-frame.jpg").is_file()
     assert "textures/frames" not in page(tmp_path / "c", "1")  # Art 100 % approved: no hang
 
 

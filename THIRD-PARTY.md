@@ -21,6 +21,7 @@ Colour maps only (no normal or roughness maps), the 1K JPEG as Poly Haven publis
 | Brick wall (calm, low contrast) | `design/textures/walls/brick.jpg` | [Brick Wall 003](https://polyhaven.com/a/brick_wall_003), `brick_wall_003` | CC0 1.0 | Rob Tuytel (processing), Dimitrios Savva (photography) |
 | Wood panel wall | `design/textures/walls/wood-panel.jpg` | [Brown Planks 04](https://polyhaven.com/a/brown_planks_04), `brown_planks_04` | CC0 1.0 | Rob Tuytel |
 | Wood grain for the plain wood frame | `design/textures/frames/wood-grain.jpg` | [Dark Wood](https://polyhaven.com/a/dark_wood), `dark_wood` | CC0 1.0 | Dario Barresi (baking), Dimitrios Savva (photography), Rico Cilliers (tiling) |
+| Plain wood frame | `design/textures/frames/wood-frame.jpg` | made from `wood-grain.jpg` (Dark Wood, `dark_wood`) by `make-wood-frame.py`: grain turned for the sides, mitred corners, bevel | CC0 1.0 | as `wood-grain.jpg` |
 
 Everything else in the repository (code, design, logo, painted and drawn pictures, documentation) is Wandbild's own work under the MIT licence.
 
