@@ -11,6 +11,17 @@ Wandbild is MIT-licensed (see [LICENSE](LICENSE)). This page lists what it uses 
 | Vale style packs Google v0.7.1 and Microsoft v0.15.1 | `.vale/styles/Google/`, `.vale/styles/Microsoft/` | MIT (`LICENSE` in each folder) |
 | Museum pictures in the design frames | `design/sources/*/pics/` | Public domain or CC0, from The Metropolitan Museum of Art Open Access and The Cleveland Museum of Art Open Access; each picture's record (museum, object, link, licence) is in the `pictures.json` beside it |
 
+### Wall and frame textures (CC0)
+
+Colour maps only (no normal or roughness maps), the 1K JPEG as Poly Haven publishes it, re-encoded at quality 80. All four are seamless tiles. Poly Haven licenses every asset as CC0 ([polyhaven.com/license](https://polyhaven.com/license)); the licence was read on 2026-12-15, the same day as each asset page. No credit is required; it is given here anyway.
+
+| What | Where | Source and asset ID | Licence | Author on the asset page |
+|---|---|---|---|---|
+| Plaster wall | `design/textures/walls/plaster.jpg` | [White Stucco](https://polyhaven.com/a/white_stucco), `white_stucco` | CC0 1.0 | Amal Kumar |
+| Brick wall (calm, low contrast) | `design/textures/walls/brick.jpg` | [Brick Wall 003](https://polyhaven.com/a/brick_wall_003), `brick_wall_003` | CC0 1.0 | Rob Tuytel (processing), Dimitrios Savva (photography) |
+| Wood panel wall | `design/textures/walls/wood-panel.jpg` | [Brown Planks 04](https://polyhaven.com/a/brown_planks_04), `brown_planks_04` | CC0 1.0 | Rob Tuytel |
+| Wood grain for the plain wood frame | `design/textures/frames/wood-grain.jpg` | [Dark Wood](https://polyhaven.com/a/dark_wood), `dark_wood` | CC0 1.0 | Dario Barresi (baking), Dimitrios Savva (photography), Rico Cilliers (tiling) |
+
 Everything else in the repository (code, design, logo, painted and drawn pictures, documentation) is Wandbild's own work under the MIT licence.
 
 ## Installed dependencies
