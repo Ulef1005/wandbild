@@ -1267,7 +1267,7 @@
         "summary": "Get Art Settings"
       },
       "put": {
-        "description": "Change the house's settings: the fields sent are laid over what holds (`label` switches one kind at a time) and\nthe whole object is kept. 422 for an unknown field or a value that is not allowed (`wall` is `slot`, `white`,\n`warm-grey`, `plaster`, `brick` or `wood-panel`; `frame` is `solid` or `wood`; carved frames wait for their pack).",
+        "description": "Change the house's settings: the fields sent are laid over what holds (`label` switches one kind at a time) and\nthe whole object is kept. 422 for an unknown field or a value that is not allowed (`wall` is `slot`, `white`,\n`warm-grey`, `plaster`, `brick` or `wood-panel`; `frame` is `solid`, `wood`, `carved-walnut`, `carved-black` or `carved-gilt`).",
         "operationId": "put_art_settings_api_v1_art_settings_put",
         "requestBody": {
           "content": {

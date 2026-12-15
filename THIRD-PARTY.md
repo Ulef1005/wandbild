@@ -23,6 +23,18 @@ Colour maps only (no normal or roughness maps), the 1K JPEG as Poly Haven publis
 | Wood grain for the plain wood frame | `design/textures/frames/wood-grain.jpg` | [Dark Wood](https://polyhaven.com/a/dark_wood), `dark_wood` | CC0 1.0 | Dario Barresi (baking), Dimitrios Savva (photography), Rico Cilliers (tiling) |
 | Plain wood frame | `design/textures/frames/wood-frame.jpg` | made from `wood-grain.jpg` (Dark Wood, `dark_wood`) by `make-wood-frame.py`: grain turned for the sides, mitred corners, bevel | CC0 1.0 | as `wood-grain.jpg` |
 
+### Carved frames (AI-generated)
+
+Three picture-frame images made by wandbild-design on 2026-12-15 with Nano Banana through Google Antigravity (the tool gives no exact model ID), from the prompts kept in design's drafts. **Licence: AI-generated, no copyright claimed.** Google: "Google won't claim ownership over that content." `design/textures/frames/make-carved-frames.py` makes the files from the drafts: the white the generator left outside the rounded corners becomes transparent. **Re-read the terms after the Prohibited Use Policy update on 2027-01-05.**
+
+Terms read 2026-12-15: [Google Terms of Service](https://policies.google.com/terms) (effective 2026-07-30); [Google Antigravity Additional Terms of Service](https://antigravity.google/terms) (no date shown); [Gemini API Additional Terms of Service](https://aistudio.google.com/docs/terms) (effective 2026-03-23); [Generative AI Prohibited Use Policy](https://policies.google.com/terms/generative-ai/use-policy) (last modified 2024-12-17; update due 2027-01-05).
+
+| What | Where | Source | Licence | Nine-slice insets (top, right, bottom, left, px) |
+|---|---|---|---|---|
+| Carved walnut frame | `design/textures/frames/carved-walnut.png` | AI-generated (draft carved-2: dark walnut, acanthus corners, beaded inner edge) | AI-generated, no copyright claimed | 118, 120, 119, 120 |
+| Carved black and gilt frame | `design/textures/frames/carved-black.png` | AI-generated (draft carved-4: black lacquer, thin gilt lip, gilt corners) | AI-generated, no copyright claimed | 113, 113, 113, 113 |
+| Carved gilded frame | `design/textures/frames/carved-gilt.png` | AI-generated (draft carved-1: gilded acanthus frame) | AI-generated, no copyright claimed | 137, 141, 137, 140 |
+
 Everything else in the repository (code, design, logo, painted and drawn pictures, documentation) is Wandbild's own work under the MIT licence.
 
 ## Installed dependencies

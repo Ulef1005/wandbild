@@ -23,7 +23,7 @@ def test_a_change_lies_over_the_base_and_changes_nothing_else():
 
 @pytest.mark.parametrize("bad, why", [
     ({"wall": "wood"}, "wall is one of"), ({"wall": None}, "wall is one of"),
-    ({"frame": "carved"}, "not available yet"), ({"frame": "texture"}, "frame is one of"),
+    ({"frame": "carved"}, "frame is one of"), ({"frame": "texture"}, "frame is one of"),
     ({"frame": "gold"}, "frame is one of"),
     ({"frame_colour": "red"}, "frame_colour is mat or"), ({"frame_colour": "#12345"}, "frame_colour is mat or"),
     ({"frame_colour": "#7A3B57\n"}, "frame_colour is mat or"), ({"frame_colour": 7}, "frame_colour is mat or"),
@@ -72,5 +72,7 @@ def test_the_textures_and_the_wood_frame_are_kept_and_wood_as_a_wall_is_not():
     for wall in ("plaster", "brick", "wood-panel"):
         assert artsettings.check({"wall": wall})["wall"] == wall
     assert artsettings.check({"frame": "wood"})["frame"] == "wood"
+    for frame in ("carved-walnut", "carved-black", "carved-gilt"):
+        assert artsettings.check({"frame": frame})["frame"] == frame
     with pytest.raises(artsettings.SettingsError, match="wall is one of"):
         artsettings.check({"wall": "wood"})

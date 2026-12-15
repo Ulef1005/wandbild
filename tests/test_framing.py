@@ -188,16 +188,18 @@ def test_the_big_art_fits_its_area_in_a_real_browser(tmp_path, mode, fraction):
 
 
 @pytest.mark.skipif(not __import__("test_render").chromium_runs(), reason="needs Chromium")
-@pytest.mark.parametrize("wall", ["brick", "wood-panel", "plaster"])
+@pytest.mark.parametrize("wall, frame, width", [("brick", "wood", 44), ("wood-panel", "wood", 44), ("plaster", "wood", 44),
+                                                ("brick", "carved-walnut", 72), ("brick", "carved-black", 72), ("brick", "carved-gilt", 72),
+                                                ("plaster", "carved-gilt", 72)])
 @pytest.mark.parametrize("w, h", [(800, 800), (900, 600), (1600, 900), (600, 1000)])
 @pytest.mark.parametrize("own", [False, True])
-def test_the_wood_frame_stays_inside_the_art_area_at_every_ratio(tmp_path, wall, w, h, own):
-    """#24: the wood moulding (44 px, no bevel) on a texture wall: corners unscaled, inside the art area, clear of the sign."""
+def test_the_wood_frame_stays_inside_the_art_area_at_every_ratio(tmp_path, wall, frame, width, w, h, own):
+    """#24: the wood (44 px) or carved (72 px) moulding on a texture wall, no bevel: inside the art area, clear of the sign."""
     import os
 
     from playwright.sync_api import sync_playwright
     store.migrate()
-    artsettings.put({"wall": wall, "frame": "wood"})
+    artsettings.put({"wall": wall, "frame": frame})
     extra = {"w": w, "h": h, "artist": "A. Painter"}
     if own:
         extra["framing"] = {"mode": "fit", "zoom": 1, "mat": 0.04, "mat_colour": "#223344"}
@@ -214,7 +216,8 @@ def test_the_wood_frame_stays_inside_the_art_area_at_every_ratio(tmp_path, wall,
             return {a: [a.left, a.top, a.right, a.bottom], h: [h.left, h.top, h.right, h.bottom], s: [s.top, s.bottom], border: c.borderTopWidth,
                     image: c.borderImageSource, wall: g.backgroundImage, before: getComputedStyle(document.querySelector('.hang'), '::before').display}; }""")
         browser.close()
-    assert box["border"] == "44px" and "wood-frame.jpg" in box["image"] and f"{wall}.jpg" in box["wall"] and box["before"] == "none"
+    assert box["border"] == f"{width}px" and (frame == "wood" and "wood-frame.jpg" in box["image"] or f"{frame}.png" in box["image"])
+    assert f"{wall}.jpg" in box["wall"] and box["before"] == "none"
     a, h = box["a"], box["h"]
     assert h[0] >= a[0] + 10 and h[2] <= a[2] - 10 and h[1] >= a[1] and h[3] <= box["s"][0]  # inside the art area, above its sign
     assert box["s"][1] <= a[3] + 1
