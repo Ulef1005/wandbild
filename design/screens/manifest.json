@@ -2047,6 +2047,23 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE11",
+      "folder": "123-admin-selection-weather",
+      "screen": "Admin app: Art selection",
+      "state": "rules with a weather and a birthday condition",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
