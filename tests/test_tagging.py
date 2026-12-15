@@ -169,3 +169,12 @@ def test_a_retag_reply_holds_only_words_and_also_and_may_be_empty(home):
     for text in ("no json here", "[1, 2]"):
         with pytest.raises(tagging.BadAnswer):
             tagging.sanitize(text, set(WORDS), retag=True)
+
+
+def test_a_retag_reply_keeps_every_tag_that_fits_and_refuses_a_wrong_type(home):
+    many = [f"t{n}" for n in range(12)]
+    found = tagging.sanitize(json.dumps({"words": many, "also": many}), set(many), retag=True)
+    assert found["words"] == many and found["also"] == []  # no cap of 8 on words: the prompt asks for every tag that fits
+    for text in ('{"words": "rain"}', '{"words": {"rain": true}}', '{"words": [], "also": "sea"}'):
+        with pytest.raises(tagging.BadAnswer):
+            tagging.sanitize(text, set(WORDS), retag=True)

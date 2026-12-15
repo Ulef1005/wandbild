@@ -223,15 +223,19 @@ def sanitize(text: str, known: set[str], retag: bool = False) -> dict:
         raw = None
     if not isinstance(raw, dict):
         raise BadAnswer("the provider's answer is not a description")
-    def tags(value):
+    def tags(value, limit=MAX_WORDS):
         out = []
         for word in value if isinstance(value, list) else []:
             if isinstance(word, str) and word in known and word not in out:
                 out.append(word)
-        return out[:MAX_WORDS]
-    words = tags(raw.get("words"))
-    if retag:
+        return out[:limit]
+    if retag:  # every tag that fits counts, however many; a wrong type is a bad answer, "none fits" is an empty list
+        for field in ("words", "also"):
+            if field in raw and not isinstance(raw[field], list):
+                raise BadAnswer(f"{field} in the provider's answer is not a list")
+        words = tags(raw.get("words"), len(known))
         return {"words": words, "also": [word for word in tags(raw.get("also")) if word not in words]}
+    words = tags(raw.get("words"))
     if not words:
         raise BadAnswer("no usable tag in the provider's answer")
     proposal = {"words": words, "also": [word for word in tags(raw.get("also")) if word not in words]}
