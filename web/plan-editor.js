@@ -364,7 +364,7 @@ export function SlotPlan({ token, canEdit }) {
         const next = list[index + 1];
         const toMin = text => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
         const width = ((next ? toMin(next.start) : 1440) - toMin(item.start)) / 14.4;
-        return html`<span class=${wall(item.slot)} style=${`width:${Math.max(width, 0)}%`}>${item.slot}</span>`; })}</div>
+        return html`<span class=${wall(item.slot)} style=${`width:${Math.max(width, 0)}%`} title=${item.slot}><span class="tl">${item.slot}</span></span>`; })}</div>
       ${narrow ? html`<div class="only-m" style="margin-top:var(--tw-s-4)"><label class="f" for="dt">Day type</label>
         <select id="dt" value=${chosen} onChange=${event => { setDayType(event.target.value); closePanel(); }}>${types.map(type => html`<option value=${type}>${type}</option>`)}</select>
         ${list.map(item => { const here = !!at && at.type === chosen && at.slot === item.slot; return html`<section class="panel slotcard" key=${item.slot}>
