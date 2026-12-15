@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Art selection (#455): an art rule can name a calendar entry (`when.entry`, a title). The calendars plug-in keeps, besides what the day-type rules read, only the titles that rules and exceptions name (derived from them); no other title is stored or readable, and a changed list starts a new calendar read.
 - Picture page (#469): on a phone the pinned framing preview paints the page colour edge to edge, so the phone's top band takes the page colour and not the TV frame's black.
 - Phone layout (#457): a secret's name on Setup > Settings breaks only after an underscore, "on 263 pictures" stays together, and each option of the template's Art and data choice keeps one line on a phone.
 - Art pages on a phone (#456): a picture card's Edit and Preview fit their buttons, the import's Kind options stack at the content width, a numbered list keeps its numbers inside the margin, and the AI model line says when no AI for tagging is set up instead of ending in "Settings: .".

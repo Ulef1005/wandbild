@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, time, timedelta
 
-from ... import config_store, daytype, people, store
+from ... import artrules, config_store, daytype, people, selection, store
 from .. import http
 
 log = logging.getLogger("wandbild.calendars")
@@ -273,10 +273,21 @@ def read_caldav(source: dict, start: datetime, end: datetime) -> list[dict]:
     return parse_ical(texts, start, end)
 
 
-def keep(name: str, events: list[dict], rules=daytype.DEFAULT_RULES) -> list[dict]:
+def watched() -> tuple[str, ...]:
+    """The entry titles the art rules name (derived, never typed): besides what the day-type rules read, only these
+    titles are stored. A store that cannot be read names none."""
+    try:
+        return artrules.entry_titles()
+    except Exception as error:  # noqa: BLE001 - no art rule is readable: no extra title is kept
+        log.warning("art rules not read for calendar titles: %s", type(error).__name__)
+        return ()
+
+
+def keep(name: str, events: list[dict], rules=daytype.DEFAULT_RULES, titles=()) -> list[dict]:
     """Only what a rule on this calendar reads (#11): a rule without words keeps the calendar's events, one with
     words only the events whose title matches; timed events only for a rule with all_day false. Private titles
-    no rule matches are never stored."""
+    no rule matches are never stored. `titles` are the normalised entry titles art rules name: an entry of one of
+    them is kept as well, whatever its calendar or kind (the day-type rules still filter what they read)."""
     mine = [rule for rule in rules if rule.get("calendar") == name]
     kept = []
     for event in events:
@@ -287,7 +298,8 @@ def keep(name: str, events: list[dict], rules=daytype.DEFAULT_RULES) -> list[dic
             log.warning("calendar %s: an entry with a date start and a time end, or the reverse, left out", name)
             continue
         if not any((not rule.get("all_day", True) or daytype.all_day(event))
-                   and ("words" not in rule or daytype._words(rule).search(daytype.title(event))) for rule in mine):
+                   and ("words" not in rule or daytype._words(rule).search(daytype.title(event))) for rule in mine) \
+                and selection.norm_title(daytype.title(event)) not in titles:
             continue
         daytype.day_of(event, "start")  # a date the rules cannot read fails this calendar, not a later preview
         daytype.day_of(event, "end")
@@ -297,9 +309,10 @@ def keep(name: str, events: list[dict], rules=daytype.DEFAULT_RULES) -> list[dic
     return kept
 
 
-def fingerprint(sources, rules) -> str:
-    """What a row was read for: a plan with other calendars or rules reads again (env names only, no secret)."""
-    text = json.dumps([list(sources), list(rules)], sort_keys=True, ensure_ascii=False)
+def fingerprint(sources, rules, titles=()) -> str:
+    """What a row was read for: a plan with other calendars or rules, or other art-rule titles, reads again (env
+    names only, no secret). Without titles the value is what it was before they existed."""
+    text = json.dumps([list(sources), list(rules)] + ([list(titles)] if titles else []), sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -377,17 +390,18 @@ def collect(now: datetime, previous: dict | None = None, house: dict | None = No
     """Every calendar, in the row's shape. A failing calendar keeps its events from `previous` and is listed in
     `failing`; raises when every calendar fails."""
     sources, rules, _ = config(house)
+    titles = watched()
     previous = previous if usable(previous) else {}
     known = previous.get("sources") if isinstance(previous.get("sources"), dict) else {}
     start, end = window(now)
     row = {"from": start.date().isoformat(), "until": end.date().isoformat(), "sources": {}, "failing": [],
-           "plan": fingerprint(sources, rules)}
+           "plan": fingerprint(sources, rules, titles)}
     errors = []
     had = False
     for source in sources:
         name = source["name"]
         try:
-            row[name] = keep(name, read(source, start, end), rules)
+            row[name] = keep(name, read(source, start, end), rules, titles)
             row["sources"][name] = {"fetched_at": now.isoformat(), "error": None,
                                     "from": row["from"], "until": row["until"]}
         except Exception as error:  # noqa: BLE001 - one calendar's failure keeps its last good events
@@ -573,7 +587,7 @@ def _incomplete(data) -> bool:
         sources, rules, _ = config()
     except Exception:  # noqa: BLE001 - a bad plan is read by nothing
         return False
-    return data.get("plan") != fingerprint(sources, rules) or not complete(data, sources)
+    return data.get("plan") != fingerprint(sources, rules, watched()) or not complete(data, sources)
 
 
 def _read_and_release(now: datetime | None = None) -> None:
@@ -598,3 +612,20 @@ def stored() -> tuple[dict, datetime] | None:
     except Exception as error:  # noqa: BLE001 - the preview still answers, with the rules alone
         log.warning("calendar data cannot be read: %s: %s", type(error).__name__, error)
         return None
+
+
+def entries(day: date) -> frozenset:
+    """The normalised titles of the stored entries that cover `day`, only those an art rule names (a title on no rule
+    is never stored and never read here). Reads the stored row only: no calendar is called."""
+    titles = set(watched())
+    row = stored()
+    if not titles or not row or not usable(row[0]):
+        return frozenset()
+    try:
+        found, _ = present(row[0], config()[0], day)
+        return frozenset(norm for events in found.values() for event in events
+                         if isinstance(event, dict) and daytype.covers(event, day)
+                         and (norm := selection.norm_title(daytype.title(event))) in titles)
+    except Exception as error:  # noqa: BLE001 - unreadable stored data: no entry holds
+        log.warning("stored calendar entries cannot be read: %s", type(error).__name__)
+        return frozenset()

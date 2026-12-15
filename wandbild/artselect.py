@@ -9,7 +9,7 @@ import calendar
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import artrules, people, playlist, selection, store, vault
+from . import artrules, calendars, people, playlist, selection, store, vault
 
 NONE_LEFT = {
     "no_picture": "no picture has the tag",
@@ -20,7 +20,7 @@ NONE_LEFT = {
 }
 
 
-def facts(day: date, weather: str | None = None, path: Path | None = None, birthdays: bool = True) -> dict:
+def facts(day: date, weather: str | None = None, path: Path | None = None, birthdays: bool = True, entries: bool = False) -> dict:
     """What the weather and birthday conditions read for a day: `weather` is the word the caller passes (today's, from the
     weather data; None for any other day) and `birthday` is whether a person of the People list has their birthday on that
     month and day (a 29 February birthday counts on 28 February in a year without one). `birthdays` False skips reading People."""
@@ -31,7 +31,8 @@ def facts(day: date, weather: str | None = None, path: Path | None = None, birth
             return False
         return (born.month, born.day) == (day.month, day.day) or (
             (born.month, born.day) == (2, 29) and (day.month, day.day) == (2, 28) and not calendar.isleap(day.year))
-    return {"weather": weather, "birthday": birthdays and any(on(person.get("birthday")) for person in people.listing(path))}
+    return {"weather": weather, "birthday": birthdays and any(on(person.get("birthday")) for person in people.listing(path)),
+            "entries": calendars.entries(day) if entries else frozenset()}
 
 
 def decide(display_id: int | None, day: date, slot: str, day_type: str, path: Path | None = None,
@@ -42,7 +43,8 @@ def decide(display_id: int | None, day: date, slot: str, day_type: str, path: Pa
     the later rules that also match."""
     found = artrules.get(display_id, path)
     asked = [item.get("when") for item in [*(found["rules"] or []), *(found["never"] or [])] if isinstance(item, dict)]
-    known = facts(day, weather, path, birthdays=any(isinstance(when, dict) and "birthday" in when for when in asked))
+    known = facts(day, weather, path, birthdays=any(isinstance(when, dict) and "birthday" in when for when in asked),
+                  entries=any(isinstance(when, dict) and "entry" in when for when in asked))
     context = {"today": day, "display_id": display_id, "facts": known}
     chosen = selection.resolve(found["rules"], day, slot, day_type, context)
     never = list(chosen["never"]) if chosen else []

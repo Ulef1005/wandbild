@@ -1,6 +1,6 @@
 """Which words a day and a slot ask for: one pure resolver over the art rules (#22, slice 1).
 
-A rule is `{id, name, on, order, when: {from, to, day_type, slot, season}, words: [str], never: [str]}`; words and
+A rule is `{id, name, on, order, when: {from, to, day_type, slot, season, weather, birthday, entry}, words: [str], never: [str]}`; words and
 never are tag names (never may also hold card ids). `when` holds only the conditions the rule cares about; all must
 hold. `from` and `to` are dates, `YYYY-MM-DD` (both ends included) or `MM-DD` (every year; `from` after `to` wraps
 over New Year, so "11-01" to "09-30" is every day outside October). `day_type` is one of the day types of the display
@@ -53,13 +53,19 @@ def _in_range(when: dict, day: date) -> bool:
 
 
 WEATHER = ("snow", "rain", "storm", "hail", "fog", "wind", "sun", "clouds")  # the words of blocks.WEATHER_WORDS
-KEYS = ("from", "to", "day_type", "slot", "season", "weather", "birthday")
+KEYS = ("from", "to", "day_type", "slot", "season", "weather", "birthday", "entry")
+
+
+def norm_title(text) -> str:
+    """A calendar entry's title as the rules compare it: spaces collapsed, case ignored."""
+    return " ".join(str(text or "").split()).casefold()
 
 
 def matches(rule: dict, day: date, slot: str, day_type: str, facts: dict | None = None) -> bool:
     """Whether the rule's conditions all hold for this day, slot and day type. A `when` that is not an object, or
     that has a key this version does not know, never matches (a typo must not turn a rule into "always").
-    `facts` is what the caller knows about the day: `{weather: word or None, birthday: bool}`. `weather` (a weather
+    `facts` is what the caller knows about the day: `{weather: word or None, birthday: bool, entries: titles}`; `entry` (a title) holds
+    only when the normalised title is in `entries`, the titles of the calendar entries stored for that day. `weather` (a weather
     word) holds only when the facts name that word (they do for today only), `birthday` (true) only when a person has
     a birthday that day; without facts neither holds."""
     when = rule.get("when") or {}
@@ -75,6 +81,9 @@ def matches(rule: dict, day: date, slot: str, day_type: str, facts: dict | None 
         return False
     if when.get("birthday") is not None and not (when["birthday"] is True and (facts or {}).get("birthday")):
         return False  # only `true` is a condition; any other stored value never matches
+    if when.get("entry") is not None and not (
+            isinstance(when["entry"], str) and norm_title(when["entry"]) in ((facts or {}).get("entries") or ())):
+        return False  # a title holds only when the stored calendar data has an entry of that title that day
     return when.get("season") is None or when["season"] == season_of(day.date() if isinstance(day, datetime) else day)
 
 
