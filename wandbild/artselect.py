@@ -20,18 +20,21 @@ NONE_LEFT = {
 }
 
 
+def born_on(text: object, day: date) -> bool:
+    """Whether a birthday (YYYY-MM-DD text) falls on that month and day; a 29 February birthday counts on 28 February in a year without one."""
+    try:
+        born = date.fromisoformat(text)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return (born.month, born.day) == (day.month, day.day) or (
+        (born.month, born.day) == (2, 29) and (day.month, day.day) == (2, 28) and not calendar.isleap(day.year))
+
+
 def facts(day: date, weather: str | None = None, path: Path | None = None, birthdays: bool = True, entries: bool = False) -> dict:
     """What the weather and birthday conditions read for a day: `weather` is the word the caller passes (today's, from the
     weather data; None for any other day) and `birthday` is whether a person of the People list has their birthday on that
     month and day (a 29 February birthday counts on 28 February in a year without one). `birthdays` False skips reading People."""
-    def on(text) -> bool:
-        try:
-            born = date.fromisoformat(text)
-        except (TypeError, ValueError):
-            return False
-        return (born.month, born.day) == (day.month, day.day) or (
-            (born.month, born.day) == (2, 29) and (day.month, day.day) == (2, 28) and not calendar.isleap(day.year))
-    return {"weather": weather, "birthday": birthdays and any(on(person.get("birthday")) for person in people.listing(path)),
+    return {"weather": weather, "birthday": birthdays and any(born_on(person.get("birthday"), day) for person in people.listing(path)),
             "entries": calendars.entries(day) if entries else frozenset()}
 
 

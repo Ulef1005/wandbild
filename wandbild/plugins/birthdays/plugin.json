@@ -1,0 +1,16 @@
+{
+  "id": "birthdays",
+  "name": "Birthdays",
+  "description": "Whose birthday is today and tomorrow, from the People list.",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "settings": [],
+  "sizes": [
+    "cell",
+    "wide",
+    "full"
+  ],
+  "hosts": [],
+  "interval": 3600,
+  "timeout": 10
+}
