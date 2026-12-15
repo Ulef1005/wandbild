@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Slot plan on a phone (#446): the day-part bar fills the content width, has a 0:00 to 24:00 scale and, under 720 px, a "Day parts" key naming each part with its start (the in-bar labels hide); the slot name keeps its own line.
 - Weather and birthday rule conditions (#290): a rule's `when` may name a `weather` word (today's weather) or `birthday: true` (a person has a birthday that day); the rule form keeps them on edit. A calendar-entry condition is not built: the calendars plug-in keeps only the titles the day-type rules match.
 - More licences (#302): the Commons source also takes Creative Commons BY, BY-SA and BY-NC pictures (any version, with their credit line); ND and NC-SA stay refused.
 - Pin and next by rule (#21 slice 4): `POST /api/v1/pictures/{id}/pin` pins a picture (today by default), and `GET /api/v1/pictures/{id}/next` names the first coming day it is pinned or a candidate of the day's rule, with the rule.

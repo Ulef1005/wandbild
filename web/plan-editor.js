@@ -363,8 +363,10 @@ export function SlotPlan({ token, canEdit }) {
       <div class="timeline" aria-hidden="true">${list.map((item, index) => {
         const next = list[index + 1];
         const toMin = text => Number(text.slice(0, 2)) * 60 + Number(text.slice(3));
-        const width = ((next ? toMin(next.start) : 1440) - toMin(item.start)) / 14.4;
-        return html`<span class=${wall(item.slot)} style=${`width:${Math.max(width, 0)}%`} title=${item.slot}><span class="tl">${item.slot}</span></span>`; })}</div>
+        const minutes = (next ? toMin(next.start) : 1440) - toMin(item.start);
+        return html`<span class=${wall(item.slot)} style=${`flex:${Math.max(minutes, 0)}`} title=${item.slot}><span class="tl">${item.slot}</span></span>`; })}</div>
+      <div class="ticks muted" aria-hidden="true"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+      <ul class="tlkey" aria-label="Day parts">${list.map(item => html`<li key=${item.slot}><span class=${'sw ' + wall(item.slot)} aria-hidden="true"></span>${item.slot} ${item.start.replace(/^0/, '')}</li>`)}</ul>
       ${narrow ? html`<div class="only-m" style="margin-top:var(--tw-s-4)"><label class="f" for="dt">Day type</label>
         <select id="dt" value=${chosen} onChange=${event => { setDayType(event.target.value); closePanel(); }}>${types.map(type => html`<option value=${type}>${type}</option>`)}</select>
         ${list.map(item => { const here = !!at && at.type === chosen && at.slot === item.slot; return html`<section class="panel slotcard" key=${item.slot}>

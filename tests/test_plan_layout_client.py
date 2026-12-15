@@ -61,7 +61,9 @@ def show(browser, server):
             const {SlotPlan} = await import('/plan-editor.js');
             render(html`<${SlotPlan} token="tok" canEdit=${true} />`, document.getElementById('root'));
         }""", SHEETS)
-        page.wait_for_selector(".slotcard")
+        page.wait_for_selector(".timeline")
+        if width <= 720:
+            page.wait_for_selector(".slotcard")
         return page
     yield make
     for page in pages:
@@ -107,3 +109,25 @@ def test_a_text_link_has_the_text_colour_and_the_two_actions_beside_it_are_butto
         const label = [...document.querySelectorAll('label.f')].find(el => el.textContent.startsWith('Information'));
         return [edit.getBoundingClientRect().bottom, label.getBoundingClientRect().top]; }""")
     assert tops[0] <= tops[1]
+
+
+def test_on_a_phone_the_name_has_its_own_line_the_bar_is_full_width_and_a_key_names_each_part(show):
+    for width in (390, 430):
+        page = show(width)
+        page.evaluate("document.querySelector('.slotcard .row input:not(.time)').value = 'Afternoon'")
+        name = page.evaluate("""() => { const input = document.querySelector('.slotcard .row input:not(.time)'); const time = document.querySelector('.slotcard .row input.time');
+            const card = document.querySelector('.slotcard').getBoundingClientRect(); return {full: input.scrollWidth <= input.clientWidth, top: input.getBoundingClientRect().bottom,
+            timeTop: time.getBoundingClientRect().top, inCard: input.getBoundingClientRect().right <= card.right + 0.5}; }""")
+        assert name["full"] and name["inCard"] and name["timeTop"] >= name["top"] - 1, (width, name)
+        bar = page.evaluate("""() => { const bar = document.querySelector('.timeline').getBoundingClientRect(); const card = document.querySelector('.slotcard').getBoundingClientRect();
+            return [Math.round(bar.width), Math.round(card.width)]; }""")
+        assert abs(bar[0] - bar[1]) <= 1, (width, bar)
+        key = page.evaluate("""() => [...document.querySelectorAll('.tlkey li')].map(li => li.textContent.trim())""")
+        starts = page.evaluate("""() => [...document.querySelectorAll('.timeline > span')].map(span => span.getAttribute('title'))""")
+        assert len(key) == len(starts) and all(text.startswith(name_) for text, name_ in zip(key, starts)) and all(":" in text for text in key)
+        assert page.locator(".tlkey").is_visible() and not page.locator(".timeline .tl").first.is_visible()
+
+
+def test_on_a_wide_screen_the_key_is_hidden_and_the_bar_keeps_its_labels(show):
+    page = show(1000)
+    assert not page.locator(".tlkey").is_visible() and page.locator(".timeline .tl").first.is_visible()
