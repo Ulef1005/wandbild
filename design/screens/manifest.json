@@ -2098,6 +2098,91 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE14",
+      "folder": "126-admin-vault-retag",
+      "screen": "Admin app: Vault",
+      "state": "re-tag for new tags, before it starts",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE15",
+      "folder": "127-admin-vault-retag-selected",
+      "screen": "Admin app: Vault",
+      "state": "re-tag the selected pictures, before it starts",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE16",
+      "folder": "128-admin-vault-retag-running",
+      "screen": "Admin app: Vault",
+      "state": "re-tagging, in progress",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE17",
+      "folder": "129-admin-vault-retag-cap",
+      "screen": "Admin app: Vault",
+      "state": "re-tagging stopped at the monthly cap",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE18",
+      "folder": "130-admin-vault-retag-done",
+      "screen": "Admin app: Vault",
+      "state": "re-tagging done, 2 pictures failed",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
