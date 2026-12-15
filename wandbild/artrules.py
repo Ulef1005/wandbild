@@ -236,6 +236,12 @@ def pins(path: Path | None = None) -> list[dict]:
 def add_pin(body, path: Path | None = None) -> dict:
     """A card for a day, a range (`from` to `to`, both included) or one slot of it, in front of every rule. The card
     must be in the vault and not retired."""
+    return add_pin_once(body, path, reuse=False)[0]
+
+
+def add_pin_once(body, path: Path | None = None, reuse: bool = True) -> tuple[dict, bool]:
+    """`(pin, created)`: like `add_pin`, but with `reuse` a pin for the same card, days and slot that is already stored
+    is answered as it is and no second one is made (a retry after a lost answer must not pin twice)."""
     if not isinstance(body, dict):
         raise RulesError("a pin is an object")
     unknown = sorted(repr(key) for key in body if key not in PIN_KEYS)
@@ -256,6 +262,12 @@ def add_pin(body, path: Path | None = None) -> dict:
             if row is None or row[0]:
                 raise RulesError(f"card_id: not a picture in the vault ({card_id!r})")
             house = _house(connection)
+            if reuse:
+                same = next((pin for pin in house["pins"] if isinstance(pin, dict) and pin.get("card_id") == card_id
+                             and pin.get("from") == start and pin.get("to") == end and pin.get("slot") == slot), None)
+                if same:
+                    connection.rollback()
+                    return same, False
             if len(house["pins"]) >= MAX_ITEMS:
                 raise RulesError(f"at most {MAX_ITEMS} pins")
             used = {pin.get("id") for pin in house["pins"]}
@@ -269,7 +281,7 @@ def add_pin(body, path: Path | None = None) -> dict:
         except BaseException:
             connection.rollback()
             raise
-    return pin
+    return pin, True
 
 
 def remove_pin(pin_id: str, path: Path | None = None) -> None:

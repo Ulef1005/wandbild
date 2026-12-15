@@ -292,6 +292,20 @@ def test_pin_this_picture_defaults_to_today_takes_a_range_and_404s_a_missing_car
         assert len(client.get(PINS, headers=ADMIN).json()["pins"]) == 2
 
 
+def test_pinning_the_same_picture_days_and_slot_again_answers_the_existing_pin():
+    with TestClient(app) as client:
+        card("a", [tags(1)[0]])
+        asked = {"from": "2026-12-24", "to": "2026-12-26", "slot": "Evening"}
+        first = client.post(picture("a") + "/pin", headers=ADMIN, json=asked)
+        again = client.post(picture("a") + "/pin", headers=ADMIN, json=asked)
+        assert first.status_code == 201 and again.status_code == 200 and again.json() == first.json()
+        assert len(client.get(PINS, headers=ADMIN).json()["pins"]) == 1
+        other = client.post(picture("a") + "/pin", headers=ADMIN, json={**asked, "slot": "Morning"})
+        assert other.status_code == 201 and other.json()["id"] != first.json()["id"]
+        assert client.post(picture("a") + "/pin", headers=ADMIN, json={**asked, "to": "2026-12-27"}).status_code == 201
+        assert len(client.get(PINS, headers=ADMIN).json()["pins"]) == 3
+
+
 def test_family_cannot_pin():
     with TestClient(app) as client:
         card("a", [tags(1)[0]])
