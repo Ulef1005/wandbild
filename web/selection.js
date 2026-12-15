@@ -76,6 +76,7 @@ export function whenText(when) {
   const weather = WEATHER_WORDS[w.weather];
   if (weather) parts.push(parts.length ? weather : weather[0].toUpperCase() + weather.slice(1));
   if (w.birthday === true) parts.push(parts.length ? 'on a birthday' : 'On a birthday');
+  if (typeof w.entry === 'string' && w.entry.trim()) parts.push(`${parts.length ? 'when' : 'When'} the calendar has "${w.entry.trim()}"`);
   return parts.length ? parts.join(', ') : 'Every day';
 }
 const showText = (rule, name) => {
@@ -89,13 +90,13 @@ const emptyForm = (kind, item = null) => {
   const yearly = /^\d\d-\d\d$/.test(when.from || '') || /^\d\d-\d\d$/.test(when.to || '');
   const date = text => text && yearly && /^\d\d-\d\d$/.test(text) ? `${new Date().getFullYear()}-${text}` : (text || '');  // the date input holds a full date; "every year" keeps its month and day
   return { kind, id: item ? item.id : null, name: item ? item.name : '', day_type: when.day_type || '', slot: when.slot || '',
-    from: date(when.from), to: date(when.to), yearly, season: when.season || '', weather: when.weather || '', birthday: when.birthday === true, words: item && item.words ? [...item.words] : [], never: item ? [...(item.never || [])] : [] };
+    from: date(when.from), to: date(when.to), yearly, season: when.season || '', weather: when.weather || '', birthday: when.birthday === true, entry: typeof when.entry === 'string' ? when.entry : '', words: item && item.words ? [...item.words] : [], never: item ? [...(item.never || [])] : [] };
 };
 const whenOf = form => {
   const cut = text => form.yearly && text ? text.slice(5) : text;  // a full date keeps its month and day
   return { ...(form.day_type ? { day_type: form.day_type } : {}), ...(form.day_type && form.slot ? { slot: form.slot } : {}),
     ...(form.from ? { from: cut(form.from) } : {}), ...(form.to ? { to: cut(form.to) } : {}), ...(form.season ? { season: form.season } : {}),
-    ...(form.weather ? { weather: form.weather } : {}), ...(form.birthday ? { birthday: true } : {}) };
+    ...(form.weather ? { weather: form.weather } : {}), ...(form.birthday ? { birthday: true } : {}), ...(form.entry.trim() ? { entry: form.entry.trim() } : {}) };
 };
 
 export function Selection({ token, canEdit, first = '' }) {
@@ -272,7 +273,9 @@ export function Selection({ token, canEdit, first = '' }) {
     <label class="f" for=${id + 'w'}>Weather</label><select id=${id + 'w'} value=${form.weather} onChange=${event => patch({ weather: event.target.value })}><option value="">Any weather</option>${WEATHER.map(([key, text]) => html`<option value=${key}>${text}</option>`)}</select>
     <p class="muted">Weather counts for today only, from the forecast.</p>
     <label class="chk" style="margin-top:var(--tw-s-2)"><input type="checkbox" checked=${form.birthday} onChange=${event => patch({ birthday: event.target.checked })} /> On a birthday</label>
-    <p class="muted">A day when someone in People has a birthday.</p>`;
+    <p class="muted">A day when someone in People has a birthday.</p>
+    <label class="f" for=${id + 'c'}>Calendar entry</label><input type="text" id=${id + 'c'} value=${form.entry} maxlength="100" onInput=${event => patch({ entry: event.target.value })} />
+    <p class="muted">The title of an entry in the calendar, as it is there, for example Birthday party. Case and extra spaces do not count. Wandbild keeps only the titles that rules name.</p>`;
 
   const picker = html`<${PicturePicker} token=${token} pictures=${pictures} label="Choose a picture" onPick=${card => { setAdding(null); if (!form.never.includes(card.card_id)) patch({ never: [...form.never, card.card_id] }); }} onCancel=${() => setAdding(null)} />`;
 
