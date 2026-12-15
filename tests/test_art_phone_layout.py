@@ -69,3 +69,22 @@ def test_desktop_and_other_lists_and_kind_groups_are_unchanged(phone):
     assert other == "row"
     assert page.evaluate("getComputedStyle(document.querySelector('.kindpick')).flexDirection") == "row"
     assert page.evaluate("getComputedStyle(document.querySelector('.card .btn')).whiteSpace") == "nowrap"
+
+
+def test_a_choice_option_keeps_one_line_on_a_phone_even_without_a_wb_root(phone):
+    page = phone(390)
+    page.evaluate("""() => { const d = document.createElement('div'); d.id = 'bare';
+        d.innerHTML = '<div class="range wrap" id="art"><button>Art 100 %</button><button>Art 3/4 \u00b7 Data 1/4</button><button>Art 2/3 \u00b7 Data 1/3</button></div>'; document.body.appendChild(d); }""")
+    heights = page.evaluate("[...document.querySelectorAll('#art button')].map(b => b.getBoundingClientRect().height)")
+    assert max(heights) <= 60, heights
+
+
+def test_a_secrets_name_sits_on_its_own_line_and_the_table_never_overflows(phone):
+    for width in (390, 320):
+        page = phone(width)
+        page.evaluate("""() => { document.querySelector('.ad-main').innerHTML = '<table class="t sec"><tbody>' + ['HA_LONG_LIVED_TOKEN', 'WANDBILD_CAL_SCHOOLHOLIDAYS'].map(n =>
+            `<tr><td style="overflow-wrap:break-word"><b>${n.split(/(?<=_)/).join('<wbr>')}</b><span class="src">Not used yet</span></td><td style="width:110px">Set</td><td style="width:120px"><button class="btn sm">Replace</button></td></tr>`).join('') + '</tbody></table>'; }""")
+        box = page.evaluate("""() => ({over: document.documentElement.scrollWidth - window.innerWidth,
+            rows: [...document.querySelectorAll('tr')].map(r => [...r.children].map(c => Math.round(c.getBoundingClientRect().top)))})""")
+        assert box["over"] <= 0, (width, box)
+        assert all(top[0] < top[1] for top in box["rows"]), (width, box)  # the name above the state and the button
