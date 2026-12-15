@@ -20,11 +20,11 @@ def phone(browser, server):  # noqa: F811
         kinds = "".join(f'<button type="button" aria-pressed="{str(i == 0).lower()}">{text}</button>' for i, text in enumerate(KINDS))
         page.evaluate("""async ([sheets, icon, kinds]) => {
             for (const href of sheets) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = href; document.head.appendChild(link); }
-            await new Promise(done => setTimeout(done, 400));
+            await Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(l => new Promise(done => { if (l.sheet) done(); else { l.onload = done; l.onerror = done; } })));
             document.body.innerHTML = `<div class="wb"><div class="ad-main">
               <div class="cards"><article class="card"><h3>Evening Snow</h3><div class="row tight"><a class="btn sm" href="#">${icon}Edit</a><button type="button" class="btn sm">${icon}Preview</button></div></article><article class="card"><h3>Second</h3><div class="row tight"><a class="btn sm" href="#">${icon}Edit</a><button type="button" class="btn sm">${icon}Preview</button></div></article></div>
-              <section><label class="f" id="lKind">Kind</label><div class="range" role="group" aria-labelledby="lKind">${kinds}</div>
-              <h2>How it works</h2><ol><li>Wandbild skips pictures the vault already has.</li><li>Second.</li></ol></section></div></div>`;
+              <section><label class="f" id="lKind">Kind</label><div class="range kindpick" role="group" aria-labelledby="lKind">${kinds}</div>
+              <h2>How it works</h2><ol class="howto"><li>Wandbild skips pictures the vault already has.</li><li>Second.</li></ol></section></div></div>`;
         }""", [SHEETS, ICON, kinds])
         return page
     yield make
@@ -55,6 +55,17 @@ def test_the_kind_options_stack_at_the_content_width_without_clipping(phone):
 
 
 def test_the_numbers_of_a_list_stay_inside_the_margin(phone):
-    page = phone(390)
-    left = page.evaluate("document.querySelector('ol li').getBoundingClientRect().left - document.querySelector('.ad-main').getBoundingClientRect().left")
-    assert left >= 16
+    for width in (390, 320):
+        page = phone(width)
+        pad = page.evaluate("parseFloat(getComputedStyle(document.querySelector('ol.howto')).paddingLeft)")
+        assert pad >= 16, (width, pad)  # the marker hangs in this padding
+
+
+def test_desktop_and_other_lists_and_kind_groups_are_unchanged(phone):
+    page = phone(1280)
+    page.evaluate("""() => { const d = document.createElement('div'); d.className = 'ad-main';
+        d.innerHTML = '<div class="range" id="other"><button>A</button><button>B</button></div>'; document.querySelector('.wb').appendChild(d); }""")
+    other = page.evaluate("getComputedStyle(document.querySelector('#other')).flexDirection")
+    assert other == "row"
+    assert page.evaluate("getComputedStyle(document.querySelector('.kindpick')).flexDirection") == "row"
+    assert page.evaluate("getComputedStyle(document.querySelector('.card .btn')).whiteSpace") == "nowrap"

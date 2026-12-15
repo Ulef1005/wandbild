@@ -48,10 +48,9 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 /* #456: Art pages on a phone. A picture card's Edit and Preview keep icon and label on one line inside the button;
    the import's Kind options stack at the content width; a numbered list keeps its numbers inside the margin. */
 .wb .card .row.tight>.btn.sm{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
-.wb .ad-main ol:not([style]){padding-left:var(--tw-s-5)}
+.wb .ad-main ol.howto{padding-left:var(--tw-s-5)}
 @media(max-width:720px){
 .wb .card .row.tight{flex-wrap:wrap}
 .wb .card .row.tight>.btn.sm{padding:0 var(--tw-s-2);flex:1 1 auto}
-.wb .ad-main .range[aria-labelledby=lKind]{display:flex;flex-direction:column;width:100%}
-.wb .ad-main .range[aria-labelledby=lKind] button{text-align:left}
+.wb .ad-main .range.kindpick{display:flex;flex-direction:column;width:100%}
 }

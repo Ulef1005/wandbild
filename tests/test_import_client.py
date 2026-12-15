@@ -141,9 +141,9 @@ def text(page):
 
 
 def test_the_ai_model_line_never_ends_in_an_empty_name(show):
-    page, _ = show(setup=lambda api: api.ai.update(provider=None, model=None))
+    page, _ = show(setup=lambda api: api.ai.update(provider=None, model=None))  # the estimate stays set: no price may follow
     body = text(page)
-    assert "AI for tagging is not set up." in body and "in Settings: ." not in body and "in Settings:  " not in body
+    assert "AI for tagging is not set up." in body and "in Settings: ." not in body and "in Settings:  " not in body and "a picture." not in body.split("AI model")[-1].split("Monthly")[0]
 
 
 def test_the_page_names_the_model_the_cost_and_the_cap_and_lists_nothing_when_there_is_no_import(show):
