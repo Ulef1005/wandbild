@@ -72,6 +72,9 @@ def test_family_cannot_write_and_a_family_put_is_403():
     lambda w: {"rules": [rule("X", w[:1], when={"day_type": "Funday"})], "never": []},
     lambda w: {"rules": [rule("X", w[:1], when={"season": "monsoon"})], "never": []},
     lambda w: {"rules": [rule("X", w[:1], when={"slot": "Evening"})], "never": []},                  # a slot without its day type
+    lambda w: {"rules": [rule("X", w[:1], when={"weather": "drizzle"})], "never": []},               # a weather that is no word
+    lambda w: {"rules": [rule("X", w[:1], when={"birthday": "yes"})], "never": []},                  # a birthday condition is true or left out
+    lambda w: {"rules": [rule("X", w[:1], when={"birthday": False})], "never": []},
     lambda w: {"rules": [rule("X", w[:1], when={"colour": "red"})], "never": []},                    # an unknown condition
     lambda w: {"rules": [rule("X", [])], "never": []},                                                # nothing to show or hide
     lambda w: {"rules": [rule("", w[:1])], "never": []},

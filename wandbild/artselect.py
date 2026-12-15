@@ -5,10 +5,11 @@ the words of the first matching rule, and the tags that never show. The composer
 it for each coming day. The resolver (`selection.py`) is pure; this module reads the store."""
 from __future__ import annotations
 
+import calendar
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import artrules, playlist, selection, store, vault
+from . import artrules, people, playlist, selection, store, vault
 
 NONE_LEFT = {
     "no_picture": "no picture has the tag",
@@ -19,24 +20,41 @@ NONE_LEFT = {
 }
 
 
-def decide(display_id: int | None, day: date, slot: str, day_type: str, path: Path | None = None) -> dict:
+def facts(day: date, weather: str | None = None, path: Path | None = None, birthdays: bool = True) -> dict:
+    """What the weather and birthday conditions read for a day: `weather` is the word the caller passes (today's, from the
+    weather data; None for any other day) and `birthday` is whether a person of the People list has their birthday on that
+    month and day (a 29 February birthday counts on 28 February in a year without one). `birthdays` False skips reading People."""
+    def on(text) -> bool:
+        try:
+            born = date.fromisoformat(text)
+        except (TypeError, ValueError):
+            return False
+        return (born.month, born.day) == (day.month, day.day) or (
+            (born.month, born.day) == (2, 29) and (day.month, day.day) == (2, 28) and not calendar.isleap(day.year))
+    return {"weather": weather, "birthday": birthdays and any(on(person.get("birthday")) for person in people.listing(path))}
+
+
+def decide(display_id: int | None, day: date, slot: str, day_type: str, path: Path | None = None,
+           weather: str | None = None) -> dict:
     """`{rule, words, never, pin, later}` for one day and slot. `rule` is the first matching rule (or None: the screen's own
     word holds); `words` are its words; `never` is the tags and cards the rule and the exceptions that match hide;
     `pin` is the card id of a pin for the day (a pin for the slot before one for the whole day), or None; `later` names
     the later rules that also match."""
     found = artrules.get(display_id, path)
-    context = {"today": day, "display_id": display_id}
+    asked = [item.get("when") for item in [*(found["rules"] or []), *(found["never"] or [])] if isinstance(item, dict)]
+    known = facts(day, weather, path, birthdays=any(isinstance(when, dict) and "birthday" in when for when in asked))
+    context = {"today": day, "display_id": display_id, "facts": known}
     chosen = selection.resolve(found["rules"], day, slot, day_type, context)
     never = list(chosen["never"]) if chosen else []
     for exception in found["never"]:
-        if isinstance(exception, dict) and exception.get("on", True) and selection.matches(exception, day, slot, day_type):
+        if isinstance(exception, dict) and exception.get("on", True) and selection.matches(exception, day, slot, day_type, known):
             never += [word for word in exception.get("never") or [] if isinstance(word, str)]
     later = []
     if chosen:
         rules = found["rules"]
         after = rules.index(chosen["rule"]) + 1 if chosen["rule"] in rules else len(rules)
         later = [rule["name"] for rule in rules[after:]
-                 if isinstance(rule, dict) and rule.get("on", True) and selection.matches(rule, day, slot, day_type)]
+                 if isinstance(rule, dict) and rule.get("on", True) and selection.matches(rule, day, slot, day_type, known)]
     return {"rule": chosen["rule"] if chosen else None, "words": chosen["words"] if chosen else [],
             "never": list(dict.fromkeys(never)), "pin": _pin(day, slot, path), "later": later}
 

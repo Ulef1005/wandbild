@@ -343,3 +343,59 @@ def test_next_lists_the_pins_that_have_not_ended_by_today_not_by_start():
         client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2099-01-01"})
         answer = client.get(picture("a") + "/next", headers=ADMIN, params={"start": gone.isoformat()}).json()
         assert [p["from"] for p in answer["pins"]] == ["2099-01-01"]
+
+
+def person(name, birthday):
+    from wandbild import people
+    people.create({"name": name, "kind": "child", "colour": "#aa5500", "birthday": birthday})
+
+
+def test_a_birthday_rule_holds_on_a_day_a_person_has_their_birthday_and_the_check_shows_it():
+    with TestClient(app) as client:
+        one, two, _, _ = tags()
+        card("a", [one])
+        card("b", [two])
+        person("Mia", "2016-12-15")
+        put(client, [{"name": "Party", "words": [one], "when": {"birthday": True}}, {"name": "Rest", "words": [two]}])
+        days = {d["date"]: d["rule"]["name"] for d in check(client, WINTER, 3).json()["days"]}
+        assert days == {"2026-12-14": "Rest", "2026-12-15": "Party", "2026-12-16": "Rest"}
+
+
+def test_a_leap_day_birthday_counts_on_28_february_in_a_year_without_one():
+    from wandbild import artselect
+    store.migrate()
+    person("Leo", "2020-02-29")
+    assert artselect.facts(date(2027, 2, 28))["birthday"] is True and artselect.facts(date(2027, 3, 1))["birthday"] is False
+    assert artselect.facts(date(2028, 2, 29))["birthday"] is True and artselect.facts(date(2028, 2, 28))["birthday"] is False
+
+
+def test_a_weather_rule_follows_the_given_weather_and_never_matches_without_it():
+    from wandbild import artselect
+    with TestClient(app) as client:
+        put(client, [{"name": "Wet", "words": [tags(1)[0]], "when": {"weather": "rain"}}])
+        assert artselect.decide(None, WINTER, "Day", "school", None, "rain")["rule"]["name"] == "Wet"
+        assert artselect.decide(None, WINTER, "Day", "school", None, "snow")["rule"] is None
+        assert artselect.decide(None, WINTER, "Day", "school")["rule"] is None
+
+
+def test_the_composer_reads_todays_weather_word_only():
+    from datetime import datetime
+    from wandbild import playlist
+    today = datetime.now(playlist.TZ).date()
+    made = compose.Composer(lambda name: blocks.Part({"weather": {"cond": "Leichter Regen"}}))
+    assert made._weather_word(today) == "rain" and made._weather_word(date(2020, 1, 1)) is None
+    assert compose.Composer(lambda name: blocks.Part(None))._weather_word(today) is None
+    assert compose.Composer(lambda name: blocks.Part({"weather": {}}))._weather_word(today) is None
+
+
+def test_a_weather_rule_ignores_data_that_is_old_or_from_another_day_and_a_malformed_birthday_never_matches():
+    from datetime import datetime, timedelta
+    from wandbild import playlist, selection
+    now = datetime.now(playlist.TZ)
+    part = lambda **kw: blocks.Part({"weather": {"cond": "Regen"}}, **kw)
+    assert compose.Composer(lambda name: part(fetched_at=now))._weather_word(now.date()) == "rain"
+    assert compose.Composer(lambda name: part(fetched_at=now - timedelta(days=1)))._weather_word(now.date()) is None
+    assert compose.Composer(lambda name: part(fetched_at=now, old=True))._weather_word(now.date()) is None
+    for bad in (False, 0, "yes", 1):
+        assert not selection.matches({"when": {"birthday": bad}}, WINTER, "Day", "school", {"birthday": True})
+        assert not selection.matches({"when": {"birthday": bad}}, WINTER, "Day", "school", {"birthday": False})

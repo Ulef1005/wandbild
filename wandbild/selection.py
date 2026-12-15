@@ -52,12 +52,16 @@ def _in_range(when: dict, day: date) -> bool:
         return False  # a rule with a bad date never matches; the routes refuse it before it is stored
 
 
-KEYS = ("from", "to", "day_type", "slot", "season")
+WEATHER = ("snow", "rain", "storm", "hail", "fog", "wind", "sun", "clouds")  # the words of blocks.WEATHER_WORDS
+KEYS = ("from", "to", "day_type", "slot", "season", "weather", "birthday")
 
 
-def matches(rule: dict, day: date, slot: str, day_type: str) -> bool:
+def matches(rule: dict, day: date, slot: str, day_type: str, facts: dict | None = None) -> bool:
     """Whether the rule's conditions all hold for this day, slot and day type. A `when` that is not an object, or
-    that has a key this version does not know, never matches (a typo must not turn a rule into "always")."""
+    that has a key this version does not know, never matches (a typo must not turn a rule into "always").
+    `facts` is what the caller knows about the day: `{weather: word or None, birthday: bool}`. `weather` (a weather
+    word) holds only when the facts name that word (they do for today only), `birthday` (true) only when a person has
+    a birthday that day; without facts neither holds."""
     when = rule.get("when") or {}
     if not isinstance(when, dict) or set(when) - set(KEYS):
         return False
@@ -67,6 +71,10 @@ def matches(rule: dict, day: date, slot: str, day_type: str) -> bool:
         return False
     if when.get("slot") is not None and when["slot"] != slot:
         return False
+    if when.get("weather") is not None and (facts or {}).get("weather") != when["weather"]:
+        return False
+    if when.get("birthday") is not None and not (when["birthday"] is True and (facts or {}).get("birthday")):
+        return False  # only `true` is a condition; any other stored value never matches
     return when.get("season") is None or when["season"] == season_of(day.date() if isinstance(day, datetime) else day)
 
 
@@ -78,13 +86,13 @@ def resolve(rules: list[dict], day: date, slot: str, day_type: str, context: dic
     """`{rule, words, never}` for the first rule, in the order of the list (the caller hands it over in the order the
     admin set), that is on and whose conditions hold; None when none does (the screen's own word then holds, as
     before rules existed). A rule whose `words` or `never` is not a list never matches. `context` is
-    `{today, display_id}`, kept for the slices that need it; it does not change the answer here."""
+    `{today, display_id, facts}`; `facts` is what `matches` reads for the weather and birthday conditions."""
     for rule in rules or []:
         if not isinstance(rule, dict) or not rule.get("on", True):
             continue
         words, never = _words(rule.get("words") or []), _words(rule.get("never") or [])
         if words is None or never is None:
             continue
-        if matches(rule, day, slot, day_type):
+        if matches(rule, day, slot, day_type, (context or {}).get("facts")):
             return {"rule": rule, "words": words, "never": never}
     return None

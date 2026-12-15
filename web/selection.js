@@ -84,12 +84,12 @@ const emptyForm = (kind, item = null) => {
   const yearly = /^\d\d-\d\d$/.test(when.from || '') || /^\d\d-\d\d$/.test(when.to || '');
   const date = text => text && yearly && /^\d\d-\d\d$/.test(text) ? `${new Date().getFullYear()}-${text}` : (text || '');  // the date input holds a full date; "every year" keeps its month and day
   return { kind, id: item ? item.id : null, name: item ? item.name : '', day_type: when.day_type || '', slot: when.slot || '',
-    from: date(when.from), to: date(when.to), yearly, season: when.season || '', words: item && item.words ? [...item.words] : [], never: item ? [...(item.never || [])] : [] };
+    from: date(when.from), to: date(when.to), yearly, season: when.season || '', kept: { ...(when.weather ? { weather: when.weather } : {}), ...(when.birthday ? { birthday: when.birthday } : {}) }, words: item && item.words ? [...item.words] : [], never: item ? [...(item.never || [])] : [] };
 };
 const whenOf = form => {
   const cut = text => form.yearly && text ? text.slice(5) : text;  // a full date keeps its month and day
   return { ...(form.day_type ? { day_type: form.day_type } : {}), ...(form.day_type && form.slot ? { slot: form.slot } : {}),
-    ...(form.from ? { from: cut(form.from) } : {}), ...(form.to ? { to: cut(form.to) } : {}), ...(form.season ? { season: form.season } : {}) };
+    ...(form.from ? { from: cut(form.from) } : {}), ...(form.to ? { to: cut(form.to) } : {}), ...(form.season ? { season: form.season } : {}), ...(form.kept || {}) };  // weather and birthday conditions have no field yet: an edit keeps them
 };
 
 export function Selection({ token, canEdit, first = '' }) {

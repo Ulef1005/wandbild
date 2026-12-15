@@ -521,3 +521,11 @@ def test_a_refused_write_shows_the_servers_sentence_keeps_the_list_and_writes_no
     page.wait_for_selector("[role=alert]:has-text('A rule needs a name.')")
     assert page.locator("h3:has-text('Start with these rules')").count() == 1
     assert api.rules == []
+
+
+def test_editing_a_rule_keeps_the_weather_and_birthday_conditions_the_form_has_no_field_for(show):
+    page, api = show(rules=[rule("r1", "Rainy", ["snow"], when={"season": "winter", "weather": "rain", "birthday": True})], never=[])
+    page.click("button[aria-label='Edit Rainy']")
+    page.click("button:text-is('Save')")
+    page.wait_for_function("document.querySelector('h3')?.textContent === 'Rainy'")
+    assert puts(api)[-1]["rules"][0]["when"] == {"season": "winter", "weather": "rain", "birthday": True}

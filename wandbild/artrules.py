@@ -80,6 +80,11 @@ def check_when(when, name: str = "when") -> dict:
         raise RulesError(f"{name}.day_type is one of {', '.join(daytype.HOUSE_TYPES)}")
     if "season" in kept and kept["season"] not in selection.SEASONS:
         raise RulesError(f"{name}.season is one of {', '.join(selection.SEASONS)}")
+    if "weather" in kept and kept["weather"] not in selection.WEATHER:
+        raise RulesError(f"{name}.weather is one of {', '.join(selection.WEATHER)}")
+    if "birthday" in kept:
+        if kept["birthday"] is not True:
+            raise RulesError(f"{name}.birthday is true (a person has a birthday that day) or left out")
     if "slot" in kept:
         kept["slot"] = _text(kept["slot"], f"{name}.slot", 40)
         if "day_type" not in kept:

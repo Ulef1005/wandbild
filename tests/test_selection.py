@@ -98,3 +98,19 @@ def test_never_also_hides_a_card_whose_also_tag_is_named():
     card = row("c", ["Family"])
     card["card"]["also"] = ["Halloween"]
     assert vault.fitting_cards(["Family"], "w", {"c": card}, ["Halloween"]) == {}
+
+
+def test_a_weather_or_birthday_condition_holds_only_when_the_facts_say_so():
+    wet, party = rule("w", ["rain"], weather="rain"), rule("b", ["sun"], birthday=True)
+    for found in (None, {}, {"weather": None, "birthday": False}):
+        assert selection.resolve([wet, party], DAY, "morning", "school", {"facts": found}) is None
+    assert selection.resolve([wet, party], DAY, "morning", "school", {"facts": {"weather": "rain"}})["rule"]["id"] == "w"
+    assert selection.resolve([wet, party], DAY, "morning", "school", {"facts": {"weather": "snow", "birthday": True}})["rule"]["id"] == "b"
+    both = rule("x", ["sun"], weather="sun", birthday=True, season="winter")
+    assert selection.matches(both, DAY, "morning", "school", {"weather": "sun", "birthday": True})
+    assert not selection.matches(both, DAY, "morning", "school", {"weather": "sun", "birthday": False})
+
+
+def test_the_weather_words_are_the_ones_the_weather_block_knows():
+    from wandbild import blocks
+    assert set(selection.WEATHER) == {word for _, word in blocks.WEATHER_WORDS}
