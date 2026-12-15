@@ -1962,6 +1962,57 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE06",
+      "folder": "118-admin-plugins-no-secret",
+      "screen": "Admin app: Plug-ins",
+      "state": "no plug-in secret yet",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE07",
+      "folder": "119-admin-settings-add-secret",
+      "screen": "Admin app: Settings",
+      "state": "adding a secret for a plug-in",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE08",
+      "folder": "120-admin-settings-add-secret-error",
+      "screen": "Admin app: Settings",
+      "state": "a secret name without PLUGIN_",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }

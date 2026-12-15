@@ -290,3 +290,5 @@ table.sp.eq{table-layout:fixed}
 .strip{background:#FBF7EE;color:#1E2235;font-size:12px;line-height:1.3}.strip>div{display:flex}.strip span{flex:1;min-width:0;padding:6px 3px;border-left:1px solid #DDD3BF}.strip span:first-child{border-left:0}.strip b{display:block}.strip p{margin:0;padding:4px 3px 6px;border-top:1px solid #DDD3BF}
 .tvblk{background:#FBF7EE;color:#1E2235;border:1px solid #DDD3BF;padding:var(--tw-s-2) var(--tw-s-3);font-weight:600}
 @media(max-width:720px){.dsg{grid-template-columns:1fr}}
+/* #25: a secret value field inside the admin pages, styled as a text field */
+.wb .ad-main input[type=password]{font:inherit;color:var(--tw-text);background:var(--tw-surface);border:2px solid var(--tw-divider-strong);border-radius:0;min-height:var(--tw-hit);padding:0 var(--tw-s-3);width:100%}
