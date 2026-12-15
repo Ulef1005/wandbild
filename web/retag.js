@@ -30,6 +30,8 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
   const [resumed, setResumed] = useState(0);
   const [onSelected, setOnSelected] = useState(false);  // the run is for selected pictures: its end says so
   const [ticked, setTicked] = useState(null);     // the new tags that stay ticked; null: all of them
+  const [choosing, setChoosing] = useState(false); // the picker is open (frame 148)
+  const [custom, setCustom] = useState(null);      // the tags picked there; null: the question's own list
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const told = useRef(0);
@@ -43,6 +45,7 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
   async function readJob(id) {
     try { const found = await api(token, `/imports/${id}`); if (current.current === 0 || current.current === id) setJob(found); return found; } catch (failure) { setError(say(failure)); return null; }
   }
+  useEffect(() => { setChoosing(false); setCustom(null); setTicked(null); }, [want]);
   useEffect(() => { setError(''); readPreview(!!want).then(found => { if (found && found.running) { setSeen(found.running); readJob(found.running); } }); }, [token, want]);
   useEffect(() => {  // while it runs: the status every 2 seconds, and whether an Art import is ahead of it
     if (!job || !ACTIVE.includes(job.state)) return undefined;
@@ -145,26 +148,35 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
     return html`<div>${problem}<div class="panel" style="margin-bottom:var(--tw-s-3)"><h2 class="first">Re-tag for new tags</h2><p>No tags were added since the last re-tag${preview.since_at ? ` on ${day(preview.since_at)}` : ''}.</p>
       <p class="muted">Add tags in Tags, or select pictures to re-tag them with the whole tag list.</p><div class="row"><a class="btn sm" href="#/art/tags">Open Tags</a><button type="button" class="btn sm" onClick=${onClose}>Close</button></div></div></div>`;
   }
-  const picked = selectedRun || first ? allTags : fresh.filter(tag => !ticked || ticked.includes(tag));
+  const ownList = selectedRun || first ? allTags : fresh.filter(tag => !ticked || ticked.includes(tag));
+  const picked = custom || ownList;
   const count = selectedRun ? chosen.length : preview.pictures;
   const per = preview.pictures > 0 && provider && provider !== 'on-device' ? preview.estimate_eur / preview.pictures : 0;
   const cost = per * count;
   const left = (preview.cap_eur ?? 5) - (preview.spent_eur ?? 0);
   const over = provider && provider !== 'on-device' && per > 0 && cost > left;
   const body = selectedRun ? { tags: picked, card_ids: chosen } : { tags: picked };
+  const pickAll = on => setCustom(on ? allTags : []);
+  const pick = tag => setCustom(before => { const now = before || ownList; return now.includes(tag) ? now.filter(item => item !== tag) : [...now, tag]; });
   const toggle = tag => setTicked(before => { const now = before || fresh; return now.includes(tag) ? now.filter(item => item !== tag) : [...now, tag]; });
+  const chooser = !selectedRun && html`<div class="row"><button type="button" class="btn sm" aria-expanded=${choosing} onClick=${() => { setChoosing(true); setCustom(before => before || ownList); }}>Choose other tags</button></div>`;
   const ready = !busy && picked.length > 0 && count > 0;
   const modeText = preview.mode === 'replace'
     ? 'Replace the AI\'s tags is on: tags the AI set that no longer fit are taken off. Tags you set yourself always stay, and so do all tags from before the first re-tag. Change this in Settings, under AI for tagging.'
     : 'Tags are only added, never removed. Change this in Settings, under AI for tagging.';
   return html`<div>${problem}<div class="panel" style="margin-bottom:var(--tw-s-3)"><h2 class="first">${selectedRun ? `Re-tag ${chosen.length} selected ${chosen.length === 1 ? 'picture' : 'pictures'}` : 'Re-tag for new tags'}</h2>
-    ${selectedRun ? html`<p>The AI checks them against the whole tag list.</p>`
-      : first ? html`<p>The first re-tag: the AI checks every picture against the whole tag list.</p>`
+    ${choosing ? html`<p>Choose the tags the AI checks every picture for.</p>
+        <label class="chk"><input type="checkbox" checked=${picked.length === allTags.length && allTags.length > 0} onChange=${event => pickAll(event.target.checked)} /> Select all</label>
+        ${topics.filter(topic => topic.tags.length).map(topic => html`<fieldset key=${topic.id} style="border:0;padding:0;margin:var(--tw-s-2) 0 0"><legend class="row" style="gap:var(--tw-s-2)"><b>${topic.name}</b></legend>
+          <div class="row">${topic.tags.map(item => html`<label class="chk" key=${item.name}><input type="checkbox" checked=${picked.includes(item.name)} onChange=${() => pick(item.name)} /> ${item.name}</label>`)}</div></fieldset>`)}`
+      : selectedRun ? html`<p>The AI checks them against the whole tag list.</p>`
+      : first ? html`<p>The first re-tag: the AI checks every picture against the whole tag list.</p>${chooser}`
       : html`<p>Tags added since the last re-tag${preview.since_at ? ` on ${day(preview.since_at)}` : ''}:</p>
-        <div class="row">${fresh.map(tag => html`<label class="chk" key=${tag}><input type="checkbox" checked=${picked.includes(tag)} onChange=${() => toggle(tag)} /> ${tag}</label>`)}</div><p class="muted">Untick a tag to leave it out.</p>`}
-    ${provider === 'on-device' ? html`<p><b>${pictures(count)}. No cost: the AI runs on the device.</b></p><p class="muted">No picture leaves the house.</p>`
-      : provider ? html`<p><b>${pictures(count)}. Expected cost: about ${money(cost)} EUR.</b></p><p class="muted">One 1024 px copy of each, EXIF removed, goes to ${name}, private cards included. ${money(preview.spent_eur ?? 0)} of ${eur(preview.cap_eur ?? 5)} EUR are used this month.</p>`
-      : html`<p><b>${pictures(count)}.</b></p>`}
+        <div class="row">${fresh.map(tag => html`<label class="chk" key=${tag}><input type="checkbox" checked=${picked.includes(tag)} onChange=${() => toggle(tag)} /> ${tag}</label>`)}</div><p class="muted">Untick a tag to leave it out.</p>${chooser}`}
+    ${(() => { const heads = choosing ? `${pictures(count)}, ${picked.length} of ${allTags.length} tags` : pictures(count);
+      return provider === 'on-device' ? html`<p><b>${heads}. No cost: the AI runs on the device.</b></p><p class="muted">No picture leaves the house.</p>`
+      : provider ? html`<p><b>${heads}. Expected cost: about ${money(cost)} EUR.</b></p><p class="muted">${choosing ? 'The tag count and the cost change as you tick tags. ' : ''}One 1024 px copy of each, EXIF removed, goes to ${name}, private cards included. ${money(preview.spent_eur ?? 0)} of ${eur(preview.cap_eur ?? 5)} EUR are used this month.</p>`
+      : html`<p><b>${pictures(count)}.</b></p>`; })()}
     <p class="muted">${modeText}</p>
     ${over && html`<div class="note err" role="alert"><p><b>More than is left of the monthly cap</b></p><p class="muted">${money(Math.max(left, 0))} EUR is left this month. Re-tagging stops at the cap after about ${Math.max(Math.floor(left / per), 0)} pictures and goes on on 1 ${next}, or when you raise the cap.</p></div>`}
     <div class="row"><button type="button" class="btn sm" disabled=${!ready} onClick=${() => start(body)}>Start re-tagging</button>${over && html`<a class="btn sm" href="#/setup/settings">Raise the cap</a>`}<button type="button" class="btn sm" onClick=${onClose}>Cancel</button></div></div></div>`;

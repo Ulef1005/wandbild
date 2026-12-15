@@ -255,3 +255,35 @@ def test_a_finished_run_gives_way_to_the_next_question(show):
     page.click("button:text-is('Re-tag for new tags')")
     page.wait_for_selector(".panel:has-text('Tags added since the last re-tag')")
     assert page.locator("p.done").count() == 0
+
+
+def test_the_picker_chooses_other_tags_and_counts_them(show):
+    """Frame 148: "Choose other tags" opens the list by topic; the count follows the ticks and what is posted is the pick."""
+    page, api = show()
+    page.click("button:text-is('Re-tag for new tags')")
+    page.click(".panel button:text-is('Choose other tags')")
+    page.wait_for_selector(".panel:has-text('Choose the tags the AI checks every picture for.')")
+    panel = page.locator(".panel")
+    assert panel.locator("label:has-text('Select all')").count() == 1 and panel.locator("fieldset").count() >= 1
+    assert "248 pictures, 2 of 4 tags. Expected cost: about 1.74 EUR." in panel.inner_text()
+    assert "The tag count and the cost change as you tick tags." in panel.inner_text()
+    panel.locator("label:has-text('Select all') input").check()
+    assert "4 of 4 tags" in panel.inner_text()
+    panel.locator("label:has-text('Select all') input").uncheck()
+    assert "0 of 4 tags" in panel.inner_text() and panel.locator("button:text-is('Start re-tagging')").is_disabled()
+    panel.locator("label:has-text('sea') input").check()
+    page.click("button:text-is('Start re-tagging')")
+    page.wait_for_selector(".panel:has-text('Re-tagging:')")
+    assert ("POST", "/retag", {"tags": ["sea"]}) in api.seen
+
+
+def test_the_first_re_tag_offers_the_picker_too_and_a_selected_run_does_not(show):
+    api = Api()
+    api.preview.update(since=None, since_at=None, new=[])
+    page, _ = show(api, chosen=1)
+    page.click("button:text-is('Re-tag for new tags')")
+    assert page.locator(".panel button:text-is('Choose other tags')").count() == 1
+    page.click(".panel button:text-is('Cancel')")
+    page.click(".bulk button:text-is('Re-tag')")
+    page.wait_for_selector(".panel:has-text('selected picture')")
+    assert page.locator(".panel button:text-is('Choose other tags')").count() == 0
