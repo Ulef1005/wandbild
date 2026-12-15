@@ -88,3 +88,13 @@ def test_a_secrets_name_sits_on_its_own_line_and_the_table_never_overflows(phone
             rows: [...document.querySelectorAll('tr')].map(r => [...r.children].map(c => Math.round(c.getBoundingClientRect().top)))})""")
         assert box["over"] <= 0, (width, box)
         assert all(top[0] < top[1] for top in box["rows"]), (width, box)  # the name above the state and the button
+
+def test_the_pinned_framing_preview_paints_the_page_colour_edge_to_edge(phone):
+    page = phone(390, "dark")
+    page.evaluate("""() => { document.querySelector('.ad-main').innerHTML = '<section class="frm" style="padding:0 20px"><div class="frm-view"><div class="tv"><div class="frm-scr" style="aspect-ratio:16/9"></div></div></div>' + '<p>x</p>'.repeat(60) + '</section>'; window.scrollTo(0, 300); }""")
+    style = page.evaluate("(() => { const c = getComputedStyle(document.querySelector('.frm-view')); return [c.boxShadow, c.clipPath, c.backgroundColor, c.position]; })()")
+    shadow, clip, background, position = style
+    assert position == "sticky" and background in shadow and "inset" in clip, style  # the colour reaches the page edges, the strip stays pinned
+    wide = phone(1280, "dark")
+    wide.evaluate("document.body.innerHTML = '<div class=\"wb\"><div class=\"frm-view\"></div></div>'")
+    assert wide.evaluate("getComputedStyle(document.querySelector('.frm-view')).clipPath") == "none"  # desktop is unchanged
