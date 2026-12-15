@@ -175,7 +175,7 @@ export function RetagArea({ token, want, onClose, chosen, cards, topics, onChang
         <div class="row">${fresh.map(tag => html`<label class="chk" key=${tag}><input type="checkbox" checked=${picked.includes(tag)} onChange=${() => toggle(tag)} /> ${tag}</label>`)}</div><p class="muted">Untick a tag to leave it out.</p>${chooser}`}
     ${(() => { const heads = choosing ? `${pictures(count)}, ${picked.length} of ${allTags.length} tags` : pictures(count);
       return provider === 'on-device' ? html`<p><b>${heads}. No cost: the AI runs on the device.</b></p><p class="muted">No picture leaves the house.</p>`
-      : provider ? html`<p><b>${heads}. Expected cost: about ${money(cost)} EUR.</b></p><p class="muted">${choosing ? 'The tag count and the cost change as you tick tags. ' : ''}One 1024 px copy of each, EXIF removed, goes to ${name}, private cards included. ${money(preview.spent_eur ?? 0)} of ${eur(preview.cap_eur ?? 5)} EUR are used this month.</p>`
+      : provider ? html`<p><b>${heads}. Expected cost: about ${money(cost)} EUR.</b></p><p class="muted">${choosing ? 'The cost is per picture, whatever tags you tick. ' : ''}One 1024 px copy of each, EXIF removed, goes to ${name}, private cards included. ${money(preview.spent_eur ?? 0)} of ${eur(preview.cap_eur ?? 5)} EUR are used this month.</p>`
       : html`<p><b>${pictures(count)}.</b></p>`; })()}
     <p class="muted">${modeText}</p>
     ${over && html`<div class="note err" role="alert"><p><b>More than is left of the monthly cap</b></p><p class="muted">${money(Math.max(left, 0))} EUR is left this month. Re-tagging stops at the cap after about ${Math.max(Math.floor(left / per), 0)} pictures and goes on on 1 ${next}, or when you raise the cap.</p></div>`}
