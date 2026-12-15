@@ -256,7 +256,7 @@ def test_the_table_has_a_row_per_slot_and_a_column_per_day_type(show):
     assert page.locator("table.sp tbody tr").count() == 5
     assert [t.strip().split("\n")[0] for t in page.locator("table.sp thead th").all_inner_texts()] == ["Slot and start", "School day", "Free day Own times"]
     assert "own plan, Hallway plan" in page.inner_text("section[aria-label='Slot plan']")
-    assert page.locator(".week div").count() == 5 and page.locator(".timeline span").count() == 5
+    assert page.locator(".week div").count() == 5 and page.locator(".timeline > span").count() == 5
 
 
 def test_a_shared_plan_says_so_and_an_own_copy_is_one_click(show):
