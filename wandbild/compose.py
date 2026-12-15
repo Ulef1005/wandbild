@@ -55,6 +55,8 @@ TEMPLATE_STYLE = (  # where the art and the data sit (#14); the look of the bloc
     ".tpl .sign b{font-weight:800}.tpl .sign .cr{color:#555}.tpl .sign.has-cr{max-height:168px}"
     ".tpl .art.has-cr .hang{max-height:calc(100% - 266px)}</style>")
 MAT = ("--fc:oklch(.88 .022 85);--dk:oklch(.78 .022 85);--lt:oklch(.97 .013 85)")
+MOULDING = {"solid": 34, "wood": 44}  # the frame's width on the TV, px (design, #24): the hang's border, the picture's box shrinks by twice the difference to 34
+WOOD_GRAIN = ("frames", "wood-grain.jpg")  # design/textures/: the plain wood frame (border-image)
 WALL_PAINT = {"white": "#FFFFFF", "warm-grey": "#E4E0DA"}  # the art-settings walls of design/components/components.css
 LABEL_KIND = {"poster": "posters", "artwork": "artworks", "drawing": "drawings", "photo": "photos"}  # a card's kind -> the label switch
 GAP, CONTENT_W, CONTENT_H = 36, 1848, 1008  # the wall's gap and the room inside its padding (design/components/blocks.css)
@@ -171,12 +173,31 @@ class Composer:
         extra = ""  # only a non-default setting adds CSS: the defaults write the page they always did
         if look["wall"] == "warm-grey" and framed:
             extra += f".tpl.framed.wall-warm-grey{{--w:{WALL_PAINT['warm-grey']}}}"
+        if framed and look["wall"] in artsettings.TEXTURE_WALLS:  # a texture covers the art area only: the data column stays white
+            texture = (design / "textures" / "walls" / f"{look['wall']}.jpg").as_uri()
+            extra += f".tpl.framed .art{{background:url({texture}) 0 0/1024px 1024px repeat}}"
+        if framed and look["frame"] == "wood":
+            extra += self._wood(design)
         if not look["shadow_box"]:
             extra += ".tpl .hang::after{display:none}"  # the picture is not set back
         extra = f"<style>{extra}</style>" if extra else ""
         return ('<!doctype html>\n<html lang="de"><head><meta charset="utf-8"><title>Wandbild</title>'
                 f'<meta name="frame-size" content="1920 1080">{head}{TEMPLATE_STYLE}{extra}</head><body class="wb">'
                 f'<main class="{" ".join(classes)}" style="--art:{ART_SHARE[share]}">{art}{data}</main></body></html>\n')
+
+    @staticmethod
+    def _wood(design: Path) -> str:
+        """The plain wood frame (#24): a 44 px moulding of the wood-grain file replaces the mat border, with no bevel and no mat
+        inside it. The room the solid frame keeps (100 px beside, 232 px below, the picture 708 px high) grows by twice the
+        difference to its 34 px, so the picture's box shrinks and the frame stays clear of the art area's edges."""
+        grow = 2 * (MOULDING["wood"] - MOULDING["solid"])
+        grain = (design / "textures" / WOOD_GRAIN[0] / WOOD_GRAIN[1]).as_uri()
+        width = MOULDING["wood"]
+        return (f".tpl .hang{{border:{width}px solid #6b3a1e;border-image:url({grain}) 128 / {width}px stretch;"
+                f"max-width:calc(100% - {100 + grow}px);max-height:calc(100% - {232 + grow}px)}}"
+                f".tpl .hang::before{{display:none}}.tpl .hang img{{max-height:{708 - grow}px}}"
+                f".tpl .hang.empty{{width:calc(100% - {100 + grow}px);height:calc(100% - {232 + grow}px)}}"
+                f".tpl .art.has-cr .hang{{max-height:calc(100% - {266 + grow}px)}}")
 
     def _settings(self, display_id: int | None) -> dict:
         """The art settings that hold for a display (its own, else the house's, else the defaults, #23). Trouble reading
@@ -263,7 +284,8 @@ class Composer:
         label = framed and look["label"].get(LABEL_KIND.get(found.get("kind"), "artworks"), True)  # one switch per kind of picture
         credit = bool(label and self._credit(found) and self._text(found, "artist"))  # the sign's last line (#301): room for five lines
         room = framing.SIGN_ROOM_CREDIT if credit else framing.SIGN_ROOM
-        framed_look = framing.art_style(found, framed, room) if found.get("framing") else None  # a card's own framing wins (#346)
+        moulding = MOULDING[look["frame"]] if look["frame"] == "wood" else None  # a moulding replaces the card's mat (#24)
+        framed_look = framing.art_style(found, framed, room, moulding) if found.get("framing") else None  # a card's own framing wins (#346)
         style = f' style="{framed_look["img"]}"' if framed_look else ""
         image = f'<img src="{Path(found["file"]).as_uri()}" alt="" data-sha256="{blocks.e(found["sha256"])}"{style}>'
         wrap = f' style="{framed_look["art"]}"' if framed_look else ""

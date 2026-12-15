@@ -23,7 +23,7 @@ def test_a_change_lies_over_the_base_and_changes_nothing_else():
 
 @pytest.mark.parametrize("bad, why", [
     ({"wall": "wood"}, "wall is one of"), ({"wall": None}, "wall is one of"),
-    ({"frame": "wood"}, "not available yet"), ({"frame": "carved"}, "not available yet"), ({"frame": "texture"}, "not available yet"),
+    ({"frame": "carved"}, "not available yet"), ({"frame": "texture"}, "frame is one of"),
     ({"frame": "gold"}, "frame is one of"),
     ({"frame_colour": "red"}, "frame_colour is mat or"), ({"frame_colour": "#12345"}, "frame_colour is mat or"),
     ({"frame_colour": "#7A3B57\n"}, "frame_colour is mat or"), ({"frame_colour": 7}, "frame_colour is mat or"),
@@ -49,7 +49,7 @@ def test_a_stored_base_is_checked_like_a_request_and_a_partial_one_is_made_whole
     partial = {"wall": "white", "frame": "solid", "frame_colour": "mat", "art_full": "approved", "label": {"photos": False}}
     found = artsettings.check({"art_full": "white-wall"}, partial)
     assert found["shadow_box"] is True and found["wall"] == "white" and found["label"]["photos"] is False and found["label"]["posters"] is True
-    for bad in ({"frame": "wood"}, {"volume": 3}, {"label": {"stamps": True}}, {"label": ["photos"]}, {"label": [["photos", "no"]]}, "slot"):
+    for bad in ({"frame": "carved"}, {"volume": 3}, {"label": {"stamps": True}}, {"label": ["photos"]}, {"label": [["photos", "no"]]}, "slot"):
         with pytest.raises(artsettings.SettingsError):
             artsettings.check({}, bad)
 
@@ -60,8 +60,17 @@ def test_mixed_key_types_and_control_characters_are_refused_cleanly():
     with pytest.raises(artsettings.SettingsError, match="label has no kind"):
         artsettings.check({"label": {"stamps": True, 7: True}})
     with pytest.raises(artsettings.SettingsError) as raised:
-        artsettings.check({"frame": "wood\nretired 3 cards"})
+        artsettings.check({"frame": "carved\nretired 3 cards"})
     assert "\n" not in str(raised.value)
     with pytest.raises(artsettings.SettingsError) as raised:
         artsettings.check({"volume\nforged": 1})
     assert "\n" not in str(raised.value)
+
+
+def test_the_textures_and_the_wood_frame_are_kept_and_wood_as_a_wall_is_not():
+    """#24: three texture walls and the wood frame are values; `wood` stays invalid as a wall (the panel is `wood-panel`)."""
+    for wall in ("plaster", "brick", "wood-panel"):
+        assert artsettings.check({"wall": wall})["wall"] == wall
+    assert artsettings.check({"frame": "wood"})["frame"] == "wood"
+    with pytest.raises(artsettings.SettingsError, match="wall is one of"):
+        artsettings.check({"wall": "wood"})

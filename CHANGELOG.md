@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Walls and the wood frame, engine (#24 slice 2): the art settings accept the walls `plaster`, `brick` and `wood-panel` and the frame `wood`; a texture paints the art area of a framed screen with the CC0 files of `design/textures/walls`, the wood frame is a 44 px moulding of `design/textures/frames/wood-grain.jpg` with no bevel and no mat, and the picture's box shrinks by 20 px per dimension. The defaults write the page they always did. The Settings client follows in slice 3.
 - Re-tag, slice 5 (#472): "Choose other tags" opens the tag picker (frame 148) in the re-tag panel: "Select all", the tags by topic, and a count line ("248 pictures, 6 of 33 tags. Expected cost: ..."); the run asks about the tags picked. Offered on the new-tags and first-run panels, not for selected pictures.
 - Re-tag, slice 4 (#472): the Vault has "Re-tag for new tags" and a bulk "Re-tag" button; the panel shows the question, the run with progress and what it added, every pause (stopped, cap, key, provider, not set up, no prices), failed pictures with "Try them again" and the wait behind an Art import (`web/retag.js`); Settings has "When re-tagging" (add or replace); the rule form's From and To date fields fill their column on iOS.
 - Re-tag, slice 3 (#472): `GET /api/v1/retag/preview`, `POST /api/v1/retag`, `POST /api/v1/imports/{id}/stop`; the settings key `RETAG_MODE` is a plain setting; a re-tagged folder card leaves the folder import.

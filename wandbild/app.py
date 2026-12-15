@@ -2208,8 +2208,8 @@ def get_art_settings() -> JSONResponse:
 @app.put("/api/v1/art-settings", dependencies=[Depends(require_role("admin"))])
 def put_art_settings(body: dict = Body()) -> JSONResponse:
     """Change the house's settings: the fields sent are laid over what holds (`label` switches one kind at a time) and
-    the whole object is kept. 422 for an unknown field or a value that is not allowed (wood, carved and textures wait
-    for their packs)."""
+    the whole object is kept. 422 for an unknown field or a value that is not allowed (`wall` is `slot`, `white`,
+    `warm-grey`, `plaster`, `brick` or `wood-panel`; `frame` is `solid` or `wood`; carved frames wait for their pack)."""
     return JSONResponse(_art_settings(artsettings.put, body), headers=NO_STORE)
 
 

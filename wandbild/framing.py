@@ -71,13 +71,14 @@ SIGN_ROOM = 232      # below a hung picture: the frame and a sign of two lines
 SIGN_ROOM_CREDIT = 266  # with the credit line the sign can be five lines high in a narrow area (#301)
 
 
-def art_style(card: dict, hung: bool, room: int = SIGN_ROOM) -> dict[str, str]:
+def art_style(card: dict, hung: bool, room: int = SIGN_ROOM, frame: int | None = None) -> dict[str, str]:
     """The big art area's look for a card that has `framing`: {"art", "img", "hang"} style text (`hang` is empty
     unless `hung`). The art area is a size container, so its box is worked out in CSS (cqw, cqh): fit puts the whole zoom window
     in the area, fill covers it. The mat is the picture's own border, or, on the white wall (`hung`, which keeps room for
-    the frame and the sign: 100 px beside, `room` px below, 232 by default) the hang's border. The picture is never changed."""
+    the frame and the sign: 100 px beside, `room` px below, 232 by default) the hang's border. A hung picture in a moulding (`frame`, its width in px: the wood frame, #24) has no mat: the moulding
+    takes the mat's place in the sums and the hang's border is left to the page's CSS. The picture is never changed."""
     framing = card["framing"]
-    mat = mat_px(framing)
+    mat = frame if hung and frame is not None else mat_px(framing)
     top, right, bottom, left = window(framing, card["focus"])
     ratio = card["w"] * (1 - left - right) / (card["h"] * (1 - top - bottom))
     across = f"100cqw - {100 + 2 * mat}px" if hung else f"100cqw - {2 * mat}px"
@@ -93,7 +94,8 @@ def art_style(card: dict, hung: bool, room: int = SIGN_ROOM) -> dict[str, str]:
     img = [f"width:{width}", f"height:{height}", "max-width:none", "max-height:none", f"object-fit:{fit}", *_view(card)]
     box = f"{mat}px solid {colour(framing)}"
     if hung:
-        return {"art": "container-type:size", "img": ";".join(img), "hang": f"border:{box};--fc:{colour(framing)}"}
+        return {"art": "container-type:size", "img": ";".join(img),
+                "hang": f"--fc:{colour(framing)}" if frame is not None else f"border:{box};--fc:{colour(framing)}"}
     return {"art": "container-type:size", "img": ";".join([*img, "box-sizing:border-box", f"border:{box}"]), "hang": ""}
 
 

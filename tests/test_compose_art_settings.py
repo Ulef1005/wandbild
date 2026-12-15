@@ -135,3 +135,37 @@ def test_a_card_with_a_mat_still_hangs_and_a_card_without_framing_is_unchanged(t
     assert 'class="hang"' in matted and "border:32px solid #f4efe6" in matted and 'class="sign"' in matted
     plain = page(tmp_path / "b")
     assert 'class="hang"' in plain and 'class="sign"' in plain and "border:" not in re.search(r'<div class="hang" style="([^"]*)"', plain).group(1)
+
+
+def test_a_texture_wall_covers_the_art_area_of_a_framed_page_only(tmp_path):
+    """#24: the file of the wall paints the art area (the data column stays white); the defaults and Art 100 % are untouched."""
+    for wall in ("plaster", "brick", "wood-panel"):
+        artsettings.put({"wall": wall})
+        beside = page(tmp_path / wall)
+        assert f"/design/textures/walls/{wall}.jpg" in beside and ".tpl.framed .art{background:url(" in beside
+        assert (ROOT / "design" / "textures" / "walls" / f"{wall}.jpg").is_file()
+        assert "textures/walls" not in page(tmp_path / (wall + "-all"), "1")  # Art 100 % approved: no frame, no wall paint
+    artsettings.put({"wall": "slot"})
+    assert "textures" not in page(tmp_path / "slot")
+
+
+def test_the_wood_frame_is_a_44_px_moulding_without_bevel_and_the_picture_gives_room(tmp_path):
+    plain = page(tmp_path / "a")
+    assert "textures/frames" not in plain and plain.count("<style>") == 1
+    artsettings.put({"frame": "wood"})
+    wood = page(tmp_path / "b")
+    assert "/design/textures/frames/wood-grain.jpg" in wood and "border:44px solid" in wood and ".tpl .hang::before{display:none}" in wood
+    assert "max-width:calc(100% - 120px);max-height:calc(100% - 252px)" in wood and ".tpl .hang img{max-height:688px}" in wood
+    assert (ROOT / "design" / "textures" / "frames" / "wood-grain.jpg").is_file()
+    assert "textures/frames" not in page(tmp_path / "c", "1")  # Art 100 % approved: no hang
+
+
+def test_a_card_with_its_own_framing_gets_the_moulding_in_place_of_its_mat(tmp_path):
+    own = {"framing": {"mode": "fit", "zoom": 1, "mat": 0.04, "mat_colour": "#223344"}}
+    solid = page(tmp_path / "a", **own)
+    assert "border:" in re.search(r'class="hang" style="([^"]*)"', solid).group(1)
+    artsettings.put({"frame": "wood"})
+    wood = page(tmp_path / "b", **own)
+    hang = re.search(r'class="hang" style="([^"]*)"', wood).group(1)
+    assert "border:" not in hang and "223344" not in hang.replace("--fc:#223344", "")  # the moulding is the CSS's, no mat border inline
+    assert "100cqw - 188px" in wood  # 100 beside plus twice the 44 px moulding

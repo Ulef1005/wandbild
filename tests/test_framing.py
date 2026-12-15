@@ -93,7 +93,7 @@ import json
 import shutil
 from pathlib import Path
 
-from wandbild import compose, store
+from wandbild import artsettings, compose, store
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE = json.loads((ROOT / "wandbild" / "plugins" / "hallway" / "sample.json").read_text())
@@ -185,3 +185,36 @@ def test_the_big_art_fits_its_area_in_a_real_browser(tmp_path, mode, fraction):
     else:  # the whole window, in its own ratio
         inner = box["i"] if box["h"] else [box["i"][0] - 86, box["i"][1] - 86]
         assert abs(inner[0] / inner[1] - 800 * 0.8 / (600 * 0.8)) < 0.01
+
+
+@pytest.mark.skipif(not __import__("test_render").chromium_runs(), reason="needs Chromium")
+@pytest.mark.parametrize("wall", ["brick", "wood-panel", "plaster"])
+@pytest.mark.parametrize("w, h", [(800, 800), (900, 600), (1600, 900), (600, 1000)])
+@pytest.mark.parametrize("own", [False, True])
+def test_the_wood_frame_stays_inside_the_art_area_at_every_ratio(tmp_path, wall, w, h, own):
+    """#24: the wood moulding (44 px, no bevel) on a texture wall: corners unscaled, inside the art area, clear of the sign."""
+    import os
+
+    from playwright.sync_api import sync_playwright
+    store.migrate()
+    artsettings.put({"wall": wall, "frame": "wood"})
+    extra = {"w": w, "h": h, "artist": "A. Painter"}
+    if own:
+        extra["framing"] = {"mode": "fit", "zoom": 1, "mat": 0.04, "mat_colour": "#223344"}
+    html = art_page(tmp_path, extra, "2/3")
+    page_file = tmp_path / "page.html"
+    page_file.write_text(html)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("APP_CHROMIUM") or None)
+        page = browser.new_page(viewport={"width": 1920, "height": 1080})
+        page.goto(page_file.as_uri())
+        box = page.evaluate("""() => { const a = document.querySelector('.art').getBoundingClientRect();
+            const h = document.querySelector('.hang').getBoundingClientRect(); const s = document.querySelector('.sign').getBoundingClientRect();
+            const c = getComputedStyle(document.querySelector('.hang')); const g = getComputedStyle(document.querySelector('.art'));
+            return {a: [a.left, a.top, a.right, a.bottom], h: [h.left, h.top, h.right, h.bottom], s: [s.top, s.bottom], border: c.borderTopWidth,
+                    image: c.borderImageSource, wall: g.backgroundImage, before: getComputedStyle(document.querySelector('.hang'), '::before').display}; }""")
+        browser.close()
+    assert box["border"] == "44px" and "wood-grain.jpg" in box["image"] and f"{wall}.jpg" in box["wall"] and box["before"] == "none"
+    a, h = box["a"], box["h"]
+    assert h[0] >= a[0] + 10 and h[2] <= a[2] - 10 and h[1] >= a[1] and h[3] <= box["s"][0]  # inside the art area, above its sign
+    assert box["s"][1] <= a[3] + 1
