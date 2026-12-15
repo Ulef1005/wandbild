@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The check of a plug-in's design file (an HTML fragment with placeholders, rewritten from a closed allow-list); not used on a screen yet. (#27)
 - A plug-in can bring designs (`designs` in `plugin.json`); an Admin approves one once through the API, and a changed design file is not approved again. (#27)
 - Admin app: the Plug-ins page (Data) lists every plug-in with kind, cadence and last fetch, and lets an Admin add, change, test and remove config plug-ins; Settings can add a PLUGIN_ secret. (#25)
 - Carved frames (#24 slice 4, frame 149): the art settings accept `carved-walnut`, `carved-black` and `carved-gilt`, a 72 px moulding of the AI-generated files (no copyright claimed, see THIRD-PARTY.md); the Settings screen has Carved with Walnut, Black lacquer and Gilded.

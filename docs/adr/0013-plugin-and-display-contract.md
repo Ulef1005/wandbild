@@ -92,6 +92,11 @@ Carried over from ADR 0012: the runner fetches each plug-in in a thread of its o
 
 - A display module with a module-level `pair(tv, on_step=...)` can be paired through `POST /api/v1/displays/{id}/pair` (`wandbild/pairing.py`). The thread holds `tv.lock_for(address)`, the lock every adapter session takes, so an engine pass waits. The engine has one loop, so while a pairing holds the lock (up to the module's own limit, about 4½ minutes for the Frame) every display's pass waits, not only this one's. The steps live in memory; the token files stay the record. Retiring or restoring a display drops a finished run.
 
+## Note, 2026-12-15: a plug-in's design file (#27)
+
+- "Plug-ins come only from this repo" does not cover a design: a folder's `designs` entry names a file, and a design comes with the folder, but its markup still reaches a page that Chromium opens with scripts on and no request blocking. So a design is an HTML fragment with `{{ key }}` placeholders that the server **parses and writes out again** (`wandbild/designcheck.py`, standard-library `html.parser`): a closed list of tags, one attribute (`class`, from a named list of text-shaping block classes), text and placeholders only. No `script`, no `on*` attribute, no attribute that carries a URL, no `style`, `id` or `svg`, no comment or declaration. A placeholder holds one value of the plug-in's data (a dotted path), is escaped when filled, and never sits in an attribute. The file is read once; its sha256 is the approval and the bytes that were hashed are the ones that are checked and composed.
+- A fragment that does not pass is refused whole, never cleaned. The allow-list may widen later by adding names, never by loosening a rule. A design that is unapproved, changed, too large for its area or refused shows the plain block instead.
+
 ## Links
 
 #79, #96, [ADR 0012](0012-plugin-contract.md), [ADR 0007](0007-data-model-and-engine.md), [Add a plug-in](../developer/add-a-plugin.md)
