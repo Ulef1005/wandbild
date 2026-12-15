@@ -66,6 +66,21 @@
               }
             ],
             "title": "Price Out Eur"
+          },
+          "retag_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "add",
+                  "replace"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retag Mode"
           }
         },
         "title": "AiLimits",
@@ -1535,7 +1550,7 @@
     },
     "/api/v1/connections/ai/limits": {
       "put": {
-        "description": "The monthly cap and the two prices (#373): `cap_eur` (0 to 10000, default 5 when cleared), `price_in_eur` and\n`price_out_eur` (EUR per million tokens, 0 to 100000; a provider that reports no cost is billed at them). Only the\nnames sent change; `null` clears one. Answers like `GET /api/v1/connections/ai`.",
+        "description": "The monthly cap and the two prices (#373): `cap_eur` (0 to 10000, default 5 when cleared), `price_in_eur` and\n`price_out_eur` (EUR per million tokens, 0 to 100000; a provider that reports no cost is billed at them) and `retag_mode`\n(#472: `add`, the default, or `replace`: what a re-tag does with the AI's earlier tags). Only the names sent change; `null` clears one. Answers like `GET /api/v1/connections/ai`.",
         "operationId": "put_ai_limits_api_v1_connections_ai_limits_put",
         "requestBody": {
           "content": {
@@ -3133,7 +3148,7 @@
     },
     "/api/v1/imports/{import_id}": {
       "get": {
-        "description": "One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, with_mat, to_review, items}`. `state` is `queued`,\n`running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set` or `no_price`), `done` or `failed`;\n`counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,\n`error` and, once it has a card, `card_id`. Poll it for progress.",
+        "description": "One import (#282): `{id, source, state, pause_reason, created_at, updated_at, counts, with_mat, to_review, items}`. `state` is `queued`,\n`running`, `paused` (with a `pause_reason`: `key`, `cap`, `provider`, `not_set`, `no_price` or, for a re-tag, `stopped`), `done` or `failed`;\n`counts` has `waiting`, `working`, `done`, `skipped` and `failed` pictures; each item has `id`, `name`, `state`,\n`error` and, once it has a card, `card_id`. A re-tag (`source: retag`, #472) also has `retag: {tags, mode, added}`: the tags it\nasks about, its mode and how many pictures got each tag so far. Poll it for progress.",
         "operationId": "get_import_api_v1_imports__import_id__get",
         "parameters": [
           {
@@ -4856,7 +4871,7 @@
     },
     "/api/v1/retag/preview": {
       "get": {
-        "description": "What a re-tag would do, before it starts (#472): `{tags, new, since, pictures, estimate_eur, cap_eur, spent_eur, provider,\nmodel, leaves_house, mode, running}`. `tags` (comma-separated names) is the question; left out, it is the tags added\nsince the last finished re-tag (`new`, none before the first run, then the owner picks). `pictures` counts the pictures\nin the vault, `estimate_eur` is that many calls at the expected price (0 on the device), `leaves_house` is true when\nthe pictures go to an outside provider, `mode` is `add` or `replace` and `running` the id of a re-tag that is open.",
+        "description": "What a re-tag would do, before it starts (#472): `{tags, new, since, since_at, pictures, estimate_eur, cap_eur, spent_eur, provider,\nmodel, leaves_house, mode, running}`. `tags` (comma-separated names) is the question; left out, it is the tags added\nsince the last finished re-tag (`new`, none before the first run, then the owner picks). `pictures` counts the pictures\nin the vault, `estimate_eur` is that many calls at the expected price (0 on the device), `leaves_house` is true when\nthe pictures go to an outside provider, `mode` is `add` or `replace` and `running` the id of a re-tag that is open.",
         "operationId": "retag_preview_api_v1_retag_preview_get",
         "parameters": [
           {

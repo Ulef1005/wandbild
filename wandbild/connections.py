@@ -121,6 +121,7 @@ def save_ai(provider: object, model: object, base_url: object, path: Path | None
 
 
 LIMITS = {"cap_eur": config_store.AI_CAP, "price_in_eur": config_store.AI_PRICE_IN, "price_out_eur": config_store.AI_PRICE_OUT}
+MODE = "retag_mode"  # not a number: `add` or `replace` (#472), saved with the limits
 
 
 def save_limits(values: dict, path: Path | None = None) -> None:
@@ -128,9 +129,11 @@ def save_limits(values: dict, path: Path | None = None) -> None:
     is cleared: the cap goes back to its default, a price to unset. Names not in `values` stay."""
     wanted, clear = {}, []
     for name, value in values.items():
-        key = LIMITS[name]
+        key = config_store.RETAG_MODE if name == MODE else LIMITS[name]
         if value is None:
             clear.append(key)
+        elif name == MODE:
+            wanted[key] = value if value in ("add", "replace") else ""  # an unknown mode is refused by the settings check
         else:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise config_store.ConfigError(f"{name} is a number")
@@ -160,6 +163,7 @@ def ai_status(path: Path | None = None, pictures: int | None = None) -> dict:
             "estimate_per_picture_eur": per,
             "estimate_eur": None if per is None or pictures is None else round(per * pictures, 4),  # count x per-picture, before an import starts
             "spent": ai.spent_this_month(path),
+            "retag_mode": "replace" if config_store.get(config_store.RETAG_MODE, path) == "replace" else "add",
             "limits": {"cap_eur": ai.cap(path), **{name: _number(config_store.get(key, path)) for name, key in LIMITS.items()
                                                    if name != "cap_eur"}}}
 

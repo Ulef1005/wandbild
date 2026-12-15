@@ -54,6 +54,16 @@ def last(path: Path | None = None) -> int | None:
     return tag if isinstance(tag, int) and not isinstance(tag, bool) and tag > 0 else None
 
 
+def last_at(path: Path | None = None) -> str | None:
+    """When the last finished re-tag ended (the time saved with its marker), or None."""
+    try:
+        found = json.loads(config_store.get(config_store.RETAG_LAST, path) or "null")
+    except ValueError:
+        return None
+    at = found.get("at") if isinstance(found, dict) else None
+    return at if isinstance(at, str) else None
+
+
 def all_tags(path: Path | None = None) -> list[dict]:
     """Every tag as `{id, name}`, oldest first. Tag ids only grow, so a higher id is a newer tag."""
     with closing(store.connect(path)) as connection:
@@ -217,8 +227,8 @@ def decide(card: dict, asked: list[str], fit: list[str], how: str) -> tuple[list
     return new_words, new_also, new_ai
 
 
-def _apply(card_id: str, asked: list[str], fit: list[str], how: str, path: Path | None, now: datetime | None) -> bool:
-    """Write the answer to the card; whether the card changed. The card is read and written in one write transaction, so a
+def _apply(card_id: str, asked: list[str], fit: list[str], how: str, path: Path | None, now: datetime | None) -> list[str] | None:
+    """Write the answer to the card; the tags it got, or None when nothing was written (a card only losing tags gives `[]`). The card is read and written in one write transaction, so a
     change made meanwhile (by hand, a rename) is part of what is decided on and is never overwritten. A busy vault or a
     card changed meanwhile is tried again a few times before the picture counts as failed."""
     for attempt in range(4):
@@ -232,11 +242,13 @@ def _apply(card_id: str, asked: list[str], fit: list[str], how: str, path: Path 
                     result = decide(store._card(row[0]), asked, fit, how)
                     if result is None:
                         connection.rollback()
-                        return False
+                        return None
                     words, also, ai_tags = result
+                    before = store._card(row[0])
+                    got = [tag for tag in words + also if tag not in (before.get("words") or []) + (before.get("also") or [])]
                     cards.change(card_id, {"words": words, "also": also}, connection, now, ai_tags=ai_tags)
                     connection.commit()
-                    return True
+                    return got
                 except BaseException:
                     if connection.in_transaction:
                         connection.rollback()
@@ -249,7 +261,7 @@ def _apply(card_id: str, asked: list[str], fit: list[str], how: str, path: Path 
             if ("locked" in str(error) or "busy" in str(error)) and attempt < 3:
                 continue
             raise
-    return False
+    return None
 
 
 def run(import_id: int, *, state: Path | None = None, path: Path | None = None, transport=None,
@@ -316,6 +328,8 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
                 ai.record(clock, usage["tokens_in"], usage["tokens_out"], usage["cost"], import_id, path)
             answer = tagging.propose(imports._read(picture), cfg, asked, transport=transport, record=record, retag=True)
             changed = _apply(card_id, asked, [*answer["words"], *answer["also"]], how, path, now)
+            if changed:
+                _tally(import_id, params, changed, state)
         except tagging.CapReached:
             imports._mark(item, "waiting", path)
             _to(import_id, "paused", "cap", path, now)
@@ -335,16 +349,46 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             log.exception("re-tag %s card %s failed", import_id, card_id)
             imports._mark(item, "failed", path, error="the picture could not be re-tagged")
             continue
-        imports._mark(item, "done" if changed else "skipped", path, error=None)
+        imports._mark(item, "done" if changed is not None else "skipped", path, error=None)
     if _state(import_id, path) != "running":
         return imports.status(import_id, path=path)
     _finish(import_id, params, state, path, now)
     return imports.status(import_id, path=path)
 
 
+def _tally(import_id: int, params: dict, got: list[str], state: Path | None) -> None:
+    """Count the tags a run has added, per tag, in the question's file (for the progress line). Best effort."""
+    if not isinstance(params.get("added"), dict):
+        params["added"] = {}
+    added = params["added"]
+    for tag in got:
+        added[tag] = added.get(tag, 0) + 1
+    try:
+        place = imports._home(import_id, state)
+        part = place / (PARAMS + ".part")
+        descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w") as out:
+            json.dump(params, out)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(part, place / PARAMS)
+    except OSError:
+        log.warning("re-tag %s: the tally was not saved", import_id)
+
+
+def details(import_id: int, *, state: Path | None = None) -> dict | None:
+    """What a re-tag asked and did, for its status: `{tags, mode, added: {tag: pictures}}`; None when the file is gone."""
+    found = _params(import_id, state)
+    if found is None:
+        return None
+    added = found.get("added")
+    clean = {tag: n for tag, n in added.items() if isinstance(tag, str) and isinstance(n, int)} if isinstance(added, dict) else {}
+    return {"tags": found["tags"], "mode": found["mode"], "added": clean}
+
+
 def _finish(import_id: int, params: dict, state: Path | None, path: Path | None, now: datetime | None) -> None:
-    """The run is over: the newest covered tag becomes the marker for the next run, and the question's file goes. A run
-    that was stopped meanwhile is not finished."""
+    """The run is over: the newest covered tag becomes the marker for the next run. The question's file stays: it holds what
+    the run asked and added, which its status shows. A run that was stopped meanwhile is not finished."""
     if not _to(import_id, "done", None, path, now):
         return
     marker = params.get("marker")
@@ -354,8 +398,3 @@ def _finish(import_id: int, params: dict, state: Path | None, path: Path | None,
             config_store.put_setting(config_store.RETAG_LAST, json.dumps({"tag_id": marker, "at": stamp}), path)
         except Exception:  # noqa: BLE001 - the pictures are done; the marker is retried by the next run's own list
             log.exception("re-tag %s: the marker was not saved", import_id)
-    try:
-        (imports._home(import_id, state) / PARAMS).unlink(missing_ok=True)
-        imports._home(import_id, state).rmdir()
-    except OSError:
-        pass
