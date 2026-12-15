@@ -301,13 +301,14 @@ ${[['Art only', tpvArt('mountain'), usedBy('art'), 0, 1], ['Art and the day', tp
 </aside></div></main>`;
 
 // ---------- AD06 Plug-ins (WF04): every data source, its state, and adding one by its settings
-const PLUGS = [['Calendar', 'Standard · Home Assistant calendar · every 1 h', 'ok', '06:40'], ['Weather', 'Code · every 1 h · 2 own designs', 'ok', '06:42'], ['Timetables', 'Code · WebUntis · every 6 h · one login per person', 'ok', '06:00'],
-  ['Pollen', 'Config · only when a screen needs it · plain text', 'Old: the 06:40 fetch failed (timeout)', '05:10'], ['Bin days', 'Config · every 24 h', 'ok', '05:00'], ['Birthdays', 'Standard · from People · every 24 h', 'ok', '05:00'],
-  ['Energy dashboard', 'Standard · Home Assistant dashboard as a picture · every 1 h', 'ok', '06:40'], ['Family photos', 'Standard · Immich · albums you pick, kind Photo · every 6 h', 'ok', '06:10']];
+// #25: a row shows what the API returns, the kind and the cadence; a failure quotes the server's own error text in brackets.
+const PLUGS = [['Calendar', 'Standard · every 1 h', 'ok', '06:40'], ['Weather', 'Code · every 1 h', 'ok', '06:42'], ['Timetables', 'Code · every 6 h', 'ok', '06:00'],
+  ['Pollen', 'Config · only when a screen needs it', 'Old: the last fetch failed (no answer within 10 s)', '05:10'], ['Bin days', 'Config · every 24 h', 'ok', '05:00'], ['Birthdays', 'Standard · every 24 h', 'ok', '05:00'],
+  ['Energy dashboard', 'Standard · every 1 h', 'ok', '06:40'], ['Family photos', 'Standard · every 6 h', 'ok', '06:10']];
 const plugins = (noSecret) => `${menu('Plug-ins')}<main class="ad-main"><div class="ad-h"><h1>Plug-ins</h1><button class="btn sm">${ic('add')}Add a plug-in</button></div>
 <div class="plan"><section aria-label="All plug-ins">${PLUGS.map(([n, d, st, t], i) => `<button class="dl pl"${i === 3 ? ' aria-current="true"' : ''}><b>${n}</b><span class="muted">${d}</span><span class="${st === 'ok' ? 'muted ok' : 'err'}">${st === 'ok' ? `${ic('done')}Last fetch ${t}` : `${st} · last good ${t}`}</span></button>`).join('')}
 <p class="muted">Standard plug-ins come with Wandbild and need only their settings; the Home Assistant ones use the connection in Settings. Code and Config plug-ins are added ones.</p></section>
-<section class="panel ed" aria-label="Edit a plug-in"><h2 class="first">Pollen</h2><p class="chk-note">The 06:40 fetch failed (timeout). The TV shows the values from 05:10, the last good fetch, until they are 12 h old.</p>
+<section class="panel ed" aria-label="Edit a plug-in"><h2 class="first">Pollen</h2><p class="chk-note">The last fetch failed (no answer within 10 s). The TV shows the values from 05:10, the last good fetch, until they are 12 h old.</p>
 <label class="f" for="pn">Name</label><input type="text" id="pn" value="Pollen">
 <label class="f" for="pu">Address</label><input type="text" id="pu" value="https://api.example.org/pollen?lat=…">
 <label class="f" for="ps">Secret, from Settings › Secrets</label>${noSecret ? '<select id="ps" aria-describedby="psh"><option>None</option></select><p class="muted" id="psh" style="margin-top:var(--tw-s-1)">No plug-in secret yet. In Settings › Secrets, add one whose name starts with PLUGIN_.</p>' : '<select id="ps" aria-describedby="psh"><option>PLUGIN_POLLEN_KEY</option><option>None</option></select><p class="muted" id="psh" style="margin-top:var(--tw-s-1)">Only secrets whose name starts with PLUGIN_ are offered. Add one in Settings › Secrets, for example PLUGIN_POLLEN_KEY.</p>'}
@@ -319,12 +320,12 @@ const plugins = (noSecret) => `${menu('Plug-ins')}<main class="ad-main"><div cla
 
 // ---------- #27 (WF11 in colour): a plug-in's own designs. Each says the space it needs in the size words of the manifest
 // (cell < wide < full, Ulf's D3); approve once; Used in names the templates that place it. Until approved, plain text.
-const STRIP = `<div class="strip"><div>${[['9:00', '0°'], ['12:00', '2°'], ['15:00', '3°'], ['18:00', '1°']].map(([h, t]) => `<span><b>${h}</b>${t}</span>`).join('')}</div><p>Schnee ab 14 Uhr</p></div>`;
-const DESIGNS = [['Weather card', 'The next three days, with a picture for each', `<img src="${R}sources/admin/thumbs/design-weather-card.jpg" alt="">`, 'Needs a wide area or the full area.', 'Approved on 8 Dec', 'Used in: Art and the day, in its custom area.'],
-  ['Hourly strip', 'The next 12 hours as a strip', STRIP, 'Fits any area.', 0, 'Not placed in a template yet.']];
+// The API gives each design its name, the room it needs, whether it is approved and the templates that place it; no preview yet.
+const NEEDS = { cell: 'Fits any area.', wide: 'Needs a wide area or the full area.', full: 'Needs the full area.' };
+const DESIGNS = [['Weather card', 'wide', 1, ['Art and the day']], ['Hourly strip', 'cell', 0, []], ['Week ahead', 'full', 1, []]];
 const designsPart = `<section class="panel ed" aria-label="Designs of Weather"><h2 class="first">Weather</h2><p class="muted">Code plug-in · every 1 h</p>
-<h3>Its own designs</h3>${DESIGNS.map(([n, d, pic, need, ok, used]) => `<article class="dsg" aria-label="Design: ${n}"><div class="thumb" role="img" aria-label="Sample of ${n}">${pic}</div><div><b>${n}</b><p>${d}</p><p class="muted">${need}</p><p class="muted">${used}</p>
-${ok ? `<p class="ok">${ic('done')}${ok}</p>` : '<p><b>Waiting for your approval</b></p><div class="row" style="margin-top:var(--tw-s-1)"><button class="btn pri sm">Approve</button></div>'}</div></article>`).join('')}
+<h3>Its own designs</h3>${DESIGNS.map(([n, need, ok, used]) => `<article class="dsg text" aria-label="Design: ${n}"><div><b>${n}</b><p class="muted">${NEEDS[need]}</p><p class="muted">${used.length ? `Used in: ${used.join(', ')}.` : 'Not placed in a template yet.'}</p>
+${ok ? `<p class="ok">${ic('done')}Approved</p>` : '<p><b>Waiting for your approval.</b> Until then the data shows as plain text.</p><div class="row" style="margin-top:var(--tw-s-1)"><button class="btn pri sm">Approve</button></div>'}</div></article>`).join('')}
 <p class="muted" style="margin-top:var(--tw-s-2)">A design comes with the plug-in and shows on the TV only after you approve it. Until then, and where an area is too small, the data shows as plain text. If the plug-in changes a design, it needs your approval again.</p>
 <h3>Plain text</h3><div class="tvblk">−2° bis 3°, Schnee ab 14 Uhr</div><p class="muted" style="margin-top:var(--tw-s-1)">The standard block, always available.</p>
 <p class="muted" style="margin-top:var(--tw-s-3)">A template places a design in its custom area: Look › Templates.</p></section>`;
