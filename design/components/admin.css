@@ -276,3 +276,5 @@ table.sp.eq{table-layout:fixed}
 .cell+.cell{margin-top:var(--tw-s-4)}
 /* #301: source, licence and credit of a picture from an art source, read only in the card form */
 .meta.credit{margin-top:var(--tw-s-4);gap:0 var(--tw-s-4);align-items:center}.meta.credit dd{min-height:var(--tw-hit);display:flex;align-items:center}.meta.credit .link{display:inline-flex;align-items:center;color:inherit}
+/* #424: a Vault card shows its picture as on the wall, the same miniature as the Art settings preview */
+.card .tv.vt{padding:4px}
