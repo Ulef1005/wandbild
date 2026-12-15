@@ -375,7 +375,8 @@ const settings = (bad, fam) => () => fam ? settingsFamily() : `${menu('Settings'
 const settingsFamily = () => `${menu('Settings', 1)}<main class="ad-main"><div class="ad-h"><h1>Settings</h1></div>
 <div class="two"><section><h2 class="first">Secrets</h2><table class="t"><tbody>${SECRETS.map(([n, st, u]) => `<tr><td style="overflow-wrap:anywhere"><b>${n}</b><span class="src">${u}</span></td><td style="width:130px">${st === 'Missing' ? '<b class="errt">Missing</b>' : st}</td></tr>`).join('')}</tbody></table></section>
 <section><h2 class="first">Connections</h2>${ro([['Home Assistant', 'Connected · 2026.12.1 · tested 07:40'], ['AI for tagging', 'Anthropic · Connected · tested 07:40']])}
-<p class="muted" style="margin-top:var(--tw-s-3)">You can see what is set up. An Admin changes it.</p></section></div></main>`;
+<p class="muted" style="margin-top:var(--tw-s-3)">You can see what is set up. An Admin changes it.</p>
+<h2>Change the picture</h2><p>How often a display gets a new picture.</p><p><b>Once a day</b></p></section></div></main>`;
 
 // API access: Admin only; display tokens are on each display
 const CALLERS = [['Alex', 'Admin', 'Person · 3 Dec', '07:42', 'last'], ['Sam', 'Family', 'Person · 10 Dec', '07:30'], ['Home Assistant', 'Family', '4 Dec', '07:40'], ['Shortcuts', 'Family', 'just now', 'never']];
