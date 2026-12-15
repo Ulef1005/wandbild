@@ -153,6 +153,9 @@ def test_carved_has_its_choice_and_saves_the_finish(show):
     assert pressed(page, "Frame") == ["Carved"] and pressed(page, "Carved frame") == ["Walnut"]
     assert page.locator("[aria-label='Carved frame'] button").all_inner_texts() == ["Walnut", "Black lacquer", "Gilded"]
     assert page.locator("button:text-is('Pick a colour')").is_disabled() and "Wood and carved frames keep their own colour." in page.inner_text("body")
+    page.click("button:text-is('Gilded')")
+    page.click("button:text-is('Carved')")
+    assert pressed(page, "Carved frame") == ["Gilded"]  # a click on the pressed Carved keeps the finish
     page.click("button:text-is('Black lacquer')")
     assert "carved-black.png" in page.get_attribute("#preview-screen span.fr", "style") and "carved" in page.get_attribute("#preview-screen span.fr", "class")
     page.click("button:text-is('Save')")
