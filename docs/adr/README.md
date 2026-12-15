@@ -18,3 +18,4 @@ The public record starts with this snapshot and keeps the numbers of the private
 | [0014](0014-callers-and-roles.md) | Callers and roles: a token per caller, kept as a hash | accepted | 2026-12-12 |
 | [0015](0015-secrets-encrypted-with-a-key-file.md) | Secrets: encrypted in the database with a key file | accepted | 2026-12-10 |
 | [0016](0016-plan-day-types-and-templates.md) | Plan, day types and templates | accepted | 2026-12-13 |
+| [0017](0017-retag-and-ai-tags.md) | Re-tagging the vault and the record of the AI's tags | accepted | 2026-12-15 |

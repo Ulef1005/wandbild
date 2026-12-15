@@ -454,7 +454,7 @@ def recent(limit: int = 20, *, path: Path | None = None) -> list[dict]:
     (#283). An import still being put in (`staging`) is not listed; the items are not, `status` has them."""
     with closing(store.connect(path)) as connection:
         jobs = connection.execute("SELECT id, source, state, pause_reason, created_at, updated_at FROM imports "
-                                  "WHERE NOT (state = 'paused' AND pause_reason = 'staging') ORDER BY id DESC LIMIT ?",
+                                  "WHERE NOT (state = 'paused' AND pause_reason = 'staging') AND source <> 'retag' ORDER BY id DESC LIMIT ?",
                                   (max(1, min(int(limit), 100)),)).fetchall()
         rows = connection.execute("SELECT import_id, state, COUNT(*) FROM import_items WHERE import_id IN (%s) GROUP BY import_id, state"
                                   % ",".join("?" * len(jobs)), [job[0] for job in jobs]).fetchall() if jobs else []
@@ -494,8 +494,12 @@ def run(import_id: int, *, state: Path | None = None, path: Path | None = None, 
 
 
 def _run(import_id: int, state: Path | None, path: Path | None, transport, now: datetime | None) -> dict:
-    if status(import_id, path=path) is None:
+    found = status(import_id, path=path)
+    if found is None:
         raise Refused("there is no such import")
+    if found["source"] == "retag":  # a re-tag of the vault, not pictures to add: its own run, the same job rows (#472)
+        from . import retag
+        return retag._run(import_id, state, path, transport, now)  # `run` holds the one-run lock already
     with closing(store.connect(path)) as connection:
         todo = connection.execute("SELECT id, name, state FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
                                   "ORDER BY id", (import_id,)).fetchall()

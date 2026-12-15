@@ -216,6 +216,8 @@ def _rewrite(connection: sqlite3.Connection, old: str, new: str, now: datetime |
             words = list(dict.fromkeys(words))
             also = [tag for tag in dict.fromkeys(also) if tag not in words]
         edited = {**card, "words": words, "also": also}
+        if isinstance(card.get("ai_tags"), list):  # the record of the AI's tags follows the rename or merge (#472)
+            edited["ai_tags"] = list(dict.fromkeys(new if tag == old else tag for tag in card["ai_tags"]))
         changed = connection.execute("UPDATE vault_cards SET card = ?, edited_at = ? WHERE card_id = ? AND card = ?",
                                      (json.dumps(edited), stamp, card_id, text)).rowcount
         if not changed:
@@ -304,7 +306,10 @@ def remove_tag(tag_id, confirm: bool = False, path: Path | None = None, now: dat
             words = [tag for tag in card.get("words") or [] if tag != found[1]]
             if not words:
                 raise TagsError(f"card {card_id} would have no tag: merge it into another tag instead", 409, **counts)
-            edits.append((card_id, text, {**card, "words": words, "also": [tag for tag in card.get("also") or [] if tag != found[1]]}))
+            gone = {**card, "words": words, "also": [tag for tag in card.get("also") or [] if tag != found[1]]}
+            if isinstance(card.get("ai_tags"), list):
+                gone["ai_tags"] = [tag for tag in card["ai_tags"] if tag != found[1]]
+            edits.append((card_id, text, gone))
         for card_id, text, edited in edits:
             if not connection.execute("UPDATE vault_cards SET card = ?, edited_at = ? WHERE card_id = ? AND card = ?",
                                       (json.dumps(edited), stamp, card_id, text)).rowcount:

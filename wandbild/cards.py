@@ -141,12 +141,15 @@ def get(card_id: str, path: Path | None = None) -> dict:
     return {**_full(str(card_id), row), "shown": seen, "file_shared": shared}
 
 
-def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: datetime | None = None) -> dict:
+def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: datetime | None = None,
+           ai_tags: list | None = None) -> dict:
     """Sets the fields named in `fields` on one card (the others stay), in the caller's transaction, stamps `edited_at`
     and returns the card whole. `fields` holds some of: title, artist, year, technique (text), kind (null clears),
     family (ok, ask, no), words and also (tag names of the word list; words not empty), utility (true or false),
     source (text; 422 on a picture that comes from an art source, whose `source` is an object), focus ([x, y] in 0 to 1) and framing (`vault.check_card` names its shape; null removes it).
-    Nothing is written when any value is refused; 404 for a card that is not there or is retired."""
+    Nothing is written when any value is refused; 404 for a card that is not there or is retired. `ai_tags` is for the
+    re-tag run only (#472): it sets the card's record of the tags the AI set; an edit of `words` or `also` through the
+    API keeps of that record only the tags that stay and were there before, so a tag added by hand is the owner's."""
     if not isinstance(fields, dict) or not fields:
         raise CardsError("send at least one field")
     if set(fields) - set(PUT):
@@ -192,6 +195,11 @@ def change(card_id: str, fields: dict, connection: sqlite3.Connection, now: date
         except (ValueError, TypeError, KeyError) as error:
             raise CardsError(f"card {card_id}: {error}") from error
         edited["also"] = [tag for tag in edited["also"] if tag not in edited["words"]]
+        if ai_tags is not None:
+            edited["ai_tags"] = list(dict.fromkeys(ai_tags))
+        elif isinstance(before.get("ai_tags"), list) and ("words" in fields or "also" in fields):
+            now_tags, was = set(edited["words"]) | set(edited["also"]), set(before["words"]) | set(before["also"])
+            edited["ai_tags"] = [tag for tag in before["ai_tags"] if tag in now_tags and tag in was]
         stale = sorted((set(edited["words"]) | set(edited["also"])) - known)
         if ("words" in fields or "also" in fields) and stale:
             raise CardsError(f"not in the word list: {', '.join(stale[:10])}{' and more' if len(stale) > 10 else ''}")
@@ -320,6 +328,8 @@ def _write(connection: sqlite3.Connection, wanted: list[str], changes: dict, add
         if not words:
             raise CardsError(f"card {card_id} would have no tag")
         edited = {**card, "words": words, "also": also}
+        if isinstance(card.get("ai_tags"), list) and remove:
+            edited["ai_tags"] = [tag for tag in card["ai_tags"] if tag not in remove]  # a tag taken off by hand is no longer the AI's
         for field in ("kind", "family", "review", "drawn_by"):
             if field in changes:
                 if field == "review" and changes[field] == "done" and "review" not in card:
