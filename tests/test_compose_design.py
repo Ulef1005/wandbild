@@ -38,7 +38,7 @@ def composer(plugin, tmp_path, data=DATA, **kwargs):
 def test_an_approved_fitting_design_is_composed_from_the_checked_bytes_and_the_values_are_escaped(plugin, tmp_path):
     approve(plugin)
     page = composer(plugin, tmp_path).template_html(AREA, [], "", DAY)
-    assert '<div class="design"><div class="big">7</div><p>Birch &lt;b&gt;2&lt;/b&gt;</p></div>' in page
+    assert 'width:1848px;height:1008px"><div class="big">7</div><p>Birch &lt;b&gt;2&lt;/b&gt;</p></div>' in page
     assert "overflow:hidden;contain:strict" in page and 'class="wall wall-day area"' in page and "block plain" not in page
 
 

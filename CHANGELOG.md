@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An Admin can preview a plug-in's design from sample data before approving it, and the approval can name the bytes previewed. (#27)
 - A template can give a plug-in the whole screen (`area`, with an optional `design`): an approved, checked design is shown with the plug-in's data; otherwise its data shows as the plain block. (#27)
 - The check of a plug-in's design file (an HTML fragment with placeholders, rewritten from a closed allow-list); not used on a screen yet. (#27)
 - A plug-in can bring designs (`designs` in `plugin.json`); an Admin approves one once through the API, and a changed design file is not approved again. (#27)

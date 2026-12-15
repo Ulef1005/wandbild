@@ -4458,6 +4458,24 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -4484,6 +4502,58 @@
           }
         ],
         "summary": "Approve Plugin Design"
+      }
+    },
+    "/api/v1/plugins/{plugin_id}/designs/{design_id}/preview": {
+      "get": {
+        "description": "What the design looks like before it is approved (#27): `{design, sha256, refused, previews}`. The design file is read\nonce and checked every time; `sha256` is that of the bytes previewed (send it to approve, which then refuses a file that\nchanged). `previews` holds one picture per size the design fits (`cell`, `wide`, `full`: its `needs` and larger), each\n`{size, image}` with `image` a `data:image/jpeg;base64,` URL, rendered from the plug-in's sample data; nothing is stored\nand only the picture leaves the server, never the file. A file the check refuses, or sample data without a key it names,\nanswers 200 with the reason in `refused` and no picture. 404 for an unknown plug-in or design, 409 for a missing, unreadable\nor oversized file, 503 when the picture cannot be made.",
+        "operationId": "preview_plugin_design_api_v1_plugins__plugin_id__designs__design_id__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Plugin Design"
       }
     },
     "/api/v1/plugins/{plugin_id}/test": {

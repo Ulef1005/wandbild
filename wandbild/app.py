@@ -1,11 +1,13 @@
 """Authenticated API plus the self-hosted PWA shell."""
 import asyncio
+import base64
 import threading
 import functools
 import ipaddress
 import json
 import logging
 import os
+import re
 import sqlite3
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, date as date_type, datetime, timedelta
@@ -1009,14 +1011,44 @@ def get_plugin_designs(plugin_id: str) -> JSONResponse:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
 
 
+@app.get("/api/v1/plugins/{plugin_id}/designs/{design_id}/preview", dependencies=[Depends(require_role("admin"))])
+def preview_plugin_design(plugin_id: str, design_id: str) -> JSONResponse:
+    """What the design looks like before it is approved (#27): `{design, sha256, refused, previews}`. The design file is read
+    once and checked every time; `sha256` is that of the bytes previewed (send it to approve, which then refuses a file that
+    changed). `previews` holds one picture per size the design fits (`cell`, `wide`, `full`: its `needs` and larger), each
+    `{size, image}` with `image` a `data:image/jpeg;base64,` URL, rendered from the plug-in's sample data; nothing is stored
+    and only the picture leaves the server, never the file. A file the check refuses, or sample data without a key it names,
+    answers 200 with the reason in `refused` and no picture. 404 for an unknown plug-in or design, 409 for a missing, unreadable
+    or oversized file, 503 when the picture cannot be made."""
+    plugin = _plugin_runner().plugins.get(plugin_id)
+    if plugin is None:
+        raise HTTPException(status_code=404, detail="No such plug-in")
+    try:
+        made = compose.render_design_previews(getattr(app.state, "plugins", None), plugin, design_id)
+    except compose.NoSuchDesign:
+        raise HTTPException(status_code=404, detail="No such design") from None
+    except designs.DesignError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except (render.RenderError, OSError, sqlite3.Error, ValueError, TypeError, KeyError, AttributeError) as error:
+        log.warning("design preview of %s/%s not made: %s", plugin_id, design_id, type(error).__name__)
+        raise HTTPException(status_code=503, detail="The preview could not be made") from None
+    images = [{"size": item["size"], "image": "data:image/jpeg;base64," + base64.b64encode(item["jpeg"]).decode("ascii")}
+              for item in made["previews"]]
+    return JSONResponse({"design": design_id, "sha256": made["sha256"], "refused": made["refused"], "previews": images},
+                        headers=NO_STORE)
+
+
 @app.post("/api/v1/plugins/{plugin_id}/designs/{design_id}/approve", dependencies=[Depends(require_role("admin"))])
-def approve_plugin_design(plugin_id: str, design_id: str) -> JSONResponse:
+def approve_plugin_design(plugin_id: str, design_id: str, body: dict | None = Body(default=None)) -> JSONResponse:
     """Approves a design once: saves the hash of its file, so the design is used on a screen until the file changes. Answers the design as the list has it; 404 for an unknown plug-in or design. Not undone here."""
     plugin = _plugin_runner().plugins.get(plugin_id)
     if plugin is None:
         raise HTTPException(status_code=404, detail="No such plug-in")
     try:
-        return JSONResponse(designs.approve(plugin, design_id), headers=NO_STORE)
+        wanted = (body or {}).get("sha256")
+        if wanted is not None and not (isinstance(wanted, str) and re.fullmatch(r"[0-9a-f]{64}", wanted)):
+            raise HTTPException(status_code=422, detail="sha256 must be the 64 hex digits the preview gave")
+        return JSONResponse(designs.approve(plugin, design_id, None, wanted), headers=NO_STORE)
     except KeyError:
         raise HTTPException(status_code=404, detail="No such design") from None
     except designs.DesignError as error:

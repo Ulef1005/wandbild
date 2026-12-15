@@ -114,10 +114,14 @@ def listing(plugin, path: Path | None = None) -> list[dict]:
              "used_in": used_in(plugin.name, design.id, path)} for design in getattr(manifest, "designs", [])]
 
 
-def approve(plugin, design_id: str, path: Path | None = None) -> dict:
-    """Writes the hash of the design file as its approval; KeyError for an unknown design, DesignError for a missing file."""
+def approve(plugin, design_id: str, path: Path | None = None, sha256: str | None = None) -> dict:
+    """Writes the hash of the design file as its approval; KeyError for an unknown design, DesignError for a missing file or,
+    when `sha256` names the bytes that were previewed, a file that is not those bytes any more."""
     design = next((item for item in getattr(plugin.manifest, "designs", []) if item.id == design_id), None)
     if design is None:
         raise KeyError(design_id)
-    config_store.put_setting(KEY.format(plugin=plugin.name, design=design.id), file_hash(plugin.folder, design), path)
+    found = file_hash(plugin.folder, design)
+    if sha256 is not None and found != sha256:
+        raise DesignError(f"{design.id}: the design file changed since the preview; look at it again")
+    config_store.put_setting(KEY.format(plugin=plugin.name, design=design.id), found, path)
     return next(item for item in listing(plugin, path) if item["id"] == design.id)
