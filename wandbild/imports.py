@@ -130,6 +130,8 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
     if tag is not None:  # sees what the caller gave; what the caller gave still wins over what it proposes
         proposal = dict(tag(copy.deepcopy(card)) or {})
         card.update({key: value for key, value in proposal.items() if key in GIVEN and key not in fields})
+        if "words" not in fields and "also" not in fields:  # the tags the AI set, kept apart so a re-tag can tell them from the owner's (#472)
+            card["ai_tags"] = [*(card.get("words") or []), *(card.get("also") or [])]
         if isinstance(proposal.get("framing_proposal"), dict) and "framing" not in fields:  # the colour is measured here
             card["framing"] = {**proposal["framing_proposal"], "mat_colour": measured["mat_colour"]}
     card["id"] = card_id

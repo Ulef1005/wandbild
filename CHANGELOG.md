@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Re-tag, slice 1 (#472): the tagger has a re-tag mode (`tagging.propose(..., retag=True)`) that asks only which of the given tags fit and accepts an empty answer; a card the import tags keeps the tags the AI set as `ai_tags`.
 - Art selection (#478): the rule and exception forms have a Calendar entry field (a title, sent trimmed as `when.entry`; empty sends none); the list reads it as `when the calendar has "Birthday party"`, last after the other conditions.
 - Phone, round 2 (#479, #480): Look > Templates, Slot plan and Day types sit in the design's `.wb` root like every other screen, so the template editor fits 390 and 430 px and Continue set-up keeps the button look in the dark; checkboxes are 22 px squares in both colour schemes; a checked box in the dark scheme is accent coloured with a tick in the page colour.
 - Pins (#465): `POST /api/v1/pictures/{card_id}/pin` for a picture, days and slot that already have a pin answers that pin with 200 and makes no second one, so a retry after a lost answer is safe.

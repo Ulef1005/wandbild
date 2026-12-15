@@ -62,6 +62,7 @@ def test_a_picture_becomes_a_card_with_the_tagging_and_the_usage_is_counted(home
     assert row["origin"] == "app" and row["card"]["words"] == ["rain"] and row["card"]["kind"] == "photo"
     assert row["card"]["title"] == "Rainy Linz"  # the provider's title; the file's name only when it gave none
     assert row["card"]["family"] == "ok" and row["card"].get("review") == "done"
+    assert row["card"]["ai_tags"] == ["rain"]  # the tags the AI set, so a re-tag can tell them from the owner's (#472)
     assert ai.spend("2026-12") == 0.012
     assert not (store.state_dir() / "imports" / str(job)).exists()
 
