@@ -82,8 +82,8 @@ export function PicturePin({ token, id, canEdit }) {
       <button class="btn sm" type="button" aria-label=${'Unpin ' + rangeText(item.from, item.to)} disabled=${busy} onClick=${() => unpin(item.id)}>Unpin</button></div>`)}
     ${canEdit && found && !form && html`<div class="row" style="margin-top:var(--tw-s-2)"><button class="btn sm" type="button" disabled=${busy} onClick=${open}>Pin to a day</button></div>`}
     ${canEdit && form && html`<div class="panel" style="margin-top:var(--tw-s-2)"><h3 class="first">Pin to a day</h3><p class="muted">A pin wins over every rule, on every display.</p>
-      <div class="two" style="gap:0 var(--tw-s-3)"><div><label class="f" for="pp-from">From</label><input type="date" id="pp-from" value=${form.from} onInput=${event => setForm({ ...form, from: event.target.value })} /></div>
-        <div><label class="f" for="pp-to">To</label><input type="date" id="pp-to" value=${form.to} onInput=${event => setForm({ ...form, to: event.target.value })} /></div></div><p class="muted">Leave To open for one day.</p>
+      <div class="two" style="gap:0 var(--tw-s-3)"><div><label class="f" for="pp-start">From</label><input type="date" id="pp-start" value=${form.from} onInput=${event => setForm({ ...form, from: event.target.value })} /></div>
+        <div><label class="f" for="pp-end">To</label><input type="date" id="pp-end" value=${form.to} onInput=${event => setForm({ ...form, to: event.target.value })} /></div></div><p class="muted">Leave To open for one day.</p>
       <label class="f" for="pp-slot">Slot</label><select id="pp-slot" value=${form.slot} onChange=${event => setForm({ ...form, slot: event.target.value })}><option value="">All day</option>${slots.map(slot => html`<option value=${slot}>${slot}</option>`)}</select>
       ${error && html`<p class="error" role="alert">${error}</p>`}
       <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" type="button" disabled=${busy || !form.from} onClick=${pin}>Pin it</button><button class="btn" type="button" onClick=${() => { setForm(null); setError(''); }}>Cancel</button></div></div>`}

@@ -97,12 +97,12 @@ def test_pin_it_posts_the_dates_and_slot_then_the_line_and_rows_refresh_and_unpi
     assert page.locator("h3:text-is('Pin to a day')").count() == 1 and "A pin wins over every rule, on every display." in page.inner_text(".pinpanel")
     page.wait_for_function("document.querySelectorAll('#pp-slot option').length === 3")
     assert page.locator("#pp-slot option").all_inner_texts() == ["All day", "Early", "Evening"]
-    page.fill("#pp-from", "2026-12-24")
+    page.fill("#pp-start", "2026-12-24")
     page.select_option("#pp-slot", "Evening")
     page.click("text=Pin it")
     page.wait_for_selector("button[aria-label='Unpin 24 Dec 2026']")
     assert ("POST", "/pictures/a/pin", {"from": "2026-12-24", "slot": "Evening"}) in api.seen
-    assert "Next up on Hallway: Thu 24 Dec, Evening, pinned." in page.inner_text(".pinpanel") and page.locator("#pp-from").count() == 0
+    assert "Next up on Hallway: Thu 24 Dec, Evening, pinned." in page.inner_text(".pinpanel") and page.locator("#pp-start").count() == 0
     page.click("button[aria-label='Unpin 24 Dec 2026']")
     page.wait_for_selector("text=Not in any rule on Hallway in the next 14 days.")
     assert ("DELETE", "/pins/p1", None) in api.seen and page.locator("button:text-is('Unpin')").count() == 0
@@ -112,17 +112,17 @@ def test_a_refused_pin_shows_the_servers_sentence_and_keeps_the_form(show):
     page, api = show()
     api.refuse_pin = "more than 200 pins"
     page.click("text=Pin to a day")
-    page.fill("#pp-from", "2026-12-24")
+    page.fill("#pp-start", "2026-12-24")
     page.click("text=Pin it")
     page.wait_for_selector("text=more than 200 pins")
-    assert page.locator("#pp-from").input_value() == "2026-12-24"
+    assert page.locator("#pp-start").input_value() == "2026-12-24"
 
 
 def test_cancel_closes_the_form_and_family_sees_the_line_only(show):
     page, _ = show()
     page.click("text=Pin to a day")
     page.click(".pinpanel >> text=Cancel")
-    assert page.locator("#pp-from").count() == 0 and page.locator("button:text-is('Pin to a day')").count() == 1
+    assert page.locator("#pp-start").count() == 0 and page.locator("button:text-is('Pin to a day')").count() == 1
     pin = {"id": "p1", "card_id": "a", "from": "2026-12-24", "to": "2026-12-24", "slot": None}
     page, _ = show(can_edit=False, nxt={"next": {"date": "2026-12-24", "slot": "Early", "rule": None, "pinned": True}, "pins": [pin]})
     assert "Next up on Hallway: Thu 24 Dec, all day, pinned." in page.inner_text(".pinpanel")
