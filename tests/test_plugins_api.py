@@ -222,3 +222,19 @@ def test_a_huge_number_is_no_value_and_fetch_now_still_answers(client, asked):
     asked["answer"] = '{"daily": [{"max": 1e999}, {"max": 2}]}'
     answer = client.post("/api/v1/plugins/pollen/test?save=true", headers=ADMIN)
     assert answer.status_code == 200 and answer.json()["values"] == {"today": None, "tomorrow": 2}
+
+
+def test_delete_is_409_while_a_plan_uses_the_plugin_naming_where_and_the_detail_lists_it(client):
+    import json as _json
+    assert add(client, secret=None).status_code == 201
+    plan = {"screens": {"evening": {"kind": "screen", "template": "art-1-3-right-2col", "blocks": [[{"block": "plain", "plugin": "pollen"}], [{"block": "bin"}]]}}}
+    with store.connect() as connection:
+        connection.execute("INSERT INTO playlists(name, body) VALUES ('Main', ?)", (_json.dumps(plan),))
+    refused = client.delete("/api/v1/plugins/pollen", headers=ADMIN)
+    assert refused.status_code == 409 and "plan Main, screen evening" in refused.json()["detail"]
+    assert store.config_plugin("pollen") is not None and "pollen" in listed(client)
+    assert client.get("/api/v1/plugins/pollen", headers=ADMIN).json()["used_in"] == ["plan Main, screen evening"]
+    with store.connect() as connection:
+        connection.execute("DELETE FROM playlists WHERE name='Main'")
+    assert client.get("/api/v1/plugins/pollen", headers=ADMIN).json()["used_in"] == []
+    assert client.delete("/api/v1/plugins/pollen", headers=ADMIN).status_code == 200

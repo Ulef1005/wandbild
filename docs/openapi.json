@@ -3991,7 +3991,7 @@
     },
     "/api/v1/plugins/{plugin_id}": {
       "delete": {
-        "description": "Remove a config plug-in and the data it fetched. 404 unknown, 409 a plug-in folder.",
+        "description": "Remove a config plug-in and the data it fetched. 404 unknown, 409 a plug-in folder or a plug-in a template area or a block of a plan uses (the detail names where: `plan <name>, screen <screen>`).",
         "operationId": "delete_plugin_api_v1_plugins__plugin_id__delete",
         "parameters": [
           {

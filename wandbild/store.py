@@ -1075,20 +1075,26 @@ def delete_plugin_data(plugin_id: str, path: Path | None = None) -> None:
         connection.execute("DELETE FROM plugin_data WHERE plugin = ?", (plugin_id,))
 
 
-def plugins_used(path: Path | None = None) -> set[str]:
-    """The plug-ins a stored plan names (#25): the area of a template a screen uses, and a block that names a plug-in
-    (`{"block": ..., "plugin": id}`). A plan or template that cannot be read names none, and hides no other."""
+def plugin_places(path: Path | None = None) -> dict[str, list[str]]:
+    """The plug-ins a stored plan names (#25), each with where: `plan <name>, screen <screen>` for the area of a template a
+    screen uses and for a block that names a plug-in (`{"block": ..., "plugin": id}`). A plan or template that cannot be read
+    names none, and hides no other."""
     from . import templates
-    names: set[str] = set()
+    places: dict[str, list[str]] = {}
     areas: dict[str, str | None] = {}
+
+    def add(name: str, where: str) -> None:
+        if where not in places.setdefault(name, []):
+            places[name].append(where)
     with closing(connect(path)) as connection:
-        bodies = [row[0] for row in connection.execute("SELECT body FROM playlists").fetchall()]
-        for text in bodies:
+        rows = connection.execute("SELECT name, body FROM playlists ORDER BY name").fetchall()
+        for plan, text in rows:
             try:
-                screens = json.loads(text)["screens"].values()
-                for screen in screens:
+                screens = json.loads(text)["screens"].items()
+                for screen_name, screen in screens:
                     if not isinstance(screen, dict):
                         continue
+                    where = f"plan {plan}, screen {screen_name}"
                     template_id = screen.get("template")
                     if isinstance(template_id, str):
                         if template_id not in areas:
@@ -1097,14 +1103,19 @@ def plugins_used(path: Path | None = None) -> set[str]:
                             except (templates.TemplateError, sqlite3.DatabaseError):
                                 areas[template_id] = None
                         if areas[template_id]:
-                            names.add(areas[template_id])
+                            add(areas[template_id], where)
                     for column in screen.get("blocks") or ():
                         for entry in column if isinstance(column, list) else ():
                             if isinstance(entry, dict) and isinstance(entry.get("plugin"), str):
-                                names.add(entry["plugin"])
+                                add(entry["plugin"], where)
             except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
                 continue
-    return names
+    return places
+
+
+def plugins_used(path: Path | None = None) -> set[str]:
+    """The names of the plug-ins a stored plan names (`plugin_places`)."""
+    return set(plugin_places(path))
 
 
 # --- The send and check log, and the measure --------------------------------------------------------------------

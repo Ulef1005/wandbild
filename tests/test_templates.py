@@ -111,3 +111,11 @@ def test_art_only_and_area_templates_take_no_blocks():
         templates.check_blocks({"art": "1"}, [[{"block": "weather"}]])
     with pytest.raises(templates.TemplateError, match="cell 2: template: two columns"):
         templates.check_blocks({"art": "2/3", "side": "left", "columns": 2}, [[], []], "cell 2")
+
+
+def test_a_plain_block_is_checked_for_a_plugin_id():
+    template = {"art": "2/3", "side": "left", "columns": 1}
+    assert templates.check_blocks(template, [[{"block": "plain", "plugin": "pollen"}]])
+    for bad in ([{"block": "plain"}], [{"block": "plain", "plugin": "Pollen"}], [{"block": "plain", "plugin": "p", "word": "x"}]):
+        with pytest.raises(templates.TemplateError):
+            templates.check_blocks(template, [bad])

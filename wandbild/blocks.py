@@ -41,6 +41,7 @@ SPECS: dict[str, dict] = {
     "joke": {"wide": True, "params": {}},
     "today": {"wide": True, "params": {}},
     "picture": {"wide": True, "params": {"word": ("word", False)}},
+    "plain": {"wide": False, "params": {"plugin": ("plugin", True)}},  # a config plug-in's values as lines (#25)
 }
 WEEKDAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 SHORT = {name[:2]: name for name in WEEKDAYS}
@@ -64,6 +65,13 @@ class Part:
     data: dict | None
     fetched_at: datetime | None = None
     old: bool = False
+    title: str = ""  # the plug-in's own name, the heading of a plain block
+    too_old: bool = False  # older than PLAIN_GONE x its old_after: a plain block leaves it out
+
+
+PLAIN_GONE = 3  # a plain block shows data up to this many times its plug-in's old_after (with "Stand"), then "Keine aktuellen Daten"
+PLUGIN_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")  # a plug-in id: the slug of its name (configured.slug)
+PLAIN_LINES = 7  # lines in a plain block; more end in "und N weitere" (as the tomorrow block)
 
 
 def e(value) -> str:
@@ -76,7 +84,7 @@ def _cap(text: str) -> str:
 
 
 def _section(classes: str, body: str, style: str = "") -> str:
-    return f'<section class="block {classes}"{f" style={chr(34)}{style}{chr(34)}" if style else ""}>{body}</section>'
+    return f'<section class="{f"block {classes}".strip()}"{f" style={chr(34)}{style}{chr(34)}" if style else ""}>{body}</section>'
 
 
 # The design's person colours (--wb-person-*, design/tokens): a stored hex that matches one is drawn with its token,
@@ -267,6 +275,16 @@ def bin_(data, params, day, picture, block_id):
                  "Heute raus" if when == "tomorrow" else "Gleich raus", "", picture, block_id)
 
 
+def plain(data, params, day, picture, block_id, title=""):
+    """A config plug-in's values as `key: value` lines (the gallery's `_lines`, shared), under the plug-in's name."""
+    from . import gallery  # the one place that turns plug-in data into lines
+    lines = gallery._lines(data, raw=True)
+    if not lines:
+        return _none("", title or params["plugin"], "keine Werte")
+    shown = lines if len(lines) <= PLAIN_LINES else [*lines[:PLAIN_LINES - 1], f"und {len(lines) - PLAIN_LINES + 1} weitere"]
+    return _section("", f"<h3>{e(title or params['plugin'])}</h3><ul>{''.join(f'<li>{e(line)}</li>' for line in shown)}</ul>")
+
+
 def joke(data, params, day, picture, block_id):
     setup, punch = data["joke"]["setup"], data["joke"]["punch"]
     if not setup:
@@ -287,6 +305,7 @@ BLOCKS = {
     "joke": ("hallway", "Witz des Tages", "wide joke", joke, "j"),
     "today": ("hallway", "Heute", "wide today", today, "j"),
     "picture": ("hallway", "Bild", "wide picture", artwork, "f"),  # the full cut: an artwork is never cropped
+    "plain": (None, "", "", plain, None),  # the plug-in is the entry's own `plugin`
 }
 assert set(BLOCKS) == set(SPECS), "BLOCKS and SPECS name different blocks"
 
@@ -300,14 +319,26 @@ def problem(kind: str, value) -> str | None:
         return None if value in DAYS else f"must be one of {', '.join(DAYS)}"
     if kind == "word":
         return None if isinstance(value, str) and WORD.fullmatch(value) else "must be one lower-case word"
+    if kind == "plugin":
+        return None if isinstance(value, str) and PLUGIN_ID.fullmatch(value) else "must be a plug-in's id (lower-case letters, digits and hyphens)"
     return f"has an unknown kind {kind}"
+
+
+def plugin_of(entry: dict) -> str:
+    """The plug-in whose data a block reads: the entry's own `plugin` for a plain block, else the block's fixed one."""
+    return entry["plugin"] if entry["block"] == "plain" else BLOCKS[entry["block"]][0]
 
 
 def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, art: Art | None = None,
            colours: dict | None = None) -> str:
     """One block of a layout, wrapped for old data and no data (CO21). Never raises for missing data."""
     name = entry["block"]
-    plugin, title, classes, make, place = BLOCKS[name]
+    _, title, classes, make, place = BLOCKS[name]
+    plugin = plugin_of(entry)
+    if name == "plain":
+        title = part.title or plugin
+        if isinstance(part.data, dict) and part.too_old:
+            return _none(classes, title, "Keine aktuellen Daten")
     params = {key: value for key, value in entry.items() if key not in ("block", "at")}
     if name == "timetable":
         classes = "plan two" if params.get("child", 0) % 2 else "plan"
@@ -320,6 +351,8 @@ def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, 
     try:
         if name == "picture":
             markup = make(part.data, params, day, lambda word, at: (art(word, at, place) if art else None), block_id)
+        elif name == "plain":
+            markup = make(part.data, params, day, picture, block_id, part.title)
         else:
             markup = make(part.data, params, day, lambda word, at: picture(word, at, place), block_id)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError, sqlite3.Error) as error:

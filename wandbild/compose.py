@@ -87,7 +87,11 @@ def runner_data(runner, source: str = "live") -> DataFor:
             fetched = datetime.fromisoformat(fetched)
         if isinstance(fetched, datetime):
             fetched = playlist.local(fetched)  # the day check compares house days, never UTC ones
-        return blocks.Part(entry["data"], fetched, bool(entry.get("old")))
+        found = getattr(runner, "plugins", {}).get(name) if runner is not None else None
+        title = found.manifest.name if found is not None and found.kind == "config" else ""
+        too_old = (found is not None and isinstance(fetched, datetime) and fetched.tzinfo is not None
+                   and runner.clock() - fetched > blocks.PLAIN_GONE * found.old_after)
+        return blocks.Part(entry["data"], fetched, bool(entry.get("old")), title, too_old)
     return data_for
 
 
@@ -151,7 +155,7 @@ class Composer:
             for number, column in enumerate(columns, 1):
                 sections = []
                 for index, entry in enumerate(column, 1):
-                    plugin = blocks.BLOCKS[entry["block"]][0]
+                    plugin = blocks.plugin_of(entry)
                     if plugin not in cache:
                         cache[plugin] = self.data_for(plugin)
                     sections.append(blocks.render(entry, cache[plugin], day, self._picture(day),

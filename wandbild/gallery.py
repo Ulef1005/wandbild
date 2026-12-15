@@ -27,16 +27,19 @@ class Card:
     error: str = ""
 
 
-def _lines(value, prefix: str = "") -> list[str]:
-    """The sample as plain `path: value` lines, nested keys joined with dots and list items by index."""
+def _lines(value, prefix: str = "", raw: bool = False) -> list[str]:
+    """The sample as plain `path: value` lines, nested keys joined with dots and list items by index. `raw` (the plain
+    block of a screen) prints a text without quotes and a missing value as a dash."""
     if isinstance(value, dict):
         if not value:
             return [f"{prefix}: {{}}"] if prefix else []
-        return [line for key, item in value.items() for line in _lines(item, f"{prefix}.{key}" if prefix else str(key))]
+        return [line for key, item in value.items() for line in _lines(item, f"{prefix}.{key}" if prefix else str(key), raw)]
     if isinstance(value, list):
         if not value:
             return [f"{prefix}: []"]
-        return [line for index, item in enumerate(value) for line in _lines(item, f"{prefix}[{index}]")]
+        return [line for index, item in enumerate(value) for line in _lines(item, f"{prefix}[{index}]", raw)]
+    if raw:
+        return [f"{prefix}: {'–' if value is None else value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"]
     return [f"{prefix}: {json.dumps(value, ensure_ascii=False)}"]
 
 

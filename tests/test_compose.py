@@ -106,3 +106,37 @@ def test_two_children_with_one_name_take_the_first_added_and_an_unmatched_card_k
     out = blocks.render({"block": "timetable", "child": 0, "day": "today"}, blocks.Part(SAMPLE), DAY,
                         lambda word, at, place: "", "s/1", colours={"someone else": "#b52b78"})
     assert "style=" not in out
+
+
+def test_a_plain_block_reads_the_data_of_its_own_plugin_not_the_hallway(tmp_path):
+    asked = []
+
+    def data_for(name):
+        asked.append(name)
+        return blocks.Part({"today": 4}, title="Pollen") if name == "pollen" else blocks.Part(SAMPLE)
+    made = compose.Composer(data_for, state=tmp_path / "state")
+    page = made.template_page("art-1-3-right-2col", [[{"block": "plain", "plugin": "pollen"}], [{"block": "bin"}]], "sun", "evening", DAY)
+    assert sorted(asked) == ["hallway", "pollen"]
+    html = page.read_text()
+    assert "<h3>Pollen</h3>" in html and "<li>today: 4</li>" in html and "Papier" in html
+
+
+def test_runner_data_gives_a_config_plugin_its_name_and_marks_data_older_than_three_old_afters(tmp_path):
+    from datetime import timedelta
+    from wandbild.plugins import configured
+    plugin = configured.ConfiguredPlugin("pollen", configured.check(
+        {"name": "Pollen", "url": "https://pollen.example.org/a", "interval": 3600, "fields": [{"path": "a", "key": "a"}]}, resolve=False))
+    now = datetime(2026, 12, 15, 12, 0).astimezone()
+
+    class Runner:
+        plugins = {"pollen": plugin}
+        clock = staticmethod(lambda: now)
+        fetched = now - timedelta(hours=5)
+
+        def data(self, name, source="live"):
+            return {"data": {"a": 1}, "fetched_at": self.fetched.isoformat(), "old": True}
+    runner = Runner()
+    part = compose.runner_data(runner)("pollen")
+    assert part.title == "Pollen" and part.old and part.too_old is False  # old_after is 2 h: 5 h is old, not yet gone
+    runner.fetched = now - timedelta(hours=7)
+    assert compose.runner_data(runner)("pollen").too_old is True
