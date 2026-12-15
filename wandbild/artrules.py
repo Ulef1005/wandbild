@@ -337,10 +337,17 @@ def entry_titles(path: Path | None = None) -> tuple[str, ...]:
     the list the calendars plug-in keeps entries for. A title no rule names is not on it, so it is never stored."""
     found = set()
     with closing(store.connect(path)) as connection:
-        for _, _, body in _tables(connection):
-            for item in _items(body):
-                when = item.get("when")
-                title = when.get("entry") if isinstance(when, dict) else None
-                if isinstance(title, str) and selection.norm_title(title):
-                    found.add(selection.norm_title(title))
+        texts = [row[0] for row in connection.execute("SELECT rules FROM art WHERE id = 1").fetchall()]
+        texts += [row[0] for row in connection.execute("SELECT art_rules FROM tvs WHERE art_rules IS NOT NULL AND retired_at IS NULL")]
+    for text in texts:  # one unreadable row must not hide the others' titles
+        try:
+            body = _load(text)
+            items = [*(body.get("rules") or []), *(body.get("never") or [])]
+        except (RulesError, TypeError):
+            continue
+        for item in items:
+            when = item.get("when") if isinstance(item, dict) else None
+            title = when.get("entry") if isinstance(when, dict) else None
+            if isinstance(title, str) and selection.norm_title(title):
+                found.add(selection.norm_title(title))
     return tuple(sorted(found))

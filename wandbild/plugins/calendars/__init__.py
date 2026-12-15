@@ -273,14 +273,14 @@ def read_caldav(source: dict, start: datetime, end: datetime) -> list[dict]:
     return parse_ical(texts, start, end)
 
 
-def watched() -> tuple[str, ...]:
+def watched() -> tuple[str, ...] | None:
     """The entry titles the art rules name (derived, never typed): besides what the day-type rules read, only these
-    titles are stored. A store that cannot be read names none."""
+    titles are stored. None when the store cannot be read: nothing is then decided from the list."""
     try:
         return artrules.entry_titles()
-    except Exception as error:  # noqa: BLE001 - no art rule is readable: no extra title is kept
+    except Exception as error:  # noqa: BLE001
         log.warning("art rules not read for calendar titles: %s", type(error).__name__)
-        return ()
+        return None
 
 
 def keep(name: str, events: list[dict], rules=daytype.DEFAULT_RULES, titles=()) -> list[dict]:
@@ -301,8 +301,15 @@ def keep(name: str, events: list[dict], rules=daytype.DEFAULT_RULES, titles=()) 
                    and ("words" not in rule or daytype._words(rule).search(daytype.title(event))) for rule in mine) \
                 and selection.norm_title(daytype.title(event)) not in titles:
             continue
-        daytype.day_of(event, "start")  # a date the rules cannot read fails this calendar, not a later preview
-        daytype.day_of(event, "end")
+        try:
+            daytype.day_of(event, "start")  # a date the rules cannot read fails this calendar, not a later preview
+            daytype.day_of(event, "end")
+        except (ValueError, KeyError, TypeError):
+            if any((not rule.get("all_day", True) or daytype.all_day(event))
+                   and ("words" not in rule or daytype._words(rule).search(daytype.title(event))) for rule in mine):
+                raise
+            log.warning("calendar %s: an entry named by an art rule with an unreadable date left out", name)
+            continue
         kept.append({"start": event["start"], "end": event["end"], "summary": daytype.title(event)})
     if len(kept) > MAX_EVENTS:
         raise ValueError(f"{name}: more than {MAX_EVENTS} events")
@@ -391,6 +398,8 @@ def collect(now: datetime, previous: dict | None = None, house: dict | None = No
     `failing`; raises when every calendar fails."""
     sources, rules, _ = config(house)
     titles = watched()
+    if titles is None:
+        raise ValueError("the art rules could not be read: the calendars are not read now")  # refresh() keeps the last good row
     previous = previous if usable(previous) else {}
     known = previous.get("sources") if isinstance(previous.get("sources"), dict) else {}
     start, end = window(now)
@@ -409,7 +418,10 @@ def collect(now: datetime, previous: dict | None = None, house: dict | None = No
             old = previous.get(name)
             had = had or isinstance(old, list)
             if isinstance(old, list):
-                row[name] = old  # a calendar that never answered has no key: lookup() then uses the rules alone
+                try:  # its last good entries, without a title that no rule names any more
+                    row[name] = keep(name, old, rules, titles)
+                except Exception:  # noqa: BLE001 - a stored entry keep() cannot read: the old list as it was
+                    row[name] = old  # a calendar that never answered has no key: lookup() then uses the rules alone
             before = known.get(name) if isinstance(known.get(name), dict) else {}
             fetched = before.get("fetched_at") if before else (previous.get("fetched_at") if old is not None else None)
             row["sources"][name] = {"fetched_at": fetched, "error": _kind(error)}
@@ -587,7 +599,10 @@ def _incomplete(data) -> bool:
         sources, rules, _ = config()
     except Exception:  # noqa: BLE001 - a bad plan is read by nothing
         return False
-    return data.get("plan") != fingerprint(sources, rules, watched()) or not complete(data, sources)
+    titles = watched()
+    if titles is None:  # the art rules cannot be read: no reason to read again
+        return not complete(data, sources)
+    return data.get("plan") != fingerprint(sources, rules, titles) or not complete(data, sources)
 
 
 def _read_and_release(now: datetime | None = None) -> None:
@@ -617,7 +632,7 @@ def stored() -> tuple[dict, datetime] | None:
 def entries(day: date) -> frozenset:
     """The normalised titles of the stored entries that cover `day`, only those an art rule names (a title on no rule
     is never stored and never read here). Reads the stored row only: no calendar is called."""
-    titles = set(watched())
+    titles = set(watched() or ())
     row = stored()
     if not titles or not row or not usable(row[0]):
         return frozenset()

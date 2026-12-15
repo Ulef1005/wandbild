@@ -112,3 +112,47 @@ def test_decide_picks_the_entry_rule_only_on_the_day_of_the_entry(feeds):
     on = artselect.decide(None, DAY, "Morning", "free_day")
     off = artselect.decide(None, date(2026, 12, 19), "Morning", "free_day")
     assert on["rule"] and on["rule"]["name"] == "Party" and off["rule"] is None
+
+
+def test_one_unreadable_rules_row_and_a_retired_display_do_not_change_the_list(feeds):
+    from contextlib import closing
+    store.migrate()
+    artrules.put([item("Schulfest")], [])
+    with closing(store.connect()) as connection:
+        connection.execute("INSERT INTO tvs(id, name, address, model, adapter, resolution, art_rules, retired_at) VALUES (90, 'old', '10.0.0.90', 'm', 'a', '3840x2160', ?, '2026-01-01')",
+                           ('{"rules": [{"when": {"entry": "Therapie"}}], "never": []}',))
+        connection.execute("INSERT INTO tvs(id, name, address, model, adapter, resolution, art_rules) VALUES (91, 'bad', '10.0.0.91', 'm', 'a', '3840x2160', 'not json')")
+        connection.commit()
+    assert artrules.entry_titles() == ("schulfest",)  # the retired display's title is not watched, the bad row is skipped
+
+
+def test_a_failing_calendar_keeps_its_last_events_without_a_title_no_rule_names(feeds, monkeypatch):
+    store.migrate()
+    artrules.put([item("Schulfest")], [])
+    calendars.refresh(NOW)
+    artrules.put([], [])
+    answers = {"feiertage": [event("Weihnachten", "2026-12-25")]}
+
+    def read(source, start, end):
+        if source["name"] == "familie":
+            raise TimeoutError("down")
+        return list(answers[source["name"]])
+    monkeypatch.setattr(calendars, "read", read)
+    assert calendars.refresh(NOW)
+    assert stored_titles()["familie"] == []  # the failing calendar's old row no longer holds the unnamed title
+
+
+def test_an_entry_with_an_unreadable_date_is_left_out_not_a_failed_calendar():
+    broken = {"start": {"date": "not-a-date"}, "end": {"date": "also-not"}, "summary": "Schulfest"}
+    assert calendars.keep("urlaub", [broken, event("Schulfest")], titles=("schulfest",)) == [
+        {"start": {"date": "2026-12-18"}, "end": {"date": "2026-12-19"}, "summary": "Schulfest"}]
+
+
+def test_unreadable_art_rules_change_nothing_in_a_stored_row(feeds, monkeypatch):
+    store.migrate()
+    artrules.put([item("Schulfest")], [])
+    calendars.refresh(NOW)
+    before = store.plugin(calendars.PLUGIN)[0]
+    monkeypatch.setattr(artrules, "entry_titles", lambda path=None: (_ for _ in ()).throw(RuntimeError("db busy")))
+    assert not calendars.refresh(NOW)  # no read is made from a list that could not be read
+    assert store.plugin(calendars.PLUGIN)[0] == before and not calendars._incomplete(before)
