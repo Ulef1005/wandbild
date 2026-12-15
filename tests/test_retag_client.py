@@ -266,7 +266,7 @@ def test_the_picker_chooses_other_tags_and_counts_them(show):
     panel = page.locator(".panel")
     assert panel.locator("label:has-text('Select all')").count() == 1 and panel.locator("fieldset").count() >= 1
     assert "248 pictures, 2 of 4 tags. Expected cost: about 1.74 EUR." in panel.inner_text()
-    assert "The tag count and the cost change as you tick tags." in panel.inner_text()
+    assert "The cost is per picture, whatever tags you tick." in panel.inner_text()
     panel.locator("label:has-text('Select all') input").check()
     assert "4 of 4 tags" in panel.inner_text()
     panel.locator("label:has-text('Select all') input").uncheck()
