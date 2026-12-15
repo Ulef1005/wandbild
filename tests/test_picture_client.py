@@ -86,6 +86,8 @@ class Api:
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"topics": TOPICS}))
         if tail == "/displays":
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"displays": self.displays}))
+        if request.method == "GET" and tail.split("?")[0].endswith("/next"):  # #451: the next-up line, no display in this house
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"next": None, "display": None, "sample": True, "pins": []}))
         if tail.endswith("/now"):
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"hold": None, "hold_options": self.options}))
         if tail.endswith("/show"):

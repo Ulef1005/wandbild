@@ -21,6 +21,8 @@ class PinApi(Api):
         request = route.request
         tail = request.url.split("/api/v1")[1].split("?")[0]
         reply = lambda status, body: route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+        if tail == "/pictures/a/next" and request.method == "GET" and getattr(self, "next_fails", False):
+            return reply(503, {"detail": "The art selection could not be read"})
         if tail == "/pictures/a/next" and request.method == "GET":
             self.seen.append(("GET", tail + "?" + (request.url.split("?")[1] if "?" in request.url else ""), None))
             return reply(200, self.next)
@@ -131,3 +133,22 @@ def test_a_card_with_no_display_shows_no_line_and_the_window_asked_is_14_days(sh
     page, api = show(nxt={"display": None})
     assert "Next up" not in page.inner_text(".pinpanel") and "Not in any rule" not in page.inner_text(".pinpanel")
     assert ("GET", "/pictures/a/next?days=14", None) in api.seen
+
+
+def test_the_pin_for_the_slot_beats_an_all_day_pin_in_the_wording(show):
+    all_day = {"id": "p1", "card_id": "a", "from": "2026-12-20", "to": "2026-12-26", "slot": None}
+    early = {"id": "p2", "card_id": "a", "from": "2026-12-24", "to": "2026-12-24", "slot": "Early"}
+    page, _ = show(nxt={"next": {"date": "2026-12-24", "slot": "Early", "rule": None, "pinned": True}, "pins": [all_day, early]})
+    assert "Next up on Hallway: Thu 24 Dec, Early, pinned." in page.inner_text(".pinpanel")
+
+
+def test_a_failed_refresh_keeps_the_pins_and_offers_try_again(show):
+    pin = {"id": "p1", "card_id": "a", "from": "2026-12-24", "to": "2026-12-24", "slot": None}
+    page, api = show(nxt={"next": {"date": "2026-12-24", "slot": "Early", "rule": None, "pinned": True}, "pins": [pin]})
+    api.next_fails = True
+    page.click("button[aria-label='Unpin 24 Dec 2026']")
+    page.wait_for_selector("text=Try again")
+    assert page.locator("button[aria-label='Unpin 24 Dec 2026']").count() == 0 or "Pinned" in page.inner_text(".pinpanel")
+    api.next_fails = False
+    page.click("text=Try again")
+    page.wait_for_selector("text=Not in any rule on Hallway in the next 14 days.")

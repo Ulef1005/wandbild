@@ -405,11 +405,25 @@ def test_next_names_the_display_it_asked_the_first_one_or_the_one_in_the_query()
     with TestClient(app) as client:
         card("a", [tags()[0]])
         with closing(store.connect()) as connection:
+            connection.execute("INSERT INTO playlists(name, body) VALUES ('p', '{}')")
             for name in ("Hallway", "Kitchen"):
-                connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES (?, 'a', 'm', 'x', 'r')", (name,))
+                connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id) VALUES (?, 'a', 'm', 'x', 'r', 1)", (name,))
             connection.commit()
         ids = {tv["name"]: tv["id"] for tv in store.tvs()}
         first = client.get(picture("a") + "/next", headers=ADMIN).json()
         assert first["display"] == {"id": ids["Hallway"], "name": "Hallway"}
         other = client.get(picture("a") + "/next", headers=ADMIN, params={"display": ids["Kitchen"]}).json()
         assert other["display"] == {"id": ids["Kitchen"], "name": "Kitchen"}
+
+
+def test_next_names_the_display_whose_plan_it_used_when_the_first_has_none():
+    with TestClient(app) as client:
+        card("a", [tags()[0]])
+        body = {"slots": [], "playlist": {}}
+        with closing(store.connect()) as connection:
+            connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution) VALUES ('NoPlan', 'a', 'm', 'x', 'r')")
+            connection.execute("INSERT INTO playlists(name, body) VALUES ('p', ?)", (json.dumps(body),))
+            connection.execute("INSERT INTO tvs(name, address, model, adapter, resolution, playlist_id) VALUES ('Planned', 'a', 'm', 'x', 'r', (SELECT id FROM playlists WHERE name = 'p'))")
+            connection.commit()
+        found = client.get(picture("a") + "/next", headers=ADMIN).json()
+        assert found["display"]["name"] == "Planned"

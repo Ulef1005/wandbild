@@ -21,8 +21,9 @@ export function PicturePin({ token, id, canEdit }) {
   const read = async (live = () => true) => {
     try {
       const answer = await api(token, `/pictures/${encodeURIComponent(id)}/next?days=${WINDOW}`);
-      if (live() && answer && typeof answer === 'object') setFound(answer);
-    } catch (failure) { if (live()) { setFound(null); if (failure.status !== 404) setError(say(failure)); } }
+      if (live() && answer && typeof answer === 'object' && Array.isArray(answer.pins) && 'next' in answer) { setFound(answer); setError(''); }
+      else if (live()) setError('The server sent an answer that cannot be read.');
+    } catch (failure) { if (live() && failure.status !== 404) setError(say(failure)); }  // an answer already read stays on screen
   };
   useEffect(() => {
     let live = true;
@@ -36,7 +37,7 @@ export function PicturePin({ token, id, canEdit }) {
     try {  // the plan's slots; without them the form still pins all day
       const shown = found && found.display;
       const houses = shown && await api(token, '/displays');
-      const mine = houses && (houses.displays || []).find(item => item.id === shown.id);
+      const mine = houses && (houses.displays || []).find(item => String(item.id) === String(shown.id));
       const plan = mine && mine.plan ? await api(token, '/plans/' + encodeURIComponent(mine.plan)) : null;
       if (plan) setSlots([...new Set(typesOf(plan).flatMap(type => slotsOf(plan, type).map(item => item.slot)))]);
     } catch (_) { /* All day stays */ }
@@ -58,7 +59,7 @@ export function PicturePin({ token, id, canEdit }) {
       await api(token, `/pins/${encodeURIComponent(pinId)}`, { method: 'DELETE' });
       setError('');
       await read();
-    } catch (failure) { setError(say(failure)); }
+    } catch (failure) { setError(say(failure)); if (failure.status === 404) await read(); }  // the pin is gone already: show what is left
     finally { setBusy(false); }
   }
 
@@ -69,7 +70,8 @@ export function PicturePin({ token, id, canEdit }) {
   if (name && found) {
     if (!next) line = `Not in any rule on ${name} in the next ${WINDOW} days.`;
     else if (next.pinned) {  // a pin with no slot holds all day
-      const held = pins.find(item => item.from <= next.date && next.date <= item.to && (!item.slot || item.slot === next.slot));
+      const covers = pins.filter(item => item.from <= next.date && next.date <= item.to);  // the server prefers a pin for the slot to an all-day one
+      const held = covers.find(item => item.slot === next.slot) || covers.find(item => !item.slot);
       line = `Next up on ${name}: ${dayWords(next.date)}, ${held && !held.slot ? 'all day' : next.slot}, pinned.`;
     } else if (next.rule) { line = `Next up on ${name}: ${dayWords(next.date)}, ${next.slot}, by the rule ${next.rule.name}.`; why = 'The rule lets it show then; Wandbild picks among the pictures that fit.'; }
     else line = `Next up on ${name}: ${dayWords(next.date)}, ${next.slot}.`;  // the screen's own word holds it: no rule to name
@@ -85,6 +87,6 @@ export function PicturePin({ token, id, canEdit }) {
       <label class="f" for="pp-slot">Slot</label><select id="pp-slot" value=${form.slot} onChange=${event => setForm({ ...form, slot: event.target.value })}><option value="">All day</option>${slots.map(slot => html`<option value=${slot}>${slot}</option>`)}</select>
       ${error && html`<p class="error" role="alert">${error}</p>`}
       <div class="row" style="margin-top:var(--tw-s-3)"><button class="btn pri" type="button" disabled=${busy || !form.from} onClick=${pin}>Pin it</button><button class="btn" type="button" onClick=${() => { setForm(null); setError(''); }}>Cancel</button></div></div>`}
-    ${!form && error && html`<p class="error" role="alert">${error}</p>`}
+    ${!form && error && html`<p class="error" role="alert">${error} <button class="btn sm" type="button" onClick=${() => read()}>Try again</button></p>`}
   </div>`;
 }

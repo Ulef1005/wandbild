@@ -643,9 +643,12 @@ def get_picture_next(card_id: str, days: int = Query(default=14, ge=1, le=31), d
     try:
         shown = display
         live = store.tvs()
-        if display is None:
-            shown = live[0]["id"] if live else None
-        named = next(({"id": tv["id"], "name": tv["name"]} for tv in live if tv["id"] == shown), None)
+        if display is None:  # the preview's plan is the first live display's that has one: that display is the one asked
+            planned = next((tv for tv in live if tv["playlist"] is not None), None)
+            shown = (planned or live[0])["id"] if live else None
+            named = {"id": planned["id"], "name": planned["name"]} if planned else None
+        else:
+            named = next(({"id": tv["id"], "name": tv["name"]} for tv in live if tv["id"] == shown), None)
         stored = store.preview_playlist() if display is None else store.display_playlist(display)
         found = artselect.next_for(card_id, stored or SAMPLE, shown, first, days, calendars.load())
         mine = [pin for pin in _selection(artrules.pins) if pin["card_id"] == card_id and pin["to"] >= today.isoformat()]
