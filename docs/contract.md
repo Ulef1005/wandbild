@@ -266,7 +266,7 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ### 2026-12-15 (designs in the admin app, #27 slice 7)
 
-Add-only. `GET /api/v1/plugins/{id}/designs` lists each design with `changed` (an earlier version was approved and the file is another now; with `approved: false` the design is *waiting* when `changed` is false and *changed since approval* when true). The preview answer has `plain`: the lines of the plain block for the sample data, which is what the TV shows instead of a design (also for a refused design). The admin app's Plug-ins page shows, per design of a plug-in, the preview pictures per size, the plain text, the state and, for an Admin, "Approve this version", which sends the `sha256` of the previewed file.
+Add-only. `GET /api/v1/plugins/{id}/designs` lists each design with `changed` (an earlier version was approved and the file is another now; with `approved: false` the design is *waiting* when `changed` is false and *changed since approval* when true). The preview answer has `plain`: the lines of the plain block for the sample data, which is what the TV shows instead of a design (also for a refused design), and `reason`: `file` when the check refuses the file, `sample` when the plug-in's sample data cannot fill it (the design may be approved all the same), else null. `changed` is false for a missing or unreadable file. The admin app's Plug-ins page shows, per design of a plug-in, the preview pictures per size, the plain text, the state and, for an Admin, "Approve this version", which sends the `sha256` of the previewed file.
 
 ### 2026-12-15 (design preview, #27)
 

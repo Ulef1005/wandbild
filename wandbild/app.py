@@ -1013,7 +1013,7 @@ def get_plugin_designs(plugin_id: str) -> JSONResponse:
 
 @app.get("/api/v1/plugins/{plugin_id}/designs/{design_id}/preview", dependencies=[Depends(require_role("admin"))])
 def preview_plugin_design(plugin_id: str, design_id: str) -> JSONResponse:
-    """What the design looks like before it is approved (#27): `{design, sha256, refused, previews, plain}`. The design file is read
+    """What the design looks like before it is approved (#27): `{design, sha256, refused, reason, previews, plain}` (`reason`: `file` when the file is refused, `sample` when the plug-in's sample data cannot fill it, else null). The design file is read
     once and checked every time; `sha256` is that of the bytes previewed (send it to approve, which then refuses a file that
     changed). `previews` holds one picture per size the design fits (`cell`, `wide`, `full`: its `needs` and larger), each
     `{size, image}` with `image` a `data:image/jpeg;base64,` URL, rendered from the plug-in's sample data; nothing is stored
@@ -1034,7 +1034,7 @@ def preview_plugin_design(plugin_id: str, design_id: str) -> JSONResponse:
         raise HTTPException(status_code=503, detail="The preview could not be made") from None
     images = [{"size": item["size"], "image": "data:image/jpeg;base64," + base64.b64encode(item["jpeg"]).decode("ascii")}
               for item in made["previews"]]
-    return JSONResponse({"design": design_id, "sha256": made["sha256"], "refused": made["refused"], "previews": images,
+    return JSONResponse({"design": design_id, "sha256": made["sha256"], "refused": made["refused"], "reason": made["reason"], "previews": images,
                          "plain": made["plain"]}, headers=NO_STORE)
 
 

@@ -170,3 +170,12 @@ def test_family_sees_the_states_but_no_previews_and_no_button(show):
     assert "Waiting for your approval." in article(page, "Hourly strip").inner_text()
     assert page.get_by_role("button").count() == 0 and page.locator(".dpv").count() == 0
     assert not [t for m, t, b in api.seen if t.endswith("/preview")]
+
+
+def test_an_approved_design_whose_sample_cannot_fill_it_stays_approved_and_shows_the_servers_words(show):
+    def setup(api):
+        api.previews["card"] = {"sha256": HASH, "refused": "the sample data has no 'value'", "reason": "sample", "plain": [], "previews": []}
+    page, api = show(setup=setup)
+    page.wait_for_selector('article[aria-label="Design: Rain radar"] .err')
+    text = article(page, "Weather card").inner_text()
+    assert "Approved. The TV shows this version." in text and "the sample data has no 'value'." in text and "Refused" not in text

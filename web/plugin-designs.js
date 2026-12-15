@@ -18,13 +18,14 @@ function Previews({ design, preview }) {
 
 function State({ design, preview, canEdit, approve, busy }) {
   if (preview && preview.error) return html`<p class="err">${preview.error}</p>`;
-  if (preview && preview.refused) {
+  if (preview && preview.refused && preview.reason !== 'sample') {
     return html`<p class="err">Refused: ${sentence(preview.refused)}</p><p class="muted">Wandbild does not show this design and draws no preview of it. The TV shows the plain text. Only the plug-in's author can change the file.</p>`;
   }
-  if (design.approved) return html`<p class="ok"><${CHECK} />Approved. The TV shows this version.</p>`;
-  const button = canEdit && preview && preview.sha256 && html`<div class="row" style="margin-top:var(--tw-s-1)"><button class="btn sm" disabled=${busy} onClick=${approve}>Approve this version</button></div>`;
-  if (design.changed) return html`<p><b>Changed since approval.</b> The plug-in changed this design. Until you approve the new version, the TV shows the plain text.</p>${button}`;
-  return html`<p><b>Waiting for your approval.</b> Until then the TV shows the plain text.</p>${button}`;
+  const trouble = preview && preview.refused ? html`<p class="err">${sentence(preview.refused)}</p>` : null;  // the sample cannot fill the design: the server's words
+  if (design.approved) return html`<p class="ok"><${CHECK} />Approved. The TV shows this version.</p>${trouble}`;
+  const button = canEdit && preview && preview.sha256 && !preview.refused && html`<div class="row" style="margin-top:var(--tw-s-1)"><button class="btn sm" disabled=${busy} onClick=${approve}>Approve this version</button></div>`;
+  if (design.changed) return html`<p><b>Changed since approval.</b> The plug-in changed this design. Until you approve the new version, the TV shows the plain text.</p>${trouble}${button}`;
+  return html`<p><b>Waiting for your approval.</b> Until then the TV shows the plain text.</p>${trouble}${button}`;
 }
 
 export function Designs({ token, plugin, canEdit }) {
@@ -39,7 +40,7 @@ export function Designs({ token, plugin, canEdit }) {
       const got = await api(token, `/plugins/${encodeURIComponent(plugin.id)}/designs/${encodeURIComponent(design.id)}/preview`);
       if (mine !== run.current) return;
       const shown = (Array.isArray(got.previews) ? got.previews : []).filter(item => item && typeof item.image === 'string' && item.image.startsWith('data:image/jpeg;base64,'));
-      setPreviews(old => ({ ...old, [design.id]: { shown, plain: Array.isArray(got.plain) ? got.plain.map(String) : [], sha256: got.sha256, refused: got.refused || '' } }));
+      setPreviews(old => ({ ...old, [design.id]: { shown, plain: Array.isArray(got.plain) ? got.plain.map(String) : [], sha256: got.sha256, refused: got.refused || '', reason: got.reason || '' } }));
     } catch (failure) { if (mine === run.current) setPreviews(old => ({ ...old, [design.id]: { error: say(failure) } })); }
   }
   useEffect(() => {

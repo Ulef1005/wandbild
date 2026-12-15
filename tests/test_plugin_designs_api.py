@@ -202,7 +202,7 @@ def test_preview_checks_the_file_every_time_and_a_refused_one_has_no_picture(pre
     assert body["previews"] == [] and body["refused"] and made == []
     (folder / "designs/big-number.html").write_text("<b>{{ nothere }}</b>", encoding="utf-8")
     body = client.get("/api/v1/plugins/demo/designs/bignumber/preview", headers=ADMIN).json()
-    assert body["previews"] == [] and "nothere" in body["refused"]
+    assert body["previews"] == [] and "nothere" in body["refused"] and body["reason"] == "sample"
 
 
 def test_preview_is_admin_only_and_unknown_or_missing_files_answer_404_409(previews):
@@ -264,4 +264,12 @@ def test_the_list_tells_waiting_from_changed_and_a_refused_design_still_has_its_
     assert second["approved"] is False and second["changed"] is True
     (folder / "designs/big-number.html").write_text('<b style="x">{{ value }}</b>', encoding="utf-8")
     body = client.get(url + "/preview", headers=ADMIN).json()
-    assert body["refused"] and body["previews"] == [] and body["plain"] == ["Value: 7"]
+    assert body["refused"] and body["previews"] == [] and body["plain"] == ["Value: 7"] and body["reason"] == "file"
+
+
+def test_a_removed_file_is_neither_approved_nor_changed(previews):
+    client, plugin, folder, made = previews
+    client.post("/api/v1/plugins/demo/designs/bignumber/approve", headers=ADMIN)
+    (folder / "designs/big-number.html").unlink()
+    gone = listed(client)["bignumber"]
+    assert gone["approved"] is False and gone["changed"] is False
