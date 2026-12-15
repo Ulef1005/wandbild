@@ -1040,11 +1040,19 @@ def config_plugin(plugin_id: str, path: Path | None = None) -> dict | None:
     return next((item for item in config_plugins(path) if item["id"] == plugin_id), None)
 
 
-def save_config_plugin(plugin_id: str, body: dict, path: Path | None = None) -> dict:
+def save_config_plugin(plugin_id: str, body: dict, path: Path | None = None, *, new: bool = False, forget: bool = False) -> dict:
     """Create the config plug-in `plugin_id` or replace its body (its creation time stays); returns it as
-    `config_plugin` does. The body is checked before (wandbild.plugins.configured.check), not here."""
+    `config_plugin` does. The body is checked before (wandbild.plugins.configured.check), not here. `new` refuses an id
+    that is taken (sqlite3.IntegrityError), so two creates cannot both win; `forget` drops what the old body fetched in
+    the same transaction."""
     now = datetime.now(UTC).isoformat()
     with closing(connect(path)) as connection, connection:
+        if new:
+            connection.execute("INSERT INTO config_plugins(id, body, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                               (plugin_id, json.dumps(body, ensure_ascii=False, sort_keys=True, allow_nan=False), now, now))
+            return config_plugin(plugin_id, path)
+        if forget:
+            connection.execute("DELETE FROM plugin_data WHERE plugin = ?", (plugin_id,))
         connection.execute(
             "INSERT INTO config_plugins(id, body, created_at, updated_at) VALUES (?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at",

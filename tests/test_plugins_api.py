@@ -183,3 +183,42 @@ def test_another_unknown_secret_name_is_still_404_and_the_prefix_alone_is_422(cl
     assert client.put("/api/v1/secrets/PLUGIN_", json={"value": "x"}, headers=ADMIN).status_code == 404
     assert client.put("/api/v1/secrets/PLUGIN_bad-name", json={"value": "x"}, headers=ADMIN).status_code in (404, 422)
     assert config_store.PLUGIN_PREFIX == configured.SECRET_PREFIX
+
+
+def test_a_malformed_plugin_secret_name_is_404_on_every_verb_never_a_500(client):
+    for name in ("PLUGIN_bad-name", "PLUGIN_a.b", "PLUGIN_" + "x" * 80):
+        assert client.put(f"/api/v1/secrets/{name}", json={"value": "x"}, headers=ADMIN).status_code == 404
+        assert client.delete(f"/api/v1/secrets/{name}", headers=ADMIN).status_code == 404
+
+
+def test_a_second_create_of_the_same_id_is_409_in_the_store_too_and_delete_forgets_the_data(client, asked):
+    assert add(client, secret=None).status_code == 201
+    with pytest.raises(Exception):
+        store.save_config_plugin("pollen", BODY, new=True)
+    client.post("/api/v1/plugins/pollen/test?save=true", headers=ADMIN)
+    assert store.plugin("pollen") is not None
+    client.delete("/api/v1/plugins/pollen", headers=ADMIN)
+    assert store.plugin("pollen") is None
+    assert add(client, secret=None).status_code == 201 and listed(client)["pollen"]["fetched_at"] is None
+
+
+def test_a_replace_forgets_what_the_old_definition_fetched(client, asked):
+    assert add(client, secret=None).status_code == 201
+    client.post("/api/v1/plugins/pollen/test?save=true", headers=ADMIN)
+    assert store.plugin("pollen") is not None
+    client.put("/api/v1/plugins/pollen", json={**BODY, "secret": None, "name": "Pollen 2"}, headers=ADMIN)
+    assert store.plugin("pollen") is None
+
+
+def test_a_stored_row_the_runner_skipped_can_still_be_deleted(client):
+    store.save_config_plugin("ghost", {**BODY, "url": "http://not-https.example.org"})  # no longer passes the check: not loaded
+    assert "ghost" not in listed(client)
+    assert client.delete("/api/v1/plugins/ghost", headers=ADMIN).json() == {"id": "ghost", "deleted": True}
+    assert store.config_plugin("ghost") is None
+
+
+def test_a_huge_number_is_no_value_and_fetch_now_still_answers(client, asked):
+    assert add(client, secret=None).status_code == 201
+    asked["answer"] = '{"daily": [{"max": 1e999}, {"max": 2}]}'
+    answer = client.post("/api/v1/plugins/pollen/test?save=true", headers=ADMIN)
+    assert answer.status_code == 200 and answer.json()["values"] == {"today": None, "tomorrow": 2}

@@ -3962,7 +3962,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {}
@@ -4128,7 +4128,7 @@
     },
     "/api/v1/plugins/{plugin_id}/test": {
       "post": {
-        "description": "Fetch a config plug-in once and answer `{ok, error, values}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. With a body, that unsaved definition is tested; without, the stored one. `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. It makes an outbound request.",
+        "description": "Fetch a config plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. With a body, that unsaved definition is tested; without, the stored one. `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. It makes an outbound request.",
         "operationId": "test_plugin_api_v1_plugins__plugin_id__test_post",
         "parameters": [
           {

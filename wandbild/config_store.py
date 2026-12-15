@@ -322,14 +322,18 @@ PLUGIN_PREFIX = "PLUGIN_"  # the names a config plug-in may use for its secret (
 
 
 def is_plugin_name(name: object) -> bool:
-    return isinstance(name, str) and name.startswith(PLUGIN_PREFIX) and len(name) > len(PLUGIN_PREFIX)
+    return isinstance(name, str) and name.startswith(PLUGIN_PREFIX) and len(name) > len(PLUGIN_PREFIX) and NAME.fullmatch(name) is not None
 
 
 def listing(plugins: dict, path: Path | None = None) -> list[dict]:
     names = known(plugins)
     if (path or store.database_path()).exists():  # every stored PLUGIN_ name too, used or not ("Not used yet")
-        with closing(store.connect(path)) as connection:
-            for (name,) in connection.execute("SELECT name FROM secrets"):
-                if is_plugin_name(name):
-                    names.setdefault(name, [])
+        try:
+            with closing(store.connect(path)) as connection:
+                for (name,) in connection.execute("SELECT name FROM secrets"):
+                    if is_plugin_name(name):
+                        names.setdefault(name, [])
+        except sqlite3.OperationalError as error:
+            if "no such table" not in str(error):  # a store without the secrets table has none
+                raise
     return [entry(name, plugins, path, names) for name in sorted(names)]

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import logging
 import re
 import sqlite3
@@ -168,6 +169,8 @@ def pick(answer: object, path: str):
             return None
     if isinstance(answer, str):
         return answer[:500]
+    if isinstance(answer, float) and not math.isfinite(answer):  # 1e999 reads as infinity: not a value the API can send
+        return None
     return answer if isinstance(answer, (int, float, bool)) or answer is None else None
 
 
