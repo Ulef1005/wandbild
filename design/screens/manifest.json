@@ -2183,6 +2183,227 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE19",
+      "folder": "131-admin-vault-retag-on-device",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: on the device: nothing leaves the house",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE20",
+      "folder": "132-admin-vault-retag-replace-mode",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: replace mode on",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE21",
+      "folder": "133-admin-vault-retag-first-run",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: first re-tag, whole tag list",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE22",
+      "folder": "134-admin-vault-retag-no-new-tags",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: no new tags since the last re-tag",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE23",
+      "folder": "135-admin-vault-retag-paused-key",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: paused: the key was refused",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE24",
+      "folder": "136-admin-vault-retag-paused-no-answer",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: paused: the provider did not answer",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE25",
+      "folder": "137-admin-vault-retag-paused-not-set-up",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: paused: no provider set up",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE26",
+      "folder": "138-admin-vault-retag-paused-price",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: paused: model prices missing",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE27",
+      "folder": "139-admin-vault-retag-over-cap",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: estimate above what is left of the cap",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE28",
+      "folder": "140-admin-vault-retag-stopped",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: stopped by the person",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE29",
+      "folder": "141-admin-vault-retag-resumed",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: resumed after Stop",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE30",
+      "folder": "142-admin-vault-retag-waiting-for-import",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: waiting behind Art import",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE31",
+      "folder": "143-admin-vault-retag-selected-done",
+      "screen": "Admin app: Vault",
+      "state": "re-tag: done, selected pictures",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
