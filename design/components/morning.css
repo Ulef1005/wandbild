@@ -26,3 +26,10 @@
 .sm-info.narrow{padding:48px 28px 40px 32px}.sm-info.narrow li span{white-space:normal}.sm-info.narrow .wx{white-space:normal}
 .sm-info.two{flex-direction:row;gap:0;padding:48px 48px 40px 48px}.sm-info.two .c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:22px}.sm-info.two .c+.c{margin-left:48px}
 .sm-frame .in.empty{display:grid;place-items:center;background:#f3f1ec;font-size:40px;font-weight:600;color:#555}.sm-frame .in.empty::after{display:none}
+/* #24: a moulding from design/textures/frames replaces the border in the mat colour (no bevel); a wall texture covers the art area
+   only, tiled at 1024 px as the app does, and the data column keeps the white ground. */
+.sm-frame.mould{border-style:solid}.sm-frame.mould::before{display:none}
+.sm.wall-plaster .sm-art{background:url(../textures/walls/plaster.jpg) 0 0/1024px 1024px repeat}
+.sm.wall-brick .sm-art{background:url(../textures/walls/brick.jpg) 0 0/1024px 1024px repeat}
+.sm.wall-wood-panel .sm-art{background:url(../textures/walls/wood-panel.jpg) 0 0/1024px 1024px repeat}
+.sm[class*=wall-] .sm-info{background:#fff}

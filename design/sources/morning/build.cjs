@@ -18,12 +18,17 @@ let L = LANG.de;
 const doc = (body, lang = 'de') => `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><title>Wandbild</title><meta name="frame-size" content="1920 1080"><link rel="stylesheet" href="${R}tokens/tokens.css"><link rel="stylesheet" href="${R}tokens/wandbild-tokens.css"><link rel="stylesheet" href="${R}components/components.css"><link rel="stylesheet" href="${R}components/morning.css"></head><body style="margin:0;background:#fff">${body}</body></html>\n`;
 const M = {};
 // The picture fills the left 1280 x 1080: 72 px of wall at the sides, 60 px top and bottom, 130 px more under it for an artwork's sign.
-const art = (k, box = 1280, side = 'left') => { const m = M[k], lab = PICS[k][1], q = m.w / m.h, bh = 1080 - 120 - (lab ? (lab[4] ? 164 : 130) : 0) - 68, bw = box - 144 - 68;
+// #24: a moulding drawn from its file in design/textures/frames (the app's FRAME_FILES): its width replaces the 34 px border, the box
+// shrinks by twice the difference, and the 5 px bevel drops. A wall texture covers the art area only; the data column stays white.
+const MOULD = { wood: [44, 'wood-frame.jpg', '128'], walnut: [72, 'carved-walnut.png', '118 120 119 120'], black: [72, 'carved-black.png', '113'], gilt: [72, 'carved-gilt.png', '137 141 137 140'] };
+const mould = f => f ? `;border-width:${MOULD[f][0]}px;border-image:url(${R}textures/frames/${MOULD[f][1]}) ${MOULD[f][2]} / ${MOULD[f][0]}px stretch` : '';
+const grow = f => f ? 2 * (MOULD[f][0] - 34) : 0;
+const art = (k, box = 1280, side = 'left', f = '') => { const m = M[k], lab = PICS[k][1], q = m.w / m.h, bh = 1080 - 120 - (lab ? (lab[4] ? 164 : 130) : 0) - 68 - grow(f), bw = box - 144 - 68 - grow(f);
   let w = bw, h = w / q; if (h > bh) { h = bh; w = h * q; } w = Math.round(w); h = Math.round(h);
   const [t, r, b, l] = m.trim, W = w / (1 - l - r), H = h / (1 - t - b);
-  return `<div class="sm-art" style="width:${box}px;left:${side === 'left' ? 0 : 1920 - box}px"><div class="sm-frame" style="width:${w}px;height:${h}px;--fc:${m.mat};--dk:${m.darkEdge};--lt:${m.lightEdge}"><div class="in"><img src="${R}${PICS[k][0]}" alt="" style="width:${W.toFixed(1)}px;height:${H.toFixed(1)}px;left:${(-l * W).toFixed(1)}px;top:${(-t * H).toFixed(1)}px"></div></div>`
+  return `<div class="sm-art" style="width:${box}px;left:${side === 'left' ? 0 : 1920 - box}px"><div class="sm-frame${f ? ' mould' : ''}" style="width:${w}px;height:${h}px;--fc:${m.mat};--dk:${m.darkEdge};--lt:${m.lightEdge}${mould(f)}"><div class="in"><img src="${R}${PICS[k][0]}" alt="" style="width:${W.toFixed(1)}px;height:${H.toFixed(1)}px;left:${(-l * W).toFixed(1)}px;top:${(-t * H).toFixed(1)}px"></div></div>`
     + (lab ? `<div class="sm-sign"><p><b>${lab[0]}</b></p><p><i>${lab[1]}</i>, ${lab[2]}, ${lab[3]}</p>${lab[4] ? `<p class="cr">${lab[4]}</p>` : ''}</div>` : '') + '</div>'; };
-const nopic = (box = 1280, side = 'left') => { const h = 1080 - 120 - 68, w = Math.min(box - 212, Math.round(h * 1.25)); return `<div class="sm-art" style="width:${box}px;left:${side === 'left' ? 0 : 1920 - box}px"><div class="sm-frame" style="width:${w}px;height:${Math.round(w / 1.25)}px;--fc:oklch(.88 .02 85);--dk:rgba(0,0,0,.18);--lt:rgba(255,255,255,.6)"><div class="in empty"><span>Kein Bild</span></div></div></div>`; };
+const nopic = (box = 1280, side = 'left', f = '') => { const h = 1080 - 120 - 68 - grow(f), w = Math.min(box - 212 - grow(f), Math.round(h * 1.25)); return `<div class="sm-art" style="width:${box}px;left:${side === 'left' ? 0 : 1920 - box}px"><div class="sm-frame${f ? ' mould' : ''}" style="width:${w}px;height:${Math.round(w / 1.25)}px;--fc:oklch(.88 .02 85);--dk:rgba(0,0,0,.18);--lt:rgba(255,255,255,.6)${mould(f)}"><div class="in empty"><span>Kein Bild</span></div></div></div>`; };
 const kid = (n, end, ls, bring) => `<section class="sm-kid"><h2>${n}<span>${L.out} ${end}</span></h2><ul>${ls.map(([t, s, x]) => `<li class="${x || ''}"><time>${t}</time><span>${s}</span>${x ? `<em>${L[x]}</em>` : ''}</li>`).join('')}</ul>${bring ? `<p class="bring">${bring}</p>` : ''}</section>`;
 const info = (date, wx, es, kids, dense, box = 640, side = 'right', cls = '') => `<div class="sm-info${dense ? ' dense' : ''}${cls}" style="width:${box}px;left:${side === 'right' ? 1920 - box : 0}px;${side === 'right' ? '' : 'border-left:0;border-right:3px solid #000;'}">${cls.includes('two') ? '<div class="c">' : ''}<h1>${L.today}<span>${date}</span></h1><div><p class="wx">${wx}</p><ul class="ev">${es.map(([t, x]) => `<li><time>${t}</time><span>${x}</span></li>`).join('')}</ul></div>${cls.includes('two') ? '</div><div class="c">' : ''}${kids.join('')}${cls.includes('two') ? '</div>' : ''}</div>`;
 const MIA = kid('Mia', '13:10', [['8:00', 'Mathematik'], ['8:55', 'Deutsch'], ['9:50', 'Englisch', 'new'], ['10:55', 'Bewegung & Sport'], ['11:50', 'Biologie']], 'Turnsachen + Fußballschuhe');
@@ -44,6 +49,11 @@ const FRAMES = () => ({
   'light-1920-en': (() => { L = LANG.en; const h = `<div class="sm">${art('winterEn')}${info('Wednesday, 9 December', '−2° to 3°, snow from 2 pm', [['15:30', 'Dentist, Jonas'], ['18:00', 'Parents’ evening']],
     [kid('Mia', '13:10', [['8:00', 'Maths'], ['8:55', 'German'], ['9:50', 'English', 'new'], ['10:55', 'PE'], ['11:50', 'Biology']], 'PE kit + football boots'),
      kid('Jonas', '11:45', [['8:00', 'Class lessons'], ['10:00', 'Music'], ['10:55', 'Swimming']], 'Swimming kit')])}</div>`; L = LANG.de; return h; })(),
+  // #24: the frames and walls of the pack, the data column unchanged.
+  'light-1920-wood-plaster': `<div class="sm wall-plaster">${art('winter', 1280, 'left', 'wood')}${info(...WED, [MIA, JONAS])}</div>`,
+  'light-1920-carved-walnut-wood-panel': `<div class="sm wall-wood-panel">${art('winter', 1280, 'left', 'walnut')}${info(...WED, [MIA, JONAS])}</div>`,
+  'light-1920-carved-gilt-brick-credit': `<div class="sm wall-brick">${art('winterCr', 1280, 'left', 'gilt')}${info(...WED, [MIA, JONAS])}</div>`,
+  'light-1920-carved-black-plaster-no-picture': `<div class="sm wall-plaster">${nopic(1280, 'left', 'black')}${info(...WED, [MIA, JONAS])}</div>`,
   'light-1920-full': `<div class="sm">${art('vermeer')}${info(...WED, [kid('Mia', '15:30', [['8:00', 'Mathematik'], ['8:55', 'Deutsch'], ['9:50', 'Englisch'], ['10:55', 'Digitale Grundbildung', 'new'], ['11:50', 'Biologie'], ['12:45', 'Mittagspause'], ['13:40', 'Bildnerische Erziehung', 'off'], ['14:35', 'Bewegung & Sport']], 'Turnsachen'), JONAS], true)}</div>`,
 });
 (async () => {
