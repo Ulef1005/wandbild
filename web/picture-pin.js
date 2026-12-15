@@ -74,7 +74,7 @@ export function PicturePin({ token, id, canEdit }) {
       const held = covers.find(item => item.slot === next.slot) || covers.find(item => !item.slot);
       line = `Next up on ${name}: ${dayWords(next.date)}, ${held && !held.slot ? 'all day' : next.slot}, pinned.`;
     } else if (next.rule) { line = `Next up on ${name}: ${dayWords(next.date)}, ${next.slot}, by the rule ${next.rule.name}.`; why = 'The rule lets it show then; Wandbild picks among the pictures that fit.'; }
-    else line = `Next up on ${name}: ${dayWords(next.date)}, ${next.slot}.`;  // the screen's own word holds it: no rule to name
+    else { line = `Next up on ${name}: ${dayWords(next.date)}, ${next.slot}, from the Slot plan.`; why = 'Its tag in the Slot plan lets it show then; Wandbild picks among the pictures that fit.'; }  // the screen's own word holds it: no rule to name
   }
   return html`<div class="pinpanel">
     ${line && html`<p style="margin-top:var(--tw-s-2)"><b>${line}</b></p>`}${why && html`<p class="muted">${why}</p>`}

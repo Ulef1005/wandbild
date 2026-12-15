@@ -88,7 +88,9 @@ def test_a_pin_for_one_slot_names_the_slot_and_the_screens_own_word_names_no_rul
     page, _ = show(nxt={"next": {"date": "2026-12-24", "slot": "Evening", "rule": None, "pinned": True}, "pins": [pin]})
     assert "Next up on Hallway: Thu 24 Dec, Evening, pinned." in page.inner_text(".pinpanel") and "24 Dec to 26 Dec 2026 · Evening" in page.inner_text(".pinpanel")
     page, _ = show(nxt={"next": {"date": "2026-12-18", "slot": "Evening", "rule": None, "pinned": False}})
-    assert "Next up on Hallway: Fri 18 Dec, Evening." in page.inner_text(".pinpanel") and "by the rule" not in page.inner_text(".pinpanel")
+    text = page.inner_text(".pinpanel")
+    assert "Next up on Hallway: Fri 18 Dec, Evening, from the Slot plan." in text and "by the rule" not in text
+    assert "Its tag in the Slot plan lets it show then; Wandbild picks among the pictures that fit." in text
 
 
 def test_pin_it_posts_the_dates_and_slot_then_the_line_and_rows_refresh_and_unpin_removes_the_row(show):
