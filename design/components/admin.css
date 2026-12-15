@@ -292,3 +292,8 @@ table.sp.eq{table-layout:fixed}
 @media(max-width:720px){.dsg{grid-template-columns:1fr}}
 /* #25: a secret value field inside the admin pages, styled as a text field */
 .wb .ad-main input[type=password]{font:inherit;color:var(--tw-text);background:var(--tw-surface);border:2px solid var(--tw-divider-strong);border-radius:0;min-height:var(--tw-hit);padding:0 var(--tw-s-3);width:100%}
+/* #446: on a phone the bar carries no words; a key under it names each part with its start; the slot name gets its own line */
+.tlkey{display:none;list-style:none;margin:var(--tw-s-1) 0 0;padding:0;flex-wrap:wrap;gap:var(--tw-s-1) var(--tw-s-3)}
+.tlkey li{display:flex;align-items:center;gap:var(--tw-s-1)}.tlkey .sw{width:14px;height:14px;flex:none;outline:1px solid var(--tw-divider-strong)}
+@media(max-width:720px){.timeline .tl{display:none}.tlkey{display:flex}
+.slotcard>.row.tight{flex-wrap:wrap}.slotcard>.row input:not(.time){flex:1 1 100%}.slotcard>.row input.time{flex:none;width:8em;margin-right:auto}}
