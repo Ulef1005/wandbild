@@ -297,6 +297,7 @@ def joke(data, params, day, picture, block_id):
 
 # their "today", "tomorrow" and first forecast day are the data's own day
 DAY_BOUND = {"weather", "timetable", "tomorrow", "birthday", "bin", "today", "joke"}  # the joke is the day's
+DAY_BOUND_PLUGINS = {"birthdays"}  # plug-ins whose data says "today" and "tomorrow" too: any block showing them (a plain one) hides it under another day
 # block -> (plug-in it reads, title for the calm state, the classes of its calm state, the function, vault place)
 BLOCKS = {
     "weather": ("hallway", "Wetter", "wide three", weather, "w"),
@@ -347,7 +348,7 @@ def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, 
         params["colours"] = colours or {}  # child name (casefolded) -> stored colour, from People (#333)
     if not isinstance(part.data, dict):
         return _none(classes, title, "Keine Daten")
-    if name in DAY_BOUND and part.fetched_at is not None and part.fetched_at.date() != day:
+    if (name in DAY_BOUND or plugin in DAY_BOUND_PLUGINS) and part.fetched_at is not None and part.fetched_at.date() != day:
         # the data says "today" and "tomorrow" of the day it was written: under another day's date it would lie
         return _none(classes, title, "Keine aktuellen Daten")
     try:

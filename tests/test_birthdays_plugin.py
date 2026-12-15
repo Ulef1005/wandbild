@@ -61,3 +61,25 @@ def test_in_a_leap_year_it_counts_on_29_february_only():
 def test_the_year_end_rolls_over_for_tomorrow():
     add("Silvester", "1990-01-01")
     assert fetch(at(2026, 12, 31))["birthday_tomorrow"] == "Silvester"
+
+
+def test_a_malformed_birthday_in_the_row_is_skipped(monkeypatch):
+    monkeypatch.setattr(people, "listing", lambda path=None: [
+        {"name": "A", "birthday": "2016-02-30"}, {"name": "B", "birthday": "29.02.2016"}, {"name": "C", "birthday": ""},
+        {"name": "D", "birthday": 5}, {"name": "E"}, {"name": "F", "birthday": "1990-12-15"}])
+    assert fetch(at(2026, 12, 15)) == {"birthday": "F", "birthday_tomorrow": ""}
+
+
+def test_a_plain_block_of_it_hides_yesterdays_data_after_midnight():
+    from datetime import date
+
+    from wandbild import blocks
+    data = {"birthday": "Mia Muster", "birthday_tomorrow": "Oma Beispiel"}
+    entry = {"block": "plain", "plugin": "birthdays"}
+    fetched = at(2026, 12, 15)
+
+    def part():
+        return blocks.Part(data, fetched_at=fetched, title="Birthdays")
+    same = blocks.render(entry, part(), date(2026, 12, 15), None, "plain", None, {})
+    next_day = blocks.render(entry, part(), date(2026, 12, 16), None, "plain", None, {})
+    assert "Mia Muster" in same and "Mia Muster" not in next_day and "Keine aktuellen Daten" in next_day
