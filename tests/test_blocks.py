@@ -276,3 +276,13 @@ def test_the_plain_block_needs_a_plugin_id_and_the_plugin_is_the_entrys_own():
     for bad in ("", "Pollen", "-x", "a b", 3, None, "x" * 61):
         assert blocks.problem("plugin", bad)
     assert blocks.plugin_of(PLAIN) == "pollen" and blocks.plugin_of({"block": "weather"}) == "hallway"
+
+
+def test_plain_reads_only_a_few_lines_of_a_huge_or_deep_answer_and_never_raises():
+    huge = {"k": list(range(100000))}
+    assert make(PLAIN, huge, title="P").count("<li>") == blocks.PLAIN_LINES
+    deep = current = {}
+    for _ in range(5000):
+        current["a"] = {}
+        current = current["a"]
+    assert "block" in make(PLAIN, deep, title="P")  # calm: no exception out of render

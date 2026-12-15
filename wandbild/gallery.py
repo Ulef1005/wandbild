@@ -27,20 +27,30 @@ class Card:
     error: str = ""
 
 
+def _walk(value, prefix: str = "", raw: bool = False):
+    """The lines of `_lines`, one at a time, so a caller that needs a few reads no more."""
+    if isinstance(value, dict):
+        if not value:
+            if prefix:
+                yield f"{prefix}: {{}}"
+            return
+        for key, item in value.items():
+            yield from _walk(item, f"{prefix}.{key}" if prefix else str(key), raw)
+    elif isinstance(value, list):
+        if not value:
+            yield f"{prefix}: []"
+        for index, item in enumerate(value):
+            yield from _walk(item, f"{prefix}[{index}]", raw)
+    elif raw:
+        yield f"{prefix}: {'–' if value is None else value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"
+    else:
+        yield f"{prefix}: {json.dumps(value, ensure_ascii=False)}"
+
+
 def _lines(value, prefix: str = "", raw: bool = False) -> list[str]:
     """The sample as plain `path: value` lines, nested keys joined with dots and list items by index. `raw` (the plain
     block of a screen) prints a text without quotes and a missing value as a dash."""
-    if isinstance(value, dict):
-        if not value:
-            return [f"{prefix}: {{}}"] if prefix else []
-        return [line for key, item in value.items() for line in _lines(item, f"{prefix}.{key}" if prefix else str(key), raw)]
-    if isinstance(value, list):
-        if not value:
-            return [f"{prefix}: []"]
-        return [line for index, item in enumerate(value) for line in _lines(item, f"{prefix}[{index}]", raw)]
-    if raw:
-        return [f"{prefix}: {'–' if value is None else value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}"]
-    return [f"{prefix}: {json.dumps(value, ensure_ascii=False)}"]
+    return list(_walk(value, prefix, raw))
 
 
 def cards(folder: Path | None = None, package: str | None = None) -> list[Card]:

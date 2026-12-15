@@ -238,3 +238,14 @@ def test_delete_is_409_while_a_plan_uses_the_plugin_naming_where_and_the_detail_
         connection.execute("DELETE FROM playlists WHERE name='Main'")
     assert client.get("/api/v1/plugins/pollen", headers=ADMIN).json()["used_in"] == []
     assert client.delete("/api/v1/plugins/pollen", headers=ADMIN).status_code == 200
+
+
+def test_one_damaged_screen_does_not_hide_a_later_use_from_the_delete_guard(client):
+    import json as _json
+    assert add(client, secret=None).status_code == 201
+    plan = {"screens": {"a": {"kind": "screen", "template": "art-1-3-right-2col", "blocks": 3},
+                        "b": {"kind": "screen", "template": "art-1-3-right-2col", "blocks": [[{"block": "plain", "plugin": "pollen"}]]}}}
+    with store.connect() as connection:
+        connection.execute("INSERT INTO playlists(name, body) VALUES ('Main', ?)", (_json.dumps(plan),))
+    refused = client.delete("/api/v1/plugins/pollen", headers=ADMIN)
+    assert refused.status_code == 409 and "plan Main, screen b" in refused.json()["detail"]

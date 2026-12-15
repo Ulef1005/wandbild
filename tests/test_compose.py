@@ -140,3 +140,23 @@ def test_runner_data_gives_a_config_plugin_its_name_and_marks_data_older_than_th
     assert part.title == "Pollen" and part.old and part.too_old is False  # old_after is 2 h: 5 h is old, not yet gone
     runner.fetched = now - timedelta(hours=7)
     assert compose.runner_data(runner)("pollen").too_old is True
+
+
+def test_a_config_plugin_with_no_data_yet_keeps_its_name_and_data_is_judged_in_real_seconds_across_a_dst_change():
+    from datetime import timedelta
+    from wandbild import playlist
+    from wandbild.plugins import configured
+    plugin = configured.ConfiguredPlugin("pollen", configured.check(
+        {"name": "Pollen", "url": "https://pollen.example.org/a", "interval": 1800, "old_after": 3600, "fields": [{"path": "a", "key": "a"}]}, resolve=False))
+
+    class Runner:
+        plugins = {"pollen": plugin}
+        clock = staticmethod(lambda: datetime(2026, 3, 29, 4, 0, tzinfo=playlist.TZ))
+        row = None
+
+        def data(self, name, source="live"):
+            return self.row
+    runner = Runner()
+    assert compose.runner_data(runner)("pollen").title == "Pollen" and compose.runner_data(runner)("pollen").data is None
+    runner.row = {"data": {"a": 1}, "fetched_at": datetime(2026, 3, 29, 0, 30, tzinfo=playlist.TZ).isoformat(), "old": True}
+    assert compose.runner_data(runner)("pollen").too_old is False  # 2.5 h of real time (3.5 h of wall clock) against a 3 h limit

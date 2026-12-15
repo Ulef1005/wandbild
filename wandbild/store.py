@@ -1090,8 +1090,11 @@ def plugin_places(path: Path | None = None) -> dict[str, list[str]]:
         rows = connection.execute("SELECT name, body FROM playlists ORDER BY name").fetchall()
         for plan, text in rows:
             try:
-                screens = json.loads(text)["screens"].items()
-                for screen_name, screen in screens:
+                screens = list(json.loads(text)["screens"].items())
+            except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+                continue  # a plan that cannot be read names none
+            for screen_name, screen in screens:
+                try:  # one damaged screen hides no other
                     if not isinstance(screen, dict):
                         continue
                     where = f"plan {plan}, screen {screen_name}"
@@ -1104,12 +1107,13 @@ def plugin_places(path: Path | None = None) -> dict[str, list[str]]:
                                 areas[template_id] = None
                         if areas[template_id]:
                             add(areas[template_id], where)
-                    for column in screen.get("blocks") or ():
+                    columns = screen.get("blocks")
+                    for column in columns if isinstance(columns, list) else ():
                         for entry in column if isinstance(column, list) else ():
                             if isinstance(entry, dict) and isinstance(entry.get("plugin"), str):
                                 add(entry["plugin"], where)
-            except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
-                continue
+                except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+                    continue
     return places
 
 

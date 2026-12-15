@@ -18,6 +18,7 @@ shows the word in the empty frame (`.nopic`).
 from __future__ import annotations
 
 import html
+import itertools
 import sqlite3
 import logging
 import re
@@ -71,6 +72,7 @@ class Part:
 
 PLAIN_GONE = 3  # a plain block shows data up to this many times its plug-in's old_after (with "Stand"), then "Keine aktuellen Daten"
 PLUGIN_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")  # a plug-in id: the slug of its name (configured.slug)
+PLAIN_READ = 200  # lines read from the data at most
 PLAIN_LINES = 7  # lines in a plain block; more end in "und N weitere" (as the tomorrow block)
 
 
@@ -278,7 +280,7 @@ def bin_(data, params, day, picture, block_id):
 def plain(data, params, day, picture, block_id, title=""):
     """A config plug-in's values as `key: value` lines (the gallery's `_lines`, shared), under the plug-in's name."""
     from . import gallery  # the one place that turns plug-in data into lines
-    lines = gallery._lines(data, raw=True)
+    lines = list(itertools.islice(gallery._walk(data, raw=True), PLAIN_READ))  # never the whole tree of a large answer
     if not lines:
         return _none("", title or params["plugin"], "keine Werte")
     shown = lines if len(lines) <= PLAIN_LINES else [*lines[:PLAIN_LINES - 1], f"und {len(lines) - PLAIN_LINES + 1} weitere"]
@@ -355,7 +357,7 @@ def render(entry: dict, part: Part, day: date, picture: Picture, block_id: str, 
             markup = make(part.data, params, day, picture, block_id, part.title)
         else:
             markup = make(part.data, params, day, lambda word, at: picture(word, at, place), block_id)
-    except (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError, sqlite3.Error) as error:
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError, OverflowError, RecursionError, sqlite3.Error) as error:
         log.warning("block %s: the %s data lacks a part: %s: %s", name, plugin, type(error).__name__, error)
         return _none(classes, title, "Keine Daten")
     if part.old and part.fetched_at is not None:
