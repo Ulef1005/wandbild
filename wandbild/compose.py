@@ -204,8 +204,11 @@ class Composer:
         try:
             if day != datetime.now(playlist.TZ).date():
                 return None
-            data = self.data_for("hallway").data
-            return blocks.weather_word(str(data["weather"]["cond"]))
+            part = self.data_for("hallway")
+            fetched = part.fetched_at
+            if part.old or (isinstance(fetched, datetime) and playlist.local(fetched).date() != day):
+                return None  # the weather block calls such data not current: a rule does not act on it either
+            return blocks.weather_word(str(part.data["weather"]["cond"]))
         except (KeyError, TypeError, AttributeError, ValueError):
             return None
 

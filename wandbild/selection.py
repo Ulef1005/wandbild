@@ -73,8 +73,8 @@ def matches(rule: dict, day: date, slot: str, day_type: str, facts: dict | None 
         return False
     if when.get("weather") is not None and (facts or {}).get("weather") != when["weather"]:
         return False
-    if when.get("birthday") is not None and bool(when["birthday"]) != bool((facts or {}).get("birthday")):
-        return False
+    if when.get("birthday") is not None and not (when["birthday"] is True and (facts or {}).get("birthday")):
+        return False  # only `true` is a condition; any other stored value never matches
     return when.get("season") is None or when["season"] == season_of(day.date() if isinstance(day, datetime) else day)
 
 

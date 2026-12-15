@@ -386,3 +386,16 @@ def test_the_composer_reads_todays_weather_word_only():
     assert made._weather_word(today) == "rain" and made._weather_word(date(2020, 1, 1)) is None
     assert compose.Composer(lambda name: blocks.Part(None))._weather_word(today) is None
     assert compose.Composer(lambda name: blocks.Part({"weather": {}}))._weather_word(today) is None
+
+
+def test_a_weather_rule_ignores_data_that_is_old_or_from_another_day_and_a_malformed_birthday_never_matches():
+    from datetime import datetime, timedelta
+    from wandbild import playlist, selection
+    now = datetime.now(playlist.TZ)
+    part = lambda **kw: blocks.Part({"weather": {"cond": "Regen"}}, **kw)
+    assert compose.Composer(lambda name: part(fetched_at=now))._weather_word(now.date()) == "rain"
+    assert compose.Composer(lambda name: part(fetched_at=now - timedelta(days=1)))._weather_word(now.date()) is None
+    assert compose.Composer(lambda name: part(fetched_at=now, old=True))._weather_word(now.date()) is None
+    for bad in (False, 0, "yes", 1):
+        assert not selection.matches({"when": {"birthday": bad}}, WINTER, "Day", "school", {"birthday": True})
+        assert not selection.matches({"when": {"birthday": bad}}, WINTER, "Day", "school", {"birthday": False})

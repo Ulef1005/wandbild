@@ -41,7 +41,7 @@ def decide(display_id: int | None, day: date, slot: str, day_type: str, path: Pa
     `pin` is the card id of a pin for the day (a pin for the slot before one for the whole day), or None; `later` names
     the later rules that also match."""
     found = artrules.get(display_id, path)
-    asked = [item.get("when") for item in [*found["rules"], *found["never"]] if isinstance(item, dict)]
+    asked = [item.get("when") for item in [*(found["rules"] or []), *(found["never"] or [])] if isinstance(item, dict)]
     known = facts(day, weather, path, birthdays=any(isinstance(when, dict) and "birthday" in when for when in asked))
     context = {"today": day, "display_id": display_id, "facts": known}
     chosen = selection.resolve(found["rules"], day, slot, day_type, context)
