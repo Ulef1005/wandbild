@@ -304,3 +304,6 @@ table.sp.eq{table-layout:fixed}
 @media (prefers-color-scheme: dark){html:not(.tw-light) .timeline .wall-night,html:not(.tw-light) .tlkey .wall-night{box-shadow:inset 0 0 0 1px var(--tw-divider-strong)}html:not(.tw-light) .wb input[type=checkbox]:not(:checked){appearance:none;border:2px solid var(--tw-accent);background:var(--tw-surface);border-radius:0}}
 .tw-dark .timeline .wall-night,.tw-dark .tlkey .wall-night{box-shadow:inset 0 0 0 1px var(--tw-divider-strong)}
 .tw-dark .wb input[type=checkbox]:not(:checked){appearance:none;border:2px solid var(--tw-accent);background:var(--tw-surface);border-radius:0}
+
+/* #472: the re-tag progress bar in the accent colour */
+.wb progress{accent-color:var(--tw-accent);height:12px;margin:var(--tw-s-2) 0}
