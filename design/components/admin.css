@@ -280,3 +280,6 @@ table.sp.eq{table-layout:fixed}
 .card .tv.vt{padding:4px}
 /* #425: the Vault card whose preview is open */
 .card.on{outline:2px solid var(--tw-accent);outline-offset:-2px}
+/* #432: a day-part label that does not fit ends in an ellipsis; a slot row fits a 320 px phone */
+.timeline>span{min-width:0}.timeline .tl{display:block;padding:0;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.slotcard>.row input:not(.time){flex:1 1 0;min-width:0}
