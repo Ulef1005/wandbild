@@ -15,7 +15,7 @@ function problemOf(failure) {
   return say(failure);
 }
 
-export function ShowCard({ token, id, unsaved }) {
+export function ShowCard({ token, id, unsaved, onDisplay = null, always = false }) {
   const [displays, setDisplays] = useState(null);
   const [display, setDisplay] = useState('');
   const [options, setOptions] = useState(null);
@@ -42,6 +42,7 @@ export function ShowCard({ token, id, unsaved }) {
     return () => { live = false; };
   }, [token, display]);
 
+  useEffect(() => { if (onDisplay && display) onDisplay(display); }, [display]);  // the Vault's preview follows the display chosen here
   if (!displays || displays.length === 0) return null;
   const mine = displays.find(row => String(row.id) === display) || displays[0];
   const choices = [
@@ -63,7 +64,7 @@ export function ShowCard({ token, id, unsaved }) {
   }
   return html`<div>
     <div class=${'two yt'}>
-      ${displays.length > 1 && html`<div><label class="f" for="sd">Show on</label><select id="sd" value=${display} onChange=${event => setDisplay(event.target.value)}>
+      ${(displays.length > 1 || always) && html`<div><label class="f" for="sd">Show on</label><select id="sd" value=${display} onChange=${event => setDisplay(event.target.value)}>
         ${displays.map(row => html`<option key=${row.id} value=${String(row.id)}>${row.name}</option>`)}</select></div>`}
       <div><label class="f" for="pl">How long</label><select id="pl" value=${chosen} onChange=${event => setLength(event.target.value)}>
         ${choices.map(choice => html`<option key=${choice.value} value=${choice.value}>${choice.label}</option>`)}</select></div></div>
