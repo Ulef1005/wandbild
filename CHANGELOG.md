@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Admin app: the Plug-ins page (Data) lists every plug-in with kind, cadence and last fetch, and lets an Admin add, change, test and remove config plug-ins; Settings can add a PLUGIN_ secret. (#25)
 - Carved frames (#24 slice 4, frame 149): the art settings accept `carved-walnut`, `carved-black` and `carved-gilt`, a 72 px moulding of the AI-generated files (no copyright claimed, see THIRD-PARTY.md); the Settings screen has Carved with Walnut, Black lacquer and Gilded.
 - Walls and the wood frame, Settings screen (#24 slice 3, frames 145 to 147): Wall has Colour and Wall texture (Plaster, Brick, Wood panel), Frame has Solid and Wood (Carved stays off until its files are in), Wood switches the Frame colour buttons off with its line, and the preview paints the real files.
 - Walls and the wood frame, engine (#24 slice 2): the art settings accept the walls `plaster`, `brick` and `wood-panel` and the frame `wood`; a texture paints the art area of a framed screen with the CC0 files of `design/textures/walls`, the wood frame is a 44 px moulding of `design/textures/frames/wood-grain.jpg` with no bevel and no mat, and the picture's box shrinks by 20 px per dimension. The defaults write the page they always did. The Settings client follows in slice 3.
