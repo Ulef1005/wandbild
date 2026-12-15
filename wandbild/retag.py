@@ -40,6 +40,45 @@ def mode(path: Path | None = None) -> str:
     return found if found in MODES else "add"
 
 
+def last(path: Path | None = None) -> int | None:
+    """The id of the newest tag the last finished re-tag covered, or None before there was one."""
+    try:
+        found = json.loads(config_store.get(config_store.RETAG_LAST, path) or "null")
+    except ValueError:
+        return None
+    tag = found.get("tag_id") if isinstance(found, dict) else None
+    return tag if isinstance(tag, int) and not isinstance(tag, bool) and tag > 0 else None
+
+
+def all_tags(path: Path | None = None) -> list[dict]:
+    """Every tag as `{id, name}`, oldest first. Tag ids only grow, so a higher id is a newer tag."""
+    with closing(store.connect(path)) as connection:
+        return [{"id": row[0], "name": row[1]} for row in connection.execute("SELECT id, name FROM tags ORDER BY id")]
+
+
+def new_tags(path: Path | None = None) -> list[dict]:
+    """The tags added since the last finished re-tag. Before the first run there is no baseline: none are new, and the
+    owner picks the tags to ask about."""
+    since = last(path)
+    return [] if since is None else [tag for tag in all_tags(path) if tag["id"] > since]
+
+
+def live_cards(path: Path | None = None) -> list[str]:
+    """The ids of the pictures in the vault that are not retired."""
+    return sorted(card_id for card_id, row in store.vault_cards(path).items() if not row["retired_at"])
+
+
+def marker_for(tags: list[str], path: Path | None = None) -> int | None:
+    """The marker a run for `tags` over the whole vault saves when it finishes: the newest tag id, when `tags` holds every
+    tag newer than the last run (an unticked new tag stays new); else None."""
+    found = all_tags(path)
+    if not found:
+        return None
+    since = last(path)
+    missing = [tag for tag in found if since is not None and tag["id"] > since and tag["name"] not in tags]
+    return None if missing else found[-1]["id"]
+
+
 def unfinished(path: Path | None = None) -> int | None:
     """The id of the re-tag that is queued, running or paused, else None."""
     with closing(store.connect(path)) as connection:

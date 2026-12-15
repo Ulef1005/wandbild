@@ -219,3 +219,22 @@ def test_removing_and_merging_tags_keep_the_record_right(home):
     snow = next(t for g in tags.listing() for t in g["tags"] if t["name"] == "snow")
     tags.remove_tag(snow["id"], confirm=True)
     assert card_of(card_id)["ai_tags"] == ["rain"]
+
+
+def test_a_folder_card_is_re_tagged_and_then_the_folder_import_leaves_it_alone(home):
+    from wandbild import vault
+    folder = home / "vault"
+    (folder / "pictures").mkdir(parents=True)
+    (folder / "pictures" / "rain.jpg").write_bytes(jpeg((30, 90, 200)))
+    entry = {"id": "f1", "title": "Folder rain", "words": ["rain"], "also": [], "family": "ok", "places": "w", "focus": [0.5, 0.5],
+             "trim": [0, 0, 0, 0], "file": "rain.jpg", "private": False, "w": 60, "h": 40}
+    (folder / "cards.json").write_text(json.dumps({"list": vault.word_list(), "cards": [entry]}))
+    assert vault.import_(folder, now=NOW)["added"] == 1
+    before = card_of("f1")
+    done, provider, _ = go(["f1"], ["snow"])
+    after = card_of("f1")
+    assert done["state"] == "done" and len(provider.sent) == 1
+    assert after["words"] == ["rain", "snow"] and after["ai_tags"] == ["snow"]
+    assert all(after[field] == before[field] for field in ("title", "family", "places", "file", "focus"))
+    assert store.vault_cards()["f1"]["edited_at"]  # an edited card is the app's: the folder import keeps it
+    assert vault.import_(folder, now=NOW)["kept"] == 1 and card_of("f1")["words"] == ["rain", "snow"]
