@@ -240,7 +240,7 @@ POLLEN = {"today": 4, "tomorrow": 7.5, "level": "hoch", "gone": None}
 def test_plain_lists_the_values_as_lines_under_the_plugins_name_with_the_design_block_only():
     markup = make(PLAIN, POLLEN, title="Pollen")
     assert markup.startswith('<section class="block">') and "<h3>Pollen</h3>" in markup
-    for line in ("today: 4", "tomorrow: 7.5", "level: hoch", "gone: –"):
+    for line in ("Today: 4", "Tomorrow: 7.5", "Level: hoch", "Gone: –"):
         assert f"<li>{line}</li>" in markup
     assert "&quot;" not in markup and "null" not in markup
 
@@ -248,8 +248,17 @@ def test_plain_lists_the_values_as_lines_under_the_plugins_name_with_the_design_
 def test_plain_shares_the_gallery_lines_and_escapes_the_text():
     from wandbild import gallery
     assert gallery._lines(POLLEN) == ['today: 4', 'tomorrow: 7.5', 'level: "hoch"', 'gone: null']  # the gallery is unchanged
-    assert "<li>x: &lt;b&gt;</li>" in make(PLAIN, {"x": "<b>"}, title="<i>")
+    assert "<li>X: &lt;b&gt;</li>" in make(PLAIN, {"x": "<b>"}, title="<i>")
     assert "&lt;i&gt;" in make(PLAIN, {"x": "<b>"}, title="<i>")
+
+
+def test_plain_words_each_key_with_spaces_and_a_capital_and_leaves_the_rest_and_the_gallery_alone():
+    markup = make(PLAIN, {"pollen_birch": 2, "a_b": {"c_d": [1, {"e_f": 3}]}, "x": {}, "y_z": []}, title="Pollen")
+    for line in ("Pollen birch: 2", "A b.c d[0]: 1", "A b.c d[1].e f: 3", "X: {}", "Y z: []"):
+        assert f"<li>{line}</li>" in markup, line
+    from wandbild import gallery
+    assert gallery._lines({"pollen_birch": 2}) == ["pollen_birch: 2"]  # the gallery keeps the stored key
+    assert gallery._lines({"pollen_birch": 2}, raw=True) == ["Pollen birch: 2"]
 
 
 def test_plain_without_a_title_shows_the_id_and_many_lines_end_in_und_n_weitere():
@@ -263,12 +272,12 @@ def test_plain_with_no_values_no_data_and_old_data_stays_calm_and_keeps_its_time
     assert "keine Werte" in make(PLAIN, {}, title="Pollen")
     assert "Keine Daten" in make(PLAIN, None, title="Pollen") and "block none" in make(PLAIN, None)
     old = make(PLAIN, POLLEN, title="Pollen", old=True, fetched_at=datetime(2026, 12, 9, 6, 5))
-    assert "today: 4" in old and "Stand 6:05" in old
+    assert "Today: 4" in old and "Stand 6:05" in old
 
 
 def test_plain_leaves_data_out_once_it_is_too_old():
     markup = make(PLAIN, POLLEN, title="Pollen", old=True, too_old=True, fetched_at=datetime(2026, 12, 9, 6, 5))
-    assert "Keine aktuellen Daten" in markup and "today: 4" not in markup
+    assert "Keine aktuellen Daten" in markup and "Today: 4" not in markup
 
 
 def test_the_plain_block_needs_a_plugin_id_and_the_plugin_is_the_entrys_own():
