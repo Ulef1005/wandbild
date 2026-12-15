@@ -2608,6 +2608,40 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE44",
+      "folder": "156-admin-relevance",
+      "screen": "Admin app: Relevance",
+      "state": "Relevance: the calendar on, one item relevant now, the slot counts",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
+    },
+    {
+      "id": "AE45",
+      "folder": "157-admin-relevance-off",
+      "screen": "Admin app: Relevance",
+      "state": "Relevance: the calendar off, nothing relevant",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-15",
+      "built": false
     }
   ]
 }
