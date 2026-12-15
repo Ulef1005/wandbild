@@ -42,9 +42,5 @@ table.t th{border-bottom:1px solid var(--tw-divider);padding:var(--tw-s-2);text-
 /* A picture card's title links to its page (Vault, Art review) in the text colour. */
 .wb .card h3 a{color:inherit}
 
-/* The slot plan on a phone (#432, #433): a day-part label that does not fit ends in an ellipsis and its name stays in the
-   segment's title; the slot name shrinks before the row overflows; a text link takes the text colour, not the browser's blue. */
-.timeline>span{min-width:0}
-.timeline .tl{display:block;padding:0;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.slotcard>.row input:not(.time){flex:1 1 0;min-width:0}
+/* A text link takes the text colour, not the browser's blue (#433). The slot plan's phone rules (#432) are design's, in admin.css. */
 .wb a.link{color:var(--tw-text)}

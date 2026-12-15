@@ -82,6 +82,8 @@ def topics():
 class Api:
     def __init__(self, rows):
         self.rows, self.seen, self.refuse, self.no_thumb, self.topics, self.settings = rows, [], None, set(), topics(), None
+        self.displays = [{"id": 1, "name": "Hallway"}, {"id": 2, "name": "Kitchen"}]
+        self.display_settings, self.show_answer = {}, (200, {"hold_until": "2026-12-15T17:30:00+01:00"})
 
     def handle(self, route):
         request = route.request
@@ -91,6 +93,17 @@ class Api:
             if tail.split("/")[2] in self.no_thumb:
                 return route.fulfill(status=404, content_type="application/json", body=json.dumps({"detail": "No picture to show"}))
             return route.fulfill(status=200, content_type="image/png", body=PNG)
+        if tail == "/displays":
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"displays": self.displays}))
+        match = re.fullmatch(r"/displays/(\d+)/(art-settings|now|show)", tail)
+        if match:
+            kind = match.group(2)
+            if kind == "art-settings":
+                body = {"settings": self.display_settings[match.group(1)], "own": True} if match.group(1) in self.display_settings else {"settings": self.settings, "own": False}
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+            if kind == "now":
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps({"hold_options": {"slot_end": "2026-12-15T17:30:00+01:00"}}))
+            return route.fulfill(status=self.show_answer[0], content_type="application/json", body=json.dumps(self.show_answer[1]))
         if request.method == "GET" and tail == "/art-settings":
             if self.settings is None:
                 return route.fulfill(status=503, content_type="application/json", body=json.dumps({"detail": "down"}))
@@ -114,7 +127,7 @@ def show(browser, server):
         api = Api(cards() if rows is None else rows)
         api.no_thumb = set(no_thumb)
         api.settings = settings
-        page.route(re.compile(r".*/api/v1/(pictures|topics|art-settings).*"), api.handle)
+        page.route(re.compile(r".*/api/v1/(pictures|topics|art-settings|displays).*"), api.handle)
         page.goto(f"{server}/vendor/README.md")
         if styled:  # the miniature's size comes from the design's style sheets
             page.evaluate("""async (sheets) => { for (const href of sheets) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = href; document.head.appendChild(link); }
@@ -335,7 +348,7 @@ def test_the_picture_and_the_title_both_open_the_picture_page(show):
     page, _ = show([pic("a", "Evening Snow", ["winter"], "poster")])
     page.wait_for_selector("article")
     links = page.locator("article a[href='#/art/vault/a']")
-    assert links.count() == 2 and links.nth(0).locator(".mount, img, span").count() >= 0 and page.locator("article h3 a[href='#/art/vault/a']").count() == 1
+    assert links.count() == 3 and links.nth(0).locator(".mount, img, span").count() >= 0 and page.locator("article h3 a[href='#/art/vault/a']").count() == 1
 
 
 def test_art_review_keeps_its_small_tags_as_labels():
@@ -399,9 +412,77 @@ def test_a_card_that_is_held_back_says_so_inside_the_miniature(show):
 
 def test_a_settings_call_that_never_answers_does_not_hold_the_list_back(show, server):
     page, _ = show(rows=[pic("a", "Evening Snow", ["winter"], "poster")], settings=HOUSE, styled=True)
-    page.unroute(re.compile(r".*/api/v1/(pictures|topics|art-settings).*"))
+    page.unroute(re.compile(r".*/api/v1/(pictures|topics|art-settings|displays).*"))
     page.route(re.compile(r".*/api/v1/art-settings.*"), lambda route: None)  # never answered
     page.route(re.compile(r".*/api/v1/(pictures|topics)(?!-).*"), Api([pic("a", "Evening Snow", ["winter"], "poster")]).handle)
     page.reload()
     page.evaluate("""async () => { document.body.innerHTML = '<div id="root" class="wb"></div>'; const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js'); const {Vault} = await import('/vault.js'); render(html`<${Vault} token="tok" canEdit=${true} />`, document.getElementById('root')); }""")
     page.wait_for_selector("article:has-text('Evening Snow') .mount img")
+
+
+def open_preview(page, title):
+    page.locator(f"article:has-text('{title}') button:has-text('Preview')").click()
+    page.wait_for_selector(".vshow h2")
+
+
+def test_preview_opens_a_panel_for_that_card_moves_focus_and_another_card_replaces_it(show):
+    page, _ = show(rows=[framed("a", "Evening Snow"), framed("b", "The Wave")], settings=HOUSE, styled=True)
+    page.wait_for_selector("article:has-text('Evening Snow') .tv.vt img")
+    button = page.locator("article:has-text('Evening Snow') button:has-text('Preview')")
+    assert button.get_attribute("aria-expanded") == "false"
+    open_preview(page, "Evening Snow")
+    assert button.get_attribute("aria-expanded") == "true"
+    assert page.locator("article.card.on").count() == 1 and page.locator(".vshow").count() == 1
+    page.wait_for_function("() => document.activeElement.textContent === 'Evening Snow'")
+    open_preview(page, "The Wave")
+    page.wait_for_selector(".vshow h2:has-text('The Wave')")
+    assert page.locator(".vshow").count() == 1 and button.get_attribute("aria-expanded") == "false"
+    page.click(".vshow button:has-text('Close')")
+    assert page.locator(".vshow").count() == 0
+    page.wait_for_function("() => document.activeElement.textContent.trim() === 'Preview'")
+    assert page.evaluate("document.activeElement.closest('article').textContent.includes('The Wave')")
+
+
+def test_the_preview_is_drawn_with_the_chosen_displays_art_settings_and_names_it(show):
+    page, api = show(rows=[framed("a", "Evening Snow")], settings=HOUSE, styled=True)
+    api.display_settings["2"] = {**HOUSE, "wall": "white"}
+    open_preview(page, "Evening Snow")
+    page.wait_for_selector(".vshow .tv.vt img")
+    assert "As on Hallway, with its Art settings." in page.inner_text(".vshow")
+    wall = lambda: page.locator(".vshow .tv.vt .scr").evaluate("el => getComputedStyle(el).backgroundColor")
+    assert wall() == "rgb(228, 224, 218)"
+    page.select_option("#sd", "2")
+    page.wait_for_selector(".vshow p:has-text('As on Kitchen, with its Art settings.')")
+    page.wait_for_function("() => getComputedStyle(document.querySelector('.vshow .tv.vt .scr')).backgroundColor === 'rgb(255, 255, 255)'")
+    assert page.locator(".vshow .tv.vt").get_attribute("aria-label") == "Evening Snow, as on Kitchen"
+
+
+def test_show_it_now_sends_the_card_to_the_display_and_says_the_answer_or_the_error(show):
+    page, api = show(rows=[framed("a", "Evening Snow")], settings=HOUSE, styled=True)
+    open_preview(page, "Evening Snow")
+    page.wait_for_selector("#sd")
+    page.select_option("#sd", "2")
+    page.click(".vshow button:has-text('Show it now')")
+    page.wait_for_selector(".vshow .done")
+    assert "Showing on Kitchen until" in page.inner_text(".vshow .done")
+    assert ("POST", "/displays/2/show", {"card": "a"}) in api.seen
+    api.show_answer = (409, {"detail": "The display has no plan"})
+    page.click(".vshow button:has-text('Show it now')")
+    page.wait_for_selector(".vshow .errt")
+
+
+def test_family_sees_preview_and_the_picture_link_but_no_show_it_now_or_edit(show):
+    page, _ = show(rows=[framed("a", "Evening Snow")], settings=HOUSE, can_edit=False, styled=True)
+    open_preview(page, "Evening Snow")
+    assert page.locator(".vshow button:has-text('Show it now')").count() == 0 and page.locator("article a:has-text('Edit')").count() == 0
+    assert page.locator(".vshow a:has-text('Open the picture')").get_attribute("href") == "#/art/vault/a"
+    page.wait_for_selector(".vshow p:has-text('As on Hallway')")
+
+
+def test_the_panel_goes_when_a_filter_hides_its_card(show):
+    page, _ = show(rows=[framed("a", "Evening Snow"), pic("b", "The Wave", ["sea"], "artwork")], settings=HOUSE, styled=True)
+    page.wait_for_selector("article:has-text('Evening Snow') .tv.vt img")
+    open_preview(page, "Evening Snow")
+    page.click(".kindkey button:has-text('Artwork')")
+    page.wait_for_selector("article:has-text('The Wave')")
+    assert page.locator(".vshow").count() == 0

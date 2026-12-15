@@ -19,9 +19,8 @@ export function readSettings(body) {
   return found;
 }
 
-export function WallMount({ token, card, settings, fallback = null }) {
-  const [box, near] = useNear();
-  const url = useThumb(token, card.card_id, near);
+// The miniature itself, from a picture URL (or none yet): `title` names it for a screen reader.
+export function WallScreen({ url, card, settings, name, fallback = null, boxRef = null }) {
   const own = card.framing && typeof card.framing === 'object' ? card.framing : null;
   const mat = own ? Math.min(Math.max(finite(own.mat, 0), 0), 0.1) : 0;
   const matColour = own && HEX.test(own.mat_colour) ? own.mat_colour : MAT;
@@ -36,8 +35,20 @@ export function WallMount({ token, card, settings, fallback = null }) {
     + (hung ? `border:2px solid ${frame};${settings.shadow_box ? 'box-shadow:0 2px 4px rgba(0,0,0,.35);' : ''}` : '');
   const area = Object.entries(place.area).map(([key, value]) => `${key}:${value}`).join(';');
   const picture = Object.entries(place.img).map(([key, value]) => `${key}:${value}`).join(';');
-  return html`<div class="tv vt" role="img" aria-label=${card.title + ', as on the wall'} ref=${box}>
+  return html`<div class="tv vt" role="img" aria-label=${name} ref=${boxRef}>
     <div class="scr mat" style=${`position:relative;padding:0;background:${wall}`}>
       <div style=${hang}>${url ? html`<div style=${`position:absolute;overflow:hidden;${area}`}><img src=${url} alt="" style=${`position:absolute;max-width:none;max-height:none;${picture}`} /></div>`
         : fallback && html`<span class="muted" style="position:absolute;inset:0;display:grid;place-content:center">${fallback}</span>`}</div></div></div>`;
+}
+
+export function WallMount({ token, card, settings, fallback = null }) {
+  const [box, near] = useNear();
+  const url = useThumb(token, card.card_id, near);
+  return html`<${WallScreen} url=${url} card=${card} settings=${settings} name=${card.title + ', as on the wall'} fallback=${fallback} boxRef=${box} />`;
+}
+
+// The same, large and fetched at once: the Vault's preview panel (#425). Its name says which display it is drawn for.
+export function WallLarge({ token, card, settings, name, fallback = null }) {
+  const url = useThumb(token, card.card_id, true);
+  return html`<${WallScreen} url=${url} card=${card} settings=${settings} name=${name} fallback=${fallback} />`;
 }
