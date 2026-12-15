@@ -75,6 +75,12 @@ def approved(plugin, design, path: Path | None = None) -> bool:
     return config_store.get(KEY.format(plugin=plugin.name, design=design.id), path) == now
 
 
+def changed(plugin, design, path: Path | None = None) -> bool:
+    """Whether an Admin approved an earlier version of the file and it is not that one any more."""
+    stored = config_store.get(KEY.format(plugin=plugin.name, design=design.id), path)
+    return stored is not None and not approved(plugin, design, path)
+
+
 def fits(design, area_size: str) -> bool:
     """A design fits an area whose size word is the same or larger than what it needs."""
     return SIZE_RANK[area_size] >= SIZE_RANK[design.needs]
@@ -108,10 +114,12 @@ def used_in(plugin_id: str, design_id: str, path: Path | None = None) -> list[di
 
 
 def listing(plugin, path: Path | None = None) -> list[dict]:
-    """Every design of the plug-in: `{id, name, needs, approved, used_in}`; a plug-in with none lists none."""
+    """Every design of the plug-in: `{id, name, needs, approved, changed, used_in}` (`changed`: an earlier version was approved
+    and the file is another now); a plug-in with none lists none."""
     manifest = getattr(plugin, "manifest", None)
     return [{"id": design.id, "name": design.name, "needs": design.needs, "approved": approved(plugin, design, path),
-             "used_in": used_in(plugin.name, design.id, path)} for design in getattr(manifest, "designs", [])]
+             "changed": changed(plugin, design, path), "used_in": used_in(plugin.name, design.id, path)}
+            for design in getattr(manifest, "designs", [])]
 
 
 def approve(plugin, design_id: str, path: Path | None = None, sha256: str | None = None) -> dict:

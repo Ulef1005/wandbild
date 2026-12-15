@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Plug-ins page shows a plug-in's designs with previews per size, the plain text, their state and "Approve this version". (#27)
 - Rendered pictures of rows the TV deleted are tidied after a day like any other old picture; a picture still on a TV and each TV's newest stay. (#77)
 - An Admin can preview a plug-in's design from sample data before approving it, and the approval can name the bytes previewed. (#27)
 - A template can give a plug-in the whole screen (`area`, with an optional `design`): an approved, checked design is shown with the plug-in's data; otherwise its data shows as the plain block. (#27)

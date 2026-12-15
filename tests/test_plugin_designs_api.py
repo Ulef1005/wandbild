@@ -34,7 +34,7 @@ def listed(client, headers=ADMIN):
 def test_a_design_lists_with_what_it_needs_and_is_not_approved_at_first(demo):
     client, _, _ = demo
     found = listed(client)
-    assert found["bignumber"] == {"id": "bignumber", "name": "Big number", "needs": "wide", "approved": False, "used_in": []}
+    assert found["bignumber"] == {"id": "bignumber", "name": "Big number", "needs": "wide", "approved": False, "changed": False, "used_in": []}
     assert found["tiny"]["needs"] == "cell" and found["tiny"]["approved"] is False
 
 
@@ -191,6 +191,7 @@ def test_preview_gives_one_picture_per_fitting_size_and_the_hash_of_the_bytes(pr
     assert base64.b64decode(body["previews"][0]["image"].split(",", 1)[1]) == b"\xff\xd8\xff\xd9"
     assert body["sha256"] == hashlib.sha256((folder / "designs/big-number.html").read_bytes()).hexdigest()
     assert "<b>7</b>" in made[0][1] and "width:1220px;height:486px" in made[0][1]
+    assert body["plain"] == ["Value: 7"]
     assert client.get("/api/v1/plugins/demo/designs/tiny/preview", headers=ADMIN).json()["previews"][0]["size"] == "cell"
 
 
@@ -250,3 +251,17 @@ def test_a_design_with_no_keys_is_previewed_without_sample_data(previews):
     plugin.sample = lambda: None
     body = client.get("/api/v1/plugins/demo/designs/bignumber/preview", headers=ADMIN).json()
     assert body["refused"] is None and len(body["previews"]) == 2
+
+
+def test_the_list_tells_waiting_from_changed_and_a_refused_design_still_has_its_plain_lines(previews):
+    client, plugin, folder, made = previews
+    url = "/api/v1/plugins/demo/designs/bignumber"
+    first = listed(client)["bignumber"]
+    assert first["approved"] is False and first["changed"] is False  # waiting
+    client.post(url + "/approve", headers=ADMIN)
+    (folder / "designs/big-number.html").write_text("<b>{{ value }} v2</b>", encoding="utf-8")
+    second = listed(client)["bignumber"]
+    assert second["approved"] is False and second["changed"] is True
+    (folder / "designs/big-number.html").write_text('<b style="x">{{ value }}</b>', encoding="utf-8")
+    body = client.get(url + "/preview", headers=ADMIN).json()
+    assert body["refused"] and body["previews"] == [] and body["plain"] == ["Value: 7"]

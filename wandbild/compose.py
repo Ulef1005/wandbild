@@ -19,6 +19,7 @@ import threading
 import time
 from contextlib import closing
 from datetime import date, datetime
+from html import unescape
 from pathlib import Path
 from typing import Callable
 
@@ -109,6 +110,22 @@ def runner_designs(runner) -> DesignFor:
     return design_for
 
 
+def plain_lines(plugin_name: str, title: str, data) -> list[str]:
+    """What the TV shows instead of a design: the lines of the plain block for the data, as text (at most 12)."""
+    if data is None:
+        return []
+    page = blocks.render({"block": "plain", "plugin": plugin_name}, blocks.Part(data, title=title), date.today(), None, "plain", None, {})
+    return [unescape(item) for item in re.findall(r"<li>(.*?)</li>", page, re.S)][:12]
+
+
+def _plain_of(runner, plugin) -> list[str]:
+    try:
+        entry = runner.data(plugin.name, "sample") if runner is not None else None
+        return plain_lines(plugin.name, "", entry.get("data") if entry else None)
+    except Exception:  # a bad sample: no plain lines, the preview answer still goes out
+        return []
+
+
 def render_design_previews(runner, plugin, design_id: str) -> dict:
     """What an Admin looks at before approving a design (#27): `{sha256, refused, previews: [{size, jpeg}]}`. The file is read
     once and checked before every preview; the sha256 is that of those bytes, so an approval can name them. `refused` is the
@@ -123,21 +140,21 @@ def render_design_previews(runner, plugin, design_id: str) -> dict:
     try:
         checked = designcheck.check(source)
     except designcheck.DesignRefused as error:
-        return {"sha256": hashlib.sha256(source).hexdigest(), "refused": str(error), "previews": []}
+        return {"sha256": hashlib.sha256(source).hexdigest(), "refused": str(error), "previews": [], "plain": _plain_of(runner, plugin)}
     try:
         entry = runner.data(plugin.name, "sample") if runner is not None else None
         data = entry.get("data") if entry else None
     except Exception as error:  # a bad sample file or a plug-in's own sample(): the reason, never a 500
         log.warning("design preview of %s: the sample could not be read: %s", plugin.name, type(error).__name__)
-        return {"sha256": checked.sha256, "refused": "the plug-in's sample data could not be read", "previews": []}
+        return {"sha256": checked.sha256, "refused": "the plug-in's sample data could not be read", "previews": [], "plain": []}
     sizes = [size for size in ("cell", "wide", "full") if designs.fits(design, size)]
     if data is None and checked.keys:
-        return {"sha256": checked.sha256, "refused": "the plug-in brings no sample data to show the design with", "previews": []}
+        return {"sha256": checked.sha256, "refused": "the plug-in brings no sample data to show the design with", "previews": [], "plain": []}
     data = {} if data is None else data
     try:  # a dry run: the sample must hold every key the design names
         designcheck.render(checked, data)
     except (KeyError, ValueError, TypeError, IndexError) as error:
-        return {"sha256": checked.sha256, "refused": f"the sample data has no {error}"[:200], "previews": []}
+        return {"sha256": checked.sha256, "refused": f"the sample data has no {error}"[:200], "previews": [], "plain": plain_lines(plugin.name, "", data)}
     parent = store.state_dir() / "preview"
     parent.mkdir(parents=True, exist_ok=True)
     if not _preview_lock.acquire(timeout=RENDER_WAIT):
@@ -153,7 +170,7 @@ def render_design_previews(runner, plugin, design_id: str) -> dict:
                 page = composer.design_preview(checked, data, size)
                 file = renderer({"html": str(page), "screen": f"design-{size}"}, {"resolution": "1920x1080"})
                 previews.append({"size": size, "jpeg": file.read_bytes()})
-            return {"sha256": checked.sha256, "refused": None, "previews": previews}
+            return {"sha256": checked.sha256, "refused": None, "previews": previews, "plain": plain_lines(plugin.name, "", data)}
         finally:
             shutil.rmtree(state, ignore_errors=True)
     finally:
