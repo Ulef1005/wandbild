@@ -107,6 +107,10 @@ def load(folder: Path, package: str = __name__) -> Plugin:
         raise ValueError(f"{folder}: no {checked.sample}")
     if not isinstance(json.loads(sample.read_text(encoding="utf-8")), dict):
         raise ValueError(f"{folder}: {checked.sample} is not an object")
+    for design in checked.designs:  # a design file that is not there fails the load, as a missing sample does
+        found = (folder / design.file).resolve()
+        if folder.resolve() not in found.parents or not found.is_file():
+            raise ValueError(f"{folder}: no design file {design.file}")
     module = importlib.import_module(f"{package}.{folder.name}")
     if checked.role == "art":
         if not all(callable(getattr(module, name, None)) for name in ("search", "item")):

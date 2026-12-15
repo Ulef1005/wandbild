@@ -4391,6 +4391,101 @@
         "summary": "Replace Plugin"
       }
     },
+    "/api/v1/plugins/{plugin_id}/designs": {
+      "get": {
+        "description": "The designs a plug-in brings (#27): each with its name, the room it `needs` (`cell`, `wide` or `full`), whether an Admin has `approved` it (a changed design file counts as not approved) and `used_in`, the templates that place it. A plug-in without designs, a config plug-in too, lists none; 404 for an unknown plug-in.",
+        "operationId": "get_plugin_designs_api_v1_plugins__plugin_id__designs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Plugin Designs"
+      }
+    },
+    "/api/v1/plugins/{plugin_id}/designs/{design_id}/approve": {
+      "post": {
+        "description": "Approves a design once: saves the hash of its file, so the design is used on a screen until the file changes. Answers the design as the list has it; 404 for an unknown plug-in or design. Not undone here.",
+        "operationId": "approve_plugin_design_api_v1_plugins__plugin_id__designs__design_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "design_id",
+            "required": true,
+            "schema": {
+              "title": "Design Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Plugin Design"
+      }
+    },
     "/api/v1/plugins/{plugin_id}/test": {
       "post": {
         "description": "Fetch a config plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. With a body, that unsaved definition is tested; without, the stored one. `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. It makes an outbound request.",
