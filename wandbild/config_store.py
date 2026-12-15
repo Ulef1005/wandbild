@@ -208,6 +208,8 @@ def delete_secret(name: str, path: Path | None = None) -> bool:
 
 AI_CAP = "AI_CAP_EUR"  # the monthly cap for the outside tagging calls, in EUR (#18)
 AI_PRICE_IN, AI_PRICE_OUT = "AI_PRICE_IN_EUR", "AI_PRICE_OUT_EUR"  # EUR per million tokens: what a provider that reports no cost is billed at (#18)
+RETAG_MODE = "RETAG_MODE"  # what a re-tag does with the AI's earlier tags: "add" (only add, the default) or "replace" (#472)
+RETAG_LAST = "RETAG_LAST"  # {"tag_id": n, "at": time}: the newest tag a finished re-tag covered, so the next run starts after it (#472)
 QUIET_HOURS = "APP_QUIET_HOURS"  # the house's quiet-hours window, HH:MM-HH:MM (#83)
 
 
@@ -227,6 +229,8 @@ def _check_setting(key: str, value: str) -> None:
             ok = False
         if not ok:
             raise ConfigError("a price is an amount in EUR per million tokens from 0 to 100000")
+    if key == RETAG_MODE and value not in ("add", "replace"):
+        raise ConfigError("re-tagging: add or replace")
     if key == refresh.SETTING:
         if value not in [str(hours) for hours in refresh.HOURS]:
             raise ConfigError("refresh: 1, 3, 6 or 24 hours")
