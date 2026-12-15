@@ -154,6 +154,25 @@ class _Manifest(BaseModel):
         return self.shown(parent, values) and setting.show_if.holds(values.get(parent.key, ""))
 
 
+class Design(BaseModel):
+    """One design a plug-in brings for its data (#27): a file beside plugin.json and the room it needs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,23}$", description="The design's name in the store and in a template.")
+    name: str = Field(min_length=1, description="What the admin screen calls it.")
+    needs: Literal["cell", "wide", "full"] = Field(description="The room it needs: it fits an area of this size word or a larger one.")
+    file: str = Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$",
+                      description="The design file, relative to the plug-in's folder (no .. and no leading slash).")
+
+    @field_validator("file")
+    @classmethod
+    def _inside(cls, file: str) -> str:
+        if ".." in file.split("/"):
+            raise ValueError("a design file lies inside the plug-in's folder")
+        return file
+
+
 class PluginManifest(_Manifest):
     """plugin.json: a data source."""
 
@@ -167,6 +186,10 @@ class PluginManifest(_Manifest):
         default_factory=list,
         description="Hosts it calls: a host name, 'setting:<key>' when a setting holds it, or 'plan' when the "
                     "stored plan does. Declared and checked in review, not enforced (ADR 0013).")
+    designs: list[Design] = Field(
+        default_factory=list,
+        description="Designs it brings for its data. Each is approved once by an Admin; until then its data shows "
+                    "as plain text in the standard block.")
     sample: str = Field("sample.json", pattern=r"^[a-z0-9_-]+\.json$",
                         description="The file beside plugin.json with invented data of fetch's shape, so the plug-in "
                                     "can be shown without accounts or keys.")
@@ -184,6 +207,18 @@ class PluginManifest(_Manifest):
             raise ValueError("sizes and interval are required unless role is 'art'")
         if self.role == "art" and (self.reads or self.interval is not None or self.sizes):
             raise ValueError("an art source has no interval, sizes or reads: it is searched, never fetched")
+        return self
+
+    @model_validator(mode="after")
+    def _designs(self) -> PluginManifest:
+        ids = [design.id for design in self.designs]
+        if len(set(ids)) != len(ids):
+            raise ValueError("designs: two designs share an id")
+        if self.designs and self.role == "art":
+            raise ValueError("designs: an art source has none")
+        for design in self.designs:
+            if len(f"DESIGN_OK_{self.id}_{design.id}") > 64:
+                raise ValueError(f"designs: {design.id!r} with the plug-in's id is too long for its approval's name (64)")
         return self
 
     @model_validator(mode="after")

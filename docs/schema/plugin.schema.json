@@ -1,5 +1,47 @@
 {
   "$defs": {
+    "Design": {
+      "additionalProperties": false,
+      "description": "One design a plug-in brings for its data (#27): a file beside plugin.json and the room it needs.",
+      "properties": {
+        "file": {
+          "description": "The design file, relative to the plug-in's folder (no .. and no leading slash).",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$",
+          "title": "File",
+          "type": "string"
+        },
+        "id": {
+          "description": "The design's name in the store and in a template.",
+          "pattern": "^[a-z][a-z0-9_]{0,23}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "What the admin screen calls it.",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "needs": {
+          "description": "The room it needs: it fits an area of this size word or a larger one.",
+          "enum": [
+            "cell",
+            "wide",
+            "full"
+          ],
+          "title": "Needs",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "needs",
+        "file"
+      ],
+      "title": "Design",
+      "type": "object"
+    },
     "Setting": {
       "additionalProperties": false,
       "description": "One setting: what the admin form shows, and where its value comes from.",
@@ -172,6 +214,14 @@
       "minLength": 1,
       "title": "Description",
       "type": "string"
+    },
+    "designs": {
+      "description": "Designs it brings for its data. Each is approved once by an Admin; until then its data shows as plain text in the standard block.",
+      "items": {
+        "$ref": "#/$defs/Design"
+      },
+      "title": "Designs",
+      "type": "array"
     },
     "hosts": {
       "description": "Hosts it calls: a host name, 'setting:<key>' when a setting holds it, or 'plan' when the stored plan does. Declared and checked in review, not enforced (ADR 0013).",

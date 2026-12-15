@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from typing import Annotated, Literal
 
 from .plugins import configured
-from . import __version__, artrules, artsearch, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, refresh, render, retag, setuplink, store, templates, thumb, upload, vault
+from . import __version__, designs, artrules, artsearch, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, refresh, render, retag, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
 bearer = HTTPBearer(auto_error=False)
@@ -995,6 +995,36 @@ def delete_plugin(plugin_id: str) -> JSONResponse:
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be written") from None
     return JSONResponse({"id": plugin_id, "deleted": True}, headers=NO_STORE)
+
+
+@app.get("/api/v1/plugins/{plugin_id}/designs", dependencies=[Depends(require_role("admin", "family"))])
+def get_plugin_designs(plugin_id: str) -> JSONResponse:
+    """The designs a plug-in brings (#27): each with its name, the room it `needs` (`cell`, `wide` or `full`), whether an Admin has `approved` it (a changed design file counts as not approved) and `used_in`, the templates that place it. A plug-in without designs, a config plug-in too, lists none; 404 for an unknown plug-in."""
+    plugin = _plugin_runner().plugins.get(plugin_id)
+    if plugin is None:
+        raise HTTPException(status_code=404, detail="No such plug-in")
+    try:
+        return JSONResponse({"designs": designs.listing(plugin)}, headers=NO_STORE)
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+@app.post("/api/v1/plugins/{plugin_id}/designs/{design_id}/approve", dependencies=[Depends(require_role("admin"))])
+def approve_plugin_design(plugin_id: str, design_id: str) -> JSONResponse:
+    """Approves a design once: saves the hash of its file, so the design is used on a screen until the file changes. Answers the design as the list has it; 404 for an unknown plug-in or design. Not undone here."""
+    plugin = _plugin_runner().plugins.get(plugin_id)
+    if plugin is None:
+        raise HTTPException(status_code=404, detail="No such plug-in")
+    try:
+        return JSONResponse(designs.approve(plugin, design_id), headers=NO_STORE)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such design") from None
+    except designs.DesignError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except config_store.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
 
 
 @app.post("/api/v1/plugins/{plugin_id}/test", dependencies=[Depends(require_role("admin"))])

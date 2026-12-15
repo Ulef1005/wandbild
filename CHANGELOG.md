@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A plug-in can bring designs (`designs` in `plugin.json`); an Admin approves one once through the API, and a changed design file is not approved again. (#27)
 - Admin app: the Plug-ins page (Data) lists every plug-in with kind, cadence and last fetch, and lets an Admin add, change, test and remove config plug-ins; Settings can add a PLUGIN_ secret. (#25)
 - Carved frames (#24 slice 4, frame 149): the art settings accept `carved-walnut`, `carved-black` and `carved-gilt`, a 72 px moulding of the AI-generated files (no copyright claimed, see THIRD-PARTY.md); the Settings screen has Carved with Walnut, Black lacquer and Gilded.
 - Walls and the wood frame, Settings screen (#24 slice 3, frames 145 to 147): Wall has Colour and Wall texture (Plaster, Brick, Wood panel), Frame has Solid and Wood (Carved stays off until its files are in), Wood switches the Frame colour buttons off with its line, and the preview paints the real files.

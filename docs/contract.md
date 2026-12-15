@@ -264,6 +264,10 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-15 (plug-in designs, #27)
+
+Add-only. A plug-in's `plugin.json` may carry `designs: [{id, name, needs, file}]`: `needs` is `cell`, `wide` or `full` (the room the design takes; it fits an area of that size word or a larger one) and `file` lies inside the plug-in's folder. `GET /api/v1/plugins/{id}/designs` (admin, family) answers `{designs: [{id, name, needs, approved, used_in}]}`: `approved` is true while the file is the one an Admin approved (a changed file is not approved again), `used_in` lists `{id, name}` of the templates that place the design (an area of this plug-in with this `design`). A plug-in without designs, a config plug-in too, lists none; 404 for an unknown plug-in. `POST /api/v1/plugins/{id}/designs/{design}/approve` (admin) saves the file's sha256 as the setting `DESIGN_OK_<plug-in>_<design>` and answers the design as the list has it; 404 for an unknown plug-in or design, 409 when the file is missing. It is not undone through the API. Until a design is approved its data shows as plain text.
+
 ### 2026-12-15 (carved frames, #24)
 
 Add-only. `frame` accepts `carved-walnut`, `carved-black` and `carved-gilt`; before, they were refused with 422 (and `carved` alone still is). A carved frame is a 72 px moulding drawn from its file, no bevel and no mat inside it; the picture's box shrinks by twice the 38 px it gains over the solid frame. Reverting the code is safe for the screens: the TV page falls back to the defaults for a stored value the code does not know (the settings routes then answer 503 until it is saved again).
