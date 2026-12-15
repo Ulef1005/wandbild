@@ -85,8 +85,8 @@ def _none_left(words: list[str], rows: dict, never: list[str], day: date, kinds:
 
 
 def _slots_of(body: dict, on: date, lookup) -> list[dict]:
-    """The art slots of a day (a slot whose screen has a template), in time order."""
-    return [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("kind") == "screen"]
+    """The art slots of a day (a slot whose screen has a template with art, so a word; a plug-in's own area has none), in time order."""
+    return [entry for entry in playlist.day(body, on, lookup) if entry.get("template") and entry.get("word") and entry.get("kind") == "screen"]
 
 
 def _slot_of(body: dict, on: date, lookup) -> dict | None:

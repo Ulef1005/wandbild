@@ -206,13 +206,13 @@ class Composer:
         plugin = template["area"]
         part = self.data_for(plugin)
         inner = None
-        if template.get("design") and self.design_for is not None and part.data is not None:
-            checked = self.design_for(plugin, template["design"])
-            if checked is not None:
-                try:
+        if template.get("design") and self.design_for is not None and part.data is not None and not part.old and not part.too_old:
+            try:  # the plain block carries the "Stand" line and the "no current data" words for old data: a design shows current data only
+                checked = self.design_for(plugin, template["design"])
+                if checked is not None:
                     inner = designcheck.render(checked, part.data)
-                except KeyError as error:
-                    log.warning("design %s of %s: the data has no %s, the plain block shows", template["design"], plugin, error)
+            except (KeyError, ValueError, TypeError, IndexError, AttributeError) as error:
+                log.warning("design %s of %s is not shown, the plain block does: %s: %s", template["design"], plugin, type(error).__name__, error)
         if inner is None:
             inner = blocks.render({"block": "plain", "plugin": plugin}, part, day, self._picture(day), f"{key}/area", self._art(day), {})
         head = "".join(f'<link rel="stylesheet" href="{(self.root / store.PAGES / sheet).as_uri()}">' for sheet in STYLES)

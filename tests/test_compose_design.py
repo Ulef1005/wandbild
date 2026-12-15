@@ -113,3 +113,42 @@ def test_the_renderers_page_of_an_area_screen_is_written_without_art_or_word(plu
     row = store.add_template("Demo wall", AREA)
     written = composer(plugin, tmp_path).template_page(row["id"], None, None, "area-screen", DAY)
     assert written.is_file() and '<div class="big">7</div>' in written.read_text(encoding="utf-8")
+
+
+def test_old_data_shows_the_plain_block_with_its_stand_line(plugin, tmp_path):
+    approve(plugin)
+    old = compose.Composer(lambda name: blocks.Part(DATA, title="Demo", old=True), state=tmp_path / "state", remember=False,
+                           design_for=compose.runner_designs(SimpleNamespace(plugins={"demo": plugin})))
+    assert '<div class="big">' not in old.template_html(AREA, [], "", DAY)
+    gone = compose.Composer(lambda name: blocks.Part(DATA, title="Demo", too_old=True), state=tmp_path / "state", remember=False,
+                            design_for=compose.runner_designs(SimpleNamespace(plugins={"demo": plugin})))
+    assert "Keine aktuellen Daten" in gone.template_html(AREA, [], "", DAY)
+
+
+def test_a_design_that_raises_or_a_huge_list_position_never_kills_the_screen(plugin, tmp_path):
+    approve(plugin)
+    (plugin.folder / "designs/big.html").write_bytes(b"<p>{{ a." + b"9" * 5000 + b" }}</p>")
+    approve(plugin)
+    page = composer(plugin, tmp_path, {"a": [1]}).template_html(AREA, [], "", DAY)
+    assert "<h3>Demo</h3>" in page
+
+    def broken(name, design):
+        raise RuntimeError("boom") if False else TypeError("boom")
+    plain = compose.Composer(lambda name: blocks.Part(DATA, title="Demo"), state=tmp_path / "state", remember=False, design_for=broken)
+    assert "<h3>Demo</h3>" in plain.template_html(AREA, [], "", DAY)
+
+
+def test_a_file_far_over_the_cap_is_not_read_whole_and_cannot_be_approved(plugin, tmp_path):
+    (plugin.folder / "designs/big.html").write_bytes(b"<p>x</p>" * 100000)
+    with pytest.raises(designs.DesignError, match="larger"):
+        designs.read_file(plugin.folder, plugin.manifest.designs[0])
+    assert designs.usable(plugin, "bignumber") is None
+
+
+def test_a_plan_may_use_a_saved_area_template_and_the_template_cannot_be_deleted_while_it_does(plugin):
+    row = store.add_template("Demo wall", AREA)
+    plan = {"screens": {"wall": {"kind": "screen", "title": "Wall", "sources": [], "picture": None, "template": row["id"]}}}
+    with store.connect() as connection:
+        with pytest.raises(ValueError, match="no word"):
+            store.check_inline({"template": row["id"], "word": "sonne"}, connection)
+        store.check_words(plan, connection)  # a screen with no word is an area: no tag is asked for

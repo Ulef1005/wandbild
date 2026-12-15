@@ -444,6 +444,8 @@ def check_playlist(body: dict, connection: sqlite3.Connection | None = None) -> 
                     from . import blocks, templates
                     shape = templates.load(template, connection)  # a wrong template refuses the playlist, never a broken screen
                     templates.check_blocks(shape, screen.get("blocks"), f"screen {screen_id}")
+                    if "area" in shape and screen.get("word") is not None:
+                        raise ValueError(f"screen {screen_id}: a plug-in's area has no art, so no word")
                     if "area" not in shape and not (isinstance(screen.get("word"), str) and blocks.WORD.fullmatch(screen["word"])):  # an area has no art
                         raise ValueError(f"screen {screen_id}: word must be one lower-case vault word for the art")
                 else:
@@ -476,6 +478,8 @@ def check_inline(inline: object, connection: sqlite3.Connection) -> dict:
     except (templates.TemplateError, TypeError, KeyError, OSError) as error:
         raise ValueError(f"template: {error}") from None
     templates.check_blocks(shape, inline.get("blocks"), "inline")
+    if "area" in shape and inline.get("word") is not None:
+        raise ValueError("a plug-in's area has no art, so no word")
     if "area" not in shape and not (isinstance(inline.get("word"), str) and blocks.WORD.fullmatch(inline["word"])):
         raise ValueError("word must be one lower-case vault word for the art")
     return {"template": inline["template"], "blocks": inline.get("blocks"), "word": inline.get("word")}
@@ -535,7 +539,8 @@ def check_words(body: dict, connection: sqlite3.Connection) -> None:
     removed) is refused on write, with the screen named, never saved with a word that shows nothing. ValueError."""
     known = {row[0] for row in connection.execute("SELECT name FROM tags")}
     for screen_id, screen in (body.get("screens") or {}).items():
-        if isinstance(screen, dict) and screen.get("kind") == "screen" and screen.get("template") is not None and screen.get("word") not in known:
+        if isinstance(screen, dict) and screen.get("kind") == "screen" and screen.get("template") is not None \
+                and screen.get("word") is not None and screen.get("word") not in known:  # a screen with no word is an area (check_playlist refuses any other)
             raise ValueError(f"screen {screen_id}: word {screen.get('word')!r} is not a tag; pick one of the Tags page")
 
 

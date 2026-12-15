@@ -34,7 +34,11 @@ def read_file(folder: Path, design) -> bytes:
         path = (root / design.file).resolve()
         if root not in path.parents or not path.is_file():
             raise DesignError(f"{design.id}: the design file {design.file} is missing")
-        return path.read_bytes()
+        with path.open("rb") as file:
+            found = file.read(designcheck.MAX_BYTES + 1)  # never the whole of a file that is far too large
+        if len(found) > designcheck.MAX_BYTES:
+            raise DesignError(f"{design.id}: the design file {design.file} is larger than {designcheck.MAX_BYTES} bytes")
+        return found
     except (OSError, RuntimeError):  # unreadable, or a link that loops
         raise DesignError(f"{design.id}: the design file {design.file} cannot be read") from None
 
@@ -48,16 +52,16 @@ def usable(plugin, design_id: str, area_size: str = AREA_SIZE, path: Path | None
     """The design to compose, or None: the plug-in brings it, its file is the one an Admin approved (the bytes are read once;
     the hash compared and the markup composed are those bytes), it fits the area's size word and it passes the check. Never
     raises: whatever is wrong, the screen shows the plain block."""
-    design = next((item for item in getattr(getattr(plugin, "manifest", None), "designs", []) if item.id == design_id), None)
-    if design is None or not fits(design, area_size):
-        return None
     try:
+        design = next((item for item in getattr(getattr(plugin, "manifest", None), "designs", []) if item.id == design_id), None)
+        if design is None or not fits(design, area_size):
+            return None
         source = read_file(plugin.folder, design)
         checked = designcheck.check(source)
         if config_store.get(KEY.format(plugin=plugin.name, design=design.id), path) != checked.sha256:
             return None
         return checked
-    except (DesignError, designcheck.DesignRefused, OSError, ValueError) as error:
+    except (DesignError, designcheck.DesignRefused, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         log.warning("design %s of %s is not used: %s", design_id, plugin.name, str(error)[:200])
         return None
 
