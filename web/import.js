@@ -207,17 +207,18 @@ export function Import({ token, canEdit }) {
     }
   };
 
+  const commons = tab === 'commons';  // the Commons tab words its progress for pictures from Wikimedia (frames 111 to 113)
   const running = (batch.length > 0 || refused.length > 0) && html`<h2>Running now</h2>
         <table class="t"><thead><tr><td><b>Step</b></td><td><b>Pictures</b></td></tr></thead><tbody>
-          <tr><td>Uploaded</td><td>${sum.all + refused.length}</td></tr>
+          <tr><td>${commons ? 'From Wikimedia Commons' : 'Uploaded'}</td><td>${sum.all + refused.length}</td></tr>
           <tr><td>Already in the vault, skipped</td><td>${sum.skipped}</td></tr>
           <tr><td>Mat colour (on the server)</td><td>${sum.mat} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
           <tr><td>Tags, title, artist, Family friendly (AI)</td><td>${sum.done} of ${Math.max(0, sum.all - sum.skipped - sum.failed.length)}</td></tr>
           <tr><td>Need you in Art review</td><td>${sum.review}</td></tr></tbody></table>
         ${!pausedJob && batch.some(id => jobs[id] && ACTIVE.includes(jobs[id].state)) && html`<p class="muted" style="margin-top:var(--tw-s-1)">You can close the app. The import goes on and Art review shows what needs you.</p>`}
-        ${failed.length > 0 && html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>${failed.length} ${plural(failed.length, 'picture', 'pictures')} could not be read</b></p>
+        ${failed.length > 0 && html`<div class="note err" role="alert" style="margin-top:var(--tw-s-3)"><p><b>${failed.length} ${plural(failed.length, 'picture', 'pictures')} could not be ${commons ? 'imported' : 'read'}</b></p>
           <p class="muted">${failed[0].name}${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}. The rest went on.</p>
-          <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" aria-expanded=${showFiles} onClick=${() => setShowFiles(!showFiles)}>Show the files</button></div>
+          <div class="row" style="margin-top:var(--tw-s-2)"><button type="button" class="btn sm" aria-expanded=${showFiles} onClick=${() => setShowFiles(!showFiles)}>${commons ? 'Show the pictures' : 'Show the files'}</button></div>
           ${showFiles && html`<ul>${failed.map(item => html`<li>${item.name}${item.error ? html` <span class="muted">${item.error}</span>` : ''}</li>`)}</ul>`}</div>`}
         ${pause()}
         ${goesOn && html`<p class="done" role="status" style="margin-top:var(--tw-s-3)"><span class="done"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>Resumed · ${waits} ${plural(waits, 'picture', 'pictures')} to go</b></p>`}`;
@@ -238,7 +239,8 @@ export function Import({ token, canEdit }) {
         <p class="muted" style="margin-top:var(--tw-s-1)">Only public-domain pictures and licences that allow showing them are offered. Each card keeps its licence, author and source link.</p></section>
         <section><h2 class="first">Credit</h2><p>The picture page shows the credit. A template with room shows it on the screen.</p></section></div>
       ${lookError && html`<div class="note err" role="status" style="margin-top:var(--tw-s-3)"><p><b>${lookError.title}</b></p>${lookError.text && html`<p class="muted">${lookError.text}</p>`}</div>`}
-      ${hits && html`<h2>${results.length} ${plural(results.length, 'picture', 'pictures')} found</h2>
+      ${hits && results.length === 0 && html`<h2>No pictures found</h2><p class="muted">Check the spelling, or search for a category, for example Category:Paintings of winter.</p>`}
+      ${hits && results.length > 0 && html`<h2>${results.length} ${plural(results.length, 'picture', 'pictures')} found</h2>
         <div class="cards">${results.map(hit => html`<article class="card" key=${hit.id}>
           <div class="mount"><img src=${/^https:\/\//.test(hit.thumb || '') ? hit.thumb : undefined} alt=${hit.title || ''} loading="lazy" referrerpolicy="no-referrer" /></div>
           <h3>${hit.title || ''}</h3><p class="muted">${hit.author || ''}</p>
