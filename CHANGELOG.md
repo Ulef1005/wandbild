@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pins (#465): `POST /api/v1/pictures/{card_id}/pin` for a picture, days and slot that already have a pin answers that pin with 200 and makes no second one, so a retry after a lost answer is safe.
 - Art selection (#455): an art rule can name a calendar entry (`when.entry`, a title). The calendars plug-in keeps, besides what the day-type rules read, only the titles that rules and exceptions name (derived from them); no other title is stored or readable, and a changed list starts a new calendar read.
 - Picture page (#469): on a phone the pinned framing preview paints the page colour edge to edge, so the phone's top band takes the page colour and not the TV frame's black.
 - Phone layout (#457): a secret's name on Setup > Settings breaks only after an underscore, "on 263 pictures" stays together, and each option of the template's Art and data choice keeps one line on a phone.

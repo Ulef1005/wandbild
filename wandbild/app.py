@@ -617,13 +617,15 @@ def get_picture(card_id: str) -> JSONResponse:
 def pin_picture(card_id: str, body: dict | None = Body(default=None)) -> JSONResponse:
     """Pin this picture (Admin, #21 slice 4): the body is optional `{from?, to?, slot?}` as `POST /api/v1/pins` takes it
     without `card_id` (`from` defaults to today, `to` to `from`). Returns the pin `{id, card_id, from, to, slot}` with
-    201. 404 for a card that is not there or is retired; 422 for a bad date or more than 200 pins."""
+    201; a pin for the same picture, days and slot that is already stored is answered as it is with 200 (#465), so a
+    retry makes no second one. 404 for a card that is not there or is retired; 422 for a bad date or more than 200 pins."""
     _cards(cards.get, card_id)  # 404 first
     given = dict(body or {})
     if "card_id" in given:
         raise HTTPException(status_code=422, detail="the card is the one in the address")
     given.setdefault("from", datetime.now(playlist.TZ).date().isoformat())
-    return JSONResponse(_selection(artrules.add_pin, {**given, "card_id": card_id}), status_code=201, headers=NO_STORE)
+    pin, created = _selection(artrules.add_pin_once, {**given, "card_id": card_id})
+    return JSONResponse(pin, status_code=201 if created else 200, headers=NO_STORE)
 
 
 @app.get("/api/v1/pictures/{card_id}/next", dependencies=[Depends(require_role("admin", "family"))], responses=_CARD_GONE)

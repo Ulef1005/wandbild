@@ -3773,7 +3773,7 @@
     },
     "/api/v1/pictures/{card_id}/pin": {
       "post": {
-        "description": "Pin this picture (Admin, #21 slice 4): the body is optional `{from?, to?, slot?}` as `POST /api/v1/pins` takes it\nwithout `card_id` (`from` defaults to today, `to` to `from`). Returns the pin `{id, card_id, from, to, slot}` with\n201. 404 for a card that is not there or is retired; 422 for a bad date or more than 200 pins.",
+        "description": "Pin this picture (Admin, #21 slice 4): the body is optional `{from?, to?, slot?}` as `POST /api/v1/pins` takes it\nwithout `card_id` (`from` defaults to today, `to` to `from`). Returns the pin `{id, card_id, from, to, slot}` with\n201; a pin for the same picture, days and slot that is already stored is answered as it is with 200 (#465), so a\nretry makes no second one. 404 for a card that is not there or is retired; 422 for a bad date or more than 200 pins.",
         "operationId": "pin_picture_api_v1_pictures__card_id__pin_post",
         "parameters": [
           {
