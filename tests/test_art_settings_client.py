@@ -313,3 +313,21 @@ def test_the_app_hands_the_display_named_in_the_address_to_both_screens():
     app = (ROOT / "web/app.js").read_text()
     assert "first=${/^\\d{1,10}$/.test(third) ? third : ''}" in app and app.count("first=${") == 2 and app.count("key=${third}") == 2  # the address changes the screen's display
     assert "useState(first)" in (ROOT / "web/art-settings.js").read_text() and "useState(first)" in (ROOT / "web/selection.js").read_text()
+
+
+def test_a_display_the_address_names_that_cannot_be_read_gives_the_shared_view_and_the_address(browser, server):
+    page = browser.new_page(viewport={"width": 1440, "height": 1200})
+    api = Api()
+    page.route(re.compile(r".*/api/v1/.*"), api.handle)
+    page.route(re.compile(r".*/api/v1/displays/7/art-settings"), lambda route: route.fulfill(status=404, content_type="application/json", body='{"detail": "No such display."}'))
+    page.goto(f"{server}/vendor/README.md#/look/art-settings/7")
+    page.evaluate("""async () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const {html, render} = await import('/vendor/htm-preact-3.1.1.module.js');
+        const {ArtSettings} = await import('/art-settings.js');
+        render(html`<${ArtSettings} token="tok" canEdit=${true} first="7" />`, document.getElementById('root'));
+    }""")
+    page.wait_for_function("location.hash === '#/look/art-settings'")
+    page.wait_for_selector("#ad")
+    assert page.eval_on_selector("#ad", "select => select.value") == ""
+    page.close()

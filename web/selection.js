@@ -17,6 +17,8 @@ const REASONS = {
   not_a_poster: words => `no picture tagged ${words} fits the whole screen`,
   kind_limit: words => `every picture tagged ${words} is of a kind this display does not show`,  // frame 100 (#415)
 };
+// A display the address named is gone or unreadable: the address becomes the shared view too (replaced, no new history entry), so a reload or a bookmark does not meet the dead id again.
+const sharedAddress = path => { try { if (location.hash.startsWith(path + '/')) { history.replaceState(null, '', path); window.dispatchEvent(new HashChangeEvent('hashchange')); } } catch (_) { /* the screen already shows the shared view */ } };
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
 const shade = colour => 'tg-' + (/^tag-[1-8]$/.test(colour) ? colour.slice(4) : '8');
 const icon = path => html`<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d=${path} /></svg>`;
@@ -112,13 +114,13 @@ export function Selection({ token, canEdit, first = '' }) {
       if (mine !== newest.current) return null;
       setState(rules); setPins(listed.pins); setTopics(grouped.topics); setCheck(shown); setPictures(Array.isArray(found.pictures) ? found.pictures : []);
       setDisplays(Array.isArray(houses.displays) ? houses.displays : []);
-      if (display && !(houses.displays || []).some(item => String(item.id) === String(display))) { setDisplay(''); return null; }  // the display is gone: back to the shared view
+      if (display && !(houses.displays || []).some(item => String(item.id) === String(display))) { setDisplay(''); sharedAddress('#/art/selection'); return null; }  // the display is gone: back to the shared view
       setError(''); setStale(false);
       const chosen = (houses.displays || []).find(item => String(item.id) === String(display)) || (houses.displays || [])[0];
       if (chosen && chosen.plan) api(token, '/plans/' + encodeURIComponent(chosen.plan)).then(body => { if (mine === newest.current) setPlan(body); }, () => { if (mine === newest.current) setPlan(null); });
       else setPlan(null);
       return rules;
-    } catch (failure) { if (mine === newest.current) { setError(say(failure)); if (display && !state) setDisplay(''); } return null; }  // a display the address named that cannot be read: the shared view, which can
+    } catch (failure) { if (mine === newest.current) { setError(say(failure)); if (display && !state) { setDisplay(''); sharedAddress('#/art/selection'); } } return null; }  // a display the address named that cannot be read: the shared view, which can
   }
   useEffect(() => { load(); }, [token, display, loadTry]);
 

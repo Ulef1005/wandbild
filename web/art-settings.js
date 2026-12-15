@@ -10,6 +10,8 @@ const KINDS = [['artworks', 'Artworks'], ['drawings', 'Drawings'], ['photos', 'P
 const PREVIEW = [['artworks', 'Artwork'], ['drawings', 'Drawing'], ['posters', 'Poster']];
 const WALL_PAINT = { white: '#FFFFFF', 'warm-grey': '#E4E0DA', slot: 'var(--wb-day)' };  // the walls of design/components/components.css
 const MAT = '#E8E2D4';  // the miniature's mat colour, as drawn in frame 64
+// A display the address named is gone or unreadable: the address becomes the shared view too (replaced, no new history entry), so a reload or a bookmark does not meet the dead id again.
+const sharedAddress = path => { try { if (location.hash.startsWith(path + '/')) { history.replaceState(null, '', path); window.dispatchEvent(new HashChangeEvent('hashchange')); } } catch (_) { /* the screen already shows the shared view */ } };
 const say = failure => failure.status ? failure.message : 'Cannot reach the server. Try again when connected.';
 const whole = found => ({ ...found, label: { ...found.label } });
 
@@ -47,7 +49,7 @@ export function ArtSettings({ token, canEdit, first = '' }) {
       setSaved(found); setDraft(whole(found)); setLoaded(id); setLost(false);
       setColour(/^#[0-9a-fA-F]{6}$/.test(found.frame_colour) ? found.frame_colour : '#8b5a2b');
       setError('');
-    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); if (id && loaded === null) setTarget(''); } }  // a display the address named that cannot be read: the shared view, which can
+    } catch (failure) { if (mine === newest.current) { setError(say(failure)); setLost(true); if (id && loaded === null) { setTarget(''); sharedAddress('#/look/art-settings'); } } }  // a display the address named that cannot be read: the shared view, which can
   }
   useEffect(() => { load(target); }, [token, target, loadTry]);
 
