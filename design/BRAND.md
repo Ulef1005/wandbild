@@ -191,7 +191,7 @@ On the TV:
 - An order only where somebody must act: "Gießen". Otherwise the state: "Passt".
 - A change is named: "anders", "entfällt". A day without entries says "frei", a day without school "Schulfrei".
 - Times as 7:28, dates as "Do 10." or "Donnerstag, 10. Dezember", temperatures as "−4° bis 1°", and a space before every unit: 52 %, 12 km/h, 8 mm.
-- Old data: "Stand 18:00", and for an earlier day "Stand Di". Without data: "Keine Daten", "Kein Stundenplan".
+- Old data: "Stand 18:00", and for an earlier day "Stand Di". Without data: "Keine Daten", "Kein Stundenplan". A failed fetch with no good data shows its line: "Keine Verbindung", "Zugang abgelehnt", "Zu viele Abrufe", "Dienst gestört", and "Abruf fehlgeschlagen" for any other failure. Over old good data no error line shows, only "Stand".
 - The TV never shows an error message, a code or the name of a service. What went wrong is said in the app.
 
 In the app:
