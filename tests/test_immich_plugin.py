@@ -311,6 +311,96 @@ def test_the_ai_is_skipped_from_the_staged_fields_not_from_a_flag_that_could_be_
     assert done["state"] == "done" and done["counts"]["done"] == 1
 
 
+SETTINGS = "/api/v1/plugins/immich/settings"
+
+
+def family_headers():
+    from wandbild import callers
+    return {"Authorization": f"Bearer {callers.create_person_caller('Fam', 'family', None)['token']}"}
+
+
+def stored():
+    return {name: config_store.get(name) for name in ("APP_IMMICH_URL", "APP_IMMICH_ALBUMS", "APP_IMMICH_TAG_AI")}
+
+
+def test_settings_are_saved_in_one_put_and_the_key_stays_write_only(client, immich):
+    answer = client.put(SETTINGS, json={"url": immich.url + "/", "albums": f"{ALBUM_A.upper()}, {ALBUM_B},{ALBUM_A}", "tag_ai": True},
+                        headers=ADMIN)
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
+    assert answer.json()["id"] == "immich"
+    assert answer.json()["settings"] == {"url": immich.url, "albums": [ALBUM_A, ALBUM_B], "tag_ai": True, "api_key": {"set": False}}
+    assert config_store.get("APP_IMMICH_TAG_AI") == "true" and config_store.get("APP_IMMICH_ALBUMS") == f"{ALBUM_A},{ALBUM_B}"
+    saved = client.put("/api/v1/secrets/IMMICH_API_KEY", json={"value": KEY}, headers=ADMIN)
+    detail = client.get("/api/v1/plugins/immich", headers=ADMIN)
+    assert detail.status_code == 200 and detail.json()["settings"]["api_key"] == {"set": True}
+    assert detail.json()["settings"]["url"] == immich.url
+    for text in (answer.text, saved.text, detail.text, client.get("/api/v1/plugins", headers=ADMIN).text):
+        assert KEY not in text
+    off = client.put(SETTINGS, json={"tag_ai": False}, headers=ADMIN)
+    assert off.json()["settings"]["tag_ai"] is False and config_store.get("APP_IMMICH_TAG_AI") == "false"
+    assert off.json()["settings"]["albums"] == [ALBUM_A, ALBUM_B]  # what is not sent stays
+
+
+def test_a_body_with_the_api_key_is_422_and_writes_nothing(client, immich):
+    answer = client.put(SETTINGS, json={"url": immich.url, "api_key": KEY}, headers=ADMIN)
+    assert answer.status_code == 422 and KEY not in answer.text and "secrets" in answer.text
+    assert stored() == {"APP_IMMICH_URL": None, "APP_IMMICH_ALBUMS": None, "APP_IMMICH_TAG_AI": None}
+    assert config_store.get("IMMICH_API_KEY") is None
+
+
+@pytest.mark.parametrize("url", ["ftp://x", "http://user:pass@127.0.0.1:2283", "http://host/?a=1", "not a url"])
+def test_a_bad_url_is_422_and_nothing_at_all_is_written(client, immich, url):
+    answer = client.put(SETTINGS, json={"albums": ALBUM_A, "tag_ai": True, "url": url}, headers=ADMIN)
+    assert answer.status_code == 422 and "pass" not in answer.text
+    assert stored() == {"APP_IMMICH_URL": None, "APP_IMMICH_ALBUMS": None, "APP_IMMICH_TAG_AI": None}
+
+
+def test_unknown_keys_and_wrong_types_are_422(client, immich):
+    unknown = client.put(SETTINGS, json={"colour": "red"}, headers=ADMIN)
+    assert unknown.status_code == 422 and "colour" in unknown.text
+    assert client.put(SETTINGS, json={"tag_ai": "yes"}, headers=ADMIN).status_code == 422
+    assert client.put(SETTINGS, json={"tag_ai": 1}, headers=ADMIN).status_code == 422
+    assert client.put(SETTINGS, json={"url": 5}, headers=ADMIN).status_code == 422
+    assert client.put(SETTINGS, json=["url"], headers=ADMIN).status_code == 422
+    assert client.put(SETTINGS, json={"albums": f"{ALBUM_A},not-an-id"}, headers=ADMIN).status_code == 422
+    assert client.put(SETTINGS, json={"url": immich.url, "albums": "zzz"}, headers=ADMIN).status_code == 422
+    assert stored() == {"APP_IMMICH_URL": None, "APP_IMMICH_ALBUMS": None, "APP_IMMICH_TAG_AI": None}
+
+
+def test_an_empty_string_clears_a_setting(client, immich):
+    configure(immich, albums=[ALBUM_A])
+    answer = client.put(SETTINGS, json={"url": "", "albums": ""}, headers=ADMIN)
+    assert answer.status_code == 200
+    assert answer.json()["settings"] == {"url": "", "albums": [], "tag_ai": False, "api_key": {"set": True}}
+    assert config_store.get("APP_IMMICH_URL") is None and config_store.get("APP_IMMICH_ALBUMS") is None
+
+
+def test_the_family_may_neither_save_nor_see_the_settings_and_other_ids_are_refused(client, immich):
+    configure(immich, albums=[ALBUM_A])
+    family = family_headers()
+    assert client.put(SETTINGS, json={"url": immich.url}, headers=family).status_code in (401, 403)
+    assert client.put(SETTINGS, json={"url": immich.url}).status_code in (401, 403)
+    detail = client.get("/api/v1/plugins/immich", headers=family)
+    assert detail.status_code == 200 and "settings" not in detail.json()
+    assert "settings" in client.get("/api/v1/plugins/immich", headers=ADMIN).json()
+    assert client.put("/api/v1/plugins/nothing/settings", json={}, headers=ADMIN).status_code == 404
+    assert client.put("/api/v1/plugins/commons/settings", json={}, headers=ADMIN).status_code == 404
+    assert client.put("/api/v1/plugins/vault/settings", json={}, headers=ADMIN).status_code in (404, 409)
+    assert client.put("/api/v1/plugins/hallway/settings", json={}, headers=ADMIN).status_code in (404, 409)
+
+
+def test_after_saving_through_the_route_the_albums_list_and_the_import_work(client, immich):
+    saved = client.put(SETTINGS, json={"url": immich.url, "albums": ALBUM_A}, headers=ADMIN)
+    assert saved.status_code == 200
+    assert client.put("/api/v1/secrets/IMMICH_API_KEY", json={"value": KEY}, headers=ADMIN).status_code == 200
+    listed = {album["id"]: album for album in client.get("/api/v1/immich/albums", headers=ADMIN).json()["albums"]}
+    assert listed[ALBUM_A]["chosen"] is True and listed[ALBUM_A]["new"] == 1 and listed[ALBUM_B]["chosen"] is False
+    answer = client.post("/api/v1/immich/import", headers=ADMIN)
+    assert answer.status_code == 202 and answer.json()["counts"]["waiting"] == 1
+    assert imports.run(answer.json()["id"], transport=no_call)["state"] == "done"
+    assert [card["title"] for card in cards()] == ["red"]
+
+
 def test_a_photo_the_owner_retired_is_not_offered_or_fetched_again(client, immich):
     configure(immich, albums=[ALBUM_A])
     first = client.post("/api/v1/immich/import", headers=ADMIN).json()

@@ -264,6 +264,10 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-16 (settings of a shipped art plug-in, #29 slice 29-3b)
+`PUT /api/v1/plugins/{id}/settings` (Admin) saves the settings of a plug-in that ships with Wandbild and has role `art` (Family photos, `immich`): any of `url` (an http or https address), `albums` (album ids separated by commas, cleaned and stored once each) and `tag_ai` (a boolean). An empty string clears a setting. Every field is checked before anything is written; a bad one writes nothing (422). The answer is the plug-in's detail. A secret setting such as `api_key` is refused (422): the key is saved only through `PUT /api/v1/secrets/IMMICH_API_KEY`. 404 for an unknown plug-in, 409 for a plug-in of the runner. No setting value is logged.
+`GET /api/v1/plugins/{id}` for such a plug-in has, for an Admin only, `settings`: `{url, albums: [id], tag_ai: bool, api_key: {set: bool}}`; the key value is never sent.
+
 ### 2026-12-16 (Family photos: the Immich plug-in, #29 slice 29-3a)
 A standard plug-in `immich` (name "Family photos", role `art`) imports photos from the family's Immich server as cards of kind Photo, only when an Admin presses the import; nothing runs on its own. Settings: the Immich address (`http` or `https`, a private address is allowed as for the Home Assistant connection), the API key (secret, stored as `IMMICH_API_KEY`), the album ids and "Tag photos with AI" (`tag_ai`, off by default).
 - `GET /api/v1/plugins` lists it (and every entry has the additive field `role`: `"art"` or null); `POST /api/v1/plugins/immich/test` asks Immich for its albums with the stored settings, saves nothing and answers `values: {albums: <count>}`.

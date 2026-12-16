@@ -4362,7 +4362,7 @@
         "summary": "Delete Plugin"
       },
       "get": {
-        "description": "One plug-in as the list has it; a config plug-in also has `url`, `secret` (a name, never a value), `header` and `fields`.",
+        "description": "One plug-in as the list has it; a config plug-in also has `url`, `secret` (a name, never a value), `header` and `fields`. A shipped art plug-in (Family photos) also has `settings` for an Admin only: `{url, albums: [id], tag_ai, api_key: {set}}`, never the key.",
         "operationId": "get_plugin_api_v1_plugins__plugin_id__get",
         "parameters": [
           {
@@ -4619,6 +4619,60 @@
           }
         ],
         "summary": "Preview Plugin Design"
+      }
+    },
+    "/api/v1/plugins/{plugin_id}/settings": {
+      "put": {
+        "description": "Saves the settings of a shipped art plug-in (Family photos; Admin only): any of `url` (an http or https address), `albums` (album ids, a string separated by commas) and `tag_ai` (a boolean); an empty string clears a setting. Every field is checked first, then all are written in one step: a bad field writes nothing. The API key is never sent here: a body that names it is 422, save it with `PUT /api/v1/secrets/{name}`. 404 for any other plug-in, 409 for a data plug-in whose settings are not edited here. Answers as `GET /api/v1/plugins/{id}`.",
+        "operationId": "put_plugin_settings_api_v1_plugins__plugin_id__settings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "title": "Plugin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "not a shipped art plug-in"
+          },
+          "409": {
+            "description": "a plug-in whose settings are not edited here"
+          },
+          "422": {
+            "description": "an unknown key, the API key, or a value that does not pass"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Plugin Settings"
       }
     },
     "/api/v1/plugins/{plugin_id}/test": {

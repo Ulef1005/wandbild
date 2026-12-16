@@ -937,17 +937,117 @@ def list_plugins() -> JSONResponse:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
 
 
+def _is_shipped_art(plugin: plugins.Plugin) -> bool:
+    return plugin.kind == "standard" and getattr(plugin.manifest, "role", None) == "art"
+
+
+def _shipped_art_settings(plugin: plugins.Plugin) -> dict:
+    """The stored settings of a shipped art plug-in for the admin screen: the address, the chosen album ids, `tag_ai` as a
+    boolean, and each secret as `{"set": bool}` only, never its value. Raises sqlite3.Error when the store cannot be read."""
+    manifest = plugin.manifest
+    shown: dict = {}
+    for setting in manifest.settings:
+        name = manifest.env_name(setting)
+        if setting.secret:
+            shown[setting.key] = {"set": config_store.state(name) != "missing"}
+            continue
+        stored = config_store.get(name) or ""
+        if setting.key == "albums":
+            shown[setting.key] = plugin.module.chosen({"albums": stored})
+        elif setting.type == "boolean":
+            shown[setting.key] = plugin.module.tag_ai({setting.key: stored})
+        else:
+            shown[setting.key] = stored
+    return shown
+
+
 @app.get("/api/v1/plugins/{plugin_id}", dependencies=[Depends(require_role("admin", "family"))])
-def get_plugin(plugin_id: str) -> JSONResponse:
-    """One plug-in as the list has it; a config plug-in also has `url`, `secret` (a name, never a value), `header` and `fields`."""
+def get_plugin(plugin_id: str, found: callers.Caller = Depends(caller)) -> JSONResponse:
+    """One plug-in as the list has it; a config plug-in also has `url`, `secret` (a name, never a value), `header` and `fields`. A shipped art plug-in (Family photos) also has `settings` for an Admin only: `{url, albums: [id], tag_ai, api_key: {set}}`, never the key."""
     runner = _plugin_runner()
     plugin = runner.plugins.get(plugin_id) or _standard_art().get(plugin_id)
     if plugin is None:
         raise HTTPException(status_code=404, detail="No such plug-in")
     try:
-        return JSONResponse(_plugin_entry(runner, plugin, detail=True), headers=NO_STORE)
+        entry = _plugin_entry(runner, plugin, detail=True)
+        if found.role == "admin" and _is_shipped_art(plugin):
+            entry["settings"] = _shipped_art_settings(plugin)
+        return JSONResponse(entry, headers=NO_STORE)
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
+
+
+def _shipped_art_changes(plugin: plugins.Plugin, body: object) -> tuple[dict, tuple]:
+    """Checks every field of a settings body before anything is written: `(values to store, names to clear)` by env name. 422 for
+    a body that is not an object, an unknown key, a secret's key, or a value that does not pass."""
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="Send a JSON object of settings")
+    manifest = plugin.manifest
+    by_key = {setting.key: setting for setting in manifest.settings}
+    for key in body:
+        setting = by_key.get(key)
+        if setting is None:
+            raise HTTPException(status_code=422, detail=f"No such setting: {str(key)[:60]!r}")
+        if setting.secret:
+            raise HTTPException(status_code=422, detail=f"{key}: save the key through the secrets route (PUT /api/v1/secrets/{manifest.env_name(setting)})")
+    values: dict = {}
+    clear: list = []
+    for key, value in body.items():
+        setting = by_key[key]
+        name = manifest.env_name(setting)
+        if setting.type == "boolean":
+            if not isinstance(value, bool):
+                raise HTTPException(status_code=422, detail=f"{key}: true or false")
+            values[name] = "true" if value else "false"
+            continue
+        if not isinstance(value, str):
+            raise HTTPException(status_code=422, detail=f"{key}: a string")
+        text = value.strip()
+        try:
+            if text and setting.type == "url":
+                text = connections.check_url(text)
+            elif text and key == "albums":
+                ids = []
+                for part in text.split(","):
+                    if part.strip():
+                        ids.append(plugin.module._id(part))
+                text = ",".join(plugin.module.chosen({"albums": ",".join(ids)}))
+            elif text:
+                config_store.check_value(text)
+        except config_store.ConfigError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"{key}: not a valid album id") from None
+        if text:
+            values[name] = text
+        else:
+            clear.append(name)
+    return values, tuple(clear)
+
+
+@app.put("/api/v1/plugins/{plugin_id}/settings", dependencies=[Depends(require_role("admin"))],
+         responses={404: {"description": "not a shipped art plug-in"}, 409: {"description": "a plug-in whose settings are not edited here"},
+                    422: {"description": "an unknown key, the API key, or a value that does not pass"}})
+def put_plugin_settings(plugin_id: str, body: dict = Body(...)) -> JSONResponse:
+    """Saves the settings of a shipped art plug-in (Family photos; Admin only): any of `url` (an http or https address), `albums` (album ids, a string separated by commas) and `tag_ai` (a boolean); an empty string clears a setting. Every field is checked first, then all are written in one step: a bad field writes nothing. The API key is never sent here: a body that names it is 422, save it with `PUT /api/v1/secrets/{name}`. 404 for any other plug-in, 409 for a data plug-in whose settings are not edited here. Answers as `GET /api/v1/plugins/{id}`."""
+    runner = _plugin_runner()
+    plugin = _standard_art().get(plugin_id)
+    if plugin is None:
+        if plugin_id in runner.plugins:
+            raise HTTPException(status_code=409, detail="This plug-in has no settings to edit here")
+        raise HTTPException(status_code=404, detail="No such plug-in")
+    values, clear = _shipped_art_changes(plugin, body)
+    try:
+        config_store.apply_settings(values, clear)
+        entry = _plugin_entry(runner, plugin, detail=True)
+        entry["settings"] = _shipped_art_settings(plugin)
+        return JSONResponse(entry, headers=NO_STORE)
+    except config_store.Unavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except config_store.ConfigError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be written") from None
 
 
 def _save_plugin(runner: plugins.Runner, plugin_id: str, body: dict, created: bool) -> JSONResponse:
