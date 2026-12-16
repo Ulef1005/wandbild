@@ -1,8 +1,8 @@
 # 0018. A Home Assistant dashboard on the TV
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-15
-- **Decided by:** open: the maintainer decides slice 29-4b after this spike ([#29](https://github.com/Ulef1005/wandbild/issues/29))
+- **Decided by:** the maintainer, on 2026-12-16, after the spike, in [#29](https://github.com/Ulef1005/wandbild/issues/29): option 1, a picture from a Home Assistant image or camera entity
 
 ## Context
 
@@ -24,11 +24,11 @@ Start with option 1 if the wish is a camera or one picture; option 3 for values;
 
 ## Decision
 
-Open.
+Option 1. Slice 29-4b is a plug-in whose setting is the entity id of an HA image or camera entity; it asks through the Home Assistant connection in Settings, has a test fetch, and shows the picture as kind picture. Options 2 (a screenshot of the dashboard in a new render mode) and 3 (values drawn by us) stay documented above as not chosen; option 2 would need the extra care named under Recommendation.
 
 ## Consequences
 
-If option 2 is chosen: a second render mode next to the `file://` one, a secret for the token, one more thing the Plug-ins page shows, and a check against a real HA before the slice is accepted. If options 1 or 3: no change to the render child.
+No change to the render child: the token stays in the app process and no browser opens a Home Assistant page. Had option 2 been chosen: a second render mode next to the `file://` one, a secret for the token, one more thing the Plug-ins page shows, and a check against a real HA before the slice was accepted.
 
 ## Links
 
