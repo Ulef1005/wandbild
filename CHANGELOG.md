@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The admin app shows its version in a footer after every page and no longer beside Sync now; a dash stands until the health check answers. (#517)
 - Family photos: a standard plug-in that imports the photos of chosen Immich albums as private photo cards when an Admin presses the import; the AI tags them only when "Tag photos with AI" is on (server side; the screens follow). (#29)
 - The Picture form starts a picture without its own framing at the house mat (3 %), as the TV shows it, so a mat of 0 can be set and saved. (#431)
 - The birthday block on the TV shows the People list's birthdays first and the hallway data only when the People data is missing or from another day. (#29)
