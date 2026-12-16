@@ -3053,6 +3053,71 @@
         "summary": "Health"
       }
     },
+    "/api/v1/immich/albums": {
+      "get": {
+        "description": "The albums of the family's Immich server (Admin only, #29): `{albums: [{id, name, count, chosen, new}]}`. `chosen` is true for\nan album in the plug-in's `albums` setting; `new` is how many of its photos the vault does not hold yet (a video, a trashed\nand an archived asset do not count), and null for an album that is not chosen. A request goes out only when this is called.\n422 while the address or the key is not set; 502 `Immich does not answer.` for any failure of the network or of the answer\n(never the address or the key).",
+        "operationId": "immich_albums_api_v1_immich_albums_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "the address or the API key is not set"
+          },
+          "502": {
+            "description": "Immich does not answer"
+          },
+          "503": {
+            "description": "the store cannot be read"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Immich Albums"
+      }
+    },
+    "/api/v1/immich/import": {
+      "post": {
+        "description": "Imports the new photos of the chosen albums (Admin only, #29), no body. Each photo the vault does not hold yet (by its\nImmich id) is downloaded, at most 100 per press (`capped: true` and `cap: 100` in the answer when more are left: press again),\nand one import job is queued (source `immich`) as for any import: 202 with the import, as `GET /api/v1/imports/{id}` shows\nit, plus `capped` and `cap`. 200 `{added: 0, skipped: \"none new\"}` when nothing is new. Each card is a private photo\nwith the file name (without its extension) as title and no artist or licence. With the plug-in's `tag_ai` off the cards\nare `family: ok`, `review: done` and have no tags, and no AI connection is needed or used; with it on they are\n`family: ask`, `review: needs` and the normal AI tagging runs. The same bytes are never added twice.",
+        "operationId": "immich_import_api_v1_immich_import_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "`{added: 0, skipped: \"none new\"}`: every photo of the chosen albums is in the vault already"
+          },
+          "202": {
+            "description": "the new photos are downloaded and queued as one import (source: immich)"
+          },
+          "422": {
+            "description": "the address or the API key is not set"
+          },
+          "502": {
+            "description": "Immich does not answer"
+          },
+          "503": {
+            "description": "the store cannot be written"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Immich Import"
+      }
+    },
     "/api/v1/imports": {
       "get": {
         "description": "The last 20 imports, newest first (#283): `{imports: [{id, source, state, pause_reason, created_at, updated_at,\ncounts, total}]}`. An import still being put in is not listed; `GET /api/v1/imports/{id}` has the items.",
@@ -4192,7 +4257,7 @@
     },
     "/api/v1/plugins": {
       "get": {
-        "description": "Every data plug-in (art sources such as Commons are not listed): its kind (`standard`, `code` or `config`), cadence (`interval` in seconds, null when it is on demand), `configured`, `fetched_at`, `old`, `idle`, `busy_since`, `last_error` and `failing`.",
+        "description": "Every data plug-in, and the art sources Wandbild ships that have settings (Family photos; Commons is not listed): its kind (`standard`, `code` or `config`), cadence (`interval` in seconds, null when it is on demand; 0 for an art source), `configured`, `fetched_at`, `old`, `idle`, `busy_since`, `last_error`, `failing` and `role` (`art` for an art source, else null).",
         "operationId": "list_plugins_api_v1_plugins_get",
         "responses": {
           "200": {
@@ -4558,7 +4623,7 @@
     },
     "/api/v1/plugins/{plugin_id}/test": {
       "post": {
-        "description": "Fetch a plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. For a config plug-in: with a body, that unsaved definition is tested; without, the stored one; `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. For a standard plug-in (#29): the stored settings only, no body and no `save` (422), nothing is saved; 409 for the vault plug-in (its fetch imports); an art source is a plug-in folder and answers 409 as before; one fetch at a time (a running one makes `ok: false`). It makes the plug-in's own outbound requests.",
+        "description": "Fetch a plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. For a config plug-in: with a body, that unsaved definition is tested; without, the stored one; `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. For a standard plug-in (#29): the stored settings only, no body and no `save` (422), nothing is saved; 409 for the vault plug-in (its fetch imports); an art source answers 409 as before unless its module has a `test(settings)` (Family photos: `values` is `{albums: <count>}`; the stored settings only, no body, no `save`, nothing is saved); one fetch at a time (a running one makes `ok: false`). It makes the plug-in's own outbound requests.",
         "operationId": "test_plugin_api_v1_plugins__plugin_id__test_post",
         "parameters": [
           {

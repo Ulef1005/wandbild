@@ -78,7 +78,7 @@ def check_card(card, known: set[str]) -> None:
         value = card.get(field)
         if not isinstance(value, list) or not all(isinstance(word, str) for word in value):
             raise ValueError(f"{field} is not a list of words")
-        if field == "words" and not value:
+        if field == "words" and not value and card.get("kind") != "photo":  # a photo from the family's Immich may come with no tags (#29)
             raise ValueError("words is empty")
         unknown = sorted(set(value) - known)
         if unknown:

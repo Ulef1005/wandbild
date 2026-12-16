@@ -34,7 +34,7 @@ from .. import config_store, manifest, store
 log = logging.getLogger(__name__)
 
 CHECK = 60  # seconds between the runner's looks at what is due
-STANDARD = ("birthdays", "calendars", "hallway", "vault")  # the data plug-ins Wandbild ships in this folder; any other folder is "code"
+STANDARD = ("birthdays", "calendars", "hallway", "vault", "immich")  # the data plug-ins Wandbild ships in this folder; any other folder is "code"
 
 
 @dataclass

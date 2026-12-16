@@ -205,6 +205,10 @@ def _kind(import_id: int, state: Path | None) -> str | None:
     return found if found in KINDS else None
 
 
+def _wants_none(fields: dict) -> bool:
+    return fields.get("words") == [] and fields.get("family") in ("ok", "no") and fields.get("review") == "done"
+
+
 def begin(source: str, *, path: Path | None = None, now: datetime | None = None, staging: bool = False) -> int:
     """A new import, `queued`. `source` says where it came from (`upload`, `zip`, a plug-in's name); one short line.
     With `staging` it is `paused` for the reason `staging` while its pictures are being put in, so the worker leaves it
@@ -504,7 +508,11 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         todo = connection.execute("SELECT id, name, state FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
                                   "ORDER BY id", (import_id,)).fetchall()
         created = connection.execute("SELECT created_at FROM imports WHERE id = ?", (import_id,)).fetchone()[0]
-    if todo:  # nothing to ask means nothing to configure: an import of failed or duplicate pictures can finish
+    place = _home(import_id, state)
+    # Pictures that come with no tags, a family and a review (the family's own photos of the Immich plug-in with its AI tagging off)
+    # want no tagging: no AI connection, no provider call. Read from each item's own staged fields, so nothing can be lost on a restart.
+    plain = bool(todo) and all(_wants_none(_fields(place, item)) for item, _name, _state in todo)
+    if todo and not plain:  # nothing to ask means nothing to configure: an import of failed or duplicate pictures can finish
         try:
             cfg = tagging.config(path)
         except tagging.KeyRefused:
@@ -540,7 +548,8 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             found.setdefault("title", _title(shown))  # the provider's title when it gave one, else the name it came with
             return found
         try:
-            result = add_picture(files[0], {**_fields(place, item), **given}, state=state, path=path, tag=tag, now=now)
+            result = add_picture(files[0], {**_fields(place, item), **given}, state=state, path=path,
+                                 tag=None if plain else tag, now=now)
         except tagging.CapReached:
             _mark(item, "waiting", path)
             _set(import_id, "paused", "cap", path, now)

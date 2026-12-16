@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from typing import Annotated, Literal
 
-from .plugins import configured
+from .plugins import configured, http as plugin_http
 from . import __version__, designs, artrules, artsearch, artselect, artsettings, calendars, callers, cards, imports, tags, config_store, connections, setupstatus, compose, daytype, displays, displaysetup, engine, gallery, logfilter, notice, pairing, people, playlist, plugins, refresh, render, retag, setuplink, store, templates, thumb, upload, vault
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -828,9 +828,20 @@ class SecretValue(BaseModel):
     value: str
 
 
+def _standard_art() -> dict:
+    """The art sources Wandbild ships (role "art", kind `standard`, such as Family photos) by name. The runner never fetches
+    them, but they have settings, a secret and a test like any standard plug-in."""
+    try:
+        found = artsearch._sources()
+    except Exception as error:  # noqa: BLE001 - a source that does not load is left out, as `discover` does
+        log.warning("the art sources could not be loaded: %s", type(error).__name__)
+        return {}
+    return {name: plugin for name, plugin in found.items() if isinstance(plugin, plugins.Plugin) and plugin.kind == "standard"}
+
+
 def _known_plugins() -> dict:
     runner = getattr(app.state, "plugins", None)
-    return runner.plugins if runner is not None else {}
+    return {**_standard_art(), **runner.plugins} if runner is not None else {}
 
 
 def _secret_name(name: str) -> str:
@@ -888,7 +899,8 @@ def _plugin_entry(runner: plugins.Runner, plugin: plugins.Plugin, detail: bool =
     status = runner.status_of(plugin, runner.clock())
     entry = {"id": status.pop("name"), "name": plugin.manifest.name, **status,
              "interval": None if plugin.on_demand else int(plugin.interval.total_seconds()),
-             "old_after": int(plugin.old_after.total_seconds())}
+             "old_after": int(plugin.old_after.total_seconds()),
+             "role": getattr(plugin.manifest, "role", None)}
     if detail and plugin.kind == "config":
         entry.update({key: plugin.body[key] for key in ("url", "secret", "header", "fields")})
         entry["used_in"] = store.plugin_places().get(entry["id"], [])
@@ -916,10 +928,11 @@ def _config_plugin(runner: plugins.Runner, plugin_id: str) -> plugins.Plugin:
 
 @app.get("/api/v1/plugins", dependencies=[Depends(require_role("admin", "family"))])
 def list_plugins() -> JSONResponse:
-    """Every data plug-in (art sources such as Commons are not listed): its kind (`standard`, `code` or `config`), cadence (`interval` in seconds, null when it is on demand), `configured`, `fetched_at`, `old`, `idle`, `busy_since`, `last_error` and `failing`."""
+    """Every data plug-in, and the art sources Wandbild ships that have settings (Family photos; Commons is not listed): its kind (`standard`, `code` or `config`), cadence (`interval` in seconds, null when it is on demand; 0 for an art source), `configured`, `fetched_at`, `old`, `idle`, `busy_since`, `last_error`, `failing` and `role` (`art` for an art source, else null)."""
     runner = _plugin_runner()
     try:
-        return JSONResponse({"plugins": [_plugin_entry(runner, plugin) for plugin in sorted(runner.members(), key=lambda item: item.name)]}, headers=NO_STORE)
+        shown = [*runner.members(), *(plugin for name, plugin in _standard_art().items() if name not in runner.plugins)]
+        return JSONResponse({"plugins": [_plugin_entry(runner, plugin) for plugin in sorted(shown, key=lambda item: item.name)]}, headers=NO_STORE)
     except sqlite3.Error:
         raise HTTPException(status_code=503, detail="The store could not be read") from None
 
@@ -928,7 +941,7 @@ def list_plugins() -> JSONResponse:
 def get_plugin(plugin_id: str) -> JSONResponse:
     """One plug-in as the list has it; a config plug-in also has `url`, `secret` (a name, never a value), `header` and `fields`."""
     runner = _plugin_runner()
-    plugin = runner.plugins.get(plugin_id)
+    plugin = runner.plugins.get(plugin_id) or _standard_art().get(plugin_id)
     if plugin is None:
         raise HTTPException(status_code=404, detail="No such plug-in")
     try:
@@ -1063,9 +1076,20 @@ def approve_plugin_design(plugin_id: str, design_id: str, body: dict | None = Bo
 
 @app.post("/api/v1/plugins/{plugin_id}/test", dependencies=[Depends(require_role("admin"))])
 def test_plugin(plugin_id: str, save: bool = False, body: dict | None = Body(default=None)) -> JSONResponse:
-    """Fetch a plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. For a config plug-in: with a body, that unsaved definition is tested; without, the stored one; `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. For a standard plug-in (#29): the stored settings only, no body and no `save` (422), nothing is saved; 409 for the vault plug-in (its fetch imports); an art source is a plug-in folder and answers 409 as before; one fetch at a time (a running one makes `ok: false`). It makes the plug-in's own outbound requests."""
+    """Fetch a plug-in once and answer `{ok, error, values, fetched_at}`; a failed fetch is `ok: false` with the error (the secret cut out), not an HTTP error. For a config plug-in: with a body, that unsaved definition is tested; without, the stored one; `save=true` (Fetch now, stored definition only) saves the values as a normal fetch does. For a standard plug-in (#29): the stored settings only, no body and no `save` (422), nothing is saved; 409 for the vault plug-in (its fetch imports); an art source answers 409 as before unless its module has a `test(settings)` (Family photos: `values` is `{albums: <count>}`; the stored settings only, no body, no `save`, nothing is saved); one fetch at a time (a running one makes `ok: false`). It makes the plug-in's own outbound requests."""
     runner = _plugin_runner()
     held = runner.plugins.get(plugin_id)
+    art = _standard_art().get(plugin_id) if held is None else None
+    if art is not None and callable(getattr(art.module, "test", None)):
+        if body is not None or save:
+            raise HTTPException(status_code=422, detail="A plug-in that comes with Wandbild is tested with its stored settings: send no body and no save")
+        try:
+            return JSONResponse({"ok": True, "error": None, "values": art.module.test(art.values()), "fetched_at": None}, headers=NO_STORE)
+        except Exception as failure:  # noqa: BLE001 - the answer of a test is its result
+            error = f"{type(failure).__name__}: {failure}"
+            for secret in art.secrets():
+                error = error.replace(secret, "***")
+            return JSONResponse({"ok": False, "error": error[:200], "values": None, "fetched_at": None}, headers=NO_STORE)
     if held is not None and held.kind == "standard":
         if body is not None or save:
             raise HTTPException(status_code=422, detail="A plug-in that comes with Wandbild is tested with its stored settings: send no body and no save")
@@ -1762,6 +1786,128 @@ def art_import(body: ArtImport) -> JSONResponse:
     if "skipped" not in done:
         imports.kick()
     return JSONResponse(done, status_code=200 if "skipped" in done else 202, headers=NO_STORE)
+
+
+IMMICH_CAP = 100  # photos downloaded by one press of the import button
+IMMICH_OFF = "Immich is not set up: save its address and API key first."
+IMMICH_SILENT = "Immich does not answer."  # never the address, the key or a photo's name
+
+
+def _immich() -> plugins.Plugin:
+    """The Family photos plug-in, set up: 404 when it is not there, 422 when its address or key is missing."""
+    try:
+        found = artsearch.source("immich")
+    except artsearch.NoSuchSource:
+        raise HTTPException(status_code=404, detail="No such plug-in") from None
+    if not found.configured():
+        raise HTTPException(status_code=422, detail=IMMICH_OFF)
+    return found
+
+
+def _immich_ask(call):
+    """One request to Immich: a stored address that is not valid is 422, any failure of the network or of the answer is 502."""
+    try:
+        return call()
+    except config_store.ConfigError:
+        raise HTTPException(status_code=422, detail=IMMICH_OFF) from None
+    except (plugin_http.FetchError, ValueError):  # http.TooLarge and a bad body are ValueErrors
+        raise HTTPException(status_code=502, detail=IMMICH_SILENT) from None
+
+
+@app.get("/api/v1/immich/albums", dependencies=[Depends(require_role("admin"))],
+         responses={422: {"description": "the address or the API key is not set"}, 502: {"description": "Immich does not answer"},
+                    503: {"description": "the store cannot be read"}})
+def immich_albums() -> JSONResponse:
+    """The albums of the family's Immich server (Admin only, #29): `{albums: [{id, name, count, chosen, new}]}`. `chosen` is true for
+    an album in the plug-in's `albums` setting; `new` is how many of its photos the vault does not hold yet (a video, a trashed
+    and an archived asset do not count), and null for an album that is not chosen. A request goes out only when this is called.
+    422 while the address or the key is not set; 502 `Immich does not answer.` for any failure of the network or of the answer
+    (never the address or the key)."""
+    plugin = _immich()
+    settings = plugin.values()
+    found = _immich_ask(lambda: plugin.module.albums(settings))
+    wanted = set(plugin.module.chosen(settings))
+    try:
+        held = artsearch.in_vault("immich", retired=True) if wanted else {}
+        listed = []
+        for album in found:
+            new = None
+            if album["id"] in wanted:
+                every = _immich_ask(lambda: plugin.module.photos(settings, album["id"]))
+                new = sum(1 for photo in every if photo["id"] not in held)
+            listed.append({**album, "chosen": album["id"] in wanted, "new": new})
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="The store could not be read") from None
+    return JSONResponse({"albums": listed}, headers=NO_STORE)
+
+
+@app.post("/api/v1/immich/import", dependencies=[Depends(require_role("admin"))],
+          responses={200: {"description": "`{added: 0, skipped: \"none new\"}`: every photo of the chosen albums is in the vault already"},
+                     202: {"description": "the new photos are downloaded and queued as one import (source: immich)"},
+                     422: {"description": "the address or the API key is not set"}, 502: {"description": "Immich does not answer"},
+                     503: {"description": "the store cannot be written"}})
+def immich_import() -> JSONResponse:
+    """Imports the new photos of the chosen albums (Admin only, #29), no body. Each photo the vault does not hold yet (by its
+    Immich id) is downloaded, at most 100 per press (`capped: true` and `cap: 100` in the answer when more are left: press again),
+    and one import job is queued (source `immich`) as for any import: 202 with the import, as `GET /api/v1/imports/{id}` shows
+    it, plus `capped` and `cap`. 200 `{added: 0, skipped: "none new"}` when nothing is new. Each card is a private photo
+    with the file name (without its extension) as title and no artist or licence. With the plug-in's `tag_ai` off the cards
+    are `family: ok`, `review: done` and have no tags, and no AI connection is needed or used; with it on they are
+    `family: ask`, `review: needs` and the normal AI tagging runs. The same bytes are never added twice."""
+    plugin = _immich()
+    module, settings = plugin.module, plugin.values()
+    tagging_on = module.tag_ai(settings)
+    try:
+        held = artsearch.in_vault("immich", retired=True)  # a photo the owner retired is not fetched again
+        new, seen, capped = [], set(), False
+        for album in module.chosen(settings):
+            for photo in _immich_ask(lambda: module.photos(settings, album)):
+                if photo["id"] in held or photo["id"] in seen:
+                    continue
+                if len(new) >= IMMICH_CAP:
+                    capped = True
+                    break
+                seen.add(photo["id"])
+                new.append(photo)
+            if capped:
+                break
+        if not new:
+            return JSONResponse({"added": 0, "skipped": "none new"}, headers=NO_STORE)
+        job = imports.begin("immich", staging=True)  # the worker leaves it alone while it is staged
+        staged = 0
+        try:
+            imports.set_kind(job, "photo")
+            for photo in new:
+                def one(photo=photo):
+                    try:
+                        return module.download(settings, photo["id"])
+                    except plugin_http.TooLarge:  # a file over 20 MB is left out, the others go on
+                        return None
+                data = _immich_ask(one)
+                if data is None:
+                    continue
+                title = imports._title(photo["name"])
+                fields = {"title": title, "artist": "", "source": {"site": "immich", "id": photo["id"]}, "kind": "photo",
+                          "private": True, **({"family": "ok", "review": "done", "words": []} if not tagging_on
+                                              else {"family": "ask", "review": "needs"})}
+                try:
+                    staged += len(imports.stage_with_fields(job, title, data, fields))
+                except imports.Refused:  # one asset that is not a picture is left out, the others go on
+                    continue
+            if not staged:  # every photo was too big: nothing to run
+                imports.discard(job)
+                return JSONResponse({"added": 0, "skipped": "none new"}, headers=NO_STORE)
+            imports.queue(job)
+        except Exception:
+            imports.discard(job)  # nothing half-staged is left to be run
+            raise
+        imports.kick()
+        started = imports.status(job)
+    except imports.Refused as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except (sqlite3.Error, OSError):
+        raise HTTPException(status_code=503, detail="The import could not be stored") from None
+    return JSONResponse({**started, "capped": capped, "cap": IMMICH_CAP}, status_code=202, headers=NO_STORE)
 
 
 @app.delete("/api/v1/displays/{tv_id}/show", status_code=202, dependencies=[Depends(require_role("admin"))],

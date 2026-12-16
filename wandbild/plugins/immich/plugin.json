@@ -1,0 +1,18 @@
+{
+  "id": "immich",
+  "name": "Family photos",
+  "version": "0.1.0",
+  "wandbild": ">=0.1,<1.0",
+  "description": "Imports the family's own photos from an Immich server as private photo cards, only when an Admin presses the import button.",
+  "author": "Ulef1005",
+  "role": "art",
+  "settings": [
+    {"key": "url", "label": "Immich address", "help": "The address of your Immich server, for example http://192.168.1.20:2283", "type": "url", "required": true},
+    {"key": "api_key", "label": "API key", "help": "An Immich API key that may read albums and assets.", "secret": true, "required": true, "env": "IMMICH_API_KEY"},
+    {"key": "albums", "label": "Albums", "help": "The chosen album ids, separated by commas.", "type": "text", "default": ""},
+    {"key": "tag_ai", "label": "Tag photos with AI", "help": "Off by default. When on, a copy of each photo (at most 1024 px, no metadata) goes to the AI provider to be tagged.", "type": "boolean", "default": ""}
+  ],
+  "sample": "sample.json",
+  "hosts": ["setting:url"],
+  "timeout": 60
+}

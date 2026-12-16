@@ -21,7 +21,7 @@ from . import __version__
 SCHEMAS = Path(__file__).resolve().parent.parent / "docs" / "schema"
 VERSION = r"^\d+\.\d+\.\d+$"
 WORKS_WITH = re.compile(r"^(>=|<|==)(\d+(?:\.\d+){0,2})$")
-LEGACY_ENV = ("APP_VAULT", "APP_HALLWAY_FILE", "HA_URL", "HA_LONG_LIVED_TOKEN")  # names from before ADR 0013
+LEGACY_ENV = ("APP_VAULT", "APP_HALLWAY_FILE", "HA_URL", "HA_LONG_LIVED_TOKEN", "IMMICH_API_KEY")  # names from before ADR 0013
 SIZES = ("cell", "wide", "full")  # how much of a screen a plug-in's data can fill; the blocks read it from #27 on
 
 
