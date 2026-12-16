@@ -58,6 +58,11 @@ const morning = () => {
   C.push(['CO26-Today', 2, 'today', 'todayfull', 'todayfree', 'todayold'], ['CO27-Picture', 2, 'picture', 'portrait', 'picturenone', 'picturecredit']);
   return { '': `<main class="wall wall-early">${B.today}${plan(...MIA)}${B.picture}${plan(...JONAS)}</main>`,
     '-thursday': `<main class="wall wall-early">${today('Donnerstag, 10. Dezember', '−4° bis 1°, bewölkt', [['16:00', 'Klavier Mia']], { img: 'clouds' })}${plan('', 'Mia', '12:15', [['8:00', 'Deutsch'], ['8:55', 'Musik'], ['9:50', 'Mathematik'], ['10:55', 'Geografie']], 'Atlas')}${B.picture}${plan('two', 'Jonas', '11:45', [['8:00', 'Gesamtunterricht'], ['10:00', 'Werken']], 'Malkittel')}</main>` }; };
+// #29 slice 4b: the Home Assistant picture, from an image or camera entity, fitted whole into its area (never cropped, the mount
+// colour fills the rest). Old: the last good picture with "Stand"; with no good picture the line of the failure, as for a missing picture.
+const hapic = (src, cls = '') => block('hapic ' + cls, `<img src="../../sources/blocks/pics/${src}" alt="">`), hanone = x => block('hapic', `<div class="nopic">${x}</div>`);
+const HAPIC = { day: `<main class="wall wall-day">${hapic('ha-energy.svg', 'wide')}${hapic('snow.jpg')}${B.week}${B.plant}</main>`,
+  states: `<main class="wall wall-day">${old(hapic('snow.jpg'), '6:40')}${hanone('Keine Verbindung')}${hanone('Abruf fehlgeschlagen')}${B.week}${B.car}</main>` };
 const S = { evening: `<main class="wall wall-evening">${B.week}${B.carcharging}${B.plan}${B.plan2}${B.plant}</main>`, weekend: `<main class="wall wall-day">${B.weather}${B.peaks}${B.snow}${B.joke}</main>`, afternoon: `<main class="wall wall-afternoon">${B.plantdry}${B.weather}${B.week}${B.car}</main>` };
 (async () => {
   const b = await chromium.launch(), m = await b.newPage();
@@ -77,6 +82,7 @@ const S = { evening: `<main class="wall wall-evening">${B.week}${B.carcharging}$
   await shoot('components/CO21-BlockStates', `<div class="wall wall-day" style="height:2124px;grid-template-rows:repeat(4,486px)">${STATES.join('')}</div>`, 1920, 2124, [['preview.html', 'light.png', 'light'], ['preview.html', 'dark.png', 'dark']]);
   for (const [n, html] of Object.entries(S)) await shoot('screens/08-block-examples', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
   for (const [n, html] of Object.entries(MORNING)) await shoot('screens/02-school-morning', html, 1920, 1080, [[`light-1920${n}.html`, `light-1920${n}.png`, 'light']]);
+  for (const [n, html] of Object.entries(HAPIC)) await shoot('screens/45-ha-picture', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
   for (const [n, html] of Object.entries(EVENING)) await shoot('screens/09-evening', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
   await b.close();
 })();
