@@ -290,3 +290,39 @@ def test_the_manifest_is_a_standard_art_source_with_the_named_secret():
     assert by_key["api_key"].secret and found.manifest.env_name(by_key["api_key"]) == "IMMICH_API_KEY"
     assert by_key["url"].type == "url" and by_key["url"].required and by_key["albums"].default == ""
     assert by_key["tag_ai"].type == "boolean" and by_key["tag_ai"].default == ""
+
+
+def test_a_photo_card_may_have_no_words_but_another_kind_may_not():
+    from wandbild import vault
+    base = {"id": "x", "title": "T", "words": [], "also": [], "family": "ok", "places": "f", "focus": [0.5, 0.5], "trim": [0, 0, 0, 0],
+            "file": "a.jpg", "private": True, "w": 60, "h": 40, "kind": "photo"}
+    vault.check_card(base, set())
+    for other in ("poster", "artwork", "drawing", None):
+        card = {**base, "kind": other}
+        with pytest.raises(ValueError):
+            vault.check_card(card, set())
+
+
+def test_the_ai_is_skipped_from_the_staged_fields_not_from_a_flag_that_could_be_lost(client, immich):
+    """A restart that loses nothing but the import's own folder marker must never send a private photo to the AI provider."""
+    configure(immich, albums=[ALBUM_A])
+    body = client.post("/api/v1/immich/import", headers=ADMIN).json()
+    done = imports.run(body["id"], transport=no_call)  # no_call fails the test when the provider is asked
+    assert done["state"] == "done" and done["counts"]["done"] == 1
+
+
+def test_a_photo_the_owner_retired_is_not_offered_or_fetched_again(client, immich):
+    configure(immich, albums=[ALBUM_A])
+    first = client.post("/api/v1/immich/import", headers=ADMIN).json()
+    imports.run(first["id"], transport=no_call)
+    from wandbild import cards as cards_module
+    connection = store.connect()
+    try:
+        for card_id in list(store.vault_cards()):
+            cards_module.retire(card_id, connection)
+        connection.commit()
+    finally:
+        connection.close()
+    listed = client.get("/api/v1/immich/albums", headers=ADMIN).json()["albums"]
+    assert [album["new"] for album in listed if album["id"] == ALBUM_A] == [0]
+    assert client.post("/api/v1/immich/import", headers=ADMIN).json() == {"added": 0, "skipped": "none new"}

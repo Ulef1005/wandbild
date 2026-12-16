@@ -833,7 +833,8 @@ def _standard_art() -> dict:
     them, but they have settings, a secret and a test like any standard plug-in."""
     try:
         found = artsearch._sources()
-    except Exception:  # noqa: BLE001 - a source that does not load is left out, as `discover` does
+    except Exception as error:  # noqa: BLE001 - a source that does not load is left out, as `discover` does
+        log.warning("the art sources could not be loaded: %s", type(error).__name__)
         return {}
     return {name: plugin for name, plugin in found.items() if isinstance(plugin, plugins.Plugin) and plugin.kind == "standard"}
 
@@ -1827,7 +1828,7 @@ def immich_albums() -> JSONResponse:
     found = _immich_ask(lambda: plugin.module.albums(settings))
     wanted = set(plugin.module.chosen(settings))
     try:
-        held = artsearch.in_vault("immich") if wanted else {}
+        held = artsearch.in_vault("immich", retired=True) if wanted else {}
         listed = []
         for album in found:
             new = None
@@ -1857,7 +1858,7 @@ def immich_import() -> JSONResponse:
     module, settings = plugin.module, plugin.values()
     tagging_on = module.tag_ai(settings)
     try:
-        held = artsearch.in_vault("immich")
+        held = artsearch.in_vault("immich", retired=True)  # a photo the owner retired is not fetched again
         new, seen, capped = [], set(), False
         for album in module.chosen(settings):
             for photo in _immich_ask(lambda: module.photos(settings, album)):
@@ -1868,14 +1869,14 @@ def immich_import() -> JSONResponse:
                     break
                 seen.add(photo["id"])
                 new.append(photo)
+            if capped:
+                break
         if not new:
             return JSONResponse({"added": 0, "skipped": "none new"}, headers=NO_STORE)
         job = imports.begin("immich", staging=True)  # the worker leaves it alone while it is staged
         staged = 0
         try:
             imports.set_kind(job, "photo")
-            if not tagging_on:
-                imports.set_untagged(job)
             for photo in new:
                 def one(photo=photo):
                     try:
@@ -1889,7 +1890,10 @@ def immich_import() -> JSONResponse:
                 fields = {"title": title, "artist": "", "source": {"site": "immich", "id": photo["id"]}, "kind": "photo",
                           "private": True, **({"family": "ok", "review": "done", "words": []} if not tagging_on
                                               else {"family": "ask", "review": "needs"})}
-                staged += len(imports.stage_with_fields(job, title, data, fields))
+                try:
+                    staged += len(imports.stage_with_fields(job, title, data, fields))
+                except imports.Refused:  # one asset that is not a picture is left out, the others go on
+                    continue
             if not staged:  # every photo was too big: nothing to run
                 imports.discard(job)
                 return JSONResponse({"added": 0, "skipped": "none new"}, headers=NO_STORE)
@@ -1897,12 +1901,12 @@ def immich_import() -> JSONResponse:
         except Exception:
             imports.discard(job)  # nothing half-staged is left to be run
             raise
+        imports.kick()
         started = imports.status(job)
     except imports.Refused as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     except (sqlite3.Error, OSError):
         raise HTTPException(status_code=503, detail="The import could not be stored") from None
-    imports.kick()
     return JSONResponse({**started, "capped": capped, "cap": IMMICH_CAP}, status_code=202, headers=NO_STORE)
 
 

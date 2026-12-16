@@ -52,11 +52,11 @@ def _ask(name: str, call):
         raise Unavailable(502, "The source cannot be reached. Try again later.") from None
 
 
-def in_vault(site: str, path: Path | None = None) -> dict[str, str]:
-    """The source ids the vault already holds from `site`, by id: the card of each (cards that are retired do not count)."""
+def in_vault(site: str, path: Path | None = None, retired: bool = False) -> dict[str, str]:
+    """The source ids the vault already holds from `site`, by id: the card of each (cards that are retired do not count, unless `retired`: then they do, for a source whose photos are not offered again)."""
     held = {}
     for card_id, row in store.vault_cards(path).items():
-        origin = row["card"].get("source") if not row["retired_at"] else None
+        origin = row["card"].get("source") if retired or not row["retired_at"] else None
         if isinstance(origin, dict) and origin.get("site") == site and isinstance(origin.get("id"), str):
             held[origin["id"]] = card_id
     return held

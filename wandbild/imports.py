@@ -139,10 +139,7 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
     card.setdefault("framing", {"mode": "fit", "zoom": 1.0, "mat": 0.0, "mat_colour": measured["mat_colour"]})
     known = {name for tags in store.tag_groups(path).values() for name in tags.split()}
     try:
-        if fields.get("words") == []:  # the caller says: no tags (an untagged photo). The card check wants a word, so it
-            vault.check_card({**card, "words": ["untagged"]}, known | {"untagged"})  # sees a stand-in; the card keeps none
-        else:
-            vault.check_card(card, known)
+        vault.check_card(card, known)
     except ValueError as error:
         raise Refused(f"the card is not valid: {error}") from None
     place = vault_pictures(state)
@@ -208,22 +205,8 @@ def _kind(import_id: int, state: Path | None) -> str | None:
     return found if found in KINDS else None
 
 
-def set_untagged(import_id: int, *, state: Path | None = None) -> None:
-    """Marks the job as one whose pictures come with `family` and `review` already given and want no tagging (the family's own
-    photos of the Immich plug-in with its AI tagging off): `run` then reads no AI connection and makes no provider call. Kept in
-    the import's own folder like the kind, so it survives a pause and a restart. Any other job is tagged as before."""
-    place = _home(import_id, state)
-    place.mkdir(parents=True, exist_ok=True, mode=0o700)
-    part = place / "untagged.part"
-    with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
-        handle.write("1")
-        handle.flush()
-        os.fsync(handle.fileno())
-    part.replace(place / "untagged")
-
-
-def _untagged(import_id: int, state: Path | None) -> bool:
-    return (_home(import_id, state) / "untagged").is_file()
+def _wants_none(fields: dict) -> bool:
+    return fields.get("words") == [] and fields.get("family") in ("ok", "no") and fields.get("review") == "done"
 
 
 def begin(source: str, *, path: Path | None = None, now: datetime | None = None, staging: bool = False) -> int:
@@ -525,7 +508,10 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         todo = connection.execute("SELECT id, name, state FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
                                   "ORDER BY id", (import_id,)).fetchall()
         created = connection.execute("SELECT created_at FROM imports WHERE id = ?", (import_id,)).fetchone()[0]
-    plain = _untagged(import_id, state)  # the pictures come with their family and review: no AI connection, no call
+    place = _home(import_id, state)
+    # Pictures that come with no tags, a family and a review (the family's own photos of the Immich plug-in with its AI tagging off)
+    # want no tagging: no AI connection, no provider call. Read from each item's own staged fields, so nothing can be lost on a restart.
+    plain = bool(todo) and all(_wants_none(_fields(place, item)) for item, _name, _state in todo)
     if todo and not plain:  # nothing to ask means nothing to configure: an import of failed or duplicate pictures can finish
         try:
             cfg = tagging.config(path)
