@@ -2708,6 +2708,40 @@
       ],
       "approved": "2026-12-16",
       "built": false
+    },
+    {
+      "id": "AE51",
+      "folder": "163-admin-version-footer",
+      "screen": "Admin app: Preview",
+      "state": "the app version in the footer, as on every page",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-16",
+      "built": false
+    },
+    {
+      "id": "AE52",
+      "folder": "164-admin-version-footer-family",
+      "screen": "Admin app: Displays",
+      "state": "the footer for Family, before the version is known",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-16",
+      "built": false
     }
   ]
 }
