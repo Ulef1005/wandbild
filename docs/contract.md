@@ -264,6 +264,12 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-16 (Family photos: the Immich plug-in, #29 slice 29-3a)
+A standard plug-in `immich` (name "Family photos", role `art`) imports photos from the family's Immich server as cards of kind Photo, only when an Admin presses the import; nothing runs on its own. Settings: the Immich address (`http` or `https`, a private address is allowed as for the Home Assistant connection), the API key (secret, stored as `IMMICH_API_KEY`), the album ids and "Tag photos with AI" (`tag_ai`, off by default).
+- `GET /api/v1/plugins` lists it (and every entry has the additive field `role`: `"art"` or null); `POST /api/v1/plugins/immich/test` asks Immich for its albums with the stored settings, saves nothing and answers `values: {albums: <count>}`.
+- `GET /api/v1/immich/albums` (Admin): `{albums: [{id, name, count, chosen, new}]}`; `new` (photos the vault does not hold, by Immich id) is null for an album that is not chosen. 422 while the address or key is not set, 502 `Immich does not answer.` for any failure (never the address or key).
+- `POST /api/v1/immich/import` (Admin, no body): downloads the new photos of the chosen albums (at most 100 per press, `capped` and `cap` in the answer) and queues one import (source `immich`). Each card is private with the file name as title. With `tag_ai` off the cards are `family: ok`, `review: done` and have no tags, and no AI connection is needed or used; with it on they are `family: ask`, `review: needs` and the normal AI tagging runs. 200 `{added: 0, skipped: "none new"}` when nothing is new.
+
 ### 2026-12-16 (a card without framing starts at the house mat in the Picture form, #431)
 The Picture page showed "Mat width 0" for a card without `framing`, but the TV hangs such a card in the house mat (about 3 %), so a mat of 0 could not be set: choosing 0 changed nothing and nothing was saved. The form now starts a card without `framing` at 3 %; moving it to 0 saves `framing.mat` 0, which has no mat, frame or sign on the TV (as since #435). No route, field or server rule changes.
 

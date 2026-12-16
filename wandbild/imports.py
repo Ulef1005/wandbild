@@ -139,7 +139,10 @@ def add_picture(file: Path | str, card_fields: dict | None = None, *, state: Pat
     card.setdefault("framing", {"mode": "fit", "zoom": 1.0, "mat": 0.0, "mat_colour": measured["mat_colour"]})
     known = {name for tags in store.tag_groups(path).values() for name in tags.split()}
     try:
-        vault.check_card(card, known)
+        if fields.get("words") == []:  # the caller says: no tags (an untagged photo). The card check wants a word, so it
+            vault.check_card({**card, "words": ["untagged"]}, known | {"untagged"})  # sees a stand-in; the card keeps none
+        else:
+            vault.check_card(card, known)
     except ValueError as error:
         raise Refused(f"the card is not valid: {error}") from None
     place = vault_pictures(state)
@@ -203,6 +206,24 @@ def _kind(import_id: int, state: Path | None) -> str | None:
     except (OSError, ValueError):  # missing, or not text: the tagger proposes
         return None
     return found if found in KINDS else None
+
+
+def set_untagged(import_id: int, *, state: Path | None = None) -> None:
+    """Marks the job as one whose pictures come with `family` and `review` already given and want no tagging (the family's own
+    photos of the Immich plug-in with its AI tagging off): `run` then reads no AI connection and makes no provider call. Kept in
+    the import's own folder like the kind, so it survives a pause and a restart. Any other job is tagged as before."""
+    place = _home(import_id, state)
+    place.mkdir(parents=True, exist_ok=True, mode=0o700)
+    part = place / "untagged.part"
+    with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
+        handle.write("1")
+        handle.flush()
+        os.fsync(handle.fileno())
+    part.replace(place / "untagged")
+
+
+def _untagged(import_id: int, state: Path | None) -> bool:
+    return (_home(import_id, state) / "untagged").is_file()
 
 
 def begin(source: str, *, path: Path | None = None, now: datetime | None = None, staging: bool = False) -> int:
@@ -504,7 +525,8 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
         todo = connection.execute("SELECT id, name, state FROM import_items WHERE import_id = ? AND state IN ('waiting', 'working') "
                                   "ORDER BY id", (import_id,)).fetchall()
         created = connection.execute("SELECT created_at FROM imports WHERE id = ?", (import_id,)).fetchone()[0]
-    if todo:  # nothing to ask means nothing to configure: an import of failed or duplicate pictures can finish
+    plain = _untagged(import_id, state)  # the pictures come with their family and review: no AI connection, no call
+    if todo and not plain:  # nothing to ask means nothing to configure: an import of failed or duplicate pictures can finish
         try:
             cfg = tagging.config(path)
         except tagging.KeyRefused:
@@ -540,7 +562,8 @@ def _run(import_id: int, state: Path | None, path: Path | None, transport, now: 
             found.setdefault("title", _title(shown))  # the provider's title when it gave one, else the name it came with
             return found
         try:
-            result = add_picture(files[0], {**_fields(place, item), **given}, state=state, path=path, tag=tag, now=now)
+            result = add_picture(files[0], {**_fields(place, item), **given}, state=state, path=path,
+                                 tag=None if plain else tag, now=now)
         except tagging.CapReached:
             _mark(item, "waiting", path)
             _set(import_id, "paused", "cap", path, now)
