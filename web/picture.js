@@ -96,10 +96,13 @@ function edgeColour(image) {
 // A dark colour takes the light label (the design's `dk`).
 const isDark = hex => HEX.test(hex) && (0.299 * parseInt(hex.slice(1, 3), 16) + 0.587 * parseInt(hex.slice(3, 5), 16) + 0.114 * parseInt(hex.slice(5, 7), 16)) < 110;
 
+// A card without `framing` hangs in the house mat on the TV (34 px of 1080, compose.py MAT): the form starts there, so a mat of 0 is a change that gets saved (#431).
+const HOUSE_MAT = 0.03;
+
 const startFraming = card => {
   const stored = card.framing;
   return {
-    mode: stored ? stored.mode : 'fit', zoom: stored ? stored.zoom : 1, mat: stored ? stored.mat : 0,
+    mode: stored ? stored.mode : 'fit', zoom: stored ? stored.zoom : 1, mat: stored ? stored.mat : HOUSE_MAT,
     colour: stored ? stored.mat_colour : '', focus: [num(card.focus && card.focus[0], 0.5), num(card.focus && card.focus[1], 0.5)],
   };
 };

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Picture form starts a picture without its own framing at the house mat (3 %), as the TV shows it, so a mat of 0 can be set and saved. (#431)
 - The birthday block on the TV shows the People list's birthdays first and the hallway data only when the People data is missing or from another day. (#29)
 - An Admin can test-fetch a standard plug-in with its stored settings; nothing is saved. (#29)
 - A Birthdays plug-in tells whose birthday is today and tomorrow from the People list. (#29)
