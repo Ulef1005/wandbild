@@ -313,18 +313,20 @@ def test_family_cannot_pin():
 
 
 def test_next_names_the_first_day_the_card_is_a_candidate_and_the_rule_or_the_pin():
+    from datetime import date, timedelta
+    day = lambda offset: (date.today() + timedelta(days=30 + offset)).isoformat()  # relative to today: a pin or a range in the past is dropped
     with TestClient(app) as client:
         one, two, _, _ = tags()
         card("a", [two])
-        put(client, [{"name": "Early", "words": [one], "when": {"from": "2026-12-01", "to": "2026-12-16"}},
-                     {"name": "Second", "words": [two], "when": {"from": "2026-12-17", "to": "2026-12-31"}}])
-        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 14}).json()
-        assert found["next"]["date"] == "2026-12-17" and found["next"]["rule"]["name"] == "Second" and found["next"]["pinned"] is False
+        put(client, [{"name": "Early", "words": [one], "when": {"from": day(-13), "to": day(2)}},
+                     {"name": "Second", "words": [two], "when": {"from": day(3), "to": day(17)}}])
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": day(0), "days": 14}).json()
+        assert found["next"]["date"] == day(3) and found["next"]["rule"]["name"] == "Second" and found["next"]["pinned"] is False
         assert found["pins"] == [] and found["display"] is None  # no display in the house yet
-        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": "2026-12-15"})
-        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14"}).json()
-        assert found["next"]["date"] == "2026-12-15" and found["next"]["pinned"] is True and len(found["pins"]) == 1
-        assert client.get(picture("a") + "/next", headers=ADMIN, params={"start": "2026-12-14", "days": 1}).json()["next"] is None
+        client.post(picture("a") + "/pin", headers=ADMIN, json={"from": day(1)})
+        found = client.get(picture("a") + "/next", headers=ADMIN, params={"start": day(0)}).json()
+        assert found["next"]["date"] == day(1) and found["next"]["pinned"] is True and len(found["pins"]) == 1
+        assert client.get(picture("a") + "/next", headers=ADMIN, params={"start": day(0), "days": 1}).json()["next"] is None
         assert client.get(picture("zz") + "/next", headers=ADMIN).status_code == 404
         assert client.get(picture("a") + "/next", headers=ADMIN, params={"display": 999}).status_code == 404
 
