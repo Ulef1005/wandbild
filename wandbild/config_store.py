@@ -167,6 +167,12 @@ def get(name: str, path: Path | None = None) -> str | None:
         return None
 
 
+def setting(name: str, path: Path | None = None) -> str | None:
+    """The plain setting `name` only, never a secret or the environment; None when none is saved. Raises Unreadable."""
+    rows = _rows("SELECT value FROM settings WHERE key=?", (name,), path)
+    return rows[0][0] or None if rows else None
+
+
 def state(name: str, path: Path | None = None) -> str:
     """`set` (a value from anywhere), `pairing` (a secret a pairing made) or `missing`. Never the value."""
     """Raises Unreadable (a sqlite3.Error) when the store or a saved secret cannot be read, so a route says 503 and

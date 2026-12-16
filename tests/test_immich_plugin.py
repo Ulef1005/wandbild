@@ -416,3 +416,9 @@ def test_a_photo_the_owner_retired_is_not_offered_or_fetched_again(client, immic
     listed = client.get("/api/v1/immich/albums", headers=ADMIN).json()["albums"]
     assert [album["new"] for album in listed if album["id"] == ALBUM_A] == [0]
     assert client.post("/api/v1/immich/import", headers=ADMIN).json() == {"added": 0, "skipped": "none new"}
+
+
+def test_a_secret_with_a_setting_name_is_never_shown_as_the_address(client, immich):
+    config_store.put_secret("APP_IMMICH_URL", "http://secret.example:1")
+    shown = client.get("/api/v1/plugins/immich", headers=ADMIN).json()["settings"]
+    assert shown["url"] == "" and "secret.example" not in json.dumps(shown)

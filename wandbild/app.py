@@ -949,9 +949,12 @@ def _shipped_art_settings(plugin: plugins.Plugin) -> dict:
     for setting in manifest.settings:
         name = manifest.env_name(setting)
         if setting.secret:
-            shown[setting.key] = {"set": config_store.state(name) != "missing"}
+            try:
+                shown[setting.key] = {"set": config_store.state(name) != "missing"}
+            except config_store.Undecryptable:  # a saved value that cannot be read: the save that just worked still answers 200
+                shown[setting.key] = {"set": True}
             continue
-        stored = config_store.get(name) or ""
+        stored = config_store.setting(name) or ""  # the plain setting only: a secret of the same name is never shown
         if setting.key == "albums":
             shown[setting.key] = plugin.module.chosen({"albums": stored})
         elif setting.type == "boolean":
