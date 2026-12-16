@@ -65,7 +65,7 @@ function Page({ groups, hash, token, name, role, personId, version, theme, choos
   const { group, page } = resolve(groups, hash);
   if (group.id === 'plan' && page.id === 'preview') {
     return html`<section aria-label=${page.label}><${PreviewPane} token=${token} hash=${hash} />
-      <p>Version ${version}</p><button onClick=${retry}>Sync now</button></section>`;
+      <button onClick=${retry}>Sync now</button></section>`;
   }
   if (group.id === 'setup' && page.id === 'settings') {
     return html`<${Settings} token=${token} canEdit=${role === 'admin'}><section aria-label="Appearance"><h2>Appearance</h2>
@@ -207,6 +207,7 @@ function App() {
       ${groups.length ? html`<${Page} groups=${visibleGroups(groups, role)} hash=${hash} token=${token} name=${name} role=${role} personId=${personId}
         version=${version} theme=${theme} chooseTheme=${chooseTheme} retry=${() => setRetry(n => n + 1)} />` : null}
       </div>
+      ${groups.length ? html`<div class="wb"><footer class="ad-ver muted">Wandbild ${version}</footer></div>` : null}
     `}
   </main>`;
 }
