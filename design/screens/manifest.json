@@ -2642,6 +2642,55 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE46",
+      "folder": "158-admin-plugin-timetables",
+      "screen": "Admin app: Plug-ins",
+      "state": "Timetables plug-in (WebUntis): school, server, one login per person, tomorrow from",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": null,
+      "built": false
+    },
+    {
+      "id": "AE47",
+      "folder": "159-admin-plugin-timetables-login-refused",
+      "screen": "Admin app: Plug-ins",
+      "state": "Timetables plug-in: one login refused",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": null,
+      "built": false
+    },
+    {
+      "id": "TV06",
+      "folder": "44-relevant-item",
+      "screen": "A relevant item on the TV",
+      "state": "one item in the afternoon in place of the last block; two in the evening in place of the last two",
+      "surface": "tv",
+      "sizes": [
+        1920
+      ],
+      "themes": [
+        "light"
+      ],
+      "approved": null,
+      "built": false
     }
   ]
 }

@@ -39,3 +39,8 @@
 .picture .museum{margin:0 0 20px;padding:14px 18px 15px;border:solid color-mix(in srgb,var(--wb-on-mount) 20%,var(--wb-mount));border-width:0 3px 3px 0;font-size:22px;line-height:27px;max-width:300px}.picture .museum b{font-weight:800}
 /* #301: the credit of a picture from an art source, the label's last line */
 .picture .museum .cr{color:color-mix(in srgb,var(--wb-on-mount) 75%,var(--wb-mount))}
+/* #509: a relevant item, sized for the smallest place; its source in the inverted label */
+.rel h3{display:inline-block;background:var(--wb-on-mount);color:var(--wb-mount);padding:2px 16px;margin-bottom:22px}
+.rel .big{font-size:62px;line-height:66px;overflow-wrap:anywhere}
+.rel time{display:block;font-size:62px;line-height:66px;font-weight:800;margin-top:8px}
+.rel p{position:absolute;left:34px;right:34px;bottom:30px;margin:0}

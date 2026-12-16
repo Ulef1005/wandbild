@@ -337,3 +337,5 @@ table.sp.eq{table-layout:fixed}
 .wb .ad-main .range[aria-label="Source"] button{flex:1 0 auto}
 /* #28: the count of relevant items in a slot head */
 .wb .relc{display:block;margin-top:var(--tw-s-1)}.wb .relc label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}.wb .relc select{width:6em}
+/* #126: one WebUntis login per person, a quiet group */
+.wb fieldset.ul{border:1px solid var(--tw-divider);margin:var(--tw-s-2) 0 0;padding:var(--tw-s-1) var(--tw-s-2) var(--tw-s-2)}.wb fieldset.ul legend{font-weight:800;padding:0 4px}

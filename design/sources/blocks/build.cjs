@@ -58,6 +58,12 @@ const morning = () => {
   C.push(['CO26-Today', 2, 'today', 'todayfull', 'todayfree', 'todayold'], ['CO27-Picture', 2, 'picture', 'portrait', 'picturenone', 'picturecredit']);
   return { '': `<main class="wall wall-early">${B.today}${plan(...MIA)}${B.picture}${plan(...JONAS)}</main>`,
     '-thursday': `<main class="wall wall-early">${today('Donnerstag, 10. Dezember', '−4° bis 1°, bewölkt', [['16:00', 'Klavier Mia']], { img: 'clouds' })}${plan('', 'Mia', '12:15', [['8:00', 'Deutsch'], ['8:55', 'Musik'], ['9:50', 'Mathematik'], ['10:55', 'Geografie']], 'Atlas')}${B.picture}${plan('two', 'Jonas', '11:45', [['8:00', 'Gesamtunterricht'], ['10:00', 'Werken']], 'Malkittel')}</main>` }; };
+// #509 (milestone 5): a relevant item takes the place of the last block in the template's order, up to the slot's count, so the
+// first blocks always stay. It is sized for the smallest place (592 x 486). The source sits in the inverted label of the Bin and
+// Birthday blocks; the reason is worded in German on the TV from the API's reason key. Calendar is the only rule today.
+const rel = (src, what, at, why) => block('rel', `<h3>${src}</h3><b class="big">${what}</b><time>${at}</time><p>${why}</p>`);
+const RELEVANT = { afternoon: `<main class="wall wall-afternoon">${B.plantdry}${B.weather}${B.week}${rel('Kalender', 'Zahnarzt Jonas', '15:30', 'Termin in 2 Stunden')}</main>`,
+  evening: `<main class="wall wall-evening">${B.tomorrow}${B.bin}${B.plan}${rel('Kalender', 'Chorprobe Mia', '19:00', 'Termin in 1 Stunde')}${rel('Kalender', 'Anruf Oma Lisi', '20:00', 'Termin in 2 Stunden')}</main>` };
 const S = { evening: `<main class="wall wall-evening">${B.week}${B.carcharging}${B.plan}${B.plan2}${B.plant}</main>`, weekend: `<main class="wall wall-day">${B.weather}${B.peaks}${B.snow}${B.joke}</main>`, afternoon: `<main class="wall wall-afternoon">${B.plantdry}${B.weather}${B.week}${B.car}</main>` };
 (async () => {
   const b = await chromium.launch(), m = await b.newPage();
@@ -77,6 +83,7 @@ const S = { evening: `<main class="wall wall-evening">${B.week}${B.carcharging}$
   await shoot('components/CO21-BlockStates', `<div class="wall wall-day" style="height:2124px;grid-template-rows:repeat(4,486px)">${STATES.join('')}</div>`, 1920, 2124, [['preview.html', 'light.png', 'light'], ['preview.html', 'dark.png', 'dark']]);
   for (const [n, html] of Object.entries(S)) await shoot('screens/08-block-examples', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
   for (const [n, html] of Object.entries(MORNING)) await shoot('screens/02-school-morning', html, 1920, 1080, [[`light-1920${n}.html`, `light-1920${n}.png`, 'light']]);
+  for (const [n, html] of Object.entries(RELEVANT)) await shoot('screens/44-relevant-item', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
   for (const [n, html] of Object.entries(EVENING)) await shoot('screens/09-evening', html, 1920, 1080, [[`light-1920-${n}.html`, `light-1920-${n}.png`, 'light']]);
   await b.close();
 })();
