@@ -39,3 +39,4 @@
 .picture .museum{margin:0 0 20px;padding:14px 18px 15px;border:solid color-mix(in srgb,var(--wb-on-mount) 20%,var(--wb-mount));border-width:0 3px 3px 0;font-size:22px;line-height:27px;max-width:300px}.picture .museum b{font-weight:800}
 /* #301: the credit of a picture from an art source, the label's last line */
 .picture .museum .cr{color:color-mix(in srgb,var(--wb-on-mount) 75%,var(--wb-mount))}
+.wb .hapic{padding:20px}.hapic>img{display:block;width:100%;height:100%;object-fit:contain}.hapic>.nopic{height:100%}

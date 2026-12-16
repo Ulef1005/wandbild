@@ -2642,6 +2642,72 @@
       ],
       "approved": "2026-12-15",
       "built": false
+    },
+    {
+      "id": "AE48",
+      "folder": "160-admin-plugin-ha-picture",
+      "screen": "Admin app: Plug-ins",
+      "state": "Home Assistant picture plug-in",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-16",
+      "built": false
+    },
+    {
+      "id": "AE49",
+      "folder": "161-admin-plugin-ha-picture-no-entity",
+      "screen": "Admin app: Plug-ins",
+      "state": "Home Assistant picture: entity not found",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-16",
+      "built": false
+    },
+    {
+      "id": "AE50",
+      "folder": "162-admin-plugin-ha-picture-no-answer",
+      "screen": "Admin app: Plug-ins",
+      "state": "Home Assistant picture: Home Assistant does not answer",
+      "surface": "web",
+      "sizes": [
+        390,
+        1440
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "approved": "2026-12-16",
+      "built": false
+    },
+    {
+      "id": "TV07",
+      "folder": "45-ha-picture",
+      "screen": "Home Assistant picture",
+      "state": "the Home Assistant picture fitted to its area, old, and without a picture",
+      "surface": "tv",
+      "sizes": [
+        1920
+      ],
+      "themes": [
+        "light"
+      ],
+      "approved": "2026-12-16",
+      "built": false
     }
   ]
 }
