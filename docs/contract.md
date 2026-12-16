@@ -264,6 +264,9 @@ Under `/api/v1` a change only adds: a new route, a new optional field, a new all
 
 ## Dated addenda
 
+### 2026-12-16 (a card without framing starts at the house mat in the Picture form, #431)
+The Picture page showed "Mat width 0" for a card without `framing`, but the TV hangs such a card in the house mat (about 3 %), so a mat of 0 could not be set: choosing 0 changed nothing and nothing was saved. The form now starts a card without `framing` at 3 %; moving it to 0 saves `framing.mat` 0, which has no mat, frame or sign on the TV (as since #435). No route, field or server rule changes.
+
 ### 2026-12-15 (the birthday block reads People first, #29)
 The TV's `birthday` block takes its data from the `birthdays` plug-in (People list) when that has data of the day shown (both keys, read that day, not too old), also when nobody has a birthday ("keiner"); otherwise it reads the hallway data as before. No route or answer changes.
 

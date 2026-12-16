@@ -199,7 +199,7 @@ def test_save_sends_only_what_changed_and_framing_as_a_whole(show):
     page.click("button:text-is('Stone')")
     page.click("button:text-is('Save')")
     put = sent(page, api)
-    assert put[2] == {"title": "Evening Snow", "framing": {"mode": "fill", "zoom": 1.0, "mat": 0.0, "mat_colour": "#cec8bc"}}
+    assert put[2] == {"title": "Evening Snow", "framing": {"mode": "fill", "zoom": 1.0, "mat": 0.03, "mat_colour": "#cec8bc"}}
 
 
 def test_save_waits_for_a_change_and_a_card_without_framing_gets_none_unless_touched(show):
@@ -209,6 +209,19 @@ def test_save_waits_for_a_change_and_a_card_without_framing_gets_none_unless_tou
     page.click("button:text-is('Save')")
     put = sent(page, api)
     assert put[2] == {"kind": "artwork"}
+
+
+def test_a_card_without_framing_starts_at_the_house_mat_so_a_mat_of_0_is_a_change_that_is_saved(show):
+    """#431: the TV hangs a card without `framing` in the house mat (3 %). The form used to start such a card at 0, so Ulf saw
+    'Mat width 0' for a picture that had a mat on the TV, and setting it to 0 changed nothing, so nothing was ever saved."""
+    page, api = show()
+    assert page.input_value("#fm") == "3" and page.is_disabled("button:text-is('Save')")
+    page.fill("#fm", "0")
+    page.dispatch_event("#fm", "input")
+    assert not page.is_disabled("button:text-is('Save')")
+    page.click("button:text-is('Save')")
+    put = sent(page, api)
+    assert put[2]["framing"]["mat"] == 0.0 and put[2]["framing"]["mode"] == "fit" and put[2]["framing"]["zoom"] == 1.0
 
 
 def test_a_hex_colour_is_taken_when_valid_and_ignored_while_not(show):
