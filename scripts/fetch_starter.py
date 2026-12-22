@@ -46,12 +46,12 @@ def get(url: str) -> bytes:
 
 def protected(makers: list[dict]) -> str | None:
     """Why the work may still be protected in Europe, or None when each artist is known to be dead for 70 years."""
-    if not makers:
+    if not makers or not all(maker.get("description") for maker in makers):
         return "no artist is named"
     for maker in makers:
         died = str(maker.get("death_year") or "")
-        if not died.isdigit() or int(died) + 70 >= date.today().year:
-            return f"{maker.get('description') or 'an artist'}, died {died or 'in an unknown year'}"
+        if not died.isdigit() or not 1000 < int(died) < date.today().year - 70:
+            return f"{maker['description']}, died {died or 'in an unknown year'}"
     return None
 
 
