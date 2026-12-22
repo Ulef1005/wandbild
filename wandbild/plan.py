@@ -1,0 +1,334 @@
+"""The day as moments, and which picture hangs when.
+
+A day is a weekday or a free day; each has its moments, and a moment lasts until the next one starts. `at` finds the
+moment for a time, `choose` finds the picture for a moment. Both only read, so the week ahead is worked out by the same
+code that decides what hangs now.
+
+How a picture is chosen, first match wins:
+1. a special day: a picture whose own dates cover today and span two weeks or less
+2. the rules for occasions, then those for the weather and other facts, then those for dates
+3. the moment's own tags
+4. everything that fits the time of year
+Christmas pictures wait for Christmas, and winter pictures for winter, unless a rule or the moment names them.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+from . import db, library
+
+DAYS = ("weekday", "free")
+SHOWS = ("art", "art_info", "info", "rest", "leave")
+TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+GROUPS = ("occasion", "fact", "dates")  # the fixed order of importance
+
+SHIPPED_MOMENTS = {
+    "weekday": [("06:30", "Morning", "art_info", ["morning", "sun"]), ("08:30", "Daytime", "art", []),
+                ("17:00", "Evening", "art_info", ["evening", "sunset"]), ("22:00", "Night", "rest", [])],
+    "free": [("08:00", "Slow morning", "art_info", ["morning", "sun"]), ("10:30", "Daytime", "art", []),
+             ("18:00", "Evening", "art", ["evening", "sunset"]), ("22:30", "Night", "rest", [])],
+}
+SHIPPED_RULES = {
+    "christmas": {"group": "occasion", "from": "12-06", "to": "12-26", "tags": ["christmas"]},
+    "halloween": {"group": "occasion", "from": "10-29", "to": "10-31", "tags": ["halloween"]},
+    "easter": {"group": "occasion", "easter": [-7, 1], "tags": ["easter"]},
+    "birthday": {"group": "occasion", "fact": "birthday", "is": None, "tags": ["birthday"]},
+    "snow": {"group": "fact", "fact": "weather", "is": "snow", "tags": ["snow"]},
+    "rain": {"group": "fact", "fact": "weather", "is": "rain", "tags": ["rain"]},
+    "storm": {"group": "fact", "fact": "weather", "is": "storm", "tags": ["storm"]},
+    "fog": {"group": "fact", "fact": "weather", "is": "fog", "tags": ["fog"]},
+}
+
+
+class Wrong(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Now:
+    """A moment on a certain day. `key` names this occurrence."""
+    moment: dict
+    day: date
+    start: datetime
+    end: datetime
+
+    @property
+    def key(self) -> str:
+        return f"{self.start:%Y-%m-%d %H:%M} #{self.moment['id']}"
+
+
+@dataclass(frozen=True)
+class Choice:
+    picture: dict | None
+    why: dict = field(default_factory=dict)  # {"kind": "rule", "rule": "snow"}, {"kind": "moment"}, ...
+
+
+# --- the days ----------------------------------------------------------------------------------------------------
+
+def day_of(day: date, special: dict[str, dict]) -> str:
+    found = special.get(day.isoformat())
+    return found["day"] if found else ("free" if day.weekday() >= 5 else "weekday")
+
+
+def special_days() -> dict[str, dict]:
+    with db.connect() as c:
+        return {row["date"]: dict(row) for row in c.execute("SELECT * FROM days ORDER BY date")}
+
+
+def set_day(day: date, kind: str | None, name: str = "", source: str = "hand") -> None:
+    """Mark one date as a weekday or a free day; None removes the mark. A mark by hand wins over a calendar's."""
+    if kind is not None and kind not in DAYS:
+        raise Wrong("a day is a weekday or a free day")
+    with db.connect() as c:
+        if kind is None:
+            c.execute("DELETE FROM days WHERE date=?", (day.isoformat(),))
+        else:
+            c.execute("INSERT INTO days VALUES (?,?,?,?) ON CONFLICT(date) DO UPDATE SET day=excluded.day, "
+                      "name=excluded.name, source=excluded.source WHERE days.source!='hand' OR excluded.source='hand'",
+                      (day.isoformat(), kind, name[:80], source))
+
+
+# --- the moments -------------------------------------------------------------------------------------------------
+
+def moments() -> list[dict]:
+    with db.connect() as c:
+        rows = c.execute("SELECT * FROM moments ORDER BY day DESC, start").fetchall()
+    return [dict(row) | {"tags": json.loads(row["tags"]), "cards": json.loads(row["cards"]),
+                         "displays": json.loads(row["displays"]) if row["displays"] else None,
+                         "before_weekday": bool(row["before_weekday"])} for row in rows]
+
+
+def put_moment(value: dict, number: int | None = None) -> int:
+    """Save a new moment, or change moment `number`."""
+    old = next((moment for moment in moments() if moment["id"] == number), None)
+    if number is not None and old is None:
+        raise Wrong("This moment no longer exists.")
+    new = {"day": "weekday", "start": "", "name": "", "show": "art", "tags": [], "cards": [], "displays": None,
+           "before_weekday": False} | (old or {}) | value
+    new.pop("id", None)
+    unknown = set(new) - {"day", "start", "name", "show", "tags", "cards", "displays", "before_weekday"}
+    if unknown:
+        raise Wrong(f"unknown field: {sorted(unknown)[0]}")
+    if new["day"] not in DAYS or new["show"] not in SHOWS:
+        raise Wrong("choose a day and what to show")
+    if not isinstance(new["start"], str) or not TIME.fullmatch(new["start"]):
+        raise Wrong("Enter a start time, like 07:30.")
+    if not isinstance(new["name"], str) or not new["name"].strip() or len(new["name"]) > 40:
+        raise Wrong("Give the moment a name of at most 40 characters.")
+    if any(not isinstance(new[key], list) for key in ("tags", "cards")) or not isinstance(new["displays"], (list, type(None))):
+        raise Wrong("tags, cards and displays are lists")
+    if any(m["id"] != number and (m["day"], m["start"]) == (new["day"], new["start"])
+           and (not m["displays"] or not new["displays"] or set(m["displays"]) & set(new["displays"]))
+           for m in moments()):
+        raise Wrong(f"Another moment already starts at {new['start']}.")
+    row = (new["day"], new["start"], new["name"].strip(), new["show"],
+           json.dumps([library.tag_name(tag) for tag in new["tags"]]), json.dumps(new["cards"]),
+           json.dumps(new["displays"]) if new["displays"] else None, int(bool(new["before_weekday"])))
+    with db.connect() as c:
+        if number is None:
+            return c.execute("INSERT INTO moments (day,start,name,show,tags,cards,displays,before_weekday) "
+                             "VALUES (?,?,?,?,?,?,?,?)", row).lastrowid
+        c.execute("UPDATE moments SET day=?,start=?,name=?,show=?,tags=?,cards=?,displays=?,before_weekday=? WHERE id=?",
+                  (*row, number))
+        return number
+
+
+def remove_moment(number: int) -> None:
+    with db.connect() as c:
+        c.execute("DELETE FROM moments WHERE id=?", (number,))
+
+
+def reset_moments(cards: list[int] = ()) -> None:
+    """Back to the shipped days; `cards` are shown in the moments that carry information."""
+    with db.connect() as c:
+        c.execute("DELETE FROM moments")
+    for day, rows in SHIPPED_MOMENTS.items():
+        for start, name, show, tags in rows:
+            put_moment({"day": day, "start": start, "name": name, "show": show, "tags": tags,
+                        "cards": list(cards) if show == "art_info" else []})
+
+
+def _of_day(day: date, display: int, every: list[dict], special: dict) -> list[dict]:
+    kind, tomorrow = day_of(day, special), day_of(day + timedelta(days=1), special)
+    return [m for m in every if m["day"] == kind and (not m["displays"] or display in m["displays"])
+            and (not m["before_weekday"] or tomorrow == "weekday")]
+
+
+def day_plan(day: date, display: int, every: list[dict] | None = None, special: dict | None = None) -> list[Now]:
+    """The moments that start on `day`, each with its end."""
+    every, special = moments() if every is None else every, special_days() if special is None else special
+    starts = [(datetime.fromisoformat(f"{day} {m['start']}"), m) for m in _of_day(day, display, every, special)]
+    end = None
+    for ahead in range(1, 9):  # the last moment runs into the next day that has one
+        later = _of_day(day + timedelta(days=ahead), display, every, special)
+        if later:
+            end = datetime.fromisoformat(f"{day + timedelta(days=ahead)} {later[0]['start']}")
+            break
+    ends = [start for start, _ in starts[1:]] + [end or datetime.combine(day + timedelta(days=1), datetime.min.time())]
+    return [Now(m, day, start, stop) for (start, m), stop in zip(starts, ends)]
+
+
+def at(when: datetime, display: int) -> Now | None:
+    """The moment running at `when` (local time); before the first one of a day it is the last one before it."""
+    every, special = moments(), special_days()
+    for back in range(9):
+        started = [now for now in day_plan(when.date() - timedelta(days=back), display, every, special)
+                   if now.start <= when]
+        if started:
+            return started[-1]
+    return None
+
+
+# --- the rules ---------------------------------------------------------------------------------------------------
+
+def easter(year: int) -> date:
+    """Western Easter Sunday (Gauss, as given by Butcher)."""
+    a, b, c = year % 19, year // 100, year % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    n = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * n) // 451
+    month, day = divmod(h + n - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+def rules() -> list[dict]:
+    """Every rule in its order of importance. `changed` marks a shipped rule that differs from its default."""
+    with db.connect() as c:
+        saved = {row["id"]: (bool(row["enabled"]), json.loads(row["value"])) for row in c.execute("SELECT * FROM rules")}
+    out = []
+    for number, shipped in SHIPPED_RULES.items():
+        enabled, value = saved.pop(number, (True, shipped))
+        out.append({"id": number, "shipped": True, "enabled": enabled, "changed": not enabled or value != shipped} | value)
+    out += [{"id": number, "shipped": False, "enabled": enabled, "changed": False} | value
+            for number, (enabled, value) in saved.items()]
+    return sorted(out, key=lambda rule: GROUPS.index(rule["group"]))
+
+
+def put_rule(number: str | None, value: dict) -> str:
+    """Save a rule: either `from` and `to`, or a `fact` and what it `is`; and the `tags` to show."""
+    old = next((rule for rule in rules() if rule["id"] == number), None)
+    if number and old is None:
+        raise Wrong("This rule no longer exists.")
+    new = {key: item for key, item in ((old or {}) | value).items() if key not in ("id", "shipped", "changed")}
+    enabled = new.pop("enabled", True)
+    if new.get("fact"):
+        new = {key: new.get(key) for key in ("group", "fact", "is", "tags")}
+        new["group"] = new["group"] or "fact"
+        if not all(isinstance(new[key], (str, type(None))) for key in ("fact", "is")):
+            raise Wrong("a fact is a word")
+    elif "easter" in new:
+        new = {key: new.get(key) for key in ("group", "easter", "tags")}
+    else:
+        new = {key: new.get(key) for key in ("group", "from", "to", "tags")}
+        new["group"] = new["group"] or "dates"
+        if not all(isinstance(new[key], str) and library.MONTH_DAY.fullmatch(new[key]) for key in ("from", "to")):
+            raise Wrong("Choose the first and the last day.")
+    if new["group"] not in GROUPS:
+        raise Wrong("unknown group")
+    if not isinstance(new["tags"], list) or not new["tags"]:
+        raise Wrong("Choose at least one tag to show.")
+    new["tags"] = [library.tag_name(tag) for tag in new["tags"]]
+    with db.connect() as c:
+        if number is None:
+            taken = {row["id"] for row in c.execute("SELECT id FROM rules")}
+            number = next(f"own-{n}" for n in range(1, 10_000) if f"own-{n}" not in taken)
+        c.execute("INSERT INTO rules VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, "
+                  "value=excluded.value", (number, int(bool(enabled)), json.dumps(new, ensure_ascii=False)))
+    return number
+
+
+def reset_rule(number: str) -> None:
+    """A shipped rule goes back to its default; one of your own is removed."""
+    with db.connect() as c:
+        c.execute("DELETE FROM rules WHERE id=?", (number,))
+
+
+def applies(rule: dict, day: date, facts: dict) -> bool:
+    if not rule["enabled"]:
+        return False
+    if rule.get("fact"):
+        found = facts.get(rule["fact"])
+        return bool(found) if not rule["is"] else rule["is"] in (found if isinstance(found, list) else [found])
+    if "easter" in rule:
+        first, last = rule["easter"]
+        return first <= (day - easter(day.year)).days <= last
+    return library.in_dates({"starts": rule["from"], "ends": rule["to"]}, day)
+
+
+# --- the choice --------------------------------------------------------------------------------------------------
+
+def _special(picture: dict, day: date) -> bool:
+    starts, ends = picture["starts"] or picture["ends"], picture["ends"] or picture["starts"]
+    if not starts or not library.in_dates(picture, day):
+        return False
+    first, last = (date.fromisoformat(f"2024-{text}") for text in (starts, ends))  # a leap year has every day
+    return (last - first).days % 366 < 14
+
+
+def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_rule: list[dict], south: bool = False,
+           shown: dict[int, float] | None = None) -> Choice:
+    """The picture for this moment on this display. `shown` replaces the pictures' own last-shown times in a preview."""
+    wanted = set(now.moment["tags"])
+    allowed = [p for p in pictures if not p["never"] and library.in_dates(p, now.day)
+               and (display["shows_private"] or not p["private"])]
+    active = [rule for rule in every_rule if applies(rule, now.day, facts)]
+    named = wanted.union(*(rule["tags"] for rule in active))
+    waits_for = {"season": {*library.SHIPPED["season"].split()} - {library.season(now.day, south)},
+                 "occasion": {*library.SHIPPED["occasion"].split()}}
+    this_season = library.season(now.day, south)
+
+    def in_time(picture: dict) -> bool:
+        own = set(picture["tags"])
+        occasion = own & waits_for["occasion"]
+        if occasion and not occasion & named:
+            return False
+        return this_season in own or not own & waits_for["season"] or bool(own & waits_for["season"] & named)
+
+    fitting = [p for p in allowed if in_time(p)]
+    steps = [({"kind": "special_day"}, [p for p in allowed if _special(p, now.day)])]
+    for rule in active:
+        matching = [p for p in fitting if set(rule["tags"]) & set(p["tags"])]
+        both = [p for p in matching if wanted & set(p["tags"])]
+        steps.append(({"kind": "rule", "rule": rule["id"]}, both or matching))
+    if wanted:
+        steps.append(({"kind": "moment"}, [p for p in fitting if wanted & set(p["tags"])]))
+    steps += [({"kind": "any"}, fitting), ({"kind": "any"}, allowed)]
+    for why, found in steps:
+        if found:
+            return Choice(_fresh(found, f"{now.key}|{display['id']}", shown), why)
+    return Choice(None, {"kind": "no_pictures"})
+
+
+def _fresh(found: list[dict], seed: str, shown: dict[int, float] | None) -> dict:
+    """One of those not seen for the longest time; the same answer each time for the same moment and display."""
+    last = (lambda p: (shown or {}).get(p["id"], 0)) if shown is not None else (lambda p: p["shown_at"] or 0)
+    order = sorted(found, key=lambda p: (last(p), p["id"]))
+    never = [p for p in order if not last(p)]
+    return random.Random(seed).choice(never or order[:max(1, len(order) // 3)])
+
+
+def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[dict]:
+    """What would hang in the coming days. Today's facts, such as the weather, count for today only."""
+    every, special, pictures, every_rule = moments(), special_days(), library.find(), rules()
+    south, shown = db.setting("southern", False), {p["id"]: p["shown_at"] or 0 for p in pictures}
+    out = []
+    for ahead in range(days):
+        day = first.date() + timedelta(days=ahead)
+        rows = []
+        for now in day_plan(day, display["id"], every, special):
+            choice = Choice(None)
+            if now.moment["show"] in ("art", "art_info"):
+                choice = choose(now, display, pictures, facts=facts if not ahead else {}, every_rule=every_rule,
+                                south=south, shown=shown)
+                if choice.picture:
+                    shown[choice.picture["id"]] = now.start.timestamp()
+            rows.append({"moment": now.moment["id"], "name": now.moment["name"], "show": now.moment["show"],
+                         "start": now.start.isoformat(), "end": now.end.isoformat(), "why": choice.why,
+                         "picture": choice.picture["id"] if choice.picture else None})
+        out.append({"date": day.isoformat(), "day": day_of(day, special),
+                    "name": special.get(day.isoformat(), {}).get("name", ""), "moments": rows})
+    return out
