@@ -242,3 +242,11 @@ def test_today_tells_the_next_picture_of_the_same_moment(app, monkeypatch):
     monkeypatch.setattr("wandbild.app.datetime", Noon)
     after = app.get("/api/v1/today").json()["displays"][0]["next"]
     assert (after["show"], after["start"], after["name"]) == ("new", "2026-07-15T12:15:00", "Daytime")
+
+
+def test_the_list_of_pictures_is_packed_and_tags_come_alone(app):
+    _send(app, "red", "a.jpg", **{"X-Tags": "sea"})
+    packed, plain = (app.get("/api/v1/pictures", headers={"Accept-Encoding": way}) for way in ("gzip", "identity"))
+    assert packed.headers["content-encoding"] == "gzip" and "content-encoding" not in plain.headers and packed.json() == plain.json()
+    assert app.get("/api/v1/tags").json() == {"tags": plain.json()["tags"]}
+    assert app.get("/api/v1/settings").json()["sample"] == plain.json()["pictures"][0]["id"]

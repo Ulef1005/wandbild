@@ -18,7 +18,7 @@ function Plan() {
   const today = new Date().getDay();
   const [day, setDay] = useState(today === 0 || today === 6 ? 'free' : 'weekday');
   const [data, error, reload] = useLoad('/plan');
-  const [pictures] = useLoad('/pictures');
+  const [pictures] = useLoad('/tags');
   const [displays] = useLoad('/displays');
   const [editing, setEditing] = useState(null);
   const [asking, setAsking] = useState(false);
@@ -108,7 +108,7 @@ function Week() {
 
 function Rules() {
   const [data, error, reload] = useLoad('/plan');
-  const [pictures] = useLoad('/pictures');
+  const [pictures] = useLoad('/tags');
   const [editing, setEditing] = useState(null);
   const [custom, setCustom] = useState(null);
   if (!data || !pictures) return html`<${Loading} error=${error} reload=${reload} />`;

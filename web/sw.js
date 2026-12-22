@@ -3,7 +3,7 @@
 const CACHE = 'wandbild-shell-2';
 const PRECACHE = [
   '/', '/index.html', '/app.css', '/app.js', '/api.js', '/ui.js', '/words.js', '/welcome.js', '/today.js', '/day.js',
-  '/art.js', '/add.js', '/albums.js', '/setup.js', '/manifest.webmanifest', '/sw.js', '/vendor/htm-preact-3.1.1.module.js',
+  '/art.js', '/wall.js', '/add.js', '/albums.js', '/setup.js', '/manifest.webmanifest', '/sw.js', '/vendor/htm-preact-3.1.1.module.js',
   '/fonts/bodoni-moda.woff2', '/fonts/bodoni-moda-italic.woff2', '/brand/mark.svg', '/brand/favicon-32.png',
   '/brand/icon-180.png', '/brand/icon-192.png', '/brand/icon-512.png', '/brand/icon-maskable.png',
 ];

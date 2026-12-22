@@ -212,6 +212,13 @@ def find(text: str = "", tags=(), only: str | None = None) -> list[dict]:
         return _with_tags(c, rows)
 
 
+def sample() -> int | None:
+    """A picture to show how pictures hang: a wide painting of the starter collection, else a wide one, else any."""
+    with db.connect() as c:
+        row = c.execute("SELECT id FROM pictures ORDER BY width>height AND origin='starter' DESC, width>height DESC, id DESC LIMIT 1").fetchone()
+        return row["id"] if row else None
+
+
 def change(pictures: list[int], values: dict) -> list[dict]:
     """Edit one picture or many. `add_tags` and `remove_tags` keep the other tags; `tags` replaces them all.
     `side_tags` are only in the background and `main_tags` are not; both change tags that the picture has.

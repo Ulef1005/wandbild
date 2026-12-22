@@ -1,7 +1,8 @@
 // Today: what hangs now, why, and what comes next. One display fills the wall; several hang side by side.
-import { html, useState } from '/vendor/htm-preact-3.1.1.module.js';
+import { html, useMemo, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
 import { Button, Empty, Icon, Loading, Row, Sheet, attempt, go, say } from './ui.js';
+import { PictureWall, matcher } from './wall.js';
 import { SHOWS, label, status, when, why } from './words.js';
 
 export function Today() {
@@ -45,9 +46,9 @@ function Wall({ display, reload }) {
 export function Chooser({ title, display, onPick, onClose }) {
   const [text, setText] = useState('');
   const [data, error, reload] = useLoad('/pictures');
-  const words = text.toLowerCase().split(' ').filter(Boolean);
-  const found = (data?.pictures || []).filter(picture => (display.shows_private || !picture.private) && words.every(word => `${picture.title} ${picture.artist} ${picture.tags.join(' ')}`.toLowerCase().includes(word)));
+  const matches = matcher(text);
+  const found = useMemo(() => (data?.pictures || []).filter(picture => (display.shows_private || !picture.private) && matches(picture)), [data, text]);
   return html`<${Sheet} title=${title} onClose=${onClose} wide><label class="search"><${Icon} name="search" /><input type="search" placeholder="Title, artist or tag" aria-label="Search" value=${text} onInput=${event => setText(event.target.value)} /></label>
-    ${!data ? html`<${Loading} error=${error} reload=${reload} />` : html`<div class="grid">${found.map(picture => html`<button type="button" class="tile" key=${picture.id} onClick=${() => onPick(picture.id)}>
-      <img src=${image(picture)} alt=${picture.title || 'Untitled picture'} loading="lazy" /></button>`)}</div>${!found.length && html`<p class="note">Nothing found.</p>`}`}<//>`;
+    ${!data ? html`<${Loading} error=${error} reload=${reload} />` : html`<${PictureWall} pictures=${found} tile=${(picture, style) => html`<button type="button" class="tile" key=${picture.id} style=${style} onClick=${() => onPick(picture.id)}>
+      <img src=${image(picture)} alt=${picture.title || 'Untitled picture'} decoding="async" /></button>`} />${!found.length && html`<p class="note">Nothing found.</p>`}`}<//>`;
 }

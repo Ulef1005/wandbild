@@ -2,11 +2,13 @@
 import { html, useEffect, useMemo, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
 import { Add } from './add.js';
+import { ORDERS, PictureWall, matcher, sorted } from './wall.js';
 import { Background, Button, Confirm, Empty, Field, Group, Icon, Loading, Select, Sheet, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
 import { label } from './words.js';
 
 export function Art({ path }) {
-  const [data, error, reload] = useLoad('/pictures');
+  const [data, error, reload, put] = useLoad('/pictures');
+  const [order, setOrder] = useState(() => localStorage.getItem('art-order') || 'new');
   const [text, setText] = useState('');
   const [tag, setTag] = useState(null);
   const [adding, setAdding] = useState(path[0] === 'add');
@@ -14,10 +16,14 @@ export function Art({ path }) {
   const [chosen, setChosen] = useState(null); // null: not selecting; else a Set of ids
   const [editing, setEditing] = useState(false);
   const only = path[0] === 'new' ? 'new' : null;
-  const words = text.toLowerCase().split(' ').filter(Boolean);
-  const found = useMemo(() => (data?.pictures || []).filter(picture => (!only || (!picture.reviewed && picture.origin !== 'starter'))
+  const all = useMemo(() => sorted(data?.pictures || [], order), [data, order]);
+  const matches = matcher(text);
+  const found = useMemo(() => all.filter(picture => (!only || (!picture.reviewed && picture.origin !== 'starter'))
     && (!tag || (tag === 'private' ? picture.private : tag === 'never' ? picture.never : picture.tags.includes(tag)))
-    && words.every(word => `${picture.title} ${picture.artist} ${picture.note} ${picture.tags.join(' ')}`.toLowerCase().includes(word))), [data, tag, text, only]);
+    && matches(picture)), [all, tag, text, only]);
+  // Only what changed comes back from the server, not the whole collection.
+  const changed = ({ pictures, tags }) => { const news = new Map(pictures.map(picture => [picture.id, picture])); put(old => ({ ...old, tags, pictures: old.pictures.map(picture => news.get(picture.id) || picture) })); };
+  const sort = next => { setOrder(next); localStorage.setItem('art-order', next); scrollTo(0, 0); };
   useEffect(() => { setChosen(null); }, [only]);
   if (!data) return html`<${Loading} error=${error} reload=${reload} />`;
   const fresh = data.pictures.filter(picture => !picture.reviewed && picture.origin !== 'starter');
@@ -30,7 +36,7 @@ export function Art({ path }) {
   };
   const picked = chosen ? data.pictures.filter(picture => chosen.has(picture.id)) : [];
   const added = async ids => { await reload(); if (ids.length) { setAdding(false); go('art/new'); } };
-  const reviewed = async ids => { await api('PATCH', '/pictures', { ids, change: { reviewed: true } }); setChosen(null); await reload(); go('art'); };
+  const reviewed = async ids => { changed(await change(ids, { reviewed: true })); setChosen(null); go('art'); };
   const current = data.pictures.find(picture => picture.id === open);
   return html`<header class="top"><h1>${only ? 'New pictures' : 'Art'}</h1><div class="tools">
       ${data.pictures.length > 0 && html`<${Button} kind="text" onClick=${() => setChosen(chosen ? null : new Set())}>${chosen ? 'Done' : 'Select'}<//>`}
@@ -40,22 +46,24 @@ export function Art({ path }) {
       <${Button} kind="text" onClick=${() => go('art')}>All pictures<//></div></div>`
     : html`${data.pictures.length > 0 && html`<label class="search"><${Icon} name="search" /><input type="search" placeholder="Title, artist, person or tag" aria-label="Search" value=${text} onInput=${event => setText(event.target.value)} /></label>
       <div class="chips scroll" role="group" aria-label="Filter">${fresh.length > 0 && html`<button type="button" class="chip new" onClick=${() => go('art/new')}>${fresh.length} new</button>`}
-        ${[...used.map(item => item.name), ...['private', 'never'].filter(key => data.pictures.some(picture => picture[key]))].map(name => html`<button type="button" class="chip" key=${name} aria-pressed=${tag === name ? 'true' : 'false'} onClick=${() => setTag(tag === name ? null : name)}>${name === 'never' ? 'Not shown' : label(name)}</button>`)}</div>`}`}
+        ${[...used.map(item => item.name), ...['private', 'never'].filter(key => data.pictures.some(picture => picture[key]))].map(name => html`<button type="button" class="chip" key=${name} aria-pressed=${tag === name ? 'true' : 'false'} onClick=${() => setTag(tag === name ? null : name)}>${name === 'never' ? 'Not shown' : label(name)}</button>`)}</div>
+      <div class="sorting"><span class="note" role="status">${found.length.toLocaleString()} ${found.length === 1 ? 'picture' : 'pictures'}</span>
+        <label>Sort by <select value=${order} onChange=${event => sort(event.target.value)}>${Object.entries(ORDERS).map(([key, [name]]) => html`<option key=${key} value=${key} selected=${order === key}>${name}</option>`)}</select></label></div>`}`}
     ${!data.pictures.length ? html`<${Empty} title="Bring your own art"><p>Family photos, children’s drawings, paintings you love.</p><${Button} kind="main" icon="plus" onClick=${() => setAdding(true)}>Add pictures<//><//>`
-    : html`<div class="grid hang">${found.map(picture => html`<button type="button" class="tile ${picture.never ? 'never' : ''}" key=${picture.id} aria-pressed=${chosen ? String(chosen.has(picture.id)) : null} onClick=${() => tap(picture)}
-        style=${{ '--ratio': picture.width / picture.height, backgroundColor: picture.colour }}><img src=${image(picture)} alt=${picture.title || picture.tags.map(label).join(', ') || 'Untitled picture'} loading="lazy" />
-        ${picture.private && html`<i class="badge" title="Private"><${Icon} name="lock" /></i>`}${chosen && html`<i class="tick"><${Icon} name="check" /></i>`}</button>`)}</div>
+    : html`<${PictureWall} pictures=${found} tile=${(picture, style) => html`<button type="button" class="tile ${picture.never ? 'never' : ''}" key=${picture.id} aria-pressed=${chosen ? String(chosen.has(picture.id)) : null} onClick=${() => tap(picture)}
+        style=${style}><img src=${image(picture)} alt=${picture.title || picture.tags.map(label).join(', ') || 'Untitled picture'} decoding="async" />
+        ${picture.private && html`<i class="badge" title="Private"><${Icon} name="lock" /></i>`}${chosen && html`<i class="tick"><${Icon} name="check" /></i>`}</button>`} />
       ${!found.length && !only && html`<p class="note">Nothing found.</p>`}`}
     ${chosen && html`<div class="bar" role="toolbar" aria-label="Chosen pictures"><span>${chosen.size ? `${chosen.size} chosen` : 'Choose pictures'}</span>
       <${Button} disabled=${!found.length} onClick=${() => setChosen(new Set(found.map(picture => picture.id)))}>All<//><${Button} kind="main" disabled=${!chosen.size} onClick=${() => setEditing(true)}>Describe<//></div>`}
     ${adding && html`<${Add} tags=${data.tags} onDone=${added} onClose=${() => { setAdding(false); reload(); }} />`}
-    ${editing && picked.length > 0 && html`<${Many} pictures=${picked} tags=${data.tags} onClose=${async () => { setEditing(false); setChosen(null); await reload(); }} />`}
-    ${current && html`<${One} key=${current.id} picture=${current} tags=${data.tags} reload=${reload} onClose=${() => setOpen(null)} />`}`;
+    ${editing && picked.length > 0 && html`<${Many} pictures=${picked} tags=${data.tags} onChanged=${changed} onGone=${async () => { setEditing(false); setChosen(null); await reload(); }} onClose=${() => { setEditing(false); setChosen(null); }} />`}
+    ${current && html`<${One} key=${current.id} picture=${current} tags=${data.tags} onChanged=${changed} onGone=${async () => { setOpen(null); await reload(); }} onClose=${() => setOpen(null)} />`}`;
 }
 
 const change = (ids, values) => api('PATCH', '/pictures', { ids, change: values });
 
-function Many({ pictures, tags, onClose }) {
+function Many({ pictures, tags, onChanged, onGone, onClose }) {
   const ids = pictures.map(picture => picture.id);
   const [now, setNow] = useState({ pictures, tags });
   const [asking, setAsking] = useState(false);
@@ -63,7 +71,7 @@ function Many({ pictures, tags, onClose }) {
   const some = [...new Set(now.pictures.flatMap(picture => picture.tags))].filter(tag => !all.includes(tag));
   const side = all.filter(tag => now.pictures.every(picture => picture.side.includes(tag)));
   const partly = all.filter(tag => !side.includes(tag) && now.pictures.some(picture => picture.side.includes(tag)));
-  const put = values => attempt(async () => setNow(await change(ids, { ...values, reviewed: true })));
+  const put = values => attempt(async () => { const next = await change(ids, { ...values, reviewed: true }); setNow(next); onChanged(next); });
   const every = key => now.pictures.every(picture => picture[key]);
   return html`<${Sheet} title=${ids.length === 1 ? 'One picture' : `${ids.length} pictures`} onClose=${onClose} wide>
     <div class="pile">${pictures.slice(0, 8).map(picture => html`<img key=${picture.id} src=${image(picture)} alt="" />`)}</div>
@@ -74,7 +82,7 @@ function Many({ pictures, tags, onClose }) {
       <${SwitchRow} icon="off" title="Do not show" text="Keep them, but never hang them" on=${every('never')} onChange=${value => put({ never: value })} /><//>
     <${Dates} value=${now.pictures[0]} onChange=${put} />
     <${Button} kind="danger" onClick=${() => setAsking(true)}>Delete ${ids.length === 1 ? 'this picture' : `these ${ids.length} pictures`}<//>
-    ${asking && html`<${Remove} ids=${ids} onGone=${onClose} onClose=${() => setAsking(false)} />`}<//>`;
+    ${asking && html`<${Remove} ids=${ids} onGone=${onGone} onClose=${() => setAsking(false)} />`}<//>`;
 }
 
 const Remove = ({ ids, onGone, onClose }) => html`<${Confirm} title=${ids.length === 1 ? 'Delete this picture?' : `Delete ${ids.length} pictures?`} text="Wandbild’s copy is deleted. Your original stays where it is."
@@ -105,13 +113,13 @@ export function LookForm({ look, base, onChange, house, edges }) {
     ${edges && html`<${Select} label="Cut off the edges" value=${look.trim || ''} options=${CUTS} onChange=${value => put('trim', value === '' ? '' : Number(value))} />`}</div>`;
 }
 
-function One({ picture, tags, reload, onClose }) {
+function One({ picture, tags, onChanged, onGone, onClose }) {
   const [facts, setFacts] = useState({ title: picture.title, artist: picture.artist, date: picture.date, note: picture.note });
   const [settings] = useLoad('/settings');
   const [displays] = useLoad('/displays');
   const [asking, setAsking] = useState(false);
   const [preview, setPreview] = useState(null);
-  const put = values => attempt(async () => { await change([picture.id], { ...values, reviewed: true }); await reload(); });
+  const put = values => attempt(async () => onChanged(await change([picture.id], { ...values, reviewed: true })));
   const show = async look => { setPreview('wait'); await attempt(async () => setPreview((await api('POST', '/preview', { picture: picture.id, look })).image)); };
   const relook = async look => { await put({ look }); await show(look); };
   const text = (key, name) => html`<${Field} label=${name} value=${facts[key]} onInput=${value => setFacts({ ...facts, [key]: value })} onChange=${() => facts[key] !== picture[key] && put({ [key]: facts[key] })} />`;
@@ -128,5 +136,5 @@ function One({ picture, tags, reload, onClose }) {
     ${settings && html`<details onToggle=${event => event.target.open && !preview && show(picture.look)}><summary>How it hangs</summary><${LookForm} look=${picture.look} base=${settings.look} onChange=${relook} edges /></details>`}
     ${picture.licence && html`<p class="note">${picture.credit}, ${picture.licence}. ${picture.url && html`<a href=${picture.url} target="_blank" rel="noreferrer">About this work</a>`}</p>`}
     <${Button} kind="danger" onClick=${() => setAsking(true)}>Delete this picture<//>
-    ${asking && html`<${Remove} ids=${[picture.id]} onGone=${async () => { onClose(); await reload(); }} onClose=${() => setAsking(false)} />`}<//>`;
+    ${asking && html`<${Remove} ids=${[picture.id]} onGone=${onGone} onClose=${() => setAsking(false)} />`}<//>`;
 }

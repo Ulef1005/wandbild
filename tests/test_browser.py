@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg
-from wandbild import app, library, plan, render, walls
+from wandbild import app, db, library, plan, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -276,3 +276,38 @@ def test_the_selected_tab_stands_out_in_light_and_dark(server, phone):
         expect(phone.locator(".segmented").first).to_be_visible()
         against_bar, text = phone.evaluate(CONTRAST)
         assert against_bar >= 3 and text >= 4.5, scheme
+
+
+def test_thousands_of_pictures_stay_quick_and_can_be_sorted(server, phone):
+    with db.connect() as c:
+        c.executemany("INSERT INTO pictures (sha, title, artist, private, reviewed, width, height, colour, added_at, shown_at) VALUES (?,?,?,0,1,?,?,?,?,?)",
+                      [(f"{n:064x}", f"Work {n}", "" if n % 2 else f"Artist {n}", 300 + n % 7 * 60, 400, f"#{n % 256:02x}4080", n, n if n % 3 else None)
+                       for n in range(1, 3001)])
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("link", name="Art", exact=True).click()
+    tiles, first = phone.locator(".tile"), phone.locator(".tile").first
+    expect(phone.get_by_text("3,000 pictures")).to_be_visible()
+    expect(first).to_have_accessible_name("Work 3000")
+    assert 0 < tiles.count() < 80 and phone.evaluate(UNFIT) == []
+    for order, name in (("Oldest first", "Work 1"), ("Title", "Work 1"), ("Artist", "Work 2"), ("Shown last", "Work 2999"), ("Not shown for longest", "Work 3000")):
+        phone.get_by_label("Sort by").select_option(order)
+        expect(first).to_have_accessible_name(name)
+    phone.get_by_label("Sort by").select_option("Title")
+    phone.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+    expect(phone.get_by_role("button", name="Work 3000", exact=True)).to_be_in_viewport()
+    assert tiles.count() < 80
+    phone.get_by_role("button", name="Work 3000", exact=True).click()
+    asked = []
+    phone.on("request", lambda request: asked.append((request.method, request.url.split("/api/v1")[-1])))
+    phone.get_by_label("Title", exact=True).fill("The last one")
+    phone.get_by_label("Title", exact=True).blur()
+    phone.get_by_role("button", name="Close").click()
+    phone.get_by_label("Search").fill("last one")
+    expect(phone.get_by_text("1 picture", exact=True)).to_be_visible()
+    expect(first).to_have_accessible_name("The last one")
+    assert ("PATCH", "/pictures") in asked and ("GET", "/pictures") not in asked  # a change does not load everything again
+    phone.reload()
+    expect(phone.get_by_label("Sort by")).to_have_value("title")

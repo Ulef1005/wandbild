@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Wandbild",
-    "version": "0.8.1"
+    "version": "0.9.0"
   },
   "paths": {
     "/screen/{token}": {
@@ -824,6 +824,22 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "summary": "Tags",
+        "operationId": "tags_api_v1_tags_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }

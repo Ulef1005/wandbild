@@ -149,11 +149,10 @@ function CardSheet({ card, plugin, onDone, onClose }) {
 // --- how pictures hang --------------------------------------------------------------------------------------------
 function House() {
   const [settings, error, reload] = useLoad('/settings');
-  const [pictures] = useLoad('/pictures');
   const [preview, setPreview] = useState(null);
   const [look, setLook] = useState(null);
-  const sample = pictures?.pictures.find(picture => picture.origin === 'starter' && picture.width > picture.height) || pictures?.pictures[0];
-  const draw = value => sample && attempt(async () => { setPreview(old => ({ ...old, busy: true })); setPreview({ image: (await api('POST', '/preview', { picture: sample.id, house: value, look: {} })).image }); });
+  const sample = settings?.sample;
+  const draw = value => sample && attempt(async () => { setPreview(old => ({ ...old, busy: true })); setPreview({ image: (await api('POST', '/preview', { picture: sample, house: value, look: {} })).image }); });
   useEffect(() => { if (settings && sample && !preview) { setLook(settings.look); draw(settings.look); } }, [settings, sample]);
   if (!settings || !look) return html`<${Loading} error=${error} reload=${reload} />`;
   const put = value => { setLook(value); return attempt(async () => { await api('PATCH', '/settings', { look: value }); await draw(value); }); };
