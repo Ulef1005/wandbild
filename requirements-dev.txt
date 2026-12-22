@@ -7,8 +7,8 @@ Pygments==2.21.0
 httpx==0.29.0
 httpcore==1.0.9
 certifi==2026.11.20
-zensical==0.1.5
-markdown-exec==1.14.0
+zensical==0.1.7
+markdown-exec==1.14.1
 # The code reference (docs/developer/code-reference.md): mkdocstrings and what it needs, MkDocs 1.6 included (only its plugin API is used)
 mkdocstrings==1.0.8
 mkdocstrings-python==2.0.11
@@ -19,5 +19,5 @@ Markdown==3.11.4
 MarkupSafe==3.0.4
 pathspec==1.1.1
 pymdown-extensions==14.0.1
-PyYAML==6.0.4
+PyYAML==6.0.5
 tomli==2.5.0
