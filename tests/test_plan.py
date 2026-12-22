@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from wandbild import plan
+from wandbild import db, plan
 
 WED, SAT = date(2026, 7, 15), date(2026, 7, 18)
 WALL = {"id": 1, "shows_private": True}
@@ -272,3 +272,27 @@ def test_only_looks_at_main_tags_and_never_at_all_of_them(home):
     kept = lambda use, tag: [p["id"] for p in make({"show": "any", "day": "any", "use": use, "tags": [tag]},  # noqa: E731
                                                    {"show": "art", "day": "weekday"}, [pool, peak])]
     assert kept("only", "mountains") == [2] and kept("never", "adult") == [2]
+
+
+def test_the_last_picture_of_a_moment_ends_with_it_and_a_rest_has_no_parts(home):
+    number = plan.put_moment({"day": "weekday", "start": "09:00", "name": "Gallery", "every": 120})
+    night = plan.put_moment({"day": "weekday", "start": "14:00", "name": "Night", "show": "rest", "every": 30})
+    part = plan.at(datetime(2026, 7, 15, 13, 30), 1)
+    assert (part.moment["id"], part.start, part.end) == (number, datetime(2026, 7, 15, 13), datetime(2026, 7, 15, 14))
+    assert part.occurrence == plan.at(datetime(2026, 7, 15, 9, 5), 1).key != part.key
+    assert plan.at(datetime(2026, 7, 15, 20), 1).key == plan.at(datetime(2026, 7, 15, 14), 1).key and night
+
+
+@pytest.mark.parametrize("every", [1, -5, 2000, True, "30", None])
+def test_a_wrong_time_between_pictures_is_refused(home, every):
+    with pytest.raises(plan.Wrong):
+        plan.put_moment({"start": "09:00", "name": "Gallery", "every": every})
+
+
+def test_the_moments_of_an_older_version_keep_one_picture(home):
+    (db.data_dir() / db.FILE).unlink()
+    with db.connect() as c:
+        c.executescript(";".join(db.STEPS[:2]) + ";PRAGMA user_version=2;"
+                        "INSERT INTO moments (day,start,name,show) VALUES ('weekday','09:00','Old','art')")
+    db.migrate()
+    assert [(moment["name"], moment["every"]) for moment in plan.moments()] == [("Old", 0)]

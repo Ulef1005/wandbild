@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0, 22 December 2026
+
+- **A new picture every so often.** Open a moment under Day, select **More**, and enter how many minutes each picture stays.
+
 ## 0.5.0, 22 December 2026
 
 - **Photo albums from Immich.** Connect your Immich server under Setup, Photo albums, and choose the albums to show. New photos follow within the hour, and a photo that leaves its album leaves the wall. Wandbild only reads from Immich. (#29)

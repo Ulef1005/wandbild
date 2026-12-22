@@ -44,7 +44,8 @@ def work_out(display: dict, now: datetime) -> dict:
         return {"key": "none", "show": "leave", "name": "", "picture": None, "why": {"kind": "no_plan"}, "until": None,
                 "cards": [], "moment": None}
     out = {"key": moment.key, "show": moment.moment["show"], "name": moment.moment["name"], "picture": None, "why": {},
-           "until": moment.end.isoformat(), "cards": moment.moment["cards"], "moment": moment.moment["id"]}
+           "until": moment.end.isoformat(), "cards": moment.moment["cards"], "moment": moment.moment["id"],
+           "occurrence": moment.occurrence}
     if out["show"] not in ("art", "art_info"):
         return out
     before = display["now"] or {}
@@ -96,7 +97,7 @@ def check(number: int, clock=datetime.now) -> dict:
         adapter = walls.adapter(display)
         if kind is Kind.REST and not getattr(adapter, "can_sleep", True):
             kind, now["show"] = Kind.LEAVE, "leave"  # it cannot be switched, so nothing is claimed about it
-        want = Want(kind, now["key"], now["drawn"], by_hand)
+        want = Want(kind, now.get("occurrence", now["key"]), now["drawn"], by_hand)
         keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
         state, memory = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
         if memory.hung and adapter.drops:

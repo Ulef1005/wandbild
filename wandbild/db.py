@@ -49,7 +49,8 @@ CREATE TABLE history (
   at REAL NOT NULL, display INTEGER NOT NULL REFERENCES displays(id) ON DELETE CASCADE, picture INTEGER, why TEXT);
 CREATE INDEX history_at ON history(at);
 """,
-         "ALTER TABLE picture_tags ADD COLUMN side INTEGER NOT NULL DEFAULT 0"]  # 1: only in the background
+         "ALTER TABLE picture_tags ADD COLUMN side INTEGER NOT NULL DEFAULT 0",  # 1: only in the background
+         "ALTER TABLE moments ADD COLUMN every INTEGER NOT NULL DEFAULT 0"]  # minutes; 0: one picture for the moment
 
 
 def data_dir() -> Path:

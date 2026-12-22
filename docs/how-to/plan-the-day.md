@@ -26,6 +26,15 @@ A day is a short list of moments. Each moment says what the wall shows until the
 
 Under **Which pictures**, choose tags such as Evening or Mia. Without a tag, any picture that fits the time of year can hang.
 
+## Change the picture more often
+
+One picture hangs for the whole moment. To see more of them, open the moment, select **More**, and enter a number such as 30 under **Minutes until the next picture**. The smallest is 5. Leave the field empty to go back to one picture.
+
+- Pictures you have not seen for the longest time come first.
+- A display that you switched off stays off, and a picture that you chose with the remote stays until the next moment.
+- A picture for a special day, such as a birthday, stays all day when it is the only one.
+- A Samsung Frame can go dark for a few seconds about a minute after each new picture. Wandbild switches it on again.
+
 ## Add or remove a moment
 
 - Select **Add a moment** at the end of the list.

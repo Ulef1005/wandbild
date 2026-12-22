@@ -96,6 +96,37 @@ def test_a_change_to_the_plan_chooses_again(tv):
     assert library.get(now["picture"])["tags"] == [colour, "wide"] and now["why"]["kind"] == "moment"
 
 
+@pytest.fixture
+def half_hourly(tv):
+    moment = next(m for m in plan.moments() if m["name"] == "Daytime" and m["day"] == "weekday")
+    plan.put_moment({"every": 30}, moment["id"])
+    return tv
+
+
+def test_a_moment_can_change_its_picture_every_so_often(half_hourly):
+    first = half_hourly.check(NOON)
+    assert half_hourly.check(NOON.replace(minute=29))["picture"] == first["picture"] and first["until"].endswith("12:30:00")
+    others = [half_hourly.check(NOON.replace(hour=12 + n // 2, minute=n % 2 * 30))["picture"] for n in (1, 2)]
+    assert len({first["picture"], *others}) == 3 and half_hourly.names().count("upload") == 3
+    assert [picture["shown"] for picture in library.find()] == [1, 1, 1]
+    assert half_hourly.check(NIGHT)["state"] == "resting"
+
+
+def test_the_next_picture_never_switches_on_what_a_person_switched_off(half_hourly):
+    half_hourly.check(NOON)
+    half_hourly.state = TvState.OFF
+    assert half_hourly.check(NOON.replace(minute=30))["state"] == half_hourly.check(NOON.replace(hour=15))["state"] == "off_by_hand"
+    assert half_hourly.state is TvState.OFF
+
+
+def test_a_picture_chosen_with_the_remote_stays_until_the_next_moment(half_hourly):
+    half_hourly.check(NOON)
+    half_hourly.shown = "SAM-1"
+    assert half_hourly.check(NOON.replace(minute=30))["state"] == half_hourly.check(NOON.replace(hour=15))["state"] == "chosen_by_hand"
+    assert half_hourly.shown == "SAM-1"
+    assert half_hourly.check(NOON.replace(hour=17, minute=1))["state"] == "showing"
+
+
 def test_a_web_screen_is_ready_without_any_command(tv):
     number = walls.put({"kind": "web-screen", "name": "Tablet"})
     now = engine.check(number, lambda: NOON)
