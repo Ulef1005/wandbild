@@ -48,7 +48,8 @@ CREATE TABLE cards (
 CREATE TABLE history (
   at REAL NOT NULL, display INTEGER NOT NULL REFERENCES displays(id) ON DELETE CASCADE, picture INTEGER, why TEXT);
 CREATE INDEX history_at ON history(at);
-"""]
+""",
+         "ALTER TABLE picture_tags ADD COLUMN side INTEGER NOT NULL DEFAULT 0"]  # 1: only in the background
 
 
 def data_dir() -> Path:

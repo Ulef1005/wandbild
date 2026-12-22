@@ -74,9 +74,9 @@ def seed_tags() -> None:
 
 
 def tags() -> list[dict]:
-    """Every tag with its topic and how many pictures carry it."""
+    """Every tag with its topic, how many pictures carry it, and for how many of them it is a main tag."""
     with db.connect() as c:
-        rows = c.execute("SELECT name, topic, COUNT(picture) AS pictures FROM tags LEFT JOIN picture_tags ON tag=name "
+        rows = c.execute("SELECT name, topic, COUNT(picture) AS pictures, COALESCE(SUM(side=0), 0) AS main FROM tags LEFT JOIN picture_tags ON tag=name "
                          "GROUP BY name ORDER BY name").fetchall()
     order = " ".join(SHIPPED.values()).split()  # spring before summer; a tag of the household comes after, by name
     place = {name: number for number, name in enumerate(order)}
@@ -92,7 +92,19 @@ def _tag(c: sqlite3.Connection, picture: int, names, topic: str = "subject") -> 
         if not name:
             continue
         c.execute("INSERT OR IGNORE INTO tags VALUES (?,?)", (name, before if own else topic))
-        c.execute("INSERT OR IGNORE INTO picture_tags VALUES (?,?)", (picture, name))
+        c.execute("INSERT OR IGNORE INTO picture_tags (picture, tag) VALUES (?,?)", (picture, name))
+
+
+def _side(c: sqlite3.Connection, picture: int, names, side: bool) -> None:
+    """Say which tags of a picture are only in the background. The shape and Adult always count."""
+    c.executemany("UPDATE picture_tags SET side=? WHERE picture=? AND tag=? "
+                  "AND tag!='adult' AND tag NOT IN (SELECT name FROM tags WHERE topic='shape')",
+                  [(int(side), picture, tag_name(name)) for name in names])
+
+
+def main_tags(picture: dict) -> set[str]:
+    """What the picture is about. Its other tags are only in the background and never choose it."""
+    return set(picture["tags"]) - set(picture.get("side", ()))
 
 
 def season(day: date, south: bool = False) -> str:
@@ -106,7 +118,7 @@ def shape(width: int, height: int) -> str:
 
 # --- pictures ----------------------------------------------------------------------------------------------------
 
-def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str | None = None, tags=(), **facts) -> dict:
+def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str | None = None, tags=(), side=(), **facts) -> dict:
     """Keep a picture. `new` is False when the same file is already here; nothing is changed then.
 
     `facts` (title, artist, private, ...) come from the caller and win over what the file says about itself.
@@ -137,6 +149,7 @@ def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str |
                 raise
             return get(row["id"]) | {"new": False}
         _tag(c, picture, found)
+        _side(c, picture, side, True)
     return get(picture) | {"new": True}
 
 
@@ -146,26 +159,26 @@ def title_from(name: str) -> str:
     return "" if CAMERA_NAME.fullmatch(stem) else " ".join(re.sub(r"[_-]+", " ", stem).split())[:200]
 
 
-def _full(row: sqlite3.Row, names: list[str]) -> dict:
+def _full(row: sqlite3.Row, found: list[sqlite3.Row]) -> dict:
     picture = dict(row)
     picture["look"] = json.loads(picture["look"])
     for flag in FLAGS:
         picture[flag] = bool(picture[flag])
-    return picture | {"tags": names}
+    return picture | {"tags": [tag["tag"] for tag in found], "side": [tag["tag"] for tag in found if tag["side"]]}
 
 
 def _with_tags(c: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
-    names: dict[int, list[str]] = {}
-    for tag in c.execute("SELECT picture, tag FROM picture_tags ORDER BY tag"):
-        names.setdefault(tag["picture"], []).append(tag["tag"])
-    return [_full(row, names.get(row["id"], [])) for row in rows]
+    found: dict[int, list[sqlite3.Row]] = {}
+    for tag in c.execute("SELECT picture, tag, side FROM picture_tags ORDER BY side, tag"):
+        found.setdefault(tag["picture"], []).append(tag)
+    return [_full(row, found.get(row["id"], [])) for row in rows]
 
 
 def get(picture: int) -> dict | None:
     with db.connect() as c:
         row = c.execute("SELECT * FROM pictures WHERE id=?", (picture,)).fetchone()
-        return _full(row, [tag["tag"] for tag in c.execute(
-            "SELECT tag FROM picture_tags WHERE picture=? ORDER BY tag", (picture,))]) if row else None
+        return _full(row, c.execute("SELECT tag, side FROM picture_tags WHERE picture=? ORDER BY side, tag",
+                                   (picture,)).fetchall()) if row else None
 
 
 def by_sha(sha: str) -> dict | None:
@@ -199,12 +212,13 @@ def find(text: str = "", tags=(), only: str | None = None) -> list[dict]:
 
 def change(pictures: list[int], values: dict) -> list[dict]:
     """Edit one picture or many. `add_tags` and `remove_tags` keep the other tags; `tags` replaces them all.
+    `side_tags` are only in the background and `main_tags` are not; both change tags that the picture has.
     `topic` says where a tag that does not exist yet belongs (people, occasion, ...)."""
     values = dict(values)
     topic = values.pop("topic", "subject")
     if topic not in TOPICS:
         raise Wrong(f"unknown topic: {topic}")
-    lists = {key: values.pop(key) for key in ("tags", "add_tags", "remove_tags") if key in values}
+    lists = {key: values.pop(key) for key in ("tags", "add_tags", "remove_tags", "side_tags", "main_tags") if key in values}
     if any(not isinstance(names, list) for names in lists.values()):
         raise Wrong("tags are a list")
     columns = {key: _checked(key, value) for key, value in values.items()}
@@ -221,6 +235,8 @@ def change(pictures: list[int], values: dict) -> list[dict]:
             _tag(c, picture, [*lists.get("tags", []), *lists.get("add_tags", [])], topic)
             c.executemany("DELETE FROM picture_tags WHERE picture=? AND tag=?",
                           [(picture, tag_name(name)) for name in lists.get("remove_tags", [])])
+            _side(c, picture, lists.get("side_tags", []), True)
+            _side(c, picture, lists.get("main_tags", []), False)
     return [get(picture) for picture in pictures]
 
 

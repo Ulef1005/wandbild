@@ -10,7 +10,7 @@ WALL = {"id": 1, "shows_private": True}
 
 
 def art(number, *tags, **more):
-    return {"id": number, "tags": list(tags), "never": False, "private": False, "starts": None, "ends": None,
+    return {"id": number, "tags": list(tags), "side": [], "never": False, "private": False, "starts": None, "ends": None,
             "shown_at": None} | more
 
 
@@ -249,3 +249,26 @@ def test_a_custom_rule_says_what_it_does_and_when_its_file_is_gone(home, monkeyp
     assert plan.custom_rules()[0]["sentence"] == "When art hangs alone, only use pictures tagged “Wide” or “Still life”"
     monkeypatch.setattr(plan.kit, "add_ons", lambda kind: {})
     assert plan.custom_rules()[0]["error"] and plan.limits() == []
+
+
+def test_a_tag_in_the_background_does_not_choose_the_picture():
+    pool, peak = art(1, "swimming", "mountains", side=["mountains"]), art(2, "mountains")
+    assert chosen([pool, peak], tags=["mountains"]) == (2, "moment")
+    assert chosen([pool], tags=["mountains"]) == (1, "any") and chosen([pool, peak], tags=["swimming"]) == (1, "moment")
+    street, storm = art(3, "city", "rain", side=["rain"]), art(4, "rain")
+    assert chosen([street, storm], facts={"weather": "rain"}) == (4, "rain")
+
+
+def test_a_season_in_the_background_still_waits_for_its_time():
+    ski, people = art(1, "people", "winter", side=["winter"]), art(2, "people", shown_at=1)  # one not shown yet goes first
+    assert chosen([ski, people], day=WED, tags=["people"]) == (2, "moment")
+    assert chosen([ski, people], day=WED, tags=["winter"]) == (2, "any")
+    assert chosen([ski, people], day=date(2026, 1, 14), tags=["people"]) == (1, "moment")
+
+
+def test_only_looks_at_main_tags_and_never_at_all_of_them(home):
+    pool, peak = art(1, "adult", "mountains", side=["adult", "mountains"]), art(2, "mountains", side=[])
+    make = plan.kit.add_ons("rule")["custom"].make
+    kept = lambda use, tag: [p["id"] for p in make({"show": "any", "day": "any", "use": use, "tags": [tag]},  # noqa: E731
+                                                   {"show": "art", "day": "weekday"}, [pool, peak])]
+    assert kept("only", "mountains") == [2] and kept("never", "adult") == [2]

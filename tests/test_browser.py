@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg
-from wandbild import app, render, walls
+from wandbild import app, library, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -79,8 +79,9 @@ def test_from_the_first_run_to_a_picture_on_the_wall(server, phone):
     people = phone.get_by_role("group", name="People")
     expect(people.get_by_role("button", name="Mia")).to_have_attribute("aria-pressed", "true")
     expect(phone.get_by_role("button", name="Summer", exact=True)).to_have_attribute("aria-pressed", "mixed")
-    phone.get_by_role("button", name="Sea", exact=True).click()
-    expect(phone.get_by_role("button", name="Sea", exact=True)).to_have_attribute("aria-pressed", "true")
+    sea = phone.get_by_role("group", name="What it shows").get_by_role("button", name="Sea", exact=True)
+    sea.click()
+    expect(sea).to_have_attribute("aria-pressed", "true")
     phone.keyboard.press("Escape")
 
     # the screen in the kitchen shows one of them, and then the one that is chosen
@@ -140,3 +141,17 @@ def test_the_day_can_be_changed_and_taken_back(server, phone):
     phone.get_by_role("button", name="Remove this rule").click()
     expect(mine).to_be_hidden()
     assert phone.wrong == []
+
+
+def test_a_tag_is_put_in_the_background(server, phone):
+    picture = library.add(jpeg(), tags=["swimming", "mountains"], title="Pool", reviewed=1)["id"]
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("link", name="Art", exact=True).click()
+    phone.get_by_role("button", name="Pool", exact=True).click()
+    phone.get_by_role("group", name="Only in the background").get_by_role("button", name="Mountains").click()
+    expect(phone.get_by_role("group", name="Only in the background").get_by_role("button", name="Mountains")).to_have_attribute("aria-pressed", "true")
+    expect(phone.locator(".chip.side")).to_have_text("Mountains")
+    assert library.get(picture)["side"] == ["mountains"] and phone.evaluate(UNFIT) == [] and phone.wrong == []

@@ -156,6 +156,7 @@ form, .form { display: grid; gap: 14px; }
 .chip { min-height: 44px; padding: 0 15px; border-radius: 22px; background: var(--paper); font-size: .9375rem; white-space: nowrap; border: 1px solid var(--line); }
 .chip[aria-pressed=true] { background: var(--main); border-color: var(--main); color: var(--on-main); font-weight: 600; }
 .chip.mixed { border: 2px dashed var(--tint); }
+.chip.side[aria-pressed=true] { background: var(--paper); border: 2px solid var(--main); color: inherit; font-weight: 400; }
 .chip.new { background: var(--brass); border-color: var(--brass); color: #14201b; font-weight: 600; }
 .chip:active { transform: scale(.97); }
 .tags { display: grid; gap: 18px; }
