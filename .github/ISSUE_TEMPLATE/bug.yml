@@ -33,7 +33,7 @@ body:
     attributes:
       label: Version
       description: The release or commit you run, and on which system.
-      placeholder: "v0.2.0, Raspberry Pi OS"
+      placeholder: "0.10.0 with Docker, Raspberry Pi OS"
     validations:
       required: true
   - type: dropdown

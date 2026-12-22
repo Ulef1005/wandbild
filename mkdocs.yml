@@ -65,6 +65,7 @@ nav:
           - how-to/docker.md
           - how-to/backup.md
           - how-to/run-as-a-service.md
+          - how-to/upgrade.md
       - Concepts:
           - concepts/index.md
           - concepts/how-wandbild-chooses.md

@@ -64,23 +64,9 @@ Do not open Wandbild to the internet. To reach it from outside, use a VPN.
 
 Download a backup in the app, or let the computer write one every night: [Back up and restore](backup.md).
 
-With Docker, stop the container and copy the volume to a new folder:
-
-```sh
-docker compose stop
-docker compose cp wandbild:/data ./wandbild-$(date +%F-%H%M%S)
-docker compose start
-```
-
 ## Update it
 
-```sh
-cd ~/wandbild
-git pull
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m playwright install chromium
-sudo systemctl restart wandbild
-```
+Follow [Update Wandbild](upgrade.md).
 
 ## Set a new password
 
