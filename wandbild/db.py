@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-FILE = "wandbild-gallery.db"  # not the name used before the rebuild: `wandbild upgrade` reads that file and leaves it
+FILE = "wandbild-gallery.db"  # not the name used before the rebuild, so an old file is never opened by mistake
 
 STEPS = ["""
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);

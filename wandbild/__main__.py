@@ -6,7 +6,6 @@
   new-plugin <name>      write a plug-in to begin with, for example new-plugin "Tide times"
   new-display <name>     write a display adapter to begin with
   password               set a new password, when nobody knows the old one
-  upgrade <old file>     take over pictures, people and TVs from version 0.1
   openapi                print the description of the API
 """
 from __future__ import annotations
@@ -94,7 +93,7 @@ def main(arguments: list[str]) -> int:
         import run
         return run.main()
     if command in ("-h", "--help", "help") or command not in (
-            "add", "check", "new-plugin", "new-display", "password", "upgrade", "openapi"):
+            "add", "check", "new-plugin", "new-display", "password", "openapi"):
         print(__doc__)
         return 0 if "help" in command or command == "-h" else 2
     from . import auth, db, library
@@ -120,13 +119,6 @@ def main(arguments: list[str]) -> int:
     if command.startswith("new-"):
         return _new(command.removeprefix("new-"), rest[0])
     place = Path(rest[0]).expanduser()
-    if command == "upgrade":
-        if not place.is_file():
-            print(f"There is no file {place}.")
-            return 1
-        from .upgrade import upgrade
-        upgrade(place)
-        return 0
     if not place.is_dir():
         print(f"There is no folder {place}.")
         return 1
