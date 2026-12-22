@@ -1,4 +1,6 @@
 import ipaddress
+import os
+import shutil
 import socket
 import sys
 from pathlib import Path
@@ -19,6 +21,17 @@ def _only_here(connect):
 
 socket.socket.connect = _only_here(socket.socket.connect)
 socket.socket.connect_ex = _only_here(socket.socket.connect_ex)
+
+
+def pytest_configure():
+    """Draw with Playwright's own browser, or with the Chrome that is installed, as on GitHub. Without one the tests fail."""
+    from playwright.sync_api import sync_playwright
+    if not os.environ.get("APP_CHROMIUM"):
+        with sync_playwright() as p:
+            own = Path(p.chromium.executable_path).exists()
+        chrome = shutil.which("google-chrome") or shutil.which("chromium")
+        if not own and chrome:
+            os.environ["APP_CHROMIUM"] = chrome
 
 
 @pytest.fixture(autouse=True)

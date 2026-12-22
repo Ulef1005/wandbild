@@ -31,6 +31,9 @@ WORKS = {
     121356: "christmas people winter", 130982: "christmas", 150968: "storm forest night",
 }
 
+# Cleveland id -> how much of the photo to cut away (left, top, right, bottom, in percent): the canvas edge, not the painting
+EDGES = {93015: (1, 2, 1, 2), 143278: (4, 3.5, 4.6, 6.4), 138359: (2, 2, 2, 2), 141639: (.6, .6, .6, .6)}
+
 
 def get(url: str) -> bytes:
     with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=60) as answer:
@@ -43,6 +46,10 @@ def fetch(number: int, tags: str) -> dict | str:
     if record.get("share_license_status") != "CC0":
         return f"{number}: licence is {record.get('share_license_status')!r}"
     picture = Image.open(io.BytesIO(get(record["images"]["print"]["url"]))).convert("RGB")
+    left, top, right, bottom = EDGES.get(number, (0, 0, 0, 0))
+    wide, high = picture.size
+    picture = picture.crop((round(wide * left / 100), round(high * top / 100),
+                            round(wide * (1 - right / 100)), round(high * (1 - bottom / 100))))
     picture.thumbnail((LONG_SIDE, LONG_SIDE), Image.Resampling.LANCZOS)
     name = f"cma-{number}.jpg"
     picture.save(OUT / name, quality=82, optimize=True, progressive=True)

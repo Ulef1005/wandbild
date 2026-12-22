@@ -1,4 +1,5 @@
 """The essential functions, used by a real browser the way a person would, on a phone-sized page."""
+import os
 import socket
 import threading
 import time
@@ -41,7 +42,7 @@ def server(home):
 @pytest.fixture
 def phone():
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(executable_path=os.environ.get("APP_CHROMIUM") or None)
         context = browser.new_context(viewport={"width": 320, "height": 700}, reduced_motion="reduce")
         context.set_default_timeout(12000)
         page = context.new_page()

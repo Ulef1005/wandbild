@@ -11,6 +11,7 @@ import os
 import re
 import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
@@ -280,10 +281,15 @@ def add_starter() -> int:
     done = set(db.setting("starter_added", []))
     works = [work for work in json.loads((STARTER / "collection.json").read_text(encoding="utf-8"))
              if work["id"] not in done]
-    for work in works:
+
+    def hang(work: dict) -> str:
         add((STARTER / work["file"]).read_bytes(), origin="starter", origin_id=work["id"], tags=work["tags"],
             title=work["title"], artist=work["artist"], date=work["date"], credit=work["museum"], url=work["url"],
             licence=work["licence"], private=0, reviewed=1)
-        done.add(work["id"])
-        db.put_setting("starter_added", sorted(done))
+        return work["id"]
+
+    with ThreadPoolExecutor(intake.AT_ONCE) as pool:
+        for added in pool.map(hang, works):
+            done.add(added)
+            db.put_setting("starter_added", sorted(done))
     return len(works)

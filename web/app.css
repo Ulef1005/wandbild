@@ -40,7 +40,7 @@ main { max-width: 1080px; margin: 0 auto; padding: calc(env(safe-area-inset-top)
   .places a[aria-current] { background: var(--paper); font-weight: 600; }
   .places .brand { display: flex; margin-bottom: 22px; font: 500 1.5rem/1 var(--title); color: var(--ink); }
   body > #app > main:not(.door) { margin-left: 212px; max-width: none; padding: 40px clamp(28px, 4vw, 64px) 80px; }
-  main:not(.today, .art) > * { max-width: 760px; }
+  main:not(.today, .art) > :not(dialog) { max-width: 760px; }
 }
 .top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 h1 { font: 500 clamp(2.1rem, 9.4vw, 3.4rem)/1.05 var(--title); letter-spacing: -.015em; }

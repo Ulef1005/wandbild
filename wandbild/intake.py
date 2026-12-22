@@ -25,7 +25,8 @@ MAX_BYTES = 60 * 1024 * 1024
 MAX_PIXELS = {"JPEG": 120_000_000, "PNG": 50_000_000, "WEBP": 50_000_000, "HEIF": 50_000_000}
 LONG_SIDE, THUMB = 3840, 640
 TIMEOUT = 60
-_slots = BoundedSemaphore(2)  # decoding is heavy: a small server stays usable during a large upload
+AT_ONCE = 2  # decoding is heavy: a small server stays usable during a large upload
+_slots = BoundedSemaphore(AT_ONCE)
 
 
 class Refused(Exception):

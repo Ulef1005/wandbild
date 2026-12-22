@@ -1,4 +1,6 @@
 """The command line."""
+from pathlib import Path
+
 from pictures import jpeg
 from wandbild import cards, kit, library, walls
 from wandbild.__main__ import main
@@ -29,3 +31,9 @@ def test_a_folder_of_pictures(home, tmp_path):
     assert "summer" in library.find()[0]["tags"]
     assert main(["add", str(folder / "nothing")]) == 1
     assert main(["nonsense"]) == 2
+
+
+def test_the_description_of_the_api_in_the_docs_is_current(capsys):
+    """After a change of a route: python -m wandbild openapi > docs/openapi.json"""
+    assert main(["openapi"]) == 0
+    assert capsys.readouterr().out == (Path(__file__).parents[1] / "docs/openapi.json").read_text(encoding="utf-8")

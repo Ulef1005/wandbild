@@ -92,7 +92,7 @@ function Pair({ display, reload }) {
 // --- cards --------------------------------------------------------------------------------------------------------
 export function CardView({ card }) {
   if (!card) return html`<div class="card-view"><p>Nothing to say right now, so it is left out.</p></div>`;
-  return html`<div class="card-view">${card.title && html`<p class="head"><${Icon} name=${card.icon} />${card.title}</p>`}${card.value && html`<p class="big">${card.value}<small>${card.unit}</small></p>`}${card.text && html`<p>${card.text}</p>`}
+  return html`<div class="card-view">${card.title && html`<p class="head"><${Icon} name=${card.icon} />${card.title}</p>`}${card.value && html`<p class="big">${card.value}${card.unit === '°' ? '°' : html`<small>${card.unit}</small>`}</p>`}${card.text && html`<p>${card.text}</p>`}
     ${card.items.length > 0 && html`<ul>${card.items.map((item, number) => html`<li key=${number}><span>${item.when}</span><b>${item.text}</b><span>${item.note}</span></li>`)}</ul>`}</div>`;
 }
 

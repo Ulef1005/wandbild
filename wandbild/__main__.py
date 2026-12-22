@@ -96,15 +96,15 @@ def main(arguments: list[str]) -> int:
             "add", "check", "new-plugin", "new-display", "password", "openapi"):
         print(__doc__)
         return 0 if "help" in command or command == "-h" else 2
+    if command == "openapi":
+        from .app import schema
+        print(json.dumps(schema(), indent=2, ensure_ascii=False))
+        return 0
     from . import auth, db, library
     db.migrate()
     library.seed_tags()
     if command == "check":
         return _check()
-    if command == "openapi":
-        from .app import schema
-        print(json.dumps(schema(), indent=2, ensure_ascii=False))
-        return 0
     if command == "password":
         try:
             auth.set_password(getpass.getpass("New password: "))
