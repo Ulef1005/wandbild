@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1, 22 December 2026
+
+- **The Frame stays on.** A Samsung Frame goes dark by itself about a minute after a new picture. Wandbild now switches it back on, instead of taking it for switched off by hand. (#539)
+
 ## 0.2.0, 22 December 2026
 
 Wandbild is rebuilt from the ground up, and much simpler to use. Data from the development version before it is not carried over.

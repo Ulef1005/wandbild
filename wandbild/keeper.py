@@ -7,6 +7,9 @@ and tested as one piece; `Keeper` carries it out on a display inside one session
 - No answer: nothing is done.
 - Off: it stays off, unless Wandbild itself put it to sleep. That claim is kept in `Memory`, survives a restart and
   ends as soon as the display is seen in any other state. "Show now" may wake it: a person asked for it.
+- Some displays go dark by themselves a little after a new picture (`Tv.drops`). Dark in that short time, and seen on
+  just before it, it counts as asleep and not as switched off: it is woken, once for each picture. Anything else was a
+  person.
 - Asleep once per moment: someone who turns the display back on during a rest keeps it on.
 - Another picture chosen by hand stays until the next moment begins.
 """
@@ -24,6 +27,7 @@ log = logging.getLogger(__name__)
 
 SLEEP_GRACE = 90  # seconds a display may take to go dark before "still on" means that someone wants it on
 WAKE_TRIES = 3  # per moment
+SEEN_BEFORE = 20  # seconds before `Tv.drops` begins from which "still on" is evidence that nobody switched it off
 
 
 class Kind(str, Enum):
@@ -51,6 +55,8 @@ class Memory:
     picture: str | None = None  # the rendered file behind it
     moment: str | None = None  # the moment it was shown in
     yielded: str | None = None  # the moment in which someone chose another picture
+    hung_at: float = 0.0  # our last picture, while the display may still go dark by itself because of it; else 0
+    hung_seen: bool = False  # it was still on just before that time
     woken: str | None = None
     wakes: int = 0
 
@@ -77,9 +83,23 @@ class Decision:
     why: str  # a key the app turns into a sentence: in_use, no_answer, off_by_hand, resting, chosen_by_hand, ...
 
 
-def decide(reading: Reading, want: Want, memory: Memory, now: float) -> Decision:
+def decide(reading: Reading, want: Want, memory: Memory, now: float,
+           drops: tuple[float, float] | None = None) -> Decision:
     """The next single step for a display in this state. The caller reads the display again before the step after it."""
     state = reading.state
+    if state is not TvState.UNKNOWN and memory.hung_at:
+        since, (begin, end) = now - memory.hung_at, drops or (0, 0)
+        itself = state is TvState.OFF and memory.hung_seen and begin <= since <= end
+        if state is not TvState.ART or not 0 <= since <= end:
+            memory = replace(memory, hung_at=0.0, hung_seen=False)  # decided here, one way or the other
+        elif since >= begin - SEEN_BEFORE:
+            memory = replace(memory, hung_seen=True)
+        if itself:  # nobody did it, so it is ours like a rest: woken now, or by the next moment
+            memory = replace(memory, asleep=True, asleep_at=now, woken=None, wakes=0)  # the tries count anew
+            if want.kind is Kind.REST:
+                return Decision(Do.NOTHING, replace(memory, rested=want.moment), "resting")
+            if want.kind is Kind.LEAVE:
+                return Decision(Do.WAKE, memory, "waking")
     if state is TvState.UNKNOWN:
         return Decision(Do.NOTHING, memory, "no_answer")
     if state is TvState.TV:  # our picture is forgotten too: afterwards the display starts fresh, not "chosen by hand"
@@ -137,7 +157,7 @@ class Keeper:
         with self.display.session():
             for _ in range(2):
                 reading = self.display.read()
-                decision = decide(reading, want, memory, self.clock())
+                decision = decide(reading, want, memory, self.clock(), self.display.drops)
                 memory = self._keep(memory, decision.memory)
                 if decision.do is Do.NOTHING:
                     return decision.why, memory
@@ -147,7 +167,7 @@ class Keeper:
                     return self._show(want, memory, picture, reading)
                 self.display.screen_on()
             reading = self.display.read()
-            decision = decide(reading, want, memory, self.clock())
+            decision = decide(reading, want, memory, self.clock(), self.display.drops)
             if decision.do is Do.SHOW:
                 return self._show(want, self._keep(memory, decision.memory), picture, reading)
             return decision.why, self._keep(memory, decision.memory if decision.do is Do.NOTHING else memory)
@@ -159,7 +179,7 @@ class Keeper:
 
     def _sleep(self, want: Want, memory: Memory) -> tuple[str, Memory]:
         # `rested` is saved before the command: a crash in between must not lead to a second one
-        memory = self._keep(memory, replace(memory, rested=want.moment))
+        memory = self._keep(memory, replace(memory, rested=want.moment, hung_at=0.0, hung_seen=False))
         try:
             self.display.screen_off()
         except TvError as error:
@@ -192,7 +212,8 @@ class Keeper:
         self.display.select(content)
         old = memory.content
         memory = self._keep(memory, replace(memory, content=content, picture=want.picture, moment=want.moment,
-                                            yielded=None))
+                                            yielded=None, hung_at=self.clock() if self.display.drops else 0.0,
+                                            hung_seen=False))
         if old and old != content:
             self._drop(old)
         return "showing", memory

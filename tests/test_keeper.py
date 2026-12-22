@@ -187,3 +187,98 @@ def test_a_display_that_shows_an_upload_by_itself_is_not_taken_for_a_person():
     room.tv._upload = shows_it
     assert room.check(show("d1 12:00", "b.jpg"))[0] == "showing"
     assert room.tv.shown == room.memory.content in room.tv.items
+
+
+def frame(seconds, seen=48):
+    """A display that goes dark by itself after a new picture, that many seconds after one; it was seen on at `seen`."""
+    room = Room()
+    room.tv.drops = (50, 120)
+    room.check(show())
+    if seen:
+        at(room, seen)
+        room.check(show())
+    at(room, seconds)
+    return room
+
+
+def at(room, seconds):
+    room.now = room.memory.hung_at + seconds
+
+
+@pytest.mark.parametrize("want", [show(), LEAVE])
+def test_a_display_that_drops_out_after_a_picture_is_switched_back_on_once(want):
+    room = frame(66)
+    hung = room.memory.hung_at
+    room.tv.state = TvState.OFF
+    why, calls = room.check(want)
+    assert why in ("showing", "left_alone") and calls == ["screen_on"] and room.tv.state is TvState.ART
+    room.tv.state = TvState.OFF
+    room.now = hung + 80  # still within the time, but it had its one switch-on
+    assert room.check(want) == ("off_by_hand", [])
+
+
+def test_a_switch_on_that_failed_is_tried_again():
+    room = frame(66)
+    room.tv.state, room.tv.wake_into = TvState.OFF, TvState.OFF
+    assert room.check(show())[1] == ["screen_on", "screen_on"]
+    room.tv.wake_into = TvState.ART
+    assert room.check(show()) == ("showing", ["screen_on"])
+
+
+@pytest.mark.parametrize("seconds", [20, 49, 130, 4000])
+def test_dark_before_or_after_that_time_is_by_hand(seconds):
+    room = frame(seconds, seen=0 if seconds < 48 else 48)
+    room.tv.state = TvState.OFF
+    assert room.check(show()) == ("off_by_hand", [])
+    assert room.check(show("d1 12:00", "b.jpg")) == ("off_by_hand", [])
+
+
+@pytest.mark.parametrize("seen", [0, 20])
+def test_dark_in_that_time_without_a_look_just_before_is_left_alone(seen):
+    room = frame(66, seen)
+    room.tv.state = TvState.OFF
+    assert room.check(show()) == ("off_by_hand", [])
+
+
+def test_switched_off_early_and_seen_early_stays_off_when_the_time_comes():
+    room = frame(49)
+    hung = room.memory.hung_at
+    room.tv.state = TvState.OFF
+    room.check(show())
+    room.now = hung + 66
+    assert room.check(show()) == ("off_by_hand", [])
+
+
+def test_a_drop_out_as_a_rest_begins_is_ours_so_the_morning_wakes_it():
+    room = frame(66)
+    room.tv.state = TvState.OFF
+    assert room.check(REST) == ("resting", []) and room.memory.rested == REST.moment
+    assert room.check(show("d2 07:00", "b.jpg"))[1][0] == "screen_on"
+
+
+def test_a_film_that_starts_after_a_picture_and_is_turned_off_is_by_hand():
+    room = frame(55)
+    hung = room.memory.hung_at
+    room.tv.state = TvState.TV
+    room.check(show())
+    room.now = hung + 66
+    room.tv.state = TvState.OFF
+    assert room.check(show()) == ("off_by_hand", [])
+
+
+def test_a_display_without_that_habit_is_never_switched_back_on():
+    room = Room()
+    room.check(show())
+    room.tv.state = TvState.OFF
+    assert room.check(show()) == ("off_by_hand", [])
+
+
+def test_every_new_picture_of_a_moment_gets_its_switch_on():
+    room = Room()
+    room.tv.drops = (50, 120)
+    for picture in ("a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"):
+        room.check(show(picture=picture))
+        for seconds, state in ((48, TvState.ART), (66, TvState.OFF)):
+            room.now, room.tv.state = room.memory.hung_at + seconds, state
+            assert room.check(show(picture=picture))[0] == "showing"
+        assert room.tv.state is TvState.ART

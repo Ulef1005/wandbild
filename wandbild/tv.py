@@ -50,6 +50,9 @@ def lock_for(address: str) -> threading.RLock:
 class Tv:
     """The base of every adapter: the session and its lock. An adapter implements the `_` methods."""
 
+    # (from, to) seconds after a new picture in which this display goes dark by itself, once; None: it never does
+    drops: tuple[float, float] | None = None
+
     def __init__(self, address: str):
         self.address = address
         self._owner: int | None = None

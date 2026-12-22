@@ -26,4 +26,6 @@ When a rest begins, Wandbild switches the display off once. If someone turns it 
 
 Wandbild remembers when it put a display to sleep. The memory ends as soon as the display is seen awake. If the display goes dark after that, a person did it, and it stays dark. When Wandbild is not sure, it does nothing.
 
-Only one thing wakes a display that was switched off: you, when you choose a picture for it in the app.
+Some Samsung Frames go dark by themselves about a minute after they get a new picture. When Wandbild saw the TV on just before that, it switches it back on, once for each picture. If you switch the TV off yourself in that same minute, it can come on again once. Switch it off again, and it stays off.
+
+Apart from that, only one thing wakes a display that was switched off: you, when you choose a picture for it in the app.
