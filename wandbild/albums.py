@@ -144,8 +144,8 @@ def disconnect(source: str) -> None:
     """Forget the address and the key. The next update takes the photos away."""
     if source not in _known():
         raise Wrong("This place for albums is not installed.")
+    secrets.forget(f"albums.{source}.")  # first: cut off in between, it can still be disconnected again
     _change(source, None)
-    secrets.forget(f"albums.{source}.")
 
 
 def _change(source: str, saved: dict | None, again: bool = False) -> None:
@@ -189,8 +189,8 @@ def _until_current(source: str, stop: threading.Event) -> None:
             _running.pop(source, None)
         with _guard:
             if current():
-                gone = _saved(source) is None
-                db.put_setting(f"albums.{source}.state", None if gone else {"at": time.time(), "error": error})
+                done = _saved(source) is None and not error  # photos that could not be removed are tried again
+                db.put_setting(f"albums.{source}.state", None if done else {"at": time.time(), "error": error})
                 return
 
 

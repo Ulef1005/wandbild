@@ -24,7 +24,7 @@ class Server:
     def __init__(self):
         self.photos = {LAKE: [self.photo(1), self.photo(2)], PARTY: [self.photo(2), self.photo(3)]}
         self.names = {LAKE: "Summer 2025: Lake", PARTY: "Birthday"}
-        self.asked, self.failing, self.ignores_albums, self.colours = [], {}, False, {}
+        self.asked, self.failing, self.ignores_albums, self.colours = [], {}, (), {}
 
     @staticmethod
     def photo(n, **more):
@@ -35,10 +35,10 @@ class Server:
         if path == "/api/albums":
             return [{"id": key, "albumName": name, "assetCount": len(self.photos[key])} for key, name in self.names.items()]
         if path.startswith("/api/timeline/"):
-            found = [one for key, some in self.photos.items() if self.ignores_albums or [key] == query["albumId"] for one in some]
+            found = [one for key, some in self.photos.items() if path.rsplit("/", 1)[1] in self.ignores_albums or [key] == query["albumId"] for one in some]
             count = Counter(one["fileCreatedAt"][:7] for one in found)
             if path.endswith("buckets"):
-                return [{"timeBucket": f"{month}-01", "count": count[month]} for month in sorted(count, reverse=True)]
+                return [{"timeBucket": f"{month}-01", "count": count[month]} for month in sorted(count, reverse=query["order"] == ["desc"])]
             some = [one for one in found if one["fileCreatedAt"][:7] == query["timeBucket"][0][:7]]
             return {key: [one[key] for one in some] for key in ("id", "isImage", "isTrashed", "visibility", "fileCreatedAt",
                                                                 "localOffsetHours")}
@@ -165,8 +165,9 @@ def test_nothing_is_lost_when_the_server_fails(connected):
     assert here() == {"1", "2"} and state()["error"]
 
 
-def test_a_server_that_does_not_know_the_filter_never_empties_itself_onto_the_wall(connected):
-    connected.ignores_albums = True
+@pytest.mark.parametrize("parts", [("buckets", "bucket"), ("bucket",)])
+def test_a_server_that_does_not_know_the_filter_never_empties_itself_onto_the_wall(connected, parts):
+    connected.ignores_albums = parts
     albums.choose("immich", [LAKE])
     albums.update("immich")
     assert here() == set() and "does not list one album" in state()["error"]
@@ -230,9 +231,22 @@ def test_a_source_whose_file_is_gone_can_still_be_disconnected(connected, monkey
     assert here() == set() and albums.sources() == []
 
 
+def test_photos_that_could_not_be_removed_after_a_disconnect_are_tried_again(connected, monkeypatch):
+    albums.choose("immich", [LAKE])
+    albums.update("immich")
+    remove = library.remove
+    monkeypatch.setattr(library, "remove", lambda numbers: 1 / 0)
+    albums.disconnect("immich")
+    albums.update_due()
+    assert here() == {"1", "2"} and state()["error"] and not state()["connected"]
+    monkeypatch.setattr(library, "remove", remove)
+    albums.update("immich")
+    assert here() == set() and db.setting("albums.immich.state") is None
+
+
 def test_a_large_server_that_ignores_the_album_gives_nothing(connected, monkeypatch):
     monkeypatch.setattr(albums, "MOST", 2)
-    connected.ignores_albums = True
+    connected.ignores_albums = ("buckets", "bucket")
     albums.choose("immich", [LAKE])
     albums.update("immich")
     assert here() == set() and state()["error"]

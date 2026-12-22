@@ -8,6 +8,7 @@ from wandbild.kit import Album, Albums, NeedsSetup, NotThere, Photo, album_sourc
 ID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 AS_IT_IS = ("image/jpeg", "image/png", "image/webp")
 LARGEST = 60 * 1024 * 1024
+NOT_ONE_ALBUM = "This version of Immich does not list one album."
 
 
 @album_source("immich", "Immich", about="Albums of your own photo server", settings=[
@@ -32,9 +33,11 @@ class Immich(Albums):
         months = self._ask("/timeline/buckets", which)
         found = sum(month["count"] for month in months)
         if found > album.count and found > self._count(album):  # never every photo of the server
-            raise NeedsSetup("This version of Immich does not list one album.")
+            raise NeedsSetup(NOT_ONE_ALBUM)
         for month in months:
             some = self._ask("/timeline/bucket", which | {"timeBucket": month["timeBucket"]})
+            if len(some["id"]) > month["count"]:
+                raise NeedsSetup(NOT_ONE_ALBUM)
             for number, image, trashed, seen, taken, hours in zip(
                     some["id"], some["isImage"], some["isTrashed"], some["visibility"], some["fileCreatedAt"],
                     some["localOffsetHours"], strict=True):
