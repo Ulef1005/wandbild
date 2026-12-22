@@ -1,7 +1,7 @@
 // Adding pictures: your own, many at once, or a painting from a museum.
 import { html, useRef, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, get, send, useLoad } from './api.js';
-import { Button, Group, Icon, Loading, Segmented, Sheet, SwitchRow, TagPicker, attempt, say } from './ui.js';
+import { Button, Group, Icon, Loading, Row, Segmented, Sheet, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
 
 const TYPES = 'image/jpeg,image/png,image/webp'; // an iPhone turns its own format into JPEG for this list
 const AT_ONCE = 3;
@@ -56,7 +56,8 @@ function Own({ tags, onDone }) {
   return html`<div class="drop ${over ? 'over' : ''}" onDragOver=${event => { event.preventDefault(); setOver(true); }} onDragLeave=${() => setOver(false)} onDrop=${event => { event.preventDefault(); setOver(false); start(event.dataTransfer.files); }}>
       <${Icon} name="art" /><h2>Photos, drawings, paintings</h2><p>As many as you like. Drop them here, or</p>
       <${Button} kind="main" onClick=${() => input.current.click()}>Choose pictures<//><input ref=${input} type="file" accept=${TYPES} multiple hidden onChange=${event => { const files = [...event.target.files]; event.target.value = ''; if (files.length) start(files); }} /></div>
-    <${Group} note="Paintings and drawings for everyone: turn it off."><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${isPrivate} onChange=${setPrivate} /><//>
+    <${Group} note="Paintings and drawings for everyone: turn it off."><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${isPrivate} onChange=${setPrivate} />
+      <${Row} icon="people" title="Photos from Immich" text="Choose albums, and new photos follow" onClick=${() => go('setup/albums')} /><//>
     <details open><summary>Who or what is on all of them? (optional)</summary>
       <${TagPicker} tags=${[...tags, ...own.map(item => ({ ...item, pictures: 0 }))]} value=${chosen} topics=${['people', 'occasion', 'subject']} onToggle=${toggle}
         onAdd=${(name, topic) => { const clean = name.toLowerCase().replace(/\s+/g, '-'); if (!tags.some(tag => tag.name === clean) && !own.some(tag => tag.name === clean)) setOwn([...own, { name: clean, topic }]); if (!chosen.includes(clean)) setChosen([...chosen, clean]); }} /></details>`;

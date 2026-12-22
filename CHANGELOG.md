@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0, 22 December 2026
+
+- **Photo albums from Immich.** Connect your Immich server under Setup, Photo albums, and choose the albums to show. New photos follow within the hour, and a photo that leaves its album leaves the wall. Wandbild only reads from Immich. (#29)
+- **A new kind of add-on.** Another photo service with albums is one Python file.
+
 ## 0.4.1, 22 December 2026
 
 - **Cut off the edges of a scan.** An old print often has a border of blank paper. Open the picture, then **How it hangs**, and choose how much to cut off. The original stays as it is.

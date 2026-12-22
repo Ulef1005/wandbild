@@ -55,6 +55,7 @@ nav:
       - How-to guides:
           - how-to/index.md
           - how-to/your-pictures.md
+          - how-to/photo-albums.md
           - how-to/plan-the-day.md
           - how-to/rules.md
           - how-to/cards.md
@@ -73,6 +74,7 @@ nav:
       - developer/plugins.md
       - developer/displays.md
       - developer/art-sources.md
+      - developer/album-sources.md
       - developer/api.md
       - developer/how-it-works.md
       - developer/code-reference.md

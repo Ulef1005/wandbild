@@ -13,7 +13,7 @@ from wandbild import app, library, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
-          "setup/look", "setup/home")
+          "setup/albums", "setup/look", "setup/home")
 UNFIT = """() => {
   const wide = document.documentElement.scrollWidth > innerWidth + 1 ? ['page scrolls sideways'] : [];
   const small = [...document.querySelectorAll('button, a[href], select, summary, label')].filter(item => {
@@ -155,3 +155,57 @@ def test_a_tag_is_put_in_the_background(server, phone):
     expect(phone.get_by_role("group", name="Only in the background").get_by_role("button", name="Mountains")).to_have_attribute("aria-pressed", "true")
     expect(phone.locator(".chip.side")).to_have_text("Mountains")
     assert library.get(picture)["side"] == ["mountains"] and phone.evaluate(UNFIT) == [] and phone.wrong == []
+
+
+SHOEBOX = """
+from wandbild.kit import Album, Albums, NeedsSetup, Photo, album_source, secret
+from pictures import jpeg
+
+@album_source("shoebox", "Shoebox", about="Old prints", settings=[secret("key", "Key")])
+class Shoebox(Albums):
+    def albums(self):
+        if self.settings["key"] != "open":
+            raise NeedsSetup("This key does not fit.")
+        return [Album("1", "Lake House", 2), Album("2", "Work", 1)]
+    def photos(self, album):
+        return [Photo(album.id + "a", "a.jpg", "2025-07-01"), Photo(album.id + "b", "b.jpg")]
+    def picture(self, photo):
+        return jpeg("navy" if photo.id == "1a" else "teal")
+"""
+
+
+def test_an_album_is_chosen_and_its_photos_arrive(home, server, phone):
+    (home / "albums_from").mkdir(exist_ok=True)
+    (home / "albums_from" / "shoebox.py").write_text(SHOEBOX)
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("link", name="Setup", exact=True).click()
+    phone.get_by_role("button", name="Photo albums").click()
+    phone.get_by_role("button", name="Shoebox").click()
+    sheet = phone.get_by_role("dialog")
+    sheet.get_by_label("Key").fill("wrong")
+    sheet.get_by_role("button", name="Connect").click()
+    expect(sheet.get_by_role("alert")).to_have_text("This key does not fit.")
+    phone.wrong.clear()  # the browser reports the refusal, too
+    sheet.get_by_label("Key").fill("open")
+    sheet.get_by_role("button", name="Connect").click()
+    sheet.get_by_role("switch", name="Lake House").check()
+    assert phone.evaluate(UNFIT) == []
+    sheet.get_by_role("button", name="Save").click()
+    expect(phone.get_by_text("2 photos from 1 album")).to_be_visible()
+    assert [set(picture["tags"]) for picture in library.find()] == [{"lake-house", "wide"}, {"lake-house", "wide", "summer"}] \
+        or [set(picture["tags"]) for picture in library.find()] == [{"lake-house", "wide", "summer"}, {"lake-house", "wide"}]
+    phone.get_by_role("button", name="Shoebox").click()
+    if os.environ.get("APP_SHOT"):
+        expect(sheet.get_by_role("switch", name="Work")).to_be_visible()
+        phone.screenshot(path=os.environ["APP_SHOT"], full_page=True)
+    sheet.get_by_role("button", name="Disconnect Shoebox").click()
+    phone.get_by_role("alertdialog").get_by_role("button", name="Disconnect").click()
+    expect(phone.get_by_text("Old prints")).to_be_visible()
+    until = time.monotonic() + 20
+    while library.find():
+        assert time.monotonic() < until, "the photos stay"
+        time.sleep(.1)
+    assert phone.wrong == []
