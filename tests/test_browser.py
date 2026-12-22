@@ -249,3 +249,30 @@ def test_this_week_shows_collages_and_follows_a_change_by_itself(server, phone):
     if os.environ.get("SHOT"):
         phone.screenshot(path=os.environ["SHOT"])
     assert phone.evaluate(UNFIT) == [] and phone.wrong == []
+
+
+CONTRAST = """() => {
+  const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const light = color => {
+    pen.fillStyle = color; pen.fillRect(0, 0, 1, 1);
+    const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map(part => part / 255).map(part => part <= .04045 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b;
+  };
+  const ratio = (one, two) => { const [low, high] = [light(one), light(two)].sort((a, b) => a - b); return (high + .05) / (low + .05); };
+  const bar = document.querySelector('.segmented'), tab = getComputedStyle(bar.querySelector('input:checked + span'));
+  return [ratio(tab.backgroundColor, getComputedStyle(bar).backgroundColor), ratio(tab.color, tab.backgroundColor)];
+}"""
+
+
+def test_the_selected_tab_stands_out_in_light_and_dark(server, phone):
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("link", name="Day", exact=True).click()
+    for scheme, wall in (("light", "rgb(233, 234, 230)"), ("dark", "rgb(16, 28, 24)")):
+        phone.emulate_media(color_scheme=scheme)
+        expect(phone.locator("body")).to_have_css("background-color", wall)  # the colours follow a moment later
+        expect(phone.locator(".segmented").first).to_be_visible()
+        against_bar, text = phone.evaluate(CONTRAST)
+        assert against_bar >= 3 and text >= 4.5, scheme
