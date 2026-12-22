@@ -118,7 +118,7 @@ function Rules() {
     ${group('Weather', 'Needs the Weather card.', facts)}
     ${group('Your own dates', '', data.rules.filter(rule => rule.group === 'dates'))}
     <${Button} icon="plus" onClick=${() => setEditing({ from: '', to: '', tags: [] })}>Add a rule<//>
-    <${Group} title="Custom rules" note="They choose which pictures may hang at all, before everything above. A rule that would leave no picture is passed over.">
+    <${Group} title="Custom rules" note="They choose which pictures may hang at all, before everything above. A rule that would leave no picture is passed over, so even a “never” picture can hang then.">
       ${data.custom_rules.map(rule => html`<div class="row rule" key=${rule.id}><button type="button" onClick=${() => setCustom(rule)}><span class="row-text"><b>${rule.name}</b><small>${rule.error || `${rule.sentence}.`}</small></span></button>
         <${Switch} on=${rule.enabled} label=${`Use: ${rule.sentence || rule.name}`} onChange=${on => flipCustom(rule, on)} /></div>`)}
       ${data.rule_kinds.map(kind => html`<${Row} key=${kind.id} icon="plus" title=${kind.id === 'custom' ? 'Add a custom rule' : `Add “${kind.name}”`} text=${kind.about} onClick=${() => setCustom({ rule: kind.id, settings: {} })} />`)}<//>

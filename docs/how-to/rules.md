@@ -36,7 +36,7 @@ A custom rule leaves pictures out. For example, only landscape pictures hang whe
 4. Choose the tags. **Wide** is landscape and **Upright** is portrait. Wandbild sets both by itself.
 5. Select **Save**.
 
-You can add as many as you like, and turn each one on or off. Together they all apply. A rule that would leave no picture is passed over, so the wall never stays empty. A picture you hang by hand isn't affected.
+You can add as many as you like, and turn each one on or off. Together they all apply. A rule that would leave no picture is passed over, so the wall never stays empty. This also means that a **Never these pictures** rule lets its pictures hang when there are no others. To keep a picture off the wall for good, turn on **Do not show** for the picture in **Art**. A picture you hang by hand isn't affected.
 
 ## Which rule wins
 
