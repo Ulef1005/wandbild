@@ -3,6 +3,7 @@ import { html, useEffect, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, get, useLoad } from './api.js';
 import { Albums } from './albums.js';
 import { LookForm } from './art.js';
+import { Backup } from './backup.js';
 import { Button, Confirm, Field, Group, Icon, Loading, Row, Segmented, Select, SettingsForm, Sheet, SwitchRow, attempt, go, say } from './ui.js';
 import { status } from './words.js';
 
@@ -177,7 +178,8 @@ function Home() {
     <${Group} title="Access"><${Row} icon="lock" title="Change the password" text="Everyone signs in again" onClick=${() => setPasswords({ old: '', new: '' })} />
       <${Row} icon="key" title="Key for programs" text=${settings.api_key ? 'In use, for example by Home Assistant' : 'Lets Home Assistant or a script use Wandbild'} onClick=${() => setKey({})} />
       <${Row} icon="phone" title="Sign out on this device" onClick=${() => attempt(async () => { await api('DELETE', '/session'); dispatchEvent(new Event('signed-out')); })} /><//>
-    <p class="note">Everything is kept in <code>${settings.folder}</code>. Back up this folder.</p>
+    <${Backup} />
+    <p class="note">Everything is kept in <code>${settings.folder}</code>.</p>
     ${passwords && html`<${Sheet} title="Password" onClose=${() => setPasswords(null)} action=${html`<${Button} kind="text strong" disabled=${passwords.new.length < 8} onClick=${async () => { await api('POST', '/password', passwords); setPasswords(null); say('The password was changed.'); }}>Save<//>`}>
       <div class="form"><${Field} label="Now" type="password" autocomplete="current-password" value=${passwords.old} onInput=${old => setPasswords({ ...passwords, old })} /><${Field} label="New" type="password" autocomplete="new-password" value=${passwords.new} onInput=${text => setPasswords({ ...passwords, new: text })} help="At least 8 characters." /></div><//>`}
     ${key && html`<${Sheet} title="Key for programs" onClose=${() => setKey(null)}>${key.key ? html`<p>Copy it now. It is not shown again.</p><${Group}><div class="row address"><code>${key.key}</code><${Button} onClick=${async () => { await navigator.clipboard.writeText(key.key); say('Copied.'); }}>Copy<//></div><//>`

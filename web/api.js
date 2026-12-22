@@ -1,11 +1,11 @@
 // Talking to the server. Every failure becomes an Error whose message can be shown to a person.
 import { useCallback, useEffect, useRef, useState } from '/vendor/htm-preact-3.1.1.module.js';
 
-export async function api(method, path, body) {
+export async function api(method, path, body, more = {}) {
   let answer;
   try {
     answer = await fetch(`/api/v1${path}`, {
-      method, headers: { 'X-Wandbild': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      method, headers: { 'X-Wandbild': '1', ...more, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -35,6 +35,26 @@ export function send(file, { tags, isPrivate }, onProgress) {
       if (request.status === 200) resolve(data);
       else reject(new Error(data.error || 'This picture was not added.'));
     };
+    request.send(file);
+  });
+}
+
+/** A backup with its progress. `started` gets the request, so it can be broken off. */
+export function sendBackup(file, ticket, onProgress, started) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', '/api/v1/restore');
+    request.setRequestHeader('X-Wandbild', '1');
+    request.setRequestHeader('X-Ticket', ticket);
+    request.upload.onprogress = event => event.lengthComputable && onProgress(event.loaded / event.total);
+    request.onerror = () => reject(new Error('The connection was lost. Nothing was changed.'));
+    request.onload = () => {
+      let data = {};
+      try { data = JSON.parse(request.responseText); } catch { /* told below */ }
+      if (request.status === 200) resolve(data);
+      else reject(new Error(data.error || 'This backup was not accepted. Nothing was changed.'));
+    };
+    started(request);
     request.send(file);
   });
 }

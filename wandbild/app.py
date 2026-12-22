@@ -5,6 +5,7 @@ person: {"error": "…"}.
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 import json
 import logging
@@ -20,11 +21,11 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Body, Depends, FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import __version__, albums, auth, cards, collage, db, engine, icons, intake, kit, library, logfilter, look, plan, render, walls, web
+from . import __version__, albums, auth, backup, cards, collage, db, engine, icons, intake, kit, library, logfilter, look, plan, render, walls, web
 from .auth import Refused
 
 log = logging.getLogger("wandbild.access")
@@ -38,6 +39,7 @@ _works: OrderedDict[tuple[str, str], kit.Work] = OrderedDict()  # what was found
 @asynccontextmanager
 async def _life(app: FastAPI):
     logfilter.install()
+    backup.finish()
     db.migrate()
     library.seed_tags()
     if not os.environ.get("APP_NO_ENGINE"):
@@ -51,8 +53,11 @@ app = FastAPI(title="Wandbild", version=__version__, lifespan=_life, docs_url=No
 
 @app.middleware("http")
 async def _around(request: Request, call_next):
-    if int(request.headers.get("content-length") or 0) > (intake.MAX_BYTES if request.url.path == "/api/v1/pictures"
-                                                          else JSON_MOST):
+    size = int(request.headers.get("content-length") or 0)
+    if request.url.path == "/api/v1/restore":
+        if not backup.room_for(size):
+            return JSONResponse({"error": "There is not enough room on the disk for this backup."}, 413)
+    elif size > (intake.MAX_BYTES if request.url.path == "/api/v1/pictures" else JSON_MOST):
         return JSONResponse({"error": "This is too large."}, 413)
     if "transfer-encoding" in request.headers and request.url.path != "/api/v1/pictures":  # a body of unknown size
         return JSONResponse({"error": "Say how long this is, with Content-Length."}, 411)
@@ -72,7 +77,7 @@ def _error(status: int, text: str) -> JSONResponse:
     return JSONResponse({"error": text}, status)
 
 
-for kind in (library.Wrong, look.Wrong, plan.Wrong, cards.Wrong, albums.Wrong, walls.Wrong, kit.NeedsSetup, intake.Refused):
+for kind in (backup.Wrong, library.Wrong, look.Wrong, plan.Wrong, cards.Wrong, albums.Wrong, walls.Wrong, kit.NeedsSetup, intake.Refused):
     app.add_exception_handler(kind, lambda request, error: _error(422, str(error)))
 app.add_exception_handler(Refused, lambda request, error: _error(error.status, str(error)))
 app.add_exception_handler(render.Failed, lambda request, error: _error(503, str(error)))
@@ -648,6 +653,62 @@ def new_key():
 def remove_key():
     db.put_setting("api_key", None)
     return {"ok": True}
+
+
+# --- backup ------------------------------------------------------------------------------------------------------
+
+@api.post("/backup")
+def backup_ticket(request: Request, body: dict = Body()):
+    """The password once more, for a ticket that is good for ten minutes: a backup holds every secret of the house."""
+    auth.check_password(request, body.get("password"))
+    return {"ticket": backup.ticket()}
+
+
+def _ticket(ticket: str) -> None:
+    if not backup.valid(ticket):
+        raise Refused(403, "Enter the password again.")
+
+
+@api.get("/backup")
+def download_backup(ticket: str = ""):
+    """Everything in one tar file: pictures, settings, secrets and your own add-ons."""
+    _ticket(ticket)
+    return StreamingResponse(backup.write(), media_type="application/x-tar",
+                             headers={"Content-Disposition": f'attachment; filename="{backup.name()}"'})
+
+
+@api.post("/restore")
+async def check_backup(request: Request):
+    """A backup as the request's body, the ticket in the header X-Ticket. It is checked, and nothing is changed yet."""
+    _ticket(request.headers.get("x-ticket", ""))
+    pipe = backup.Pipe()
+
+    def check() -> dict:
+        try:
+            return backup.check(pipe)
+        finally:
+            pipe.stop()  # what still comes in is read and dropped, so the browser gets the answer
+    work = asyncio.ensure_future(run_in_threadpool(check))
+    try:
+        async for part in request.stream():
+            if part and not work.done():
+                await run_in_threadpool(pipe.give, part)
+        await run_in_threadpool(pipe.give, None)
+    except BaseException:  # the browser went away
+        pipe.stop()
+        await asyncio.gather(work, return_exceptions=True)
+        raise
+    return await work
+
+
+@api.post("/restore/now")
+def restore_now(request: Request):
+    """Put the checked backup in the place of what is here. Wandbild starts again for it."""
+    _ticket(request.headers.get("x-ticket", ""))
+    backup.accept()
+    if backup.restart:
+        threading.Timer(0.5, backup.restart).start()  # after this answer
+    return {"restarts": bool(backup.restart)}
 
 
 # --- web screens -------------------------------------------------------------------------------------------------

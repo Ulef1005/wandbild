@@ -13,6 +13,7 @@ import sys
 
 import uvicorn
 
+AGAIN = False  # set when the app asks to be started again, after a restore
 STARTUP_FAILURE = 3  # uvicorn's own exit code when the server never started
 
 
@@ -27,7 +28,16 @@ def main() -> int:
     # shutdown, uvicorn's re-raise lands here too and is absorbed. One process, no workers: the units set none.
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: setattr(server, "should_exit", True))
+    from wandbild import backup
+
+    def again() -> None:
+        global AGAIN
+        AGAIN = True
+        server.should_exit = True
+    backup.restart = again
     server.run()
+    if AGAIN and server.started:  # the same process under the same number, so systemd and Docker see no stop
+        os.execv(sys.executable, sys.orig_argv)
     return 0 if server.started else STARTUP_FAILURE
 
 

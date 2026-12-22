@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg
-from wandbild import app, db, library, plan, render, walls
+from wandbild import app, auth, db, library, plan, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -311,3 +311,28 @@ def test_thousands_of_pictures_stay_quick_and_can_be_sorted(server, phone):
     assert ("PATCH", "/pictures") in asked and ("GET", "/pictures") not in asked  # a change does not load everything again
     phone.reload()
     expect(phone.get_by_label("Sort by")).to_have_value("title")
+
+
+def test_a_backup_and_back(server, phone, home, tmp_path_factory):
+    auth.set_password("a-long-password")
+    library.add(jpeg(), "Sea.jpg")
+    phone.goto(server)
+    phone.get_by_label("Password").fill("a-long-password")
+    phone.get_by_role("button", name="Sign in").click()
+    expect(phone.get_by_role("heading", name="Today")).to_be_visible()
+    phone.goto(f"{server}/#/setup/home")
+    phone.get_by_text("Download a backup").click()
+    phone.get_by_label("Your password").fill("a-long-password")
+    with phone.expect_download() as got:
+        phone.get_by_role("button", name="Download", exact=True).click()
+    file = tmp_path_factory.mktemp("got") / got.value.suggested_filename
+    got.value.save_as(file)
+    phone.get_by_text("Restore a backup").click()
+    phone.get_by_label("Your password").fill("a-long-password")
+    phone.locator("input[type=file]").set_input_files(file)
+    expect(phone.get_by_text("has 1 picture.")).to_be_visible()
+    assert phone.evaluate(UNFIT) == []
+    phone.get_by_role("button", name="Restore", exact=True).click()
+    phone.get_by_role("alertdialog").get_by_role("button", name="Restore").click()
+    expect(phone.get_by_text("Start Wandbild again on its computer")).to_be_visible()  # this test's server has no run.py
+    assert (home / "restore/ready").exists() and phone.wrong == []

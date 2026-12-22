@@ -6,6 +6,8 @@
   new-plugin <name>      write a plug-in to begin with, for example new-plugin "Tide times"
   new-display <name>     write a display adapter to begin with
   password               set a new password, when nobody knows the old one
+  backup <file>          write a backup, also while Wandbild runs
+  restore <file>         put a backup in the place of what is there; stop Wandbild first
   openapi                print the description of the API
 """
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import getpass
 import json
 import keyword
+import os
 import re
 import sys
 from pathlib import Path
@@ -93,6 +96,45 @@ def _check() -> int:
     return min(wrong, 1)
 
 
+def _backup(path: Path) -> int:
+    from . import backup
+    if path.is_dir():
+        path = path / backup.name()
+    part = path.with_name(f".{path.name}.part")
+    try:
+        part.unlink(missing_ok=True)
+        with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            for data in backup.write():
+                file.write(data)
+        os.link(part, path)  # never over a file that is there
+    except OSError as error:
+        print(f"The backup was not written: {error.strerror or error}")
+        return 1
+    finally:
+        part.unlink(missing_ok=True)
+    print(f"Written: {path}\nIt holds your pictures, passwords and keys. Keep it safe.")
+    return 0
+
+
+def _restore(path: Path) -> int:
+    from . import backup
+    try:
+        with path.open("rb") as file:
+            found = backup.check(file)
+    except (backup.Wrong, OSError) as error:
+        print(error)
+        return 1
+    print(f"A whole backup of {found['made']} with {found['pictures']} pictures.")
+    if input("Put it in the place of what is here? Wandbild must be stopped. Type yes: ").strip().lower() != "yes":
+        backup.forget()
+        print("Nothing was changed.")
+        return 1
+    backup.accept()
+    backup.finish()
+    print("Restored. Sign in with the password of that time.")
+    return 0
+
+
 def main(arguments: list[str]) -> int:
     command, rest = (arguments[0], arguments[1:]) if arguments else ("run", [])
     if command == "run":
@@ -100,7 +142,7 @@ def main(arguments: list[str]) -> int:
         import run
         return run.main()
     if command in ("-h", "--help", "help") or command not in (
-            "add", "check", "new-plugin", "new-display", "password", "openapi"):
+            "add", "check", "new-plugin", "new-display", "password", "backup", "restore", "openapi"):
         print(__doc__)
         return 0 if "help" in command or command == "-h" else 2
     if command == "openapi":
@@ -108,6 +150,8 @@ def main(arguments: list[str]) -> int:
         print(json.dumps(schema(), indent=2, ensure_ascii=False))
         return 0
     from . import auth, db, library
+    if command == "restore" and len(rest) == 1:
+        return _restore(Path(rest[0]).expanduser())
     db.migrate()
     library.seed_tags()
     if command == "check":
@@ -126,6 +170,8 @@ def main(arguments: list[str]) -> int:
     if command.startswith("new-"):
         return _new(command.removeprefix("new-"), rest[0])
     place = Path(rest[0]).expanduser()
+    if command == "backup":
+        return _backup(place)
     if not place.is_dir():
         print(f"There is no folder {place}.")
         return 1

@@ -2103,6 +2103,116 @@
           }
         }
       }
+    },
+    "/api/v1/backup": {
+      "post": {
+        "summary": "Backup Ticket",
+        "description": "The password once more, for a ticket that is good for ten minutes: a backup holds every secret of the house.",
+        "operationId": "backup_ticket_api_v1_backup_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Download Backup",
+        "description": "Everything in one tar file: pictures, settings, secrets and your own add-ons.",
+        "operationId": "download_backup_api_v1_backup_get",
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Ticket"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restore": {
+      "post": {
+        "summary": "Check Backup",
+        "description": "A backup as the request's body, the ticket in the header X-Ticket. It is checked, and nothing is changed yet.",
+        "operationId": "check_backup_api_v1_restore_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restore/now": {
+      "post": {
+        "summary": "Restore Now",
+        "description": "Put the checked backup in the place of what is here. Wandbild starts again for it.",
+        "operationId": "restore_now_api_v1_restore_now_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
