@@ -50,8 +50,7 @@ def work_out(display: dict, now: datetime) -> dict:
         return out
     before = display["now"] or {}
     same = before.get("key") == out["key"]
-    if same and before.get("picture") and not before.get("again") and all(_still_fine(number, display) for number in before.get("pictures") or [before["picture"]]) \
-            and (not before.get("pictures") or collage.still_fits(before["layout"], len(before["pictures"]))):
+    if same and before.get("picture") and not before.get("again") and _still_hangs(before, display):
         return out | {key: before[key] for key in ("picture", "why", "seen", "layout", "pictures") if key in before}
     pictures = library.find()
     if same and before.get("picture"):  # chosen again after a change: this moment's own showing does not count
@@ -66,6 +65,12 @@ def work_out(display: dict, now: datetime) -> dict:
     return out | {"layout": choice.layout, "pictures": [p["id"] for p in choice.pictures]} if choice.pictures else out
 
 
+def _still_hangs(before: dict, display: dict) -> bool:
+    members = before.get("pictures") or [before["picture"]]
+    return all(_still_fine(number, display) for number in members) and (
+        not before.get("pictures") or collage.holding(before["layout"], [library.get(number) for number in members]) is not None)
+
+
 def _still_fine(number: int, display: dict) -> bool:
     picture = library.get(number)
     return bool(picture and not picture["never"] and (display["shows_private"] or not picture["private"]))
@@ -78,8 +83,9 @@ def draw(display: dict, now: dict, home: kit.Home | None = None) -> render.Page:
     style = look.resolve(db.setting("look", {}), display["look"], picture["look"] if picture else {})
     show = now["show"] if now["show"] in (*plan.ART, "info") else "info"
     if now.get("pictures"):
-        found, members = collage.layouts().get(now["layout"]), [library.get(number) for number in now["pictures"]]
-        if all(members) and collage.still_fits(now["layout"], len(members)):
+        members = [library.get(number) for number in now["pictures"]]
+        found = collage.holding(now["layout"], members) if all(members) else None
+        if found:
             house = db.setting("look", {})
             looks = [look.resolve(house, display["look"], member["look"]) for member in members]
             return render.collage(found[1], found[0].whole, members, looks, home or kit.Home())

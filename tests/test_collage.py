@@ -62,7 +62,7 @@ def test_the_pictures_share_a_subject_and_a_style(home):
 
 
 def test_a_mood_alone_does_not_bring_pictures_together(home):
-    alike = [add(n, "calm", "summer", "photo") for n in range(1, 8)]
+    alike = [add(n, "calm", "modern", "summer", "weather:heatwave", "photo") for n in range(1, 8)]
     assert collage.make(library.find()[0], library.find(), "x", lambda p: 0) is None
     library.change(alike, {"add_tags": ["sea"]})
     assert collage.make(library.find()[0], library.find(), "x", lambda p: 0)
@@ -94,6 +94,13 @@ def test_no_picture_that_may_not_hang_gets_into_a_collage(home):
     add(6, "sea", "winter")
     moment()
     assert ids(chosen()) == fine
+
+
+def test_out_of_season_only_one_picture_hangs(home):
+    for n in range(1, 6):
+        add(n, "sea", "winter")
+    moment()
+    assert chosen().picture and not chosen().pictures
 
 
 def test_a_rule_for_art_alone_leaves_upright_pictures_to_the_collage(home):
@@ -167,6 +174,11 @@ def test_a_layout_that_changes_while_it_hangs_is_chosen_again(tv):  # noqa: F811
     os.utime(folder / "own.py", (1, 1))
     after = tv.check(NOON + timedelta(minutes=1))
     assert after["state"] == "showing" and len(after["pictures"]) == 3
+    assert engine.draw(engine.walls.get(tv.number), after).html.count("<img") == 3
+    (folder / "own.py").write_text(text.format("a\\na\\nb\\nc"))  # three fields still, far too flat for upright pictures
+    os.utime(folder / "own.py", (2, 2))
+    assert engine.draw(engine.walls.get(tv.number), after).html.count("<img") == 1
+    assert "pictures" not in tv.check(NOON + timedelta(minutes=2))
 
 
 def test_a_collage_is_drawn_with_the_date(home):

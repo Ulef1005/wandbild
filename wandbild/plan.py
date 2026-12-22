@@ -428,7 +428,8 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
     for why, found in steps:
         if found:
             first = _fresh(found, seed, shown)
-            if now.moment["show"] == "collage" and all(_obeyed(now.moment, allowed, limit) for limit in limits):
+            # The last step hangs a picture out of its season rather than none; one is enough.
+            if now.moment["show"] == "collage" and found is not allowed and all(_obeyed(now.moment, allowed, limit) for limit in limits):
                 made = collage.make(first, found, seed, _last(shown), now.moment["layout"])
                 if made:
                     return Choice(first, why, made[0], tuple(made[1]))

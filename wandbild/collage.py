@@ -17,10 +17,10 @@ DATE = "0"  # the field of a map that holds the date
 LEAST = .6  # of a picture must stay visible in its field
 MOST = 12  # pictures in a layout
 STYLES = {"photo", "painting", "illustration", "typography"}
-# Words for a look, a mood or a time. Pictures that share only these do not belong together.
+# Words for a look or a mood. Pictures that share only these, or a tag of these topics, do not belong together.
 PLAIN = STYLES | {"adult", "black-and-white", "calm", "cheerful", "colourful", "cosy", "dramatic", "funny", "lively",
-                  "minimal", "modern", "pastel", "vintage"} | {
-    name for topic in ("shape", "season", "weather", "time") for name in library.SHIPPED[topic].split()}
+                  "minimal", "modern", "pastel", "vintage"}
+NO_SUBJECT = ("shape", "season", "weather", "time")
 
 
 @dataclass(frozen=True)
@@ -68,12 +68,6 @@ def layouts() -> dict[str, tuple[kit.AddOn, list[Field]]]:
         except Exception as error:  # noqa: BLE001 - an add-on's mistake never stops the wall
             log.warning("layout %s cannot be used: %s", number, error)
     return out
-
-
-def still_fits(number: str, pictures: int) -> bool:
-    """Whether a layout chosen earlier is still there and still holds as many pictures; its file can change at any time."""
-    found = layouts().get(number)
-    return bool(found) and sum(field.name != DATE for field in found[1]) == pictures
 
 
 def _ratio(picture: dict) -> float:
@@ -125,11 +119,25 @@ def _place(first: dict, others: list[dict], places: list[Field], whole: bool) ->
     return [placed[field.name] for field in places], sum(seen) / len(seen) * .9
 
 
+def holding(number: str, pictures: list[dict]) -> tuple[kit.AddOn, list[Field]] | None:
+    """The layout as it is now, if it still suits these pictures in this order. Its file can change at any time."""
+    found, every = layouts().get(number, (None, []))
+    places = [field for field in every if field.name != DATE]
+    if not found or len(places) != len(pictures):
+        return None
+    if found.whole:
+        fits = all(_ratio(picture) <= 1 for picture in pictures)
+    else:
+        fits = all(_visible(picture, field) >= LEAST for picture, field in zip(pictures, places))
+    return (found, every) if fits else None
+
+
 def _together(first: dict, pool: list[dict]) -> list[list[dict]]:
     """Groups that belong to the first picture, the most particular subject first: lighthouses before the sea."""
     own = library.main_tags(first)
+    plain = PLAIN | {tag["name"] for tag in library.tags() if tag["topic"] in NO_SUBJECT}
     alike = [p for p in pool if p["id"] != first["id"] and library.main_tags(p) & STYLES == own & STYLES]
-    groups = {tag: [p for p in alike if tag in library.main_tags(p)] for tag in own - PLAIN}
+    groups = {tag: [p for p in alike if tag in library.main_tags(p)] for tag in own - plain}
     return [groups[tag] for tag in sorted(groups, key=lambda tag: (len(groups[tag]), tag))]
 
 
