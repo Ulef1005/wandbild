@@ -1,0 +1,281 @@
+"""Your pictures and what Wandbild knows about them.
+
+A picture is used by a plan through its information: tags (sorted by topic), the dates between which it may be shown,
+who is in it, and whether it is private. `add` fills in what the file itself knows, so most uploads need a glance and
+not a form; `change` edits one picture or many together.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import time
+from datetime import date
+from pathlib import Path
+
+from . import db, intake
+
+TOPICS = ("season", "weather", "time", "occasion", "people", "subject")  # the order they are shown in
+SHIPPED = {
+    "season": "spring summer autumn winter",
+    "weather": "sun clouds rain storm snow fog",
+    "time": "morning evening night",
+    "occasion": "birthday christmas easter halloween",
+    "subject": "abstract animals city flowers forest garden modern mountains people sea still-life sunset water",
+}
+SAME = {  # what people and programs write, and the tag it means here
+    "fall": "autumn", "herbst": "autumn", "winterlich": "winter", "sommer": "summer", "frühling": "spring",
+    "schnee": "snow", "regen": "rain", "meer": "sea", "ocean": "sea", "beach": "sea", "strand": "sea",
+    "berge": "mountains", "mountain": "mountains", "weihnachten": "christmas", "xmas": "christmas",
+    "ostern": "easter", "geburtstag": "birthday", "wald": "forest", "stadt": "city", "blumen": "flowers",
+    "flower": "flowers", "animal": "animals", "tiere": "animals", "sonne": "sun", "sunny": "sun", "nebel": "fog",
+}
+TEXTS = {"title": 200, "artist": 200, "date": 60, "note": 1000, "credit": 200, "url": 500, "licence": 100}
+FLAGS = ("private", "never", "reviewed")
+MONTH_DAY = re.compile(r"(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
+CAMERA_NAME = re.compile(r"(img|dsc[fn]?|dcim|pxl|mvimg|image|photo|foto|picture|scan|screenshot|whatsapp.*|signal.*)?"
+                         r"[\s_.()\d-]*|[0-9a-f-]{16,}", re.I)
+
+
+class Wrong(ValueError):
+    """Something the person entered cannot be saved; the text says what."""
+
+
+def folder() -> Path:
+    place = db.data_dir() / "pictures"
+    place.mkdir(exist_ok=True, mode=0o700)
+    return place
+
+
+def file_of(sha: str, thumb: bool = False) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise Wrong("not a picture")
+    return folder() / f"{sha}{'.thumb' if thumb else ''}.jpg"
+
+
+# --- tags --------------------------------------------------------------------------------------------------------
+
+def tag_name(text: str) -> str:
+    """'  Oma Resi ' and 'oma-resi' are one tag; a known synonym becomes the shipped tag."""
+    name = re.sub(r"[\s_]+", "-", str(text).strip().casefold())
+    name = re.sub(r"[^\w-]", "", name).strip("-")[:40]
+    return SAME.get(name, name)
+
+
+def seed_tags() -> None:
+    with db.connect() as c:
+        c.executemany("INSERT OR IGNORE INTO tags VALUES (?,?)",
+                      [(name, topic) for topic, names in SHIPPED.items() for name in names.split()])
+
+
+def tags() -> list[dict]:
+    """Every tag with its topic and how many pictures carry it."""
+    with db.connect() as c:
+        rows = c.execute("SELECT name, topic, COUNT(picture) AS pictures FROM tags LEFT JOIN picture_tags ON tag=name "
+                         "GROUP BY name ORDER BY name").fetchall()
+    return sorted(map(dict, rows), key=lambda row: TOPICS.index(row["topic"]))
+
+
+def _tag(c: sqlite3.Connection, picture: int, names, topic: str = "subject") -> None:
+    for name in filter(None, map(tag_name, names)):
+        c.execute("INSERT OR IGNORE INTO tags VALUES (?,?)", (name, topic))
+        c.execute("INSERT OR IGNORE INTO picture_tags VALUES (?,?)", (picture, name))
+
+
+def season(day: date, south: bool = False) -> str:
+    names = ("winter", "spring", "summer", "autumn")
+    return names[(day.month % 12 // 3 + (2 if south else 0)) % 4]
+
+
+# --- pictures ----------------------------------------------------------------------------------------------------
+
+def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str | None = None, tags=(), **facts) -> dict:
+    """Keep a picture. `new` is False when the same file is already here; nothing is changed then.
+
+    `facts` (title, artist, private, ...) come from the caller and win over what the file says about itself.
+    """
+    got = intake.take(data)
+    known = by_sha(got.sha)
+    if known:
+        return known | {"new": False}
+    for path, content in ((file_of(got.sha), got.picture), (file_of(got.sha, thumb=True), got.thumb)):
+        part = path.with_suffix(".part")
+        part.write_bytes(content)
+        os.chmod(part, 0o600)
+        part.replace(path)
+    title = got.title or title_from(name)
+    values = {"title": title, "artist": got.artist, "taken": got.taken, "date": (got.taken or "")[:4]} | facts
+    found = [*tags, *got.keywords]
+    if got.taken and origin == "upload":
+        found.append(season(date.fromisoformat(got.taken), db.setting("southern", False)))
+    values |= {"sha": got.sha, "origin": origin, "origin_id": origin_id, "width": got.width, "height": got.height,
+               "colour": got.colour, "added_at": time.time()}
+    with db.connect() as c:
+        try:
+            picture = c.execute(f"INSERT INTO pictures ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+                                tuple(values.values())).lastrowid
+        except sqlite3.IntegrityError:  # the same file sent twice at the same time
+            row = c.execute("SELECT id FROM pictures WHERE sha=?", (got.sha,)).fetchone()
+            if row is None:
+                raise
+            return get(row["id"]) | {"new": False}
+        _tag(c, picture, found)
+    return get(picture) | {"new": True}
+
+
+def title_from(name: str) -> str:
+    """'summer_at-the-lake.jpg' is a title; 'IMG_2041.jpg' is not."""
+    stem = Path(name.replace("\\", "/")).stem
+    return "" if CAMERA_NAME.fullmatch(stem) else " ".join(re.sub(r"[_-]+", " ", stem).split())[:200]
+
+
+def _full(row: sqlite3.Row, names: list[str]) -> dict:
+    picture = dict(row)
+    picture["look"] = json.loads(picture["look"])
+    for flag in FLAGS:
+        picture[flag] = bool(picture[flag])
+    return picture | {"tags": names}
+
+
+def _with_tags(c: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
+    names: dict[int, list[str]] = {}
+    for tag in c.execute("SELECT picture, tag FROM picture_tags ORDER BY tag"):
+        names.setdefault(tag["picture"], []).append(tag["tag"])
+    return [_full(row, names.get(row["id"], [])) for row in rows]
+
+
+def get(picture: int) -> dict | None:
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM pictures WHERE id=?", (picture,)).fetchone()
+        return _full(row, [tag["tag"] for tag in c.execute(
+            "SELECT tag FROM picture_tags WHERE picture=? ORDER BY tag", (picture,))]) if row else None
+
+
+def by_sha(sha: str) -> dict | None:
+    with db.connect() as c:
+        row = c.execute("SELECT id FROM pictures WHERE sha=?", (sha,)).fetchone()
+    return get(row["id"]) if row else None
+
+
+def find(text: str = "", tags=(), only: str | None = None) -> list[dict]:
+    """Pictures, newest first. All `tags` must match. `only`: new (not yet looked at), private, never, or untagged."""
+    where, values = [], []
+    for word in text.split():
+        where.append("(title || ' ' || artist || ' ' || note LIKE ? ESCAPE '\\' OR id IN "
+                     "(SELECT picture FROM picture_tags WHERE tag LIKE ? ESCAPE '\\'))")
+        safe = re.sub(r"([%_\\])", r"\\\1", word)
+        values += [f"%{safe}%", f"{safe}%"]
+    for tag in tags:
+        where.append("id IN (SELECT picture FROM picture_tags WHERE tag=?)")
+        values.append(tag_name(tag))
+    filters = {"new": "reviewed=0 AND origin!='starter'", "private": "private=1", "never": "never=1",
+               "untagged": "id NOT IN (SELECT picture FROM picture_tags)"}
+    if only:
+        if only not in filters:
+            raise Wrong(f"unknown filter: {only}")
+        where.append(filters[only])
+    with db.connect() as c:
+        rows = c.execute(f"SELECT * FROM pictures WHERE {' AND '.join(where) or '1'} ORDER BY added_at DESC, id DESC",
+                         values).fetchall()
+        return _with_tags(c, rows)
+
+
+def change(pictures: list[int], values: dict) -> list[dict]:
+    """Edit one picture or many. `add_tags` and `remove_tags` keep the other tags; `tags` replaces them all.
+    `topic` says where a tag that does not exist yet belongs (people, occasion, ...)."""
+    values = dict(values)
+    topic = values.pop("topic", "subject")
+    if topic not in TOPICS:
+        raise Wrong(f"unknown topic: {topic}")
+    lists = {key: values.pop(key) for key in ("tags", "add_tags", "remove_tags") if key in values}
+    if any(not isinstance(names, list) for names in lists.values()):
+        raise Wrong("tags are a list")
+    columns = {key: _checked(key, value) for key, value in values.items()}
+    with db.connect() as c:
+        for picture in pictures:
+            if not c.execute("SELECT 1 FROM pictures WHERE id=?", (picture,)).fetchone():
+                raise Wrong("This picture no longer exists.")
+            if columns:
+                c.execute(f"UPDATE pictures SET {', '.join(f'{key}=?' for key in columns)} WHERE id=?",
+                          (*columns.values(), picture))
+            if "tags" in lists:
+                c.execute("DELETE FROM picture_tags WHERE picture=?", (picture,))
+            _tag(c, picture, [*lists.get("tags", []), *lists.get("add_tags", [])], topic)
+            c.executemany("DELETE FROM picture_tags WHERE picture=? AND tag=?",
+                          [(picture, tag_name(name)) for name in lists.get("remove_tags", [])])
+    return [get(picture) for picture in pictures]
+
+
+def _checked(key: str, value):
+    if key in TEXTS:
+        if not isinstance(value, str) or len(value) > TEXTS[key]:
+            raise Wrong(f"{key} is a text of at most {TEXTS[key]} characters")
+        return value.strip()
+    if key in FLAGS:
+        if not isinstance(value, bool):
+            raise Wrong(f"{key} is on or off")
+        return int(value)
+    if key in ("focus_x", "focus_y"):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            raise Wrong(f"{key} is a number from 0 to 1")
+        return float(value)
+    if key in ("starts", "ends"):
+        if value is not None and not (isinstance(value, str) and MONTH_DAY.fullmatch(value)):
+            raise Wrong(f"{key} is a month and day, like 12-24")
+        return value
+    if key == "look":
+        from . import look
+        return json.dumps(look.checked(value))
+    raise Wrong(f"unknown field: {key}")
+
+
+def in_dates(picture: dict, day: date) -> bool:
+    """Whether the picture's own dates allow this day; 12-20 to 01-06 runs across the new year."""
+    starts, ends, today = picture["starts"], picture["ends"], day.strftime("%m-%d")
+    if not starts and not ends:
+        return True
+    starts, ends = starts or ends, ends or starts
+    return starts <= today <= ends if starts <= ends else today >= starts or today <= ends
+
+
+def remove(pictures: list[int]) -> None:
+    with db.connect() as c:
+        shas = [row["sha"] for number in pictures
+                for row in c.execute("SELECT sha FROM pictures WHERE id=?", (number,))]
+        c.executemany("DELETE FROM pictures WHERE id=?", [(number,) for number in pictures])
+    for sha in shas:
+        file_of(sha).unlink(missing_ok=True)
+        file_of(sha, thumb=True).unlink(missing_ok=True)
+
+
+def add_folder(place: Path, *, private: bool = True) -> tuple[int, int, list[str]]:
+    """Every picture below a folder; the names of its subfolders become tags. Returns (added, known, refused)."""
+    added = known = 0
+    refused = []
+    for path in sorted(place.rglob("*")):
+        if path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp", ".heic") or not path.is_file():
+            continue
+        try:
+            new = add(path.read_bytes(), path.name, tags=path.relative_to(place).parts[:-1], private=int(private))["new"]
+            added, known = added + new, known + (not new)
+        except (intake.Refused, OSError) as error:
+            refused.append(f"{path.name}: {error}")
+    return added, known, refused
+
+
+STARTER = Path(__file__).with_name("starter")
+
+
+def add_starter() -> int:
+    """The included open-access paintings; a work that is here already, or was removed by hand, is not added again."""
+    done = set(db.setting("starter_added", []))
+    works = [work for work in json.loads((STARTER / "collection.json").read_text(encoding="utf-8"))
+             if work["id"] not in done]
+    for work in works:
+        add((STARTER / work["file"]).read_bytes(), origin="starter", origin_id=work["id"], tags=work["tags"],
+            title=work["title"], artist=work["artist"], date=work["date"], credit=work["museum"], url=work["url"],
+            licence=work["licence"], private=0, reviewed=1)
+        done.add(work["id"])
+        db.put_setting("starter_added", sorted(done))
+    return len(works)

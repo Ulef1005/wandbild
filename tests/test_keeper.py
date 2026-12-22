@@ -1,0 +1,159 @@
+"""The promise to the people in the room: a display in use or turned off by hand is left at that."""
+import pytest
+
+from fake_tv import FakeTv
+from wandbild.keeper import SLEEP_GRACE, WAKE_TRIES, Keeper, Kind, Memory, Want
+from wandbild.tv import TvState
+
+TOUCHING = {"upload", "select", "delete", "screen_on", "screen_off"}
+
+
+class Room:
+    """A display, its stored memory and a clock."""
+
+    def __init__(self, **tv):
+        self.tv, self.memory, self.now, self.saves = FakeTv(**tv), Memory(), 1000.0, []
+
+    def check(self, want):
+        keeper = Keeper(self.tv, self._save, clock=lambda: self.now)  # a new one each time, as after a restart
+        self.memory = Memory.from_dict(self.memory.as_dict())
+        before = len(self.tv.calls)
+        why, self.memory = keeper.check(want, self.memory, lambda: b"jpeg")
+        self.now += 60
+        return why, [name for name in self.tv.names()[before:] if name in TOUCHING]
+
+    def _save(self, memory):
+        self.saves.append(memory)
+
+
+def show(moment="d1 07:00", picture="a.jpg", **more):
+    return Want(Kind.SHOW, moment, picture, **more)
+
+
+REST, LEAVE = Want(Kind.REST, "d1 22:00"), Want(Kind.LEAVE, "d1 20:00")
+
+
+@pytest.mark.parametrize("want", [show(), show(by_hand=True), REST, LEAVE])
+def test_a_tv_in_use_is_never_touched(want):
+    assert Room(state=TvState.TV).check(want) == ("in_use", [])
+
+
+@pytest.mark.parametrize("want", [show(), show(by_hand=True), REST, LEAVE])
+def test_a_display_without_an_answer_is_not_touched(want):
+    assert Room(state=TvState.UNKNOWN).check(want) == ("no_answer", [])
+
+
+def test_a_display_turned_off_by_hand_stays_off_through_every_moment():
+    room = Room()
+    room.check(show())
+    room.tv.state = TvState.OFF
+    for want in (show(), show("d1 12:00", "b.jpg"), REST, show("d2 07:00", "c.jpg")):
+        assert room.check(want) == ("off_by_hand", [])
+
+
+def test_a_display_we_put_to_sleep_wakes_for_the_next_moment():
+    room = Room()
+    room.check(show())
+    assert room.check(REST) == ("resting", ["screen_off"])
+    assert room.check(REST) == ("resting", [])
+    why, calls = room.check(show("d2 07:00", "b.jpg"))
+    assert why == "showing" and calls[0] == "screen_on"
+    assert room.memory.asleep is False
+
+
+def test_turned_on_and_off_again_during_a_rest_is_off_by_hand():
+    room = Room()
+    room.check(REST)
+    room.now += SLEEP_GRACE
+    room.tv.state = TvState.ART
+    assert room.check(REST) == ("turned_on_by_hand", [])
+    room.tv.state = TvState.OFF
+    assert room.check(show("d2 07:00")) == ("off_by_hand", [])
+
+
+def test_a_tv_watched_during_a_rest_and_then_turned_off_stays_off():
+    room = Room()
+    room.check(REST)
+    room.tv.state = TvState.TV
+    room.check(REST)
+    room.tv.state = TvState.OFF
+    assert room.check(show("d2 07:00")) == ("off_by_hand", [])
+
+
+def test_a_display_that_goes_dark_slowly_keeps_our_claim():
+    room = Room()
+    room.check(REST)
+    room.tv.state = TvState.ART
+    assert room.check(REST) == ("going_to_sleep", [])
+    room.tv.state = TvState.OFF
+    assert room.check(show("d2 07:00"))[1][0] == "screen_on"
+
+
+def test_a_failed_sleep_command_makes_no_claim_and_is_not_repeated():
+    room = Room()
+    room.tv.fail = {"screen_off"}
+    assert room.check(REST)[0] == "sleep_failed"
+    room.tv.fail = set()
+    assert room.check(REST) == ("turned_on_by_hand", [])
+    room.tv.state = TvState.OFF
+    assert room.check(show("d2 07:00")) == ("off_by_hand", [])
+
+
+def test_show_now_wakes_a_display_that_was_turned_off_by_hand():
+    why, calls = Room(state=TvState.OFF).check(show(by_hand=True))
+    assert why == "showing" and calls[0] == "screen_on"
+
+
+def test_waking_into_normal_tv_sends_nothing_more():
+    room = Room()
+    room.check(REST)
+    room.tv.wake_into = TvState.TV
+    assert room.check(show("d2 07:00")) == ("in_use", ["screen_on"])
+    room.tv.state = TvState.OFF
+    assert room.check(show("d2 07:00")) == ("off_by_hand", [])
+
+
+def test_a_display_that_does_not_wake_is_asked_a_few_times_only():
+    room = Room()
+    room.check(REST)
+    room.tv.wake_into = TvState.OFF
+    calls = [call for _ in range(6) for call in room.check(show("d2 07:00"))[1]]
+    assert calls == ["screen_on"] * WAKE_TRIES
+
+
+def test_the_same_picture_is_sent_once_and_the_old_one_is_removed():
+    room = Room()
+    assert room.check(show()) == ("showing", ["upload", "select"])
+    assert room.check(show()) == ("showing", [])
+    assert room.check(show(picture="b.jpg")) == ("showing", ["upload", "select", "delete"])
+    assert room.tv.items == {"SAM-1", "SAM-2", "MY_F0002"}
+
+
+def test_a_picture_chosen_by_hand_stays_until_the_next_moment():
+    room = Room()
+    room.check(show())
+    room.tv.shown = "SAM-2"
+    assert room.check(show()) == ("chosen_by_hand", [])
+    assert room.check(show(picture="b.jpg")) == ("chosen_by_hand", [])
+    assert room.check(show("d1 12:00", "b.jpg"))[0] == "showing"
+
+
+def test_after_normal_tv_our_picture_comes_back():
+    room = Room()
+    room.check(show())
+    room.tv.state = TvState.TV
+    room.check(show())
+    room.tv.state, room.tv.shown = TvState.ART, "SAM-2"
+    assert room.check(show())[0] == "showing"
+
+
+@pytest.mark.parametrize("call", ["read", "upload"])
+def test_the_remote_picked_up_while_sending_stops_the_picture(call):
+    room = Room()
+    room.tv.flip = {call: TvState.TV}
+    why, calls = room.check(show())
+    assert why == "in_use" and "select" not in calls
+
+
+def test_leave_alone_changes_nothing_on_a_display_that_is_on():
+    assert Room().check(LEAVE) == ("left_alone", [])
