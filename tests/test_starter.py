@@ -13,9 +13,13 @@ import fetch_starter  # noqa: E402
 LONG_AGO, LATELY = str(date.today().year - 71), str(date.today().year - 70)
 
 
-@pytest.mark.parametrize("makers, free", [([{"death_year": LONG_AGO}], True), ([{"death_year": LATELY}], False), ([], False),
-                                          ([{"death_year": None}], False), ([{"death_year": "c. 1850"}], False), ([{}], False),
-                                          ([{"death_year": LONG_AGO}, {"death_year": LATELY, "description": "Two"}], False)])
+def one(died, name="One"):
+    return {"death_year": died, "description": name}
+
+
+@pytest.mark.parametrize("makers, free", [([one(LONG_AGO)], True), ([one(LATELY)], False), ([], False), ([one(None)], False),
+                                          ([one("c. 1850")], False), ([one("0")], False), ([one(LONG_AGO, None)], False),
+                                          ([one(LONG_AGO), one(LATELY, "Two")], False)])
 def test_only_artists_known_to_be_dead_for_70_years(makers, free):
     assert (fetch_starter.protected(makers) is None) is free
 
