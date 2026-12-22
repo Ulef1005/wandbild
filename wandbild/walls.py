@@ -99,6 +99,12 @@ def forget_if_gone(number: int) -> None:
         (db.data_dir() / name).unlink(missing_ok=True)
 
 
+def forget_card(card: int) -> None:
+    """No display listens to this card any more."""
+    with db.connect() as c:
+        c.execute("UPDATE displays SET sensor=NULL WHERE json_extract(sensor,'$.card')=?", (card,))
+
+
 def save(number: int, **values) -> None:
     """`memory`, `hold` and `now` are kept as JSON; None clears."""
     with db.connect() as c:

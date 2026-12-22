@@ -600,9 +600,7 @@ def remove_card(number: int):
     for moment in plan.moments():
         if number in moment["cards"]:
             plan.put_moment({"cards": [card for card in moment["cards"] if card != number]}, moment["id"])
-    for display in walls.every():
-        if display["sensor"] and display["sensor"]["card"] == number:
-            walls.put({"sensor": None}, display["id"])
+    walls.forget_card(number)
     return _changed()
 
 

@@ -54,6 +54,9 @@ def test_a_display_in_use_or_off_keeps_its_light(state):
 @pytest.mark.parametrize("want", [REST, LEAVE])
 def test_a_rest_and_leave_alone_touch_no_light(want):
     room = Room()
+    room.check(replace(want, light={"brightness": 9}, lit_for=want.moment))
+    assert sent(room) == [], "a display that Wandbild never dimmed"
+    room = Room()
     room.check(evening())
     calls = len(sent(room))
     room.check(replace(want, light={"brightness": 9}, lit_for=want.moment))
@@ -96,6 +99,28 @@ def test_a_crash_between_two_commands_does_not_lose_the_old_values(arrived):
         room.check(evening())
     room.memory = room.saves[-1]  # what a new start finds
     room.tv._set_light = real
+    room.check(evening())
+    assert room.tv.lit == DARK
+    room.check(day())
+    assert room.tv.lit == {"brightness": 6, "tone": 0}
+
+
+@pytest.mark.parametrize("answer", [{}, {"brightness": 2}, {"tone": 0}])
+def test_a_crash_and_then_a_poor_answer_do_not_lose_the_old_values(answer):
+    room = Room()
+    real = room.tv._set_light
+
+    def crash(key, value):
+        if key == "tone":
+            raise KeyboardInterrupt
+        real(key, value)
+    room.tv._set_light = crash
+    with pytest.raises(KeyboardInterrupt):
+        room.check(evening())
+    room.memory, room.tv._set_light = room.saves[-1], real
+    full, room.tv.lit = room.tv.lit, answer
+    room.check(evening())
+    room.tv.lit = full
     room.check(evening())
     assert room.tv.lit == DARK
     room.check(day())
@@ -241,7 +266,12 @@ def test_the_whole_way_from_the_plan_and_the_sensor_to_the_display(home, monkeyp
     assert fake.lit == {"brightness": 8, "tone": 3}
     walls.put({"name": "Hallway"}, number)
     assert walls.get(number)["sensor"] == {"card": card, **light.SENSOR}
+    walls.put({"sensor": None}, number)
+    assert walls.get(number)["sensor"] is None
+    walls.put({"sensor": {"card": card}}, number)
     from wandbild import app
+    app.remove_card(card + 1)
+    assert walls.get(number)["sensor"]
     app.remove_card(card)
     assert walls.get(number)["sensor"] is None
 

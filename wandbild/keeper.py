@@ -243,6 +243,8 @@ class Keeper:
             reading = light.sane(self.display.read_light())
             if not self._ours(memory):
                 return memory
+            if (memory.light.get("sending") or {}).keys() - reading.keys():  # without them nobody knows which commands arrived
+                return self._keep(memory, replace(memory, light=memory.light | again))
             send, after = light.step(want.light, want.lit_for, reading, memory.light)
             if send:
                 memory = self._keep(memory, replace(memory, light=light.sending(memory.light, send, after)))
