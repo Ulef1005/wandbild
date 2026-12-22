@@ -18,7 +18,7 @@ What to know when you run it:
 
 - Everyone at home shares one password. The first one can be set only from the home network, so set it right after you start Wandbild.
 - The key for programs is shown once and stored only as a hash. It can do everything except change the password.
-- The address of a web screen works without a password and shows that one wall. Treat it like a key.
+- The address of a web screen works without a password and shows that one wall, with private pictures if you allow them there. Treat it like a key.
 - Links, tokens and passwords for cards and displays are encrypted with a key file in the data folder. Whoever has the whole folder has them too, so keep backups safe.
 - Add-ons are not sandboxed. Add only files that you have read or trust.
 - Keep Wandbild off the internet: use a VPN, or a reverse proxy with HTTPS inside your network.

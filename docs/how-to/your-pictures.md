@@ -18,7 +18,7 @@ JPEG, PNG, and WebP pictures work. iPhones send their photos as JPEG when you pi
 ![The Add pictures page on a phone, with a frame that says Photos, drawings, paintings, a button to choose them, and the Private switch.](../assets/img/add-phone-light.webp#only-light)
 ![The Add pictures page on a phone, with a frame that says Photos, drawings, paintings, a button to choose them, and the Private switch.](../assets/img/add-phone-dark.webp#only-dark)
 
-New pictures are private. A private picture never hangs on a display that guests see. Turn **Private** off for paintings and drawings that everyone may see.
+New pictures are private. You decide for each display whether it may show private pictures: open it under **Setup**, **Displays**, and turn **Private pictures** off where guests look. Turn **Private** off for paintings and drawings that everyone may see.
 
 ## What Wandbild fills in
 

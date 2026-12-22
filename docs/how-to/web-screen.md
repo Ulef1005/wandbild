@@ -27,4 +27,4 @@ During a rest, the page is black. The page cannot switch the device off.
 
 ## Decide about private pictures
 
-A web screen shows no private pictures until you turn on **Private pictures** for it. Leave it off in rooms where guests are.
+A new display shows private pictures, too. In rooms where guests are, open the display under **Setup**, **Displays**, and turn **Private pictures** off.

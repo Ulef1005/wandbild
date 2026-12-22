@@ -85,7 +85,7 @@ def test_from_the_first_run_to_a_picture_on_the_wall(server, phone):
     # the screen in the kitchen shows one of them, and then the one that is chosen
     screen = phone.context.new_page()
     screen.goto(screen_address)
-    until = time.monotonic() + 20
+    until = time.monotonic() + 60  # the screen asks every ten seconds, and a drawing takes a few more
     while not screen.evaluate("[...document.images].some(image => image.naturalWidth > 1000)"):
         assert time.monotonic() < until, "the screen stays empty"
         time.sleep(.1)

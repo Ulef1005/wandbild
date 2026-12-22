@@ -35,7 +35,7 @@ Open `http://<this computer>:9100` on your phone, choose a password, and select 
 
 - **Today** shows what hangs now, says why, and lets you choose something else.
 - **Day** is a short plan: morning, daytime, evening, night, for a weekday and a free day. Rules hang snow when it snows and birthday pictures on birthdays.
-- **Art** takes a hundred pictures at once from your phone. Say once who or what is on them. Private pictures stay off the displays that guests see.
+- **Art** takes a hundred pictures at once from your phone. Say once who or what is on them. Keep private ones off the displays that guests see.
 - **Setup** connects displays and adds cards: calendar, weather, bins, birthdays, Home Assistant and more.
 
 There is no account and no cloud. Everything stays in one folder on your computer.

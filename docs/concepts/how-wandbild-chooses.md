@@ -30,5 +30,5 @@ A picture stays for its moment. When the next moment begins, Wandbild chooses ag
 ## What never hangs
 
 - Pictures marked **Do not show**.
-- Private pictures, on displays that do not allow them.
+- Private pictures, on displays where you turned them off.
 - Pictures outside their own time of year.
