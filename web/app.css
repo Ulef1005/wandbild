@@ -161,6 +161,11 @@ details .group + .form, details .form + .form, details .form + .group { margin-t
 .chip.mixed { border: 2px dashed var(--tint); }
 .chip.side[aria-pressed=true] { background: var(--paper); border: 2px solid var(--main); color: inherit; font-weight: 400; }
 .chip.new { background: var(--brass); border-color: var(--brass); color: #14201b; font-weight: 600; }
+.suggestions { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+.suggestions li { display: flex; gap: 14px; align-items: flex-start; background: var(--paper); border-radius: 8px; padding: 14px; }
+.suggestions .chip { white-space: normal; text-align: left; }
+.suggestions img { width: clamp(72px, 24vw, 104px); max-height: 156px; object-fit: contain; flex: none; }
+.suggestions li > div { flex: 1; min-width: 0; display: grid; gap: 12px; } .suggestions .acts { margin: 0; justify-content: flex-end; }
 .chip:active { transform: scale(.97); }
 .tags { display: grid; gap: 18px; }
 .tags legend { font-size: .875rem; color: var(--soft); margin-bottom: 8px; }

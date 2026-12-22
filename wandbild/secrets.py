@@ -29,8 +29,8 @@ def _key(folder: Path) -> bytes:
     return path.read_bytes().strip()
 
 
-def put(name: str, value: str | None) -> None:
-    with db.connect() as c:
+def put(name: str, value: str | None, c=None) -> None:
+    with db.within(c) as c:
         if not value:
             c.execute("DELETE FROM secrets WHERE name=?", (name,))
         else:
@@ -50,12 +50,13 @@ def get(name: str) -> str | None:
         return None
 
 
-def names(prefix: str) -> set[str]:
-    with db.connect() as c:
+def names(prefix: str, c=None) -> set[str]:
+    with db.within(c) as c:
         return {row["name"].removeprefix(prefix) for row in c.execute("SELECT name FROM secrets")
                 if row["name"].startswith(prefix)}
 
 
-def forget(prefix: str) -> None:
-    for name in names(prefix):
-        put(prefix + name, None)
+def forget(prefix: str, c=None) -> None:
+    with db.within(c) as c:
+        for name in names(prefix, c):
+            put(prefix + name, None, c)

@@ -219,10 +219,11 @@ def sample() -> int | None:
         return row["id"] if row else None
 
 
-def change(pictures: list[int], values: dict) -> list[dict]:
+def change(pictures: list[int], values: dict, also=None) -> list[dict]:
     """Edit one picture or many. `add_tags` and `remove_tags` keep the other tags; `tags` replaces them all.
     `side_tags` are only in the background and `main_tags` are not; both change tags that the picture has.
-    `topic` says where a tag that does not exist yet belongs (people, occasion, ...)."""
+    `topic` says where a tag that does not exist yet belongs (people, occasion, ...). `also(connection)` is saved together
+    with the change."""
     values = dict(values)
     topic = values.pop("topic", "subject")
     if topic not in TOPICS:
@@ -246,6 +247,8 @@ def change(pictures: list[int], values: dict) -> list[dict]:
                           [(picture, tag_name(name)) for name in lists.get("remove_tags", [])])
             _side(c, picture, lists.get("side_tags", []), True)
             _side(c, picture, lists.get("main_tags", []), False)
+        if also:
+            also(c)
     return [get(picture) for picture in pictures]
 
 

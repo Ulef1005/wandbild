@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Iterator
 
@@ -53,7 +53,11 @@ CREATE INDEX history_at ON history(at);
          "ALTER TABLE moments ADD COLUMN every INTEGER NOT NULL DEFAULT 0",  # minutes; 0: one picture for the moment
          "ALTER TABLE moments ADD COLUMN layout TEXT NOT NULL DEFAULT ''",  # of a collage; empty: the best one
          # brightness and tone of a moment ({}: as it is), and a display's light sensor
-         "ALTER TABLE moments ADD COLUMN light TEXT NOT NULL DEFAULT '{}'; ALTER TABLE displays ADD COLUMN sensor TEXT"]
+         "ALTER TABLE moments ADD COLUMN light TEXT NOT NULL DEFAULT '{}'; ALTER TABLE displays ADD COLUMN sensor TEXT",
+         # tags from a service: waiting (to be looked at), open (a person decides) or done; `decided` are never suggested again
+         """CREATE TABLE suggestions (
+  picture INTEGER PRIMARY KEY REFERENCES pictures(id) ON DELETE CASCADE, state TEXT NOT NULL,
+  tags TEXT NOT NULL DEFAULT '[]', decided TEXT NOT NULL DEFAULT '[]', tries INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL)"""]
 
 
 def data_dir() -> Path:
@@ -74,6 +78,11 @@ def connect() -> Iterator[sqlite3.Connection]:
             yield connection
     finally:
         connection.close()
+
+
+def within(c: sqlite3.Connection | None):
+    """This connection, so that a change is saved together with others, or a new one."""
+    return nullcontext(c) if c else connect()
 
 
 def migrate(path: Path | None = None) -> None:
@@ -101,9 +110,9 @@ def put_setting(key: str, value) -> None:
     put_settings({key: value})
 
 
-def put_settings(values: dict) -> None:
+def put_settings(values: dict, c: sqlite3.Connection | None = None) -> None:
     """All of them or none. None removes a setting."""
-    with connect() as c:
+    with within(c) as c:
         for key, value in values.items():
             if value is None:
                 c.execute("DELETE FROM settings WHERE key=?", (key,))

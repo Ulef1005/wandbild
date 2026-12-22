@@ -13,7 +13,7 @@ from wandbild import app, auth, cards, db, library, plan, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
-          "setup/albums", "setup/look", "setup/home")
+          "setup/albums", "setup/tags", "setup/look", "setup/home")
 UNFIT = """() => {
   const wide = document.documentElement.scrollWidth > innerWidth + 1 ? ['page scrolls sideways'] : [];
   const small = [...document.querySelectorAll('button, a[href], select, summary, label')].filter(item => {
@@ -224,6 +224,56 @@ def test_an_album_is_chosen_and_its_photos_arrive(home, server, phone):
         assert time.monotonic() < until, "the photos stay"
         time.sleep(.1)
     assert phone.wrong == []
+
+
+SEER = """
+from wandbild.kit import NeedsSetup, Seen, Tagger, secret, tagger
+
+
+@tagger("seer", "Seer", about="An invented service", settings=[secret("key", "Key")])
+class Seer(Tagger):
+    def each(self):
+        return .001
+    def check(self):
+        if self.settings["key"] != "open":
+            raise NeedsSetup("This key does not fit.")
+    def look(self, jpeg, tags):
+        return Seen(["winter", "snow"], ["mountains"], .0004)
+"""
+
+
+def test_tags_are_suggested_and_a_person_decides(home, server, phone):
+    (home / "taggers").mkdir(exist_ok=True)
+    (home / "taggers" / "seer.py").write_text(SEER)
+    painting = library.add(jpeg("teal"), title="Cabin", reviewed=1, private=0)["id"]
+    secret = library.add(jpeg("pink"), title="Mia", reviewed=1)["id"]
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("link", name="Setup", exact=True).click()
+    phone.get_by_role("button", name="Suggested tags").click()
+    phone.get_by_role("button", name="Seer").click()
+    sheet = phone.get_by_role("dialog")
+    sheet.get_by_label("Key").fill("open")
+    sheet.get_by_role("button", name="Connect").click()
+    expect(phone.get_by_role("switch", name="Send private pictures, too")).not_to_be_checked()
+    assert phone.evaluate(UNFIT) == []
+    phone.get_by_role("button", name="Look at 1 older picture").click()
+    phone.get_by_role("alertdialog").get_by_role("button", name="Look").click()
+    phone.get_by_role("button", name="1 picture with suggestions").click()
+    card = phone.get_by_role("listitem", name="Cabin")
+    card.get_by_role("button", name="Snow").click()
+    expect(card.get_by_role("button", name="Snow")).to_have_attribute("aria-pressed", "false")
+    assert phone.evaluate(UNFIT) == []
+    if os.environ.get("APP_SHOT"):
+        phone.screenshot(path=os.environ["APP_SHOT"], full_page=True)
+    assert set(library.get(painting)["tags"]) == {"wide"}
+    card.get_by_role("button", name="Add", exact=True).click()
+    expect(phone.get_by_text("Nothing to decide")).to_be_visible()
+    now = library.get(painting)
+    assert set(now["tags"]) == {"wide", "winter", "mountains"} and now["side"] == ["mountains"]
+    assert set(library.get(secret)["tags"]) == {"wide"} and phone.wrong == []
 
 
 def test_this_week_shows_collages_and_follows_a_change_by_itself(server, phone):
