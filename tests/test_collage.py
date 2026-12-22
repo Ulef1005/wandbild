@@ -215,3 +215,40 @@ def test_the_week_names_every_picture_of_a_collage_that_hangs_and_of_the_next(ho
     today, tomorrow = (next(row for row in day["moments"] if row["name"] == "Gallery") for day in days)
     assert today["pictures"] == numbers[:3]  # one that was removed since is left out
     assert len(tomorrow["pictures"]) == 3 and tomorrow["picture"] in tomorrow["pictures"]
+
+
+ONLY_WIDE = {"rule": "custom", "settings": {"show": "art", "day": "any", "use": "only", "tags": ["wide"]}}
+CHRISTMAS = {"id": "christmas", "tags": ["christmas"], "from": "07-01", "to": "07-31", "enabled": True}
+
+
+def test_a_single_picture_in_a_collage_moment_obeys_the_rules_for_art_alone(home):
+    plan.put_custom_rule(ONLY_WIDE)
+    add(1, "sea")
+    add(2, "cats")
+    wide = add(3, "dogs", size=WIDE)
+    moment()
+    for number in range(1, 9):
+        choice = chosen(plan.limits(), id=number)
+        assert choice.picture["id"] == wide and not choice.pictures
+
+
+def test_a_collage_looks_for_a_first_picture_that_has_company(home):
+    sea = {add(n, "sea") for n in range(1, 4)}
+    for n, tag in enumerate(("cats", "dogs", "city", "flowers"), 4):
+        add(n, tag)
+    moment(layout="side-by-side")
+    assert all(ids(chosen(id=number)) == sea for number in range(1, 9))
+
+
+def test_an_occasion_with_few_pictures_for_the_moment_takes_all_of_its_own(home, monkeypatch):
+    monkeypatch.setattr(plan, "applies", lambda rule, *_: True)
+    lone = add(1, "christmas", "evening", "cats")
+    market = {add(n, "christmas", "city") for n in range(2, 5)}
+    moment(layout="side-by-side", tags=["evening"])
+    now = plan.at(datetime(2026, 7, 15, 13), 1)
+    for number in range(1, 9):
+        choice = plan.choose(now, {"id": number, "shows_private": False}, library.find(), facts={}, every_rule=[CHRISTMAS])
+        assert len(choice.pictures) == 3 and ids(choice) <= {lone, *market} and choice.why["rule"] == "christmas"
+    alone = plan.at(datetime(2026, 7, 15, 13), 1)
+    alone.moment["show"] = "art"
+    assert plan.choose(alone, {"id": 1, "shows_private": False}, library.find(), facts={}, every_rule=[CHRISTMAS]).picture["id"] == lone

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2, 22 December 2026
+
+- **A collage gives up less easily.** When too few pictures fit both the moment and an occasion such as Christmas, it now takes all pictures of the occasion.
+- **Custom rules for art alone count when a collage finds no company.** Before, an upright picture could hang alone although a rule allowed only wide ones.
+
 ## 0.7.1, 22 December 2026
 
 - **This week stays up to date.** An open page follows a changed plan and the picture that hangs, within 15 seconds.
