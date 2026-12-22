@@ -54,7 +54,7 @@ export function status(display) {
   switch (now.state) {
     case 'showing': return ['Now', `On the wall${until}`, 'good'];
     case 'in_use': return ['In use', 'Someone is watching. Wandbild leaves it alone.', 'quiet'];
-    case 'waking': return ['Waking up', 'The display went dark by itself after the new picture. It is being switched back on.', 'quiet'];
+    case 'waking': return ['Waking up', 'It is being switched on.', 'quiet'];
     case 'off_by_hand': return ['Off', 'Someone switched it off, so it stays off. Turn it on to bring the art back.', 'quiet'];
     case 'resting': case 'going_to_sleep': case 'rest': return ['Resting', `Dark${until}`, 'quiet'];
     case 'turned_on_by_hand': return ['Left alone', 'Someone turned it on during its rest.', 'quiet'];

@@ -204,11 +204,10 @@ def test_the_engine_looks_just_before_and_just_after_the_time_a_frame_goes_dark(
 def test_a_frame_that_dropped_out_shows_the_same_picture_again(tv):
     tv.drops = (0, 120)
     first = tv.check(NOON)
-    assert first["look_at"]
+    tv.check(NOON)
     tv.state = TvState.OFF
-    assert tv.check(NOON)["state"] == "waking" and tv.state is TvState.ART
     after = tv.check(NOON)
-    assert after["state"] == "showing" and after["picture"] == first["picture"]
+    assert after["state"] == "showing" and tv.state is TvState.ART and after["picture"] == first["picture"]
     assert tv.names().count("upload") == 1
 
 
@@ -219,3 +218,15 @@ def test_the_extra_look_leaves_a_display_that_is_no_longer_used(tv, monkeypatch)
     walls.save(tv.number, enabled=0)
     running._look_again(tv.number)
     assert looked == [tv.number]
+
+
+def test_a_check_plans_one_extra_look_and_a_stop_cancels_it(tv):
+    tv.drops = (50, 120)
+    running = engine.Engine()
+    running._check_once(tv.number)
+    first = running._looks[tv.number]
+    running._check_once(tv.number)
+    second = running._looks[tv.number]
+    assert first.finished.is_set() and not second.finished.is_set() and 1 < second.interval < 49
+    running.stop()
+    assert second.finished.is_set()

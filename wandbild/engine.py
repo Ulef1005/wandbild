@@ -136,6 +136,7 @@ class Engine:
         self._stop, self._wake = threading.Event(), threading.Event()
         self._busy: set[int] = set()
         self._missed: set[int] = set()  # asked for while their check was running
+        self._looks: dict[int, threading.Timer] = {}
         self._guard = threading.Lock()
         self._threads: list[threading.Thread] = []
         self._pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="display")
@@ -151,6 +152,9 @@ class Engine:
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
+        with self._guard:
+            for timer in self._looks.values():
+                timer.cancel()
         for thread in self._threads:
             thread.join(5)
         self._pool.shutdown(wait=False, cancel_futures=True)
@@ -192,17 +196,24 @@ class Engine:
                     return
                 self._missed.discard(number)
 
+    def _plan_look(self, number: int, at: float | None) -> None:
+        """One extra look for each display; a newer one takes the place of the one before."""
+        with self._guard:
+            before = self._looks.pop(number, None)
+            if before:
+                before.cancel()
+            if at and not self._stop.is_set():
+                self._looks[number] = timer = threading.Timer(max(1, at - time.time()), self._look_again, (number,))
+                timer.daemon = True
+                timer.start()
+
     def _look_again(self, number: int) -> None:
         if not self._stop.is_set() and any(d["id"] == number and d["enabled"] for d in walls.every()):
             self._check(number)
 
     def _check_once(self, number: int) -> None:
         try:
-            again = (check(number) or {}).get("look_at")
-            if again:
-                timer = threading.Timer(max(1, again - time.time()), self._look_again, (number,))
-                timer.daemon = True
-                timer.start()
+            self._plan_look(number, (check(number) or {}).get("look_at"))
         except (TvError, render.Failed, kit.NeedsSetup, walls.Wrong) as error:
             log.warning("display %s: %s", number, error)
             self._note(number, "render_failed" if isinstance(error, render.Failed) else "failed", str(error))
