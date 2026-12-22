@@ -95,7 +95,7 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
         elif since >= begin - SEEN_BEFORE:
             memory = replace(memory, hung_seen=True)
         if itself:  # nobody did it, so it is ours like a rest: woken now, or by the next moment
-            memory = replace(memory, asleep=True, asleep_at=now)
+            memory = replace(memory, asleep=True, asleep_at=now, woken=None, wakes=0)  # the tries count anew
             if want.kind is Kind.REST:
                 return Decision(Do.NOTHING, replace(memory, rested=want.moment), "resting")
             if want.kind is Kind.LEAVE:

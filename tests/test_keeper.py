@@ -252,7 +252,7 @@ def test_switched_off_early_and_seen_early_stays_off_when_the_time_comes():
 def test_a_drop_out_as_a_rest_begins_is_ours_so_the_morning_wakes_it():
     room = frame(66)
     room.tv.state = TvState.OFF
-    assert room.check(REST) == ("resting", [])
+    assert room.check(REST) == ("resting", []) and room.memory.rested == REST.moment
     assert room.check(show("d2 07:00", "b.jpg"))[1][0] == "screen_on"
 
 
@@ -271,3 +271,14 @@ def test_a_display_without_that_habit_is_never_switched_back_on():
     room.check(show())
     room.tv.state = TvState.OFF
     assert room.check(show()) == ("off_by_hand", [])
+
+
+def test_every_new_picture_of_a_moment_gets_its_switch_on():
+    room = Room()
+    room.tv.drops = (50, 120)
+    for picture in ("a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"):
+        room.check(show(picture=picture))
+        for seconds, state in ((48, TvState.ART), (66, TvState.OFF)):
+            room.now, room.tv.state = room.memory.hung_at + seconds, state
+            assert room.check(show(picture=picture))[0] == "showing"
+        assert room.tv.state is TvState.ART
