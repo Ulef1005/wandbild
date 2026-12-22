@@ -2,7 +2,7 @@
 import { html, useEffect, useMemo, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
 import { Add } from './add.js';
-import { Button, Confirm, Empty, Field, Group, Icon, Loading, Select, Sheet, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
+import { Background, Button, Confirm, Empty, Field, Group, Icon, Loading, Select, Sheet, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
 import { label } from './words.js';
 
 export function Art({ path }) {
@@ -61,12 +61,14 @@ function Many({ pictures, tags, onClose }) {
   const [asking, setAsking] = useState(false);
   const all = now.pictures[0].tags.filter(tag => now.pictures.every(picture => picture.tags.includes(tag)));
   const some = [...new Set(now.pictures.flatMap(picture => picture.tags))].filter(tag => !all.includes(tag));
+  const side = all.filter(tag => now.pictures.every(picture => picture.side.includes(tag)));
   const put = values => attempt(async () => setNow(await change(ids, { ...values, reviewed: true })));
   const every = key => now.pictures.every(picture => picture[key]);
   return html`<${Sheet} title=${ids.length === 1 ? 'One picture' : `${ids.length} pictures`} onClose=${onClose} wide>
     <div class="pile">${pictures.slice(0, 8).map(picture => html`<img key=${picture.id} src=${image(picture)} alt="" />`)}</div>
     <p class="note">Every change is saved at once, for all of them.</p>
-    <${TagPicker} tags=${now.tags} value=${all} mixed=${some} onToggle=${(name, on) => put(on ? { add_tags: [name] } : { remove_tags: [name] })} onAdd=${(name, topic) => put({ add_tags: [name], topic })} />
+    <${TagPicker} tags=${now.tags} value=${all} mixed=${some} side=${side} onToggle=${(name, on) => put(on ? { add_tags: [name] } : { remove_tags: [name] })} onAdd=${(name, topic) => put({ add_tags: [name], topic })} />
+    <${Background} tags=${now.tags} value=${all} side=${side} onToggle=${(name, on) => put(on ? { side_tags: [name] } : { main_tags: [name] })} />
     <${Group}><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${every('private')} onChange=${value => put({ private: value })} />
       <${SwitchRow} icon="off" title="Do not show" text="Keep them, but never hang them" on=${every('never')} onChange=${value => put({ never: value })} /><//>
     <${Dates} value=${now.pictures[0]} onChange=${put} />
@@ -115,7 +117,8 @@ function One({ picture, tags, reload, onClose }) {
     <div class="exhibit ${preview === 'wait' ? 'busy' : ''}"><img src=${preview && preview !== 'wait' ? preview : image(picture, 'large')} alt=${picture.title || 'The picture'} /></div>
     <div class="acts">${(displays?.displays || []).filter(display => display.enabled && (display.shows_private || !picture.private)).map(display => html`<${Button} key=${display.id} icon="today" onClick=${hang(display)}>Hang on ${display.name}<//>`)}</div>
     <div class="form two">${text('title', 'Title')}${text('artist', 'Artist')}${text('date', 'Date')}${text('note', 'Note')}</div>
-    <${TagPicker} tags=${tags} value=${picture.tags} onToggle=${(name, on) => put(on ? { add_tags: [name] } : { remove_tags: [name] })} onAdd=${(name, topic) => put({ add_tags: [name], topic })} />
+    <${TagPicker} tags=${tags} value=${picture.tags} side=${picture.side} onToggle=${(name, on) => put(on ? { add_tags: [name] } : { remove_tags: [name] })} onAdd=${(name, topic) => put({ add_tags: [name], topic })} />
+    <${Background} tags=${tags} value=${picture.tags} side=${picture.side} onToggle=${(name, on) => put(on ? { side_tags: [name] } : { main_tags: [name] })} />
     <${Group}><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${picture.private} onChange=${value => put({ private: value })} />
       <${SwitchRow} icon="off" title="Do not show" text="Keep it, but never hang it" on=${picture.never} onChange=${value => put({ never: value })} /><//>
     <${Dates} value=${picture} onChange=${put} />

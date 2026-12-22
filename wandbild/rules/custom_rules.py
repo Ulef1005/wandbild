@@ -21,5 +21,7 @@ def sentence(settings):
 def custom(settings, moment, pictures):
     if settings["show"] not in ("any", moment["show"]) or settings["day"] not in ("any", moment["day"]):
         return pictures
-    only = settings["use"] == "only"
-    return [picture for picture in pictures if bool(set(settings["tags"]) & set(picture["tags"])) == only]
+    named = set(settings["tags"])
+    if settings["use"] == "only":  # what a picture is about, not what is far behind it
+        return [picture for picture in pictures if named & set(picture["tags"]) - set(picture["side"])]
+    return [picture for picture in pictures if not named & set(picture["tags"])]

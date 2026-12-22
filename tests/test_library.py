@@ -150,5 +150,32 @@ def test_the_shape_of_a_picture_is_a_tag(home, size, tag):
 
 
 def test_adult_is_a_tag_from_the_start_and_has_one_name(home):
-    assert {"name": "adult", "topic": "subject", "pictures": 0} in library.tags()
+    assert {"name": "adult", "topic": "subject", "pictures": 0, "main": 0} in library.tags()
     assert {library.tag_name(word) for word in ("Adult", "adults", "NSFW", "nudity")} == {"adult"}
+
+
+def test_a_tag_can_be_only_in_the_background(home):
+    picture = library.add(jpeg(), tags=["swimming", "mountains"], side=["mountains", "wide"])
+    assert picture["side"] == ["mountains"] and picture["tags"][-1] == "mountains"
+    counts = {tag["name"]: (tag["pictures"], tag["main"]) for tag in library.tags()}
+    assert counts["mountains"] == (1, 0) and counts["swimming"] == (1, 1) and counts["sea"] == (0, 0)
+    assert [found["id"] for found in library.find(tags=["mountains"])] == [picture["id"]]
+    assert library.change([picture["id"]], {"add_tags": ["mountains"]})[0]["side"] == ["mountains"]
+    assert library.change([picture["id"]], {"main_tags": ["mountains"], "side_tags": ["swimming"]})[0]["side"] == ["swimming"]
+    with pytest.raises(library.Wrong):
+        library.change([picture["id"]], {"side_tags": "swimming"})
+
+
+def test_the_tags_of_an_earlier_version_are_all_main_tags(home, tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_STATE", str(tmp_path / "old"))
+    steps = db.STEPS
+    monkeypatch.setattr(db, "STEPS", steps[:1])
+    (tmp_path / "old").mkdir()
+    db.migrate()
+    with db.connect() as c:
+        c.execute("INSERT INTO tags VALUES ('sea', 'subject')")
+        c.execute("INSERT INTO pictures (id, sha, width, height, colour, added_at) VALUES (1, 'a', 1, 1, '#fff', 0)")
+        c.execute("INSERT INTO picture_tags VALUES (1, 'sea')")
+    monkeypatch.setattr(db, "STEPS", steps)
+    db.migrate()
+    assert (library.get(1)["tags"], library.get(1)["side"]) == (["sea"], [])

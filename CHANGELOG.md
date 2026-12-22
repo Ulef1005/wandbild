@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0, 22 December 2026
+
+- **Main tags and background tags.** A picture of a pool with mountains far behind it no longer hangs when you ask for mountains. Open a picture and tap the tag under **Only in the background**.
+
 ## 0.3.2, 22 December 2026
 
 - **A tag for adult pictures.** Adult is now one of the tags that come with Wandbild. A custom rule that never uses pictures tagged Adult keeps them off the wall.

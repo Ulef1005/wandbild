@@ -104,7 +104,7 @@ function Rules() {
   const [editing, setEditing] = useState(null);
   const [custom, setCustom] = useState(null);
   if (!data || !pictures) return html`<${Loading} error=${error} reload=${reload} />`;
-  const count = Object.fromEntries(pictures.tags.map(tag => [tag.name, tag.pictures]));
+  const count = Object.fromEntries(pictures.tags.map(tag => [tag.name, tag.main]));
   const flip = (rule, enabled) => attempt(async () => { await api('PATCH', `/plan/rules/${rule.id}`, { enabled }); await reload(); });
   const done = async () => { setEditing(null); setCustom(null); await reload(); };
   const flipCustom = (rule, enabled) => attempt(async () => { await api('PATCH', `/plan/custom-rules/${rule.id}`, { enabled }); await reload(); });

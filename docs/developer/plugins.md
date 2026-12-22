@@ -107,7 +107,7 @@ def artist(settings, moment, pictures):
 ```
 
 - `moment` has `day` (`weekday` or `free`), `start`, `name`, `show` (`art` or `art_info`), and `tags`.
-- Each picture has `id`, `title`, `artist`, `date`, `tags`, `width`, `height`, and more. Don't change them.
+- Each picture has `id`, `title`, `artist`, `date`, `tags`, `side` (the tags that are only in the background), `width`, `height`, and more. Don't change them.
 - Return the pictures that may hang. A rule can only leave pictures out, so a private picture never comes back.
 - `describe` returns the sentence that people see, without a full stop.
 - A rule that fails or returns nothing is passed over.

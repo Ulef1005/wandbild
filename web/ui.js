@@ -126,17 +126,25 @@ export function SettingsForm({ fields, values, onChange, kept = [], tags = [] })
 }
 
 /** Tags by topic; the shape is left out, because Wandbild knows it. `mixed` are those that only some of the chosen pictures have. */
-export function TagPicker({ tags, value, mixed = [], onToggle, topics = Object.keys(TOPICS).filter(topic => topic !== 'shape'), onAdd }) {
+export function TagPicker({ tags, value, mixed = [], side = [], onToggle, topics = Object.keys(TOPICS).filter(topic => topic !== 'shape'), onAdd }) {
   const [text, setText] = useState({});
   const names = topic => tags.filter(tag => tag.topic === topic).map(tag => tag.name);
   const known = new Set(tags.map(tag => tag.name));
   return html`<div class="tags">${topics.map(topic => html`<fieldset key=${topic}><legend>${TOPICS[topic]}</legend><div class="chips">
-    ${[...names(topic), ...(topic === 'subject' ? value.filter(name => !known.has(name)) : [])].map(name => html`<button type="button" key=${name} class="chip ${mixed.includes(name) ? 'mixed' : ''}"
+    ${[...names(topic), ...(topic === 'subject' ? value.filter(name => !known.has(name)) : [])].map(name => html`<button type="button" key=${name} class="chip ${mixed.includes(name) ? 'mixed' : side.includes(name) ? 'side' : ''}"
       aria-pressed=${value.includes(name) ? 'true' : mixed.includes(name) ? 'mixed' : 'false'} onClick=${() => onToggle(name, !value.includes(name), topic)}>${label(name)}</button>`)}
     ${onAdd && ['people', 'occasion', 'subject'].includes(topic) && html`<form class="chip-add" onSubmit=${event => { event.preventDefault(); const name = (text[topic] || '').trim(); if (name) onAdd(name, topic); setText({ ...text, [topic]: '' }); }}>
       <input aria-label=${`New in ${TOPICS[topic]}`} placeholder=${topic === 'people' ? 'Add a name' : 'Add your own'} maxlength="40" value=${text[topic] || ''} onInput=${event => setText({ ...text, [topic]: event.target.value })} />
       <button type="submit" aria-label="Add" disabled=${!(text[topic] || '').trim()}><${Icon} name="plus" /></button></form>`}
   </div></fieldset>`)}</div>`;
+}
+
+/** Which of the tags are only in the background. Offered when there are at least two, because one is what the picture is about. */
+export function Background({ tags, value, side, onToggle }) {
+  const can = value.filter(name => ['subject', 'weather', 'time'].includes(tags.find(tag => tag.name === name)?.topic));
+  if (can.length < 2) return null;
+  return html`<section class="group"><div class="group-head"><h2>Only in the background</h2></div><p class="note">Tap what is small or far away. Wandbild then doesn’t choose the picture for it.</p>
+    <div class="chips" role="group" aria-label="Only in the background">${can.map(name => html`<button type="button" key=${name} class="chip" aria-pressed=${String(side.includes(name))} onClick=${() => onToggle(name, !side.includes(name))}>${label(name)}</button>`)}</div></section>`;
 }
 
 export const go = place => { location.hash = `#/${place}`; };

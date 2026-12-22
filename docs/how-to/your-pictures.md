@@ -35,6 +35,15 @@ Every tap is saved for all the selected pictures. Select **Looks good** when you
 ![Four drawings described together on a phone. The tag Mia is on, and tags for season, weather, time of day, and occasion are ready to tap.](../assets/img/describe-phone-light.webp#only-light)
 ![Four drawings described together on a phone. The tag Mia is on, and tags for season, weather, time of day, and occasion are ready to tap.](../assets/img/describe-phone-dark.webp#only-dark)
 
+## Say what is only in the background
+
+A picture of a pool may have mountains far behind it. It is a picture of a pool, so it shouldn't hang when you ask for mountains.
+
+1. Open the picture in **Art**.
+2. Under **Only in the background**, tap the tag, such as Mountains.
+
+The tag stays, so you still find the picture when you search. Rules and moments no longer choose the picture for it. A custom rule with **Never these pictures** still counts every tag. A season or an occasion always counts, so a picture tagged Winter waits for winter.
+
 ## Give one picture its own dates
 
 A picture with its own dates hangs before all others when its day comes. This suits a wedding photo or a birthday drawing.

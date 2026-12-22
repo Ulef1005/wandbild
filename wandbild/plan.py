@@ -364,7 +364,7 @@ def _special(picture: dict, day: date) -> bool:
 def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_rule: list[dict], south: bool = False,
            shown: dict[int, float] | None = None, limits=()) -> Choice:
     """The picture for this moment on this display. `shown` replaces the pictures' own last-shown times in a preview;
-    `limits` are the custom rules in use."""
+    `limits` are the custom rules in use. Only main tags choose a picture; every tag can keep it for its season."""
     wanted = set(now.moment["tags"])
     allowed = [p for p in pictures if not p["never"] and library.in_dates(p, now.day)
                and (display["shows_private"] or not p["private"])]
@@ -391,11 +391,11 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
     fitting = [p for p in allowed if in_time(p)]
     steps = [({"kind": "special_day"}, [p for p in allowed if _special(p, now.day)])]
     for rule in active:
-        matching = [p for p in fitting if set(rule["tags"]) & set(p["tags"]) and not again(rule, p)]
-        both = [p for p in matching if wanted & set(p["tags"])]
+        matching = [p for p in fitting if set(rule["tags"]) & library.main_tags(p) and not again(rule, p)]
+        both = [p for p in matching if wanted & library.main_tags(p)]
         steps.append(({"kind": "rule", "rule": rule["id"]}, both or matching))
     if wanted:
-        steps.append(({"kind": "moment"}, [p for p in fitting if wanted & set(p["tags"])]))
+        steps.append(({"kind": "moment"}, [p for p in fitting if wanted & library.main_tags(p)]))
     steps += [({"kind": "any"}, fitting), ({"kind": "any"}, allowed)]
     for why, found in steps:
         if found:

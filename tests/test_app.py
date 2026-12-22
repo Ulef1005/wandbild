@@ -123,7 +123,7 @@ def test_from_an_upload_to_a_web_screen(app):
     changed = app.patch("/api/v1/pictures", json={"ids": [first["id"], second["id"]],
                                                   "change": {"add_tags": ["Oma"], "topic": "people", "reviewed": True}}).json()
     assert all("oma" in picture["tags"] for picture in changed["pictures"])
-    assert {"name": "oma", "topic": "people", "pictures": 2} in changed["tags"]
+    assert {"name": "oma", "topic": "people", "pictures": 2, "main": 2} in changed["tags"]
     assert len(app.get("/api/v1/pictures?tag=oma&q=garten").json()["pictures"]) == 1
     screen = app.post("/api/v1/displays", json={"kind": "web-screen", "name": "Hall", "shows_private": False}).json()
     engine.check(screen["id"], lambda: datetime(2026, 7, 15, 12))
