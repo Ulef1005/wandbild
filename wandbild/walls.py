@@ -5,7 +5,7 @@ import json
 import secrets as tokens
 import time
 
-from . import db, kit, light, look, secrets
+from . import cards, db, kit, light, look, secrets
 from .keeper import Memory
 from .tv import Tv
 
@@ -62,7 +62,11 @@ def put(value: dict, number: int | None = None) -> int:
         sensor = light.checked_sensor(value.get("sensor", old["sensor"]))
     except ValueError as error:
         raise Wrong(str(error)) from None
-    row = {"name": name, "sensor": json.dumps(sensor) if sensor else None, "settings": json.dumps(plain), "look": json.dumps(look.checked(value.get("look", old["look"]))),
+    if sensor and "sensor" in value and not any(
+            card["id"] == sensor["card"] and card["plugin"] == "home_assistant" and card["enabled"] for card in cards.every()):
+        raise Wrong("Choose a Home Assistant card that is switched on.")
+    row = {"name": name, "sensor": json.dumps(sensor) if sensor else None,
+           "settings": json.dumps(plain), "look": json.dumps(look.checked(value.get("look", old["look"]))),
            "shows_private": int(bool(value.get("shows_private", old["shows_private"]))),
            "enabled": int(bool(value.get("enabled", old["enabled"])))}
     with db.connect() as c:

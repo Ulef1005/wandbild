@@ -1,5 +1,6 @@
 """Brightness and tone: set for a moment, given back after it, and never against someone at the display."""
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -53,8 +54,66 @@ def test_a_display_in_use_or_off_keeps_its_light(state):
 @pytest.mark.parametrize("want", [REST, LEAVE])
 def test_a_rest_and_leave_alone_touch_no_light(want):
     room = Room()
-    room.check(want)
-    assert sent(room) == []
+    room.check(evening())
+    calls = len(sent(room))
+    room.check(replace(want, light={"brightness": 9}, lit_for=want.moment))
+    assert len(sent(room)) == calls and room.memory.light["before"] == {"brightness": 6, "tone": 0}
+
+
+@pytest.mark.parametrize("someone", ["watches", "chooses a picture"])
+@pytest.mark.parametrize("point", ["light", "set_light"])
+def test_someone_who_takes_over_between_two_commands_is_left_alone(someone, point):
+    room = Room()
+    real = getattr(room.tv, f"_{point}")
+
+    def then(*values):
+        out = real(*values)
+        if someone == "watches":
+            room.tv.state = TvState.TV
+        else:
+            room.tv.shown = "SAM-2"
+        return out
+    setattr(room.tv, f"_{point}", then)
+    room.check(evening())
+    assert len(sent(room)) == (0 if point == "light" else 1)
+
+
+@pytest.mark.parametrize("arrived", [0, 1, 2])
+def test_a_crash_between_two_commands_does_not_lose_the_old_values(arrived):
+    room = Room()
+    real, left = room.tv._set_light, [arrived]
+
+    def crash(key, value):
+        if not left[0]:
+            raise KeyboardInterrupt
+        left[0] -= 1
+        real(key, value)
+    room.tv._set_light = crash
+    if arrived < 2:
+        with pytest.raises(KeyboardInterrupt):
+            room.check(evening())
+    else:
+        room.check(evening())
+    room.memory = room.saves[-1]  # what a new start finds
+    room.tv._set_light = real
+    room.check(evening())
+    assert room.tv.lit == DARK
+    room.check(day())
+    assert room.tv.lit == {"brightness": 6, "tone": 0}
+
+
+def test_an_empty_answer_is_asked_again_but_not_forever():
+    room = Room()
+    full, room.tv.lit = room.tv.lit, {}
+    room.check(evening())
+    room.tv.lit = full
+    room.check(evening())
+    assert room.tv.lit == DARK
+    room = Room()
+    room.tv.lit = {"brightness": 999}
+    for _ in range(6):
+        room.check(evening())
+    assert room.tv.names().count("light") == light.TRIES and sent(room) == []
 
 
 def test_someone_who_takes_the_remote_in_between_is_left_alone():
@@ -141,7 +200,7 @@ def test_a_wrong_light_is_refused(home, value):
 
 
 @pytest.mark.parametrize("value", [{}, {"card": "1"}, {"card": 1, "dark": 300, "bright": 5}, {"card": 1, "low": 11},
-                                   {"card": 1, "dark": None}, {"card": 1, "bright": float("nan")}, {"card": 1, "lux": 3}])
+                                   {"card": 1, "dark": None}, {"card": 1, "bright": float("nan")}, {"card": 1, "bright": 10 ** 400}, {"card": 1, "lux": 3}])
 def test_a_wrong_sensor_is_refused(home, value):
     with pytest.raises(walls.Wrong):
         walls.put({"kind": "samsung-frame", "name": "Hall", "settings": {"address": "192.0.2.10"}, "sensor": value})
@@ -172,13 +231,18 @@ def test_the_whole_way_from_the_plan_and_the_sensor_to_the_display(home, monkeyp
     walls.hold(number, {"show": "art", "picture": library.find()[0]["id"]})  # chosen by hand: the evening stays dark
     engine.check(number, lambda: night)
     assert fake.lit == DARK
-    monkeypatch.setattr(cards, "fresh", lambda: {7: {"facts": {"sensor.light": "900"}}})
-    walls.put({"sensor": {"card": 7}}, number)
+    with pytest.raises(walls.Wrong, match="Home Assistant card"):
+        walls.put({"sensor": {"card": 7}}, number)
+    card = cards.put({"plugin": "home_assistant", "name": "Lux", "settings": {
+        "address": "http://192.0.2.11:8123", "token": "x", "entity": "sensor.light"}})
+    monkeypatch.setattr(cards, "fresh", lambda: {card: {"facts": {"sensor.light": "900"}}})
+    walls.put({"sensor": {"card": card}}, number)
     engine.check(number, lambda: night)
     assert fake.lit == {"brightness": 8, "tone": 3}
     walls.put({"name": "Hallway"}, number)
-    assert walls.get(number)["sensor"] == {"card": 7, **light.SENSOR}
-    walls.put({"sensor": None}, number)
+    assert walls.get(number)["sensor"] == {"card": card, **light.SENSOR}
+    from wandbild import app
+    app.remove_card(card)
     assert walls.get(number)["sensor"] is None
 
 

@@ -314,7 +314,7 @@ def test_thousands_of_pictures_stay_quick_and_can_be_sorted(server, phone):
     expect(phone.get_by_label("Sort by")).to_have_value("title")
 
 
-def test_an_evening_is_darker_and_a_sensor_decides(server, phone):
+def test_light_and_a_sensor_are_set_on_the_pages(server, phone):
     phone.goto(server)
     phone.get_by_label("Choose a password").fill("a-long-password")
     phone.get_by_label("Start with 30 paintings").uncheck()

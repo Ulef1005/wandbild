@@ -88,7 +88,7 @@ function LightSensor({ sensor, onSave }) {
   const [data] = useLoad('/cards');
   const [value, set] = useState(sensor);
   if (!data) return null;
-  const cards = data.cards.filter(card => card.plugin === 'home_assistant');
+  const cards = data.cards.filter(card => card.plugin === 'home_assistant' && (card.enabled || card.id === sensor?.card));
   const start = { card: cards[0]?.id, dark: 5, low: 1, bright: 300, high: 8 };
   return html`<details open=${Boolean(sensor)}><summary>Brightness from a light sensor</summary>
     ${!cards.length && !sensor ? html`<p class="note">Add a Home Assistant card with your light sensor first. You can take the card out of your moments again, and the sensor still works.</p><${Button} onClick=${() => go('setup/cards')}>Open Cards<//>`

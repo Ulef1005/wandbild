@@ -166,7 +166,7 @@ class AddOn:
     def public(self) -> dict:
         return {"kind": self.kind, "id": self.id, "name": self.name, "about": self.about, "icon": self.icon,
                 "settings": [asdict(item) for item in self.settings], "pairs": self.pair is not None,
-                "pulls": self.pulls, "dims": self.kind == "display" and implements(self.make, "light"), "own": self.own, "file": Path(self.file).name}
+                "pulls": self.pulls, "dims": self.kind == "display" and not self.pulls and implements(self.make, "light"), "own": self.own, "file": Path(self.file).name}
 
 
 class Home:

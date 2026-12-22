@@ -238,19 +238,29 @@ class Keeper:
             return memory
         wish = [want.lit_for, want.light]
         tries = memory.light.get("tries", 0) + 1 if memory.light.get("tried") == wish else 1
-        known, after, sent = memory.light, None, []
+        again = {"tried": wish, "tries": tries}
         try:
-            reading = self.display.read_light()
-            if self.display.read().state is not TvState.ART:  # someone took the remote
+            reading = light.sane(self.display.read_light())
+            if not self._ours(memory):
                 return memory
             send, after = light.step(want.light, want.lit_for, reading, memory.light)
+            if send:
+                memory = self._keep(memory, replace(memory, light=light.sending(memory.light, send, after)))
             for key, value in send.items():
+                if not self._ours(memory):  # asked again before each command
+                    return memory
                 self.display.send_light(key, value)
-                sent.append(key)
         except TvError as error:
             log.warning("brightness or tone not set: %s", error)
-            return self._keep(memory, replace(memory, light=light.partly(known, after, sent) | {"tried": wish, "tries": tries}))
+            return self._keep(memory, replace(memory, light=memory.light | again))
+        if (want.light.keys() | after["set"].keys()) - reading.keys():  # it left a value out, perhaps only this time
+            after = {key: item for key, item in after.items() if key != "done"} | again
         return self._keep(memory, replace(memory, light=after))
+
+    def _ours(self, memory: Memory) -> bool:
+        """Whether our picture still hangs there and nobody took the remote."""
+        reading = self.display.read()
+        return reading.state is TvState.ART and reading.content_id in (None, memory.content)
 
     def _drop(self, content: str) -> None:
         try:
