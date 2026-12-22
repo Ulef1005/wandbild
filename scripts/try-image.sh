@@ -18,7 +18,7 @@ python3 scripts/smoke.py http://127.0.0.1:9100
 [ "$(compose exec -T wandbild id -u)" = 1000 ] || { echo "try-image: it does not run as the user 1000"; exit 1; }
 if compose exec -T wandbild sh -c 'touch /app/x || echo >> /app/run.py || echo >> /app/wandbild/app.py' 2>/dev/null; then echo "try-image: it can change its own code"; exit 1; fi
 [[ "$(compose exec -T wandbild date +%Z)" =~ ^CES?T$ ]] || { echo "try-image: the time zone of compose.yaml has no effect"; exit 1; }
-found=$(compose exec -T wandbild find /app -name '.git' -o -name 'tests' -o -name '.env*' -o -name '*.db' -o -name '*.token' -o -name '*.key')
+found=$(compose exec -T wandbild find /app /data -name '.git' -o -name 'tests' -o -name '.env*' -o -path '/app/*.db' -o -path '/app/*.token' -o -path '/app/*.key')
 [ -z "$found" ] || { echo "try-image: these do not belong into the image: $found"; exit 1; }
 compose down
 compose up --detach --pull never

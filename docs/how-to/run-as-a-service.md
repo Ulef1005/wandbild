@@ -76,7 +76,7 @@ With Docker, stop the container and copy the volume to a new folder:
 
 ```sh
 docker compose stop
-docker compose cp wandbild:/data ./wandbild-$(date +%F)
+docker compose cp wandbild:/data ./wandbild-$(date +%F-%H%M%S)
 docker compose start
 ```
 

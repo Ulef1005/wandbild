@@ -99,6 +99,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Without a name nobody gets it by accident, but it is public: anyone who knows the digest can fetch it.
       - name: Build and push, without a name yet
         id: push
         if: needs.version.outputs.publish == 'true'
