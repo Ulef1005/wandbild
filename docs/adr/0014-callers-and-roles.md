@@ -1,6 +1,6 @@
 # 0014. Callers and roles: a token per caller, kept as a hash
 
-- **Status:** accepted
+- **Status:** superseded by [0019](0019-the-rebuild.md)
 - **Date:** 2026-12-12
 - **Decided by:** the maintainer, in the slicing of [#3](https://github.com/Ulef1005/wandbild/issues/3) (accepted by product 2026-12-11; the maintainer started milestone 1 on 2026-12-12)
 

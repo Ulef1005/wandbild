@@ -1,47 +1,30 @@
 ---
 audience: user
-verified: 0.1
+verified: 0.2
 ---
 
-# Show Wandbild on any screen with a browser
+# Use any screen with a browser
 
-A web screen is a display that needs no app and no pairing. A page in the screen's browser shows the display's current picture full screen. It fetches a new picture when the slot changes. Use it for a streaming box, a tablet or an old monitor. For an e-paper display, use the plain image address.
+A tablet, an old laptop, or a TV stick can show your wall. It needs only a browser and your home network.
 
-## Make the display and its address
+## Add the screen
 
-1. Create a display of the type **Web screen**, with the size your screen takes. Wandbild answers with the display's token, **once**. Copy it now.
-2. The page of display 3 is at `https://wandbild.example/api/v1/displays/3/screen#token=THE-TOKEN`. Use your own address and the display's number.
-3. The part after `#` is the token. A browser does not send it to a server, so it stays out of logs. Some devices cannot set it; for them, use `?token=THE-TOKEN` before the `#`.
+1. Select **Setup**, **Displays**, and then **Add**.
+2. Select **Web screen** and say where it hangs.
+3. On that screen, open the address under **Open on that screen**.
+4. Tap the picture once for full screen.
 
-If you lose the token, make a new one in **Displays**: the old one stops working at once.
+![The list of displays on a phone: a Samsung Frame in the living room and a web screen in the kitchen.](../assets/img/displays-phone-light.webp#only-light)
+![The list of displays on a phone: a Samsung Frame in the living room and a web screen in the kitchen.](../assets/img/displays-phone-dark.webp#only-dark)
 
-## Keep the token safe
+The address works without the password, and it shows only this wall. Anyone in your network who knows it can see the wall, so treat it like a key.
 
-- **Use HTTPS.** Over plain HTTP, a token in the address can be read by anyone on the network.
-- The token can stay in the browser history of the screen device. That is the price of an address that opens without a login.
-- If a device is lost, **revoke or make a new token** in Displays. The token reaches only that display's picture, nothing else.
-- A token is not a password for the app: it cannot change anything.
+## Keep the screen on
 
-## On a streaming box
+The page asks the device to stay awake. Some browsers allow this only over HTTPS. In that case, set the device's own screen timeout to never.
 
-1. Open the browser on the box and go to the page address from step 2.
-2. Bookmark it, then choose the bookmark as the home page if the browser has that setting.
-3. Switch the box's screensaver off, or the page stops when the box sleeps.
+During a rest, the page is black. The page cannot switch the device off.
 
-## On a tablet in kiosk mode
+## Decide about private pictures
 
-1. Open the page address in the tablet's browser, then add it to the home screen, or set it as the start page of your kiosk app.
-2. Keep the tablet on power and set its screen to stay awake.
-3. Turn the tablet to the shape of the picture. The picture is shown whole, on black, so a different shape leaves black bars.
-
-## On an e-paper device
-
-An e-paper device cannot run the page. Give it the picture address instead: `https://wandbild.example/api/v1/displays/3/picture?token=THE-TOKEN`. Each fetch returns the picture the display shows now. Set the device to fetch as often as it can, and choose a size from the display's list that matches its panel.
-
-An e-paper device fetches less often than every 30 seconds, so Wandbild may show its state as **unknown** between fetches. Wandbild counts a screen as gone when it has not fetched for 60 seconds.
-
-## What you see in Wandbild
-
-- The display shows **unknown** when its screen has not fetched a picture for 60 seconds. A closed tab looks the same as a broken one.
-- After a slot changes, the state can read **mismatch** for up to 30 seconds, until the screen fetches the new picture. That is expected.
-- In a slot with the display off, the screen goes black. In an Art Mode slot, the last picture stays.
+A web screen shows no private pictures until you turn on **Private pictures** for it. Leave it off in rooms where guests are.

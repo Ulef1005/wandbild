@@ -1,6 +1,6 @@
 # 0017. Re-tagging the vault and the record of the AI's tags
 
-- **Status:** accepted
+- **Status:** superseded by [0019](0019-the-rebuild.md)
 - **Date:** 2026-12-15
 - **Decided by:** the maintainer, on 2026-12-15, in [#472](https://github.com/Ulef1005/wandbild/issues/472): re-tag for the tags added since the last run by default, or for selected pictures; a setting decides whether the AI's earlier tags are only added to or replaced; his own tags are never removed; cards tagged before this change count as his.
 

@@ -12,11 +12,13 @@ Only the latest release is supported. Fixes are not backported.
 
 ## Scope and deployment notes
 
-Wandbild is a self-hosted app meant for a home network or a VPN. Reports are welcome for the app's own code: authentication and tokens, the API, file handling, imports and exports.
+Wandbild is a self-hosted app meant for a home network or a VPN. Reports are welcome for the app's own code: signing in, the API, file handling and add-ons that ship with it.
 
-Before exposing an install:
+What to know when you run it:
 
-- Every caller gets its own token (`APP_TOKEN_<CALLER>`), resolved from the environment or a secret store; never commit a resolved token.
-- The first Admin signs in with a one-time setup link printed by `python -m wandbild.store caller link` (15 minutes, works once; only its hash is kept on the server). Treat the printed line like a password until it is used, and open it only on your own device.
-- Keep the app behind a VPN or a reverse proxy that terminates HTTPS.
-- Fill in any further setting a deployment must get right.
+- Everyone at home shares one password. The first one can be set only from the home network, so set it right after you start Wandbild.
+- The key for programs is shown once and stored only as a hash. It can do everything except change the password.
+- The address of a web screen works without a password and shows that one wall. Treat it like a key.
+- Links, tokens and passwords for cards and displays are encrypted with a key file in the data folder. Whoever has the whole folder has them too, so keep backups safe.
+- Add-ons are not sandboxed. Add only files that you have read or trust.
+- Keep Wandbild off the internet: use a VPN, or a reverse proxy with HTTPS inside your network.

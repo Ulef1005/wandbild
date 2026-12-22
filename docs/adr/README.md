@@ -10,13 +10,14 @@ The public record starts with this snapshot and keeps the numbers of the private
 | # | Decision | Status | Date |
 |---|---|---|---|
 | [0001](0001-stack-for-tv-and-views.md) | How Wandbild talks to the TV and makes its views | accepted | 2026-12-08 |
-| [0007](0007-data-model-and-engine.md) | Data model and engine | accepted | 2026-12-09 |
-| [0009](0009-no-crop-hint.md) | No crop hint; the chosen tagging model sets the utility flag and proposes Family friendly | accepted | 2026-12-10 |
+| [0007](0007-data-model-and-engine.md) | Data model and engine | superseded by 0019 | 2026-12-09 |
+| [0009](0009-no-crop-hint.md) | No crop hint; the chosen tagging model sets the utility flag and proposes Family friendly | superseded by 0019 | 2026-12-10 |
 | [0011](0011-api-first.md) | API-first: every function is one versioned API route | accepted | 2026-12-10 |
 | [0012](0012-plugin-contract.md) | Plug-ins: one folder per data source | superseded by 0013 | 2026-12-10 |
-| [0013](0013-plugin-and-display-contract.md) | Plug-ins and display adapters: one folder, a manifest, a fixed interface | accepted | 2026-12-10 |
-| [0014](0014-callers-and-roles.md) | Callers and roles: a token per caller, kept as a hash | accepted | 2026-12-12 |
+| [0013](0013-plugin-and-display-contract.md) | Plug-ins and display adapters: one folder, a manifest, a fixed interface | superseded by 0019 | 2026-12-10 |
+| [0014](0014-callers-and-roles.md) | Callers and roles: a token per caller, kept as a hash | superseded by 0019 | 2026-12-12 |
 | [0015](0015-secrets-encrypted-with-a-key-file.md) | Secrets: encrypted in the database with a key file | accepted | 2026-12-10 |
-| [0016](0016-plan-day-types-and-templates.md) | Plan, day types and templates | accepted | 2026-12-13 |
-| [0017](0017-retag-and-ai-tags.md) | Re-tagging the vault and the record of the AI's tags | accepted | 2026-12-15 |
-| [0018](0018-home-assistant-dashboard.md) | A Home Assistant dashboard on the TV | accepted | 2026-12-15 |
+| [0016](0016-plan-day-types-and-templates.md) | Plan, day types and templates | superseded by 0019 | 2026-12-13 |
+| [0017](0017-retag-and-ai-tags.md) | Re-tagging the vault and the record of the AI's tags | superseded by 0019 | 2026-12-15 |
+| [0018](0018-home-assistant-dashboard.md) | A Home Assistant dashboard on the TV | superseded by 0019 | 2026-12-15 |
+| [0019](0019-the-rebuild.md) | The rebuild: four places, one plan, one file for each add-on | accepted | 2026-12-22 |

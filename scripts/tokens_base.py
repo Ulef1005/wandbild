@@ -1,37 +1,44 @@
-"""The base token copy, design/tokens/tokens.css: whether it is still the vendored base, unchanged.
+"""The colours of Wandbild: one list for light and one for dark, at the top of web/app.css.
 
-    python3 scripts/tokens_base.py check    the drift check (scripts/check.sh)
+    python3 scripts/tokens_base.py check    fail when a text colour is too weak on a ground it is used on (scripts/check.sh)
 
-The copy is vendored from the design builder's neutral base (MIT, App Design Standard). Its header records the source's
-SHA-256; the check hashes the copy below the header and warns when it no longer matches, so the copy is never edited by
-hand. It warns on drift and never fails on it. Moving to a newer base is its own step with a frame comparison of every approved screen.
-Standard library only."""
-import hashlib
+The app reads them there; the docs theme and the website take them from there through `colours`. Standard library only.
+"""
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-COPY = ROOT / "design" / "tokens" / "tokens.css"
+CSS = Path(__file__).resolve().parent.parent / "web/app.css"
+TEXT = (("ink", "wall"), ("ink", "lit"), ("ink", "sheet"), ("ink", "paper"), ("ink", "press"), ("ink", "floor"), ("soft", "wall"),
+        ("soft", "sheet"), ("soft", "paper"), ("tint", "wall"), ("tint", "sheet"), ("tint", "paper"), ("on-main", "main"),
+        ("alert", "paper"), ("alert", "wall"), ("alert", "sheet"))
 
 
-def split(text: str) -> tuple[str, str]:
-    """The header comment and the copy below it (the source's bytes, unchanged)."""
-    head, _, body = text.partition("*/")
-    return head, body.lstrip("\n")
+def colours() -> dict[str, dict[str, str]]:
+    """{"light": {"wall": "#e9eae6", ...}, "dark": {...}}; dark holds every name, changed or not."""
+    light, dark = (dict(re.findall(r"--([a-z-]+):\s*(#[0-9a-fA-F]{3,6})\b", block))
+                   for block in re.findall(r":root\s*\{(.*?)\}", CSS.read_text(encoding="utf-8"), flags=re.S)[:2])
+    return {"light": light, "dark": light | dark}
+
+
+def _light(colour: str) -> float:
+    digits = colour.lstrip("#")
+    digits = "".join(c * 2 for c in digits) if len(digits) == 3 else digits
+    parts = [int(digits[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    r, g, b = (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in parts)
+    return .2126 * r + .7152 * g + .0722 * b
+
+
+def contrast(one: str, other: str) -> float:
+    high, low = sorted((_light(one), _light(other)), reverse=True)
+    return (high + .05) / (low + .05)
 
 
 def check() -> int:
-    head, body = split(COPY.read_text(encoding="utf-8"))
-    pin = re.search(r"source SHA-256: ([0-9a-f]{64})", head)
-    if not pin:
-        print("WARNING: design/tokens/tokens.css has no source SHA-256 in its header")
-        return 0
-    if hashlib.sha256(body.encode("utf-8")).hexdigest() != pin[1]:
-        print("WARNING: design/tokens/tokens.css differs from its vendored source; the copy is never edited")
-        return 0
-    print(f"Design token copy OK (source SHA-256 {pin[1][:12]})")
-    return 0
+    weak = [f"{scheme}: {text} on {ground} is {found:.2f}, needs 4.5" for scheme, known in colours().items()
+            for text, ground in TEXT if (found := contrast(known[text], known[ground])) < 4.5]
+    print("\n".join(weak) or f"Colours OK: {len(TEXT) * 2} pairs reach 4.5 to 1")
+    return 1 if weak else 0
 
 
 if __name__ == "__main__":

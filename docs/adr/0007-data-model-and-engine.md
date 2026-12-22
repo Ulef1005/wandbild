@@ -1,6 +1,6 @@
 # 0007. Data model and engine
 
-- **Status:** accepted
+- **Status:** superseded by [0019](0019-the-rebuild.md)
 - **Date:** 2026-12-09
 - **Decided by:** the maintainer, on the architect's design for the first engine milestone
 

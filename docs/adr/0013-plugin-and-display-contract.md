@@ -1,6 +1,6 @@
 # 0013. Plug-ins and display adapters: one folder, a manifest, a fixed interface
 
-- **Status:** accepted
+- **Status:** superseded by [0019](0019-the-rebuild.md)
 - **Date:** 2026-12-10
 - **Decided by:** the maintainer (issue #79: "a plugin needs a template to which it has to adhere to"); supersedes the Decision section of [ADR 0012](0012-plugin-contract.md)
 

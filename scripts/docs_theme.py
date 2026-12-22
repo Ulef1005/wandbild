@@ -1,164 +1,88 @@
-"""The docs site's theme, generated from the app's design tokens (App Docs Standard, B2 of doc-standard-v1).
+"""The look of the docs: the app's own colours and title font on Zensical's pages.
 
-    python scripts/docs_theme.py build    # write docs/assets/docs.css and copy the fonts into docs/assets/fonts/
-    python scripts/docs_theme.py check    # exit 1 when the committed files differ from what build would write
+    python scripts/docs_theme.py build    write docs/assets/docs.css and copy the fonts and the logo beside it
+    python scripts/docs_theme.py check    exit 1 when a committed file differs from what build would write
 
-The docs CSS is the served tokens (design/tokens/<slug>-tokens.css)
-with their light and dark classes moved onto Zensical's colour schemes (`default` and `slate`), then the mapping of those
-tokens onto Zensical's own variables and a few rules of the <app>-design skill (paper header with an ink hairline, clay
-for links and the active tab, no shadows, Hanken Grotesk with the system's monospace for code, status colours on the admonitions). No colour is written
-here by hand: every value is a var(--tw-*). The fonts are the app's own files, so the documentation pages make no external requests.
-
-Zensical puts the scheme on <body>, so the tokens' OS-preference block still sets <html> from the system setting; the body's
-scheme block then redefines every colour token for the page. A token that is only defined on :root in terms of another
-(--tw-sheet-edge) resolves at <html> and follows the system setting: use the colour tokens themselves in the docs CSS.
+The colours come from web/app.css (scripts/tokens_base.py), so change them there. Nothing is loaded from another site.
 """
-import re
-import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tokens_base import colours  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
-TOKENS = ROOT / 'design/tokens/wandbild-tokens.css'
-FONTS = ROOT / 'design/fonts'
-OUT = ROOT / 'docs/assets/docs.css'
-OUT_FONTS = ROOT / 'docs/assets/fonts'
-FONT_FILES = ('hanken-grotesk-latin-400-normal.woff2', 'hanken-grotesk-latin-400-italic.woff2', 'hanken-grotesk-latin-600-normal.woff2',
-              'hanken-grotesk-latin-800-normal.woff2', 'LICENSE-HankenGrotesk.txt')
-LIGHT, DARK = '[data-md-color-scheme="default"]', '[data-md-color-scheme="slate"]'
-
-FACES = ''.join(
-    f"@font-face{{font-family:'Hanken Grotesk';font-style:{style};font-weight:{weight};font-display:swap;"
-    f"src:url('fonts/hanken-grotesk-latin-{weight}-{style}.woff2') format('woff2')}}\n"
-    for weight, style in ((400, 'normal'), (400, 'italic'), (600, 'normal'), (800, 'normal')))
-
-MAPPING = f'''
-/* Zensical's variables, from the tokens above (both schemes: the tokens differ, the mapping does not). Zensical's own
-   palette rules name the scheme and the primary colour, so these name both to come after them at the same weight. */
-{LIGHT}, {DARK}, {LIGHT}[data-md-color-primary], {DARK}[data-md-color-primary] {{
-  --md-text-font: "Hanken Grotesk";
-  --md-code-font: ui-monospace;
-  --md-default-bg-color: var(--tw-bg);
-  --md-default-fg-color: var(--tw-text);
-  --md-default-fg-color--light: var(--tw-text-2);
-  --md-default-fg-color--lighter: var(--tw-text-muted);
-  --md-default-fg-color--lightest: var(--tw-divider);
-  --md-primary-fg-color: var(--tw-bg);
-  --md-primary-fg-color--light: var(--tw-surface);
-  --md-primary-fg-color--dark: var(--tw-surface-2);
-  --md-primary-bg-color: var(--tw-text);
-  --md-primary-bg-color--light: var(--tw-text-muted);
-  --md-accent-fg-color: var(--tw-accent);
-  --md-accent-fg-color--transparent: var(--tw-accent-soft);
-  --md-accent-bg-color: var(--tw-on-accent);
-  --md-typeset-color: var(--tw-text);
-  --md-typeset-a-color: var(--tw-accent-text);
-  --md-code-bg-color: var(--tw-surface);
-  --md-code-fg-color: var(--tw-text);
-  --md-code-hl-color: var(--tw-accent-soft);
-  --md-typeset-table-color: var(--tw-divider);
-  --md-footer-bg-color: var(--tw-surface);
-  --md-footer-bg-color--dark: var(--tw-surface-2);
-  --md-footer-fg-color: var(--tw-text);
-  --md-footer-fg-color--light: var(--tw-text-2);
-  --md-footer-fg-color--lighter: var(--tw-text-muted);
-}}
-
-/* Paper and ink, with 0.5 px hairlines and no shadows (the app's design skill: no gradients, no shadows). */
-.md-header, .md-tabs {{ background-color: var(--tw-bg); color: var(--tw-text); box-shadow: none; }}
-.md-header {{ border-bottom: 0.5px solid var(--tw-divider); }}
-.md-header--shadow {{ box-shadow: none; }}
-.md-tabs {{ border-bottom: 0.5px solid var(--tw-divider); }}
-.md-tabs__link {{ opacity: 1; color: var(--tw-text-2); font-weight: 600; }}
-.md-tabs__item--active {{ border-bottom: 2px solid var(--tw-accent); }}
-.md-tabs__item--active .md-tabs__link {{ color: var(--tw-text); }}
-.md-tabs__link:hover, .md-nav__link:hover {{ color: var(--tw-accent-text); }}
-.md-nav .md-nav__item .md-nav__link--active, .md-nav--primary .md-nav__item .md-nav__link--active {{ color: var(--tw-text); background-color: var(--tw-accent-soft); font-weight: 600; }}
-.md-search__form {{ background-color: var(--tw-surface); box-shadow: none; }}
-.md-typeset h1, .md-typeset h2, .md-typeset h3 {{ color: var(--tw-text); font-weight: 600; letter-spacing: 0; }}
-.md-typeset code {{ border-radius: var(--tw-r-1); }}
-.md-typeset pre > code {{ border: 0.5px solid var(--tw-divider); border-radius: var(--tw-r-2); }}
-.md-typeset table:not([class]) {{ box-shadow: none; border: 0.5px solid var(--tw-divider); border-radius: var(--tw-r-2); }}
-.md-typeset table:not([class]) th {{ background-color: var(--tw-surface); color: var(--tw-text-2); font-weight: 600; }}
-.md-typeset table:not([class]) td {{ border-top: 0.5px solid var(--tw-divider); }}
-.md-typeset .tabular, .md-typeset td code {{ font-variant-numeric: tabular-nums; }}
-/* The focus tokens live in the base tokens.css, which this CSS does not include; the fallbacks keep the outline valid. */
-:focus-visible {{ outline: var(--tw-focus-width, 2px) solid var(--tw-focus-color, var(--tw-accent)); outline-offset: var(--tw-focus-offset, 2px); }}
-
-/* Admonitions take the status colours as the status pills do: a soft ground, ink text, the icon in the status colour.
-   One ground per box: the title has none of its own. */
-.md-typeset .admonition, .md-typeset details {{ box-shadow: none; border: 0; border-radius: var(--tw-r-2); font-size: inherit; }}
-.md-typeset .admonition-title, .md-typeset summary {{ background-color: transparent; color: var(--tw-text); }}
-.md-typeset summary::after {{ background-color: var(--tw-text-muted); }}
-/* A folded reference block (the API reference's request and responses): a plain surface, no status, no icon. */
-.md-typeset details.reference {{ background-color: var(--tw-surface); border: 0.5px solid var(--tw-divider); }}
-.md-typeset details.reference > summary {{ padding-left: 0; font-weight: 600; }}
-.md-typeset details.reference > summary::before {{ display: none; }}
-'''
-SCREENS = f'''
-/* The screens switch (docs/assets/screens.js) and the screenshots: the picture never outgrows the column; a phone shot shown on a wide screen stays phone-sized. */
-.md-typeset picture {{ display: inline-block; max-width: 100%; }}
-.md-typeset picture[data-forced="phone"] img {{ width: 300px; }}
-.bw-screens {{ display: flex; flex-wrap: wrap; align-items: center; gap: var(--tw-s-2); margin: var(--tw-s-3) 0; font-size: var(--tw-fs-small); color: var(--tw-text-2); }}
-.bw-screens button {{ font: inherit; color: var(--tw-text); background: transparent; border: 0.5px solid var(--tw-divider-strong); border-radius: var(--tw-r-2); padding: var(--tw-s-1) var(--tw-s-3); cursor: pointer; }}
-.bw-screens button[aria-pressed="true"] {{ background: var(--tw-accent-soft); border-color: var(--tw-accent); color: var(--tw-accent-text); font-weight: 600; }}
-.bw-screens button:hover {{ border-color: var(--tw-accent); }}
-'''
-STATUS = (('note', 'info'), ('info', 'info'), ('abstract', 'info'), ('tip', 'success'), ('success', 'success'),
-          ('question', 'info'), ('warning', 'warning'), ('failure', 'danger'), ('danger', 'danger'), ('bug', 'danger'),
-          ('example', 'info'), ('quote', 'info'))
+ASSETS = ROOT / "docs/assets"
+COPIES = {"wandbild/wall/fonts/bodoni-moda.woff2": "fonts/bodoni-moda.woff2",
+          "wandbild/wall/fonts/bodoni-moda-italic.woff2": "fonts/bodoni-moda-italic.woff2",
+          "design/logo/mark.svg": "mark.svg"}
+RULES = """
+[data-md-color-scheme], [data-md-color-scheme][data-md-color-primary] {
+  --md-default-bg-color: var(--wall); --md-default-fg-color: var(--ink); --md-default-fg-color--light: var(--soft);
+  --md-default-fg-color--lighter: var(--soft); --md-default-fg-color--lightest: var(--line);
+  --md-primary-fg-color: var(--wall); --md-primary-bg-color: var(--ink); --md-primary-bg-color--light: var(--soft);
+  --md-accent-fg-color: var(--tint); --md-accent-fg-color--transparent: var(--press); --md-accent-bg-color: var(--paper);
+  --md-typeset-color: var(--ink); --md-typeset-a-color: var(--tint); --md-typeset-table-color: var(--line);
+  --md-code-bg-color: var(--paper); --md-code-fg-color: var(--ink); --md-code-hl-color: var(--press);
+  --md-code-hl-comment-color: var(--soft); --md-code-hl-string-color: var(--good-text); --md-code-hl-keyword-color: var(--tint);
+  --md-code-hl-function-color: var(--ink); --md-code-hl-number-color: var(--alert); --md-code-hl-constant-color: var(--tint);
+  --md-code-hl-name-color: var(--ink); --md-code-hl-operator-color: var(--soft); --md-code-hl-punctuation-color: var(--soft);
+  --md-code-hl-special-color: var(--alert); --md-code-hl-variable-color: var(--ink); --md-code-hl-generic-color: var(--soft);
+  --md-footer-bg-color: var(--floor); --md-footer-bg-color--dark: var(--floor); --md-footer-fg-color: var(--ink);
+  --md-footer-fg-color--light: var(--ink); --md-footer-fg-color--lighter: var(--ink);
+  --md-text-font: system-ui; --md-code-font: ui-monospace;
+}
+body { background: var(--wall); }
+.md-header, .md-tabs { background: var(--wall); color: var(--ink); box-shadow: none; backdrop-filter: none; }
+.md-tabs { border-bottom: 1px solid var(--line); }
+.md-tabs__link { opacity: 1; color: var(--soft); }
+.md-tabs__item--active .md-tabs__link { color: var(--ink); font-weight: 600; }
+.md-header__title { font: 500 1.05rem/2.4rem "Bodoni Moda", Didot, serif; }
+.md-typeset h1, .md-typeset h2 { font-family: "Bodoni Moda", Didot, serif; font-weight: 500; color: var(--ink); letter-spacing: -.01em; }
+.md-typeset h1 { font-size: 2.2rem; line-height: 1.08; }
+.md-typeset h2 { font-size: 1.45rem; line-height: 1.2; margin-top: 2.2em; }
+.md-typeset h3 { font-weight: 600; }
+.md-typeset a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; }
+.md-typeset a.headerlink { text-decoration: none; }
+.md-typeset :is(pre > code, table:not([class]), .admonition, details) { border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.md-typeset table:not([class]) { background: var(--paper); }
+.md-typeset :is(.admonition, details) { background: var(--paper); font-size: inherit; }
+.md-typeset :is(.admonition-title, summary) { background: none; }
+.md-typeset img { border-radius: 3px; box-shadow: 0 1px 2px rgb(0 0 0 / .14), 0 14px 30px -14px rgb(0 0 0 / .4); }
+.md-typeset img[src*="-phone-"] { width: 300px; border-radius: 14px; }
+:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; }
+"""
 
 
-def admonitions():
-    rules = []
-    for kind, status in STATUS:
-        box = f'.md-typeset .admonition.{kind}, .md-typeset details.{kind}'
-        title = f'.md-typeset .{kind} > .admonition-title, .md-typeset .{kind} > summary'
-        icon = f'.md-typeset .{kind} > .admonition-title::before, .md-typeset .{kind} > summary::before'
-        rules.append(f'{box} {{ background-color: var(--tw-{status}-soft); }}\n'
-                     f'{title} {{ background-color: transparent; color: var(--tw-text); }}\n'
-                     f'{icon} {{ background-color: var(--tw-{status}); }}\n')
-    return ''.join(rules)
+def css() -> str:
+    out = "/* Written by scripts/docs_theme.py from web/app.css: change the colours there, then run `python scripts/docs_theme.py build`. */\n"
+    for style, name in (("normal", "bodoni-moda"), ("italic", "bodoni-moda-italic")):
+        out += (f'@font-face {{ font-family: "Bodoni Moda"; font-style: {style}; font-weight: 400 900; font-display: swap; '
+                f'src: url("fonts/{name}.woff2") format("woff2"); }}\n')
+    for scheme, name in (("light", "default"), ("dark", "slate")):
+        known = colours()[scheme]
+        known["good-text"] = {"light": "#1f6344", "dark": known["good"]}[scheme]
+        out += f'[data-md-color-scheme="{name}"] {{ ' + " ".join(f"--{key}: {value};" for key, value in known.items()) + " }\n"
+    return out + RULES
 
 
-def css():
-    # The tokens' comments go (they describe the app, where the classes sit on <html>); then the app's .tw-light / .tw-dark,
-    # and only those exact classes, become Zensical's schemes.
-    tokens = re.sub(r'/\*.*?\*/\n?', '', TOKENS.read_text(), flags=re.S)
-    tokens = re.sub(r'\.tw-(light|dark)(?![-\w])', lambda m: LIGHT if m[1] == 'light' else DARK, tokens)
-    head = ('/* Generated by scripts/docs_theme.py from design/tokens/wandbild-tokens.css: do not edit, run '
-            '`python scripts/docs_theme.py build`. */\n')
-    return head + FACES + tokens + MAPPING + admonitions() + SCREENS
+def files() -> dict[Path, bytes]:
+    return {ASSETS / "docs.css": css().encode()} | {ASSETS / to: (ROOT / source).read_bytes() for source, to in COPIES.items()}
 
 
-def build():
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(css())
-    OUT_FONTS.mkdir(exist_ok=True)
-    for name in FONT_FILES:
-        shutil.copy(FONTS / name, OUT_FONTS / name)
+def main(words: list[str]) -> int:
+    if words == ["build"]:
+        for path, content in files().items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        return 0
+    if words == ["check"]:
+        old = [str(path.relative_to(ROOT)) for path, content in files().items() if not path.is_file() or path.read_bytes() != content]
+        print(f"Out of date: {', '.join(old)}. Run python scripts/docs_theme.py build" if old else "The docs theme is up to date")
+        return 1 if old else 0
+    print(__doc__)
+    return 2
 
 
-def check():
-    problems = []
-    if not OUT.is_file() or OUT.read_text() != css():
-        problems.append(f'{OUT.relative_to(ROOT)} is out of date: run python scripts/docs_theme.py build')
-    for name in FONT_FILES:
-        if not (FONTS / name).is_file():
-            problems.append(f'design/fonts/{name} is missing: FONT_FILES names a font the app no longer has')
-        elif not (OUT_FONTS / name).is_file() or (OUT_FONTS / name).read_bytes() != (FONTS / name).read_bytes():
-            problems.append(f'docs/assets/fonts/{name} differs from design/fonts/{name}')
-    extra = sorted(p.name for p in OUT_FONTS.glob('*') if p.name not in FONT_FILES) if OUT_FONTS.is_dir() else []
-    problems += [f'docs/assets/fonts/{name} is not in FONT_FILES: remove it' for name in extra]
-    return problems
-
-
-if __name__ == '__main__':
-    if sys.argv[1:] == ['build']:
-        build()
-    elif sys.argv[1:] == ['check']:
-        found = check()
-        print('\n'.join(found) or 'docs theme is up to date')
-        sys.exit(1 if found else 0)
-    else:
-        sys.exit(__doc__)
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

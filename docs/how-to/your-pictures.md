@@ -1,0 +1,69 @@
+---
+audience: user
+verified: 0.2
+---
+
+# Add your own pictures
+
+Add photos, drawings, and paintings from your phone or computer, and say what is on them. Wandbild then hangs them when they fit.
+
+## Add pictures
+
+1. Select **Art**, then **Add**.
+2. If the same people are on all the pictures, open **Who or what is on all of them?** and add their names.
+3. Select **Choose pictures** and pick as many as you like, or drop them on the page.
+
+JPEG, PNG, and WebP pictures work. iPhones send their photos as JPEG when you pick them in the browser. A picture can have up to 60 MB.
+
+![The Add pictures page on a phone, with a frame that says Photos, drawings, paintings, a button to choose them, and the Private switch.](../assets/img/add-phone-light.webp#only-light)
+![The Add pictures page on a phone, with a frame that says Photos, drawings, paintings, a button to choose them, and the Private switch.](../assets/img/add-phone-dark.webp#only-dark)
+
+New pictures are private. A private picture never hangs on a display that guests see. Turn **Private** off for paintings and drawings that everyone may see.
+
+## What Wandbild fills in
+
+Wandbild reads the title, the artist, the date, and the keywords from the file. A photo also gets its season from the date. Wandbild removes the place where a photo was taken and never stores it.
+
+## Describe many at once
+
+1. Open **New pictures** at the top of **Art**.
+2. Select **Describe all**, or select **Select** and pick some of them.
+3. Tap what fits: the season, the weather, the time of day, an occasion, people, or what the picture shows.
+
+Every tap is saved for all the selected pictures. Select **Looks good** when you are done.
+
+![Four drawings described together on a phone. The tag Mia is on, and tags for season, weather, time of day, and occasion are ready to tap.](../assets/img/describe-phone-light.webp#only-light)
+![Four drawings described together on a phone. The tag Mia is on, and tags for season, weather, time of day, and occasion are ready to tap.](../assets/img/describe-phone-dark.webp#only-dark)
+
+## Give one picture its own dates
+
+A picture with its own dates hangs before all others when its day comes. This suits a wedding photo or a birthday drawing.
+
+1. Open the picture.
+2. Turn on **Only at a certain time of year**.
+3. Set **From** and **To**.
+
+When the dates span two weeks or less, Wandbild treats them as a special day.
+
+## Add a whole folder
+
+On the server, one command adds every picture in a folder and in the folders inside it:
+
+```sh
+.venv/bin/python -m wandbild add ~/Pictures/family
+```
+
+Pictures that Wandbild already has are skipped, so you can run the command again at any time.
+
+## Find paintings in a museum
+
+1. Select **Art**, **Add**, and then **From a museum**.
+2. Choose a museum and search for one English word, such as `winter`.
+3. Select a painting to add it.
+
+Wandbild offers only works that the museum itself marks as free to use.
+
+## Take a picture off the wall
+
+- **Do not show** keeps the picture but never hangs it.
+- **Delete** removes it from Wandbild. The file on your phone stays.
