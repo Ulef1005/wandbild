@@ -177,8 +177,8 @@ def folder() -> Path:
     return place
 
 
-def file_of(number: str) -> Path | None:
-    path = folder() / f"{number}.jpg"
+def file_of(number: str, small: bool = False) -> Path | None:
+    path = folder() / f"{number}{'.small' if small else ''}.jpg"
     return path if re.fullmatch(r"[0-9a-f]{32}", number) and path.is_file() else None
 
 
@@ -188,6 +188,8 @@ def jpeg(page: Page) -> Path:
     with _one:
         if out.is_file():
             os.utime(out)
+            if (small := out.with_suffix(".small.jpg")).is_file():
+                os.utime(small)
             return out
         source, part = out.with_suffix(".html"), out.with_suffix(".part.jpg")
         source.write_text(page.html, encoding="utf-8")
@@ -201,6 +203,7 @@ def jpeg(page: Page) -> Path:
                 if "playwright install" in err:
                     raise Failed("The browser that draws the pictures is missing. Run: python -m playwright install chromium")
                 raise Failed((err.strip().splitlines() or ["no output"])[-1][:200])
+            part.with_suffix(".small.jpg").replace(out.with_suffix(".small.jpg"))
             part.replace(out)
         except subprocess.TimeoutExpired:
             raise Failed(f"took more than {TIMEOUT} s") from None
@@ -210,6 +213,7 @@ def jpeg(page: Page) -> Path:
                 child.communicate()
             source.unlink(missing_ok=True)
             part.unlink(missing_ok=True)
+            part.with_suffix(".small.jpg").unlink(missing_ok=True)
         _tidy(out)
     return out
 
@@ -234,6 +238,10 @@ def main(source: str, out: str) -> None:
             tab.screenshot(path=out, type="jpeg", quality=int(os.environ.get("APP_JPEG_QUALITY") or 90))
         finally:
             browser.close()
+    from PIL import Image
+    with Image.open(out) as picture:  # what the app shows; the wall gets the large one
+        picture.draft("RGB", (1920, 1080))
+        picture.resize((1280, 720), Image.Resampling.LANCZOS).save(Path(out).with_suffix(".small.jpg"), quality=84)
 
 
 if __name__ == "__main__":

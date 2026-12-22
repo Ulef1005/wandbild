@@ -1,0 +1,216 @@
+"""The API: the door, the way of a picture from an upload to a web screen, and what each address refuses."""
+import time
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from pictures import jpeg
+from wandbild import auth, cards, db, engine, kit, render, walls, web
+from wandbild import app as module
+
+ASK = {"X-Wandbild": "1"}
+
+
+@pytest.fixture
+def door(home, monkeypatch):
+    monkeypatch.setenv("APP_NO_ENGINE", "1")
+    auth._failed.clear()
+    monkeypatch.setattr(render, "jpeg", _drawn)
+    with TestClient(module.app, client=("192.168.1.5", 5000), headers=ASK) as client:
+        yield client
+
+
+def _drawn(page):
+    for name in (f"{page.id}.jpg", f"{page.id}.small.jpg"):
+        (render.folder() / name).write_bytes(b"\xff\xd8\xffdrawn")
+    return render.folder() / f"{page.id}.jpg"
+
+
+@pytest.fixture
+def app(door):
+    assert door.post("/api/v1/setup", json={"password": "a long one", "paintings": False}).status_code == 200
+    return door
+
+
+def test_every_address_but_the_door_needs_a_sign_in(door):
+    open_ones = {"/api/v1/state", "/api/v1/setup", "/api/v1/session", "/{path:path}"}
+    seen = 0
+    for route in _routes(module.app):
+        path = route.path
+        if path in open_ones or path.startswith("/screen/"):
+            continue
+        for method in route.methods - {"HEAD"}:
+            url = path.replace("{number}", "1").replace("{sha}", "a" * 64).replace("{size}", "small") \
+                .replace("{source}", "cleveland").replace("{day}", "2026-01-01")
+            assert door.request(method, url, json={} if method != "GET" else None).status_code == 401, (method, path)
+            seen += 1
+    assert seen > 35
+    assert door.delete("/api/v1/session").status_code == 401
+
+
+def _routes(app):
+    from fastapi.routing import APIRoute
+    out, waiting = [], list(app.routes)
+    while waiting:
+        route = waiting.pop()
+        if isinstance(route, APIRoute):
+            out.append(route)
+        else:
+            inner = getattr(route, "routes", None) or getattr(getattr(route, "router", None), "routes", None) \
+                or getattr(getattr(route, "original_router", None), "routes", None)
+            waiting += inner or []
+    return out
+
+
+def test_setup_works_once_and_only_from_home(home, monkeypatch):
+    monkeypatch.setenv("APP_NO_ENGINE", "1")
+    body = {"password": "a long one", "paintings": False}
+    with TestClient(module.app, client=("203.0.113.7", 1), headers=ASK) as far:
+        assert far.post("/api/v1/setup", json=body).status_code == 403
+    with TestClient(module.app, client=("127.0.0.1", 1), headers=ASK) as near:
+        assert near.post("/api/v1/setup", json=body, headers={"X-Forwarded-For": "203.0.113.7"}).status_code == 403
+        assert near.post("/api/v1/setup", json={"password": "short"}).status_code == 422
+        assert near.post("/api/v1/setup", json=body).status_code == 200
+        assert near.post("/api/v1/setup", json=body).status_code == 409
+
+
+def test_wrong_passwords_run_into_a_wall(app):
+    app.cookies.clear()
+    codes = [app.post("/api/v1/session", json={"password": "no"}).status_code for _ in range(6)]
+    assert codes == [401] * 5 + [429]
+    auth._failed.clear()
+    assert app.post("/api/v1/session", json={"password": "a long one"}).status_code == 200
+    assert app.get("/api/v1/today").status_code == 200
+
+
+def test_another_site_cannot_write_with_the_cookie(app):
+    app.headers.pop("X-Wandbild")
+    assert app.get("/api/v1/today").status_code == 200
+    assert app.post("/api/v1/plan/reset").status_code == 401
+
+
+def test_a_key_for_programs_and_a_new_password(app):
+    key = app.post("/api/v1/key").json()["key"]
+    app.cookies.clear()
+    head = {"Authorization": f"Bearer {key}"}
+    assert app.get("/api/v1/health", headers=head).json()["ok"] is True
+    assert app.get("/api/v1/health", headers={"Authorization": "Bearer "}).status_code == 401
+    assert app.post("/api/v1/password", json={"old": "a long one", "new": "another one"}, headers=head).status_code == 200
+    with db.connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+
+
+def test_no_key_set_means_no_key_works(app):
+    app.cookies.clear()
+    assert app.get("/api/v1/health", headers={"Authorization": "Bearer x"}).status_code == 401
+
+
+def _send(app, colour, name, **headers):
+    return app.post("/api/v1/pictures", content=jpeg(colour), headers={"X-File-Name": name, **headers})
+
+
+def test_from_an_upload_to_a_web_screen(app):
+    first = _send(app, "red", "Oma%20im%20Garten.jpg", **{"X-Tags": "garden"}).json()
+    assert (first["title"], first["private"], first["new"]) == ("Oma im Garten", True, True) and "garden" in first["tags"]
+    assert _send(app, "red", "again.jpg").json()["new"] is False
+    second = _send(app, "blue", "sea.jpg", **{"X-Private": "0"}).json()
+    changed = app.patch("/api/v1/pictures", json={"ids": [first["id"], second["id"]],
+                                                  "change": {"add_tags": ["Oma"], "topic": "people", "reviewed": True}}).json()
+    assert all("oma" in picture["tags"] for picture in changed["pictures"])
+    assert {"name": "oma", "topic": "people", "pictures": 2} in changed["tags"]
+    assert len(app.get("/api/v1/pictures?tag=oma&q=garten").json()["pictures"]) == 1
+    screen = app.post("/api/v1/displays", json={"kind": "web-screen", "name": "Hall", "shows_private": False}).json()
+    engine.check(screen["id"], lambda: datetime(2026, 7, 15, 12))
+    display = app.get("/api/v1/today").json()["displays"][0]
+    assert display["picture"]["id"] == second["id"] and display["next"]["name"]
+    app.cookies.clear()
+    now = app.get(screen["screen"] + "/now").json()
+    assert now["show"] == "picture" and app.get(f"{screen['screen']}/{now['picture']}.jpg").status_code == 200
+    assert app.get(f"{screen['screen']}/{'0' * 32}.jpg").status_code == 404
+    assert app.get("/screen/wrong/now").status_code == 404
+
+
+def test_what_is_not_a_picture_is_refused_with_a_sentence(app):
+    answer = app.post("/api/v1/pictures", content=b"<svg/>")
+    assert answer.status_code == 422 and answer.json()["error"].endswith(".")
+    assert app.post("/api/v1/pictures", content=b"", headers={"Content-Length": str(10**9)}).status_code == 413
+
+
+def test_show_now_another_and_back_to_the_plan(app):
+    pictures = [_send(app, colour, "x.jpg").json()["id"] for colour in ("red", "green", "blue")]
+    number = app.post("/api/v1/displays", json={"kind": "web-screen", "name": "Hall"}).json()["id"]
+    at = lambda: engine.check(number, lambda: datetime(2026, 7, 15, 12))["picture"]  # noqa: E731
+    app.post(f"/api/v1/displays/{number}/hold", json={"picture": pictures[1]})
+    assert at() == pictures[1]
+    app.delete(f"/api/v1/displays/{number}/hold")
+    first = at()
+    app.post(f"/api/v1/displays/{number}/another")
+    second = at()
+    assert second != first and at() == second
+    assert app.post(f"/api/v1/displays/{number}/hold", json={"picture": 999}).status_code == 422
+    app.post(f"/api/v1/displays/{number}/hold", json={"rest": True, "hours": 2})
+    assert engine.check(number)["state"] == "resting"
+
+
+def test_a_new_card_appears_in_the_moments_with_information(app):
+    card = app.post("/api/v1/cards", json={"plugin": "note", "settings": {"words": "Hello"}}).json()
+    assert card["result"]["text"] == "Hello"
+    moments = app.get("/api/v1/plan").json()["moments"]
+    assert all((card["id"] in m["cards"]) == (m["show"] == "art_info") for m in moments)
+    app.delete(f"/api/v1/cards/{card['id']}")
+    assert not any(m["cards"] for m in app.get("/api/v1/plan").json()["moments"])
+
+
+def test_a_secret_never_comes_back(app, monkeypatch):
+    monkeypatch.setattr(web, "request", lambda *a, **k: b'{"a": 1}')
+    body = {"plugin": "web_data", "settings": {"title": "X", "path": "a", "address": "https://example.org/?key=hidden1"}}
+    app.post("/api/v1/cards", json=body)
+    assert "hidden1" not in app.get("/api/v1/cards").text and cards.every()[0]["secrets"] == ["address"]
+
+
+def test_a_museum_work_is_added_only_from_a_search(app, monkeypatch):
+    work = kit.Work("7", "Waves", "Hokusai", "1831", "https://m/t.jpg", "https://m/i.jpg", "https://m/7", "CC0 1.0", "Museum")
+    source = kit.add_ons("art")["cleveland"]
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"cleveland": type("S", (), {"make": staticmethod(lambda q, h: [work]),
+                                                                                "public": source.public})()})
+    monkeypatch.setattr(web, "request", lambda *a, **k: jpeg("teal"))
+    module._works.clear()
+    assert app.post("/api/v1/museums/cleveland/7").status_code == 404
+    assert app.get("/api/v1/museums/cleveland?q=waves").json()["works"][0]["here"] is False
+    assert app.get("/api/v1/museums/cleveland/7.jpg").headers["content-type"] == "image/jpeg"
+    added = app.post("/api/v1/museums/cleveland/7").json()
+    assert (added["title"], added["private"], added["licence"]) == ("Waves", False, "CC0 1.0")
+    assert app.get("/api/v1/museums/cleveland?q=waves").json()["works"][0]["here"] is True
+
+
+def test_plan_and_settings_are_checked(app):
+    assert app.post("/api/v1/plan/moments", json={"start": "25:00", "name": "x"}).status_code == 422
+    assert app.patch("/api/v1/settings", json={"language": "fr"}).status_code == 422
+    assert app.patch("/api/v1/settings", json={"holidays": "file:///etc/passwd"}).status_code == 422
+    assert app.patch("/api/v1/settings", json={"look": {"mat": 0, "frame": "gilt"}}).json()["look"]["frame"] == "gilt"
+    assert app.put("/api/v1/plan/days/2026-12-24", json={"day": "free", "name": "Holiday"}).status_code == 200
+    assert app.get("/api/v1/plan").json()["days"][0]["name"] == "Holiday"
+
+
+def test_pairing_tells_what_happens(app, monkeypatch):
+    number = app.post("/api/v1/displays", json={"kind": "samsung-frame", "name": "TV", "settings": {"address": "192.0.2.1"}}).json()
+    assert number["needs"] == "pairing"
+    monkeypatch.setattr(walls, "pair", lambda display, step: (step(2), (_ for _ in ()).throw(kit.DisplayError("Not allowed."))))
+    app.post(f"/api/v1/displays/{number['id']}/pair")
+    for _ in range(100):
+        status = app.get(f"/api/v1/displays/{number['id']}/pair").json()
+        if status["state"] != "running":
+            break
+        time.sleep(0.01)
+    assert status == {"state": "failed", "step": 2, "error": "Not allowed."}
+
+
+@pytest.mark.parametrize("path", ["/../run.py", "/..%2frun.py", "/%2e%2e/wandbild/db.py", "/.env", "/api/v1/nothing"])
+def test_nothing_outside_the_web_folder_is_served(door, path):
+    assert door.get(path).status_code == 404
+
+
+def test_the_page_sends_strict_headers(door):
+    answer = door.get("/screen.js")
+    assert "default-src 'self'" in answer.headers["content-security-policy"] and answer.headers["x-content-type-options"] == "nosniff"

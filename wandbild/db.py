@@ -16,6 +16,7 @@ FILE = "wandbild-gallery.db"  # not the name used before the rebuild: `wandbild 
 STEPS = ["""
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE secrets (name TEXT PRIMARY KEY, value BLOB NOT NULL);
+CREATE TABLE sessions (hash TEXT PRIMARY KEY, seen REAL NOT NULL);
 CREATE TABLE displays (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, settings TEXT NOT NULL DEFAULT '{}',
   look TEXT NOT NULL DEFAULT '{}', shows_private INTEGER NOT NULL DEFAULT 1, enabled INTEGER NOT NULL DEFAULT 1,
