@@ -2,7 +2,7 @@
 import { html, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
 import { Button, Empty, Icon, Loading, Row, Sheet, attempt, go, say } from './ui.js';
-import { SHOWS, status, when, why } from './words.js';
+import { SHOWS, label, status, when, why } from './words.js';
 
 export function Today() {
   const [data, error, reload] = useLoad('/today', 5000);
@@ -29,7 +29,7 @@ function Wall({ display, reload }) {
       : html`<img src=${`/api/v1/displays/${display.id}/wall.jpg?v=${now.drawn}`} alt=${now.pictures ? `A collage on ${display.name}` : picture ? `${picture.title || 'A picture'} on ${display.name}` : `Information on ${display.name}`} />`}</div></div>
     <div class="plate">
       <p class="where"><i class="dot ${tone}" />${display.name}<span>${state}</span></p>
-      ${picture && !dark && now.pictures ? html`<h2>Collage</h2><p class="by">${now.pictures.length} pictures that belong together</p>` : picture && !dark ? html`<h2>${picture.title || 'Untitled'}</h2><p class="by">${[picture.artist, picture.date].filter(Boolean).join(', ')}</p>` : html`<h2>${dark ? state : SHOWS[now.show]?.[0] || state}</h2>`}
+      ${picture && !dark && now.pictures ? html`<h2>${now.tag ? label(now.tag) : 'Collage'}</h2><p class="by">A collage of ${now.pictures.length} pictures</p>` : picture && !dark ? html`<h2>${picture.title || 'Untitled'}</h2><p class="by">${[picture.artist, picture.date].filter(Boolean).join(', ')}</p>` : html`<h2>${dark ? state : SHOWS[now.show]?.[0] || state}</h2>`}
       <p class="because">${tone === 'good' && now.why?.kind ? `${why(now.why, now.name)}. ` : ''}${sentence}${/[.!]$/.test(sentence) ? '' : '.'}</p>
       ${display.needs === 'pairing' ? html`<div class="acts"><${Button} kind="main" onClick=${() => go(`setup/displays/${display.id}`)}>Connect the TV<//></div>`
       : html`<div class="acts"><${Button} kind="main" icon="art" onClick=${() => setChoosing(true)}>Choose<//>

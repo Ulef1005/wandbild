@@ -45,6 +45,6 @@ You can add as many as you like, and turn each one on or off. Together they all 
 
 ## Which rule wins
 
-Custom rules leave out pictures before anything else is chosen. A rule for art alone doesn't touch collages, which have their own choice under **When the display shows**. When a collage finds too few pictures that belong together, one picture hangs alone, and then the rule for art alone counts. Then occasions come first, then the weather, then your own dates. When a rule has no fitting picture, the next one gets its turn. Within a day, each picture hangs for a rule only once, so the wall still changes.
+Custom rules leave out pictures before anything else is chosen. A rule for art alone doesn't touch collages, which have their own choice under **When the display shows**. When a collage finds too few pictures with the same tag, one picture hangs alone, and then the rule for art alone counts. Then occasions come first, then the weather, then your own dates. When a rule has no fitting picture, the next one gets its turn. Within a day, each picture hangs for a rule only once, so the wall still changes.
 
 Select **Reset to default** on a rule to undo your changes to it.

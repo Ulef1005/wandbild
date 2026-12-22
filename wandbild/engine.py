@@ -51,7 +51,7 @@ def work_out(display: dict, now: datetime) -> dict:
     before = display["now"] or {}
     same = before.get("key") == out["key"]
     if same and before.get("picture") and not before.get("again") and _still_hangs(before, display):
-        return out | {key: before[key] for key in ("picture", "why", "seen", "layout", "pictures") if key in before}
+        return out | {key: before[key] for key in ("picture", "why", "seen", "layout", "pictures", "tag") if key in before}
     pictures = library.find()
     if same and before.get("picture"):  # chosen again after a change: this moment's own showing does not count
         for picture in pictures:
@@ -62,7 +62,7 @@ def work_out(display: dict, now: datetime) -> dict:
     if choice.picture is None:
         return out | {"show": "info" if out["cards"] else "leave", "why": choice.why}
     out |= {"picture": choice.picture["id"], "why": choice.why, "seen": choice.picture["shown_at"]}
-    return out | {"layout": choice.layout, "pictures": [p["id"] for p in choice.pictures]} if choice.pictures else out
+    return out | {"layout": choice.layout, "tag": choice.tag, "pictures": [p["id"] for p in choice.pictures]} if choice.pictures else out
 
 
 def _still_hangs(before: dict, display: dict) -> bool:

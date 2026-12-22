@@ -31,6 +31,6 @@ Put the file into the `layouts` folder of the data folder, or into `wandbild/lay
 
 ## What Wandbild does
 
-Wandbild chooses pictures that belong together and puts each into the field that suits its shape. At least 60 percent of a picture stays visible; otherwise the layout isn't used for these pictures.
+Wandbild chooses pictures with the same tag and puts each into the field that suits its shape. At least 60 percent of a picture stays visible; otherwise the layout isn't used for these pictures.
 
 With `whole=True`, the pictures hang in one row, each as whole as it hangs alone. Use it for upright pictures and a map of one line, such as `a b c`.

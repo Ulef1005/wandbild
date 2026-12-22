@@ -243,7 +243,7 @@ def test_this_week_shows_collages_and_follows_a_change_by_itself(server, phone):
         if moment["name"] == "Gallery":
             plan.put_moment({"show": "collage", "layout": "side-by-side"}, moment["id"])
     phone.clock.fast_forward(16000)
-    expect(tomorrow).to_contain_text("Collage of 3 pictures")
+    expect(tomorrow).to_contain_text("Collage of 3 pictures: Sea")
     expect(tomorrow.locator("img")).to_have_count(3)
     phone.wait_for_function("[...document.querySelectorAll('.several img')].slice(0, 3).every(image => image.naturalWidth)")
     if os.environ.get("SHOT"):
