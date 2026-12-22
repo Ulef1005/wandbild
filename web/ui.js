@@ -14,7 +14,7 @@ export const ICONS = { // more come from the server: the add-ons' own (see learn
   lock: '<path d="M5.4 10.4h13.2v9.8H5.4zM8.2 10.4V7.6a3.8 3.8 0 0 1 7.6 0v2.8"/>', shuffle: '<path d="M4 7.4h3.4c5 0 4.4 9.2 9.4 9.2H20M4 16.6h3.4c1.6 0 2.6-1 3.3-2.2M13.4 9.6c.7-1.3 1.8-2.2 3.4-2.2H20M17.4 4.8 20 7.4 17.4 10M17.4 14l2.6 2.6-2.6 2.6"/>',
   phone: '<rect x="6.6" y="2.8" width="10.8" height="18.4" rx="2"/><path d="M10.8 18.4h2.4"/>', key: '<circle cx="8" cy="15.6" r="4"/><path d="m10.9 12.7 8-8M16 7.6l2.6 2.6"/>',
   globe: '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c5 5.4 5 11.8 0 17.2M12 3.4c-5 5.4-5 11.8 0 17.2"/>', undo: '<path d="M8.4 5 4.4 9l4 4M4.8 9h9.4a5 5 0 0 1 0 10H9"/>',
-  rule: '<path d="M4 6h9M4 12h16M4 18h6"/><path d="m16 4.6 1.6 1.6L20.4 3.4"/>', off: '<path d="M12 3.6v8M7 6.6a7.6 7.6 0 1 0 10 0"/>', people: '<circle cx="12" cy="8" r="3.8"/><path d="M4.6 20.4c.6-4.4 3.4-6.6 7.4-6.6s6.8 2.2 7.4 6.6"/>',
+  rule: '<path d="M4 6h9M4 12h16M4 18h6"/><path d="m16 4.6 1.6 1.6L20.4 3.4"/>', off: '<path d="M12 3.6v8M7 6.6a7.6 7.6 0 1 0 10 0"/>', tag: '<path d="M4 4.6h7.4l8.4 8.4-6.6 6.6L4.8 11.2z"/><circle cx="8.2" cy="8.4" r="1.2"/>', people: '<circle cx="12" cy="8" r="3.8"/><path d="M4.6 20.4c.6-4.4 3.4-6.6 7.4-6.6s6.8 2.2 7.4 6.6"/>',
 };
 export const learn = more => Object.assign(ICONS, { ...more, ...ICONS });
 export const Icon = ({ name }) => h('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true', dangerouslySetInnerHTML: { __html: ICONS[name] || ICONS.art } });

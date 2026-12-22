@@ -53,7 +53,11 @@ CREATE INDEX history_at ON history(at);
          "ALTER TABLE moments ADD COLUMN every INTEGER NOT NULL DEFAULT 0",  # minutes; 0: one picture for the moment
          "ALTER TABLE moments ADD COLUMN layout TEXT NOT NULL DEFAULT ''",  # of a collage; empty: the best one
          # brightness and tone of a moment ({}: as it is), and a display's light sensor
-         "ALTER TABLE moments ADD COLUMN light TEXT NOT NULL DEFAULT '{}'; ALTER TABLE displays ADD COLUMN sensor TEXT"]
+         "ALTER TABLE moments ADD COLUMN light TEXT NOT NULL DEFAULT '{}'; ALTER TABLE displays ADD COLUMN sensor TEXT",
+         # tags from a service: waiting (to be looked at), open (a person decides) or done; `decided` are never suggested again
+         """CREATE TABLE suggestions (
+  picture INTEGER PRIMARY KEY REFERENCES pictures(id) ON DELETE CASCADE, state TEXT NOT NULL,
+  tags TEXT NOT NULL DEFAULT '[]', decided TEXT NOT NULL DEFAULT '[]', tries INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL)"""]
 
 
 def data_dir() -> Path:
