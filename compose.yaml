@@ -1,0 +1,20 @@
+# Wandbild with Docker Compose. The guide: https://ulef1005.github.io/wandbild/docs/how-to/docker/
+services:
+  wandbild:
+    image: ghcr.io/ulef1005/wandbild:latest
+    container_name: wandbild
+    restart: unless-stopped
+    init: true  # ends what Chromium leaves behind
+    ports:
+      - "9100:9100"
+    environment:
+      TZ: Europe/Vienna  # your time zone: the plan follows this clock
+    volumes:
+      - wandbild:/data  # pictures, settings and your own add-ons
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  wandbild:

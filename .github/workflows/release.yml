@@ -1,0 +1,181 @@
+# Publishes the container image for a version tag: ghcr.io/ulef1005/wandbild for amd64 and arm64, under one name.
+# Each architecture is built on its own kind of machine and pushed without a name, which nobody finds. That very image is
+# fetched and tried out as in image.yml, and only when both pass do they get their names.
+#
+# Nothing is pushed unless the repository variable IMAGE_PUBLISH is "true". Without it, a tag builds and tests, and the
+# run says that it published nothing.
+#
+# Names: X.Y.Z always; X.Y and latest only for the highest release without a suffix such as -rc1.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing version tag to build again, for example v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:  # one release at a time, because they share the names X.Y and latest
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/ulef1005/wandbild
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      names: ${{ steps.read.outputs.names }}
+      revision: ${{ steps.read.outputs.revision }}
+      publish: ${{ steps.read.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Read the version
+        id: read
+        env:  # never written into the script itself, where a tag's name could run as code
+          TAG: ${{ inputs.tag || github.ref_name }}
+          PUBLISH: ${{ vars.IMAGE_PUBLISH }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG is not a version tag (v1.2.3 or v1.2.3-rc1)"; exit 1
+          fi
+          major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" suffix="${BASH_REMATCH[4]}" version="${TAG#v}"
+          revision=$(git rev-list -n 1 "refs/tags/$TAG")
+          git merge-base --is-ancestor "$revision" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+          said=$(git show "$revision:wandbild/__init__.py" | sed -n 's/^__version__ = "\(.*\)"$/\1/p')
+          [[ "$said" == "$version" ]] || { echo "::error::the tag says $version, the app says $said"; exit 1; }
+          names="$version"
+          if [[ -z "$suffix" ]]; then
+            stable=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V)
+            if [[ "$(grep -E "^$major\.$minor\." <<<"$stable" | tail -n 1)" == "$version" ]]; then names="$names $major.$minor"; fi
+            if [[ "$(tail -n 1 <<<"$stable")" == "$version" ]]; then names="$names latest"; fi
+          fi
+          publish=false; if [[ "$PUBLISH" == true ]]; then publish=true; fi
+          { echo "version=$version"; echo "names=$names"; echo "revision=$revision"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+          echo "::notice::$TAG: image names [$names], published: $publish"
+
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-latest}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.revision }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Build
+        if: needs.version.outputs.publish != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}:latest  # only on this machine, for the test
+      - name: Sign in to the registry
+        if: needs.version.outputs.publish == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Without a name nobody gets it by accident, but it is public: anyone who knows the digest can fetch it.
+      - name: Build and push, without a name yet
+        id: push
+        if: needs.version.outputs.publish == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.title=Wandbild
+            org.opencontainers.image.description=Hangs paintings and your own photos on a Samsung Frame or any screen with a browser
+            org.opencontainers.image.source=https://github.com/Ulef1005/wandbild
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.version.outputs.revision }}
+      - name: Fetch exactly what was pushed, for the test
+        if: needs.version.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          docker pull "$IMAGE@$DIGEST"
+          docker tag "$IMAGE@$DIGEST" "$IMAGE:latest"  # only on this machine
+      - run: bash scripts/try-image.sh
+      - name: Keep its fingerprint
+        if: needs.version.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: mkdir digests && touch "digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: needs.version.outputs.publish == 'true'
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [version, build]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: digests
+          pattern: digest-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Give both one name
+        id: name
+        working-directory: digests
+        env:
+          NAMES: ${{ needs.version.outputs.names }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          [ "$(ls | wc -l)" -eq 2 ] || { echo "::error::expected amd64 and arm64, found $(ls | wc -l)"; exit 1; }
+          names=(); for name in $NAMES; do names+=(--tag "$IMAGE:$name"); done
+          parts=(); for digest in *; do parts+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create "${names[@]}" "${parts[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.name.outputs.digest }}
+          push-to-registry: true
