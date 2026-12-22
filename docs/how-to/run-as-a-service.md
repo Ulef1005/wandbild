@@ -72,11 +72,11 @@ sudo systemctl start wandbild
 
 The folder holds your private pictures and the key to your stored links and tokens. Keep the copy safe.
 
-With Docker, stop the container and copy the volume:
+With Docker, stop the container and copy the volume to a new folder:
 
 ```sh
 docker compose stop
-docker compose cp wandbild:/data ./wandbild-backup
+docker compose cp wandbild:/data ./wandbild-$(date +%F)
 docker compose start
 ```
 

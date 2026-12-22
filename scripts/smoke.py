@@ -65,13 +65,19 @@ def main(base: str, again: bool) -> None:
     else:
         browser.json("/api/v1/setup", {"password": PASSWORD, "language": "en"})
         browser.json("/api/v1/displays", {"kind": "web-screen", "name": "Smoke test", "settings": {}})
-    screen = browser.json("/api/v1/displays")["displays"][0]["screen"]
+    shown = browser.json("/api/v1/displays")["displays"]
+    if [display["name"] for display in shown] != ["Smoke test"]:
+        sys.exit("smoke: the display is not there")
+    screen = shown[0]["screen"]
     if not again:  # a night in the plan would show nothing, so a picture is chosen by hand
-        number = browser.json("/api/v1/displays")["displays"][0]["id"]
+        number = shown[0]["id"]
         picture = browser.json("/api/v1/pictures")["pictures"][0]["id"]
         browser.json(f"/api/v1/displays/{number}/hold", {"picture": picture})
     drawn = until("a drawn picture", lambda: browser.json(f"{screen}/now").get("picture"))
-    found = size(browser.raw(f"{screen}/{drawn}.jpg"))
+    picture = browser.raw(f"{screen}/{drawn}.jpg")
+    if len(picture) < 200_000:  # one plain colour is far smaller than a painting
+        sys.exit(f"smoke: the picture has only {len(picture)} bytes")
+    found = size(picture)
     if found != (3840, 2160):
         sys.exit(f"smoke: the picture is {found}, expected 3840 x 2160")
     print(f"smoke: {'after a restart ' if again else ''}a picture of {found[0]} x {found[1]} hangs")
