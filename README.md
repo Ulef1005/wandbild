@@ -15,7 +15,14 @@
 
 ## Try it
 
-You need Python 3.13 or later and Git.
+With Docker, on a PC, a NAS or a Raspberry Pi:
+
+```sh
+curl -O https://raw.githubusercontent.com/Ulef1005/wandbild/main/compose.yaml
+docker compose up -d
+```
+
+Without Docker, you need Python 3.13 or later and Git:
 
 ```sh
 git clone https://github.com/Ulef1005/wandbild.git && cd wandbild
@@ -24,7 +31,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 APP_HOST=0.0.0.0 .venv/bin/python -m wandbild
 ```
 
-Open `http://<this computer>:9100` on your phone, choose a password, and select **Open the gallery**. Thirty paintings come with it. On Linux, add `--with-deps` to the third line.
+Open `http://<this computer>:9100` on your phone, choose a password, and select **Open the gallery**. Thirty paintings come with it. For Python on Linux, add `--with-deps` to the third line.
 
 ## What it does
 

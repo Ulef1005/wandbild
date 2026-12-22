@@ -1,6 +1,8 @@
 # Changelog
 
-## Next version
+## 0.10.0, 23 December 2026
+
+The first release. Not tried on the real thing yet: connecting a Samsung Frame to Wandbild in a container, the brightness and colour tone on a TV, and the services that suggest tags. The backup file is not encrypted; the guide shows how to encrypt it.
 
 - **Suggested tags.** A model on your own computer or Claude looks at your pictures and suggests tags. It is off until you connect a service, you accept each tag, private pictures stay at home, and it stops at a monthly limit.
 - **Home Assistant.** An integration shows each display with its picture, its state, and the reason, and has buttons for another picture, back to the plan, and go dark.
