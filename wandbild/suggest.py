@@ -15,6 +15,7 @@ import logging
 import math
 import threading
 import time
+import uuid
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -25,7 +26,7 @@ LOOKUP = 3  # seconds for the name of an address
 AGAIN = 600  # seconds until a service that did not answer is asked again
 TRIES = 3  # for one picture
 CHOICES = {"private": False, "new": False, "limit": 5}  # send private pictures out, look at new ones, dollars a month
-START = {"service": None, "settings": {}} | CHOICES
+START = {"service": None, "settings": {}, "connection": None} | CHOICES  # `connection` is new each time a person connects
 OFFERED = {topic: names.split() for topic, names in library.SHIPPED.items() if topic != "shape"}  # never a name of a person
 SIDE = {*OFFERED["weather"], *OFFERED["time"], *OFFERED["subject"]} - {"adult"}  # what can be only in the background
 _one = threading.Lock()
@@ -35,6 +36,10 @@ _connection = threading.Lock()  # one connects or disconnects at a time, with it
 
 class Wrong(ValueError):
     pass
+
+
+class _Decided(Exception):
+    """Another device was faster."""
 
 
 def _saved() -> dict:
@@ -106,6 +111,7 @@ def overview() -> dict:
     with db.connect() as c:
         waiting = c.execute("SELECT COUNT(*) AS n FROM suggestions WHERE state='waiting'").fetchone()["n"]
         older = c.execute(f"SELECT COUNT(*) AS n, COALESCE(SUM(private), 0) AS private {_OLDER}").fetchone()
+    saved.pop("connection")
     return saved | {"services": services, "each": each, "stays": stays, "error": error, "spent": spent(), "waiting": waiting,
                     "older": older["n"], "older_private": older["private"], "open": waiting_for_a_person()}
 
@@ -148,7 +154,8 @@ def connect(service: str, values: dict) -> None:
                 saved["private"] = False  # what was allowed was allowed for another place or account
             for key, value in keys.items():
                 secrets.put(prefix + key, value, c)
-            db.put_settings({"suggest": saved | {"service": service, "settings": plain}, "suggest.state": None}, c)
+            db.put_settings({"suggest": saved | {"service": service, "settings": plain, "connection": uuid.uuid4().hex},
+                             "suggest.state": None}, c)
 
 
 def choose(values: dict) -> None:
@@ -168,11 +175,10 @@ def choose(values: dict) -> None:
 
 def disconnect() -> None:
     """Forget every key and stop. Suggestions that are already here can still be accepted."""
-    with _connection:
-        with _guard:
-            db.put_settings({"suggest": None, "suggest.state": None})
-        secrets.forget("suggest.")
-        stop()
+    with _connection, _guard, db.connect() as c:  # all of it or nothing
+        db.put_settings({"suggest": None, "suggest.state": None}, c)
+        secrets.forget("suggest.", c)
+        _forget_waiting(c)
 
 
 def ask(pictures: list[int] | None = None) -> int:
@@ -217,18 +223,21 @@ def decide(decisions: list[dict]) -> list[int]:
         if not offered:  # decided on another device in the meantime, or deleted
             continue
         wanted = [tag for tag in offered if tag in one["tags"]]
-        library.change([one["picture"]], {"add_tags": wanted, "side_tags": [tag for tag in wanted if offered[tag]], "reviewed": True},
-                       also=lambda c, picture=one["picture"], decided=list(offered): _close(picture, decided, c))
+        try:
+            library.change([one["picture"]], {"add_tags": wanted, "side_tags": [tag for tag in wanted if offered[tag]], "reviewed": True},
+                           also=lambda c, picture=one["picture"], decided=list(offered): _decided(c, picture, decided))
+        except _Decided:
+            continue
         done.append(one["picture"])
     return done
 
 
-def _close(picture: int, decided: list[str], c=None) -> None:
-    with db.within(c) as c:
-        row = c.execute("SELECT decided FROM suggestions WHERE picture=?", (picture,)).fetchone()
-        if row:
-            c.execute("UPDATE suggestions SET state='done', tags='[]', decided=? WHERE picture=?",
-                      (json.dumps(sorted({*json.loads(row["decided"]), *decided})), picture))
+def _decided(c, picture: int, tags: list[str]) -> None:
+    row = c.execute("SELECT decided FROM suggestions WHERE picture=? AND state='open'", (picture,)).fetchone()
+    if row is None:
+        raise _Decided
+    c.execute("UPDATE suggestions SET state='done', tags='[]', decided=? WHERE picture=?",
+              (json.dumps(sorted({*json.loads(row["decided"]), *tags})), picture))
 
 
 # --- looking at pictures ------------------------------------------------------------------------------------------
@@ -271,11 +280,11 @@ def _look_at_next() -> bool:
             return False
         c.execute("INSERT INTO suggestions (picture, state, at, tries) VALUES (?, 'waiting', ?, 1) "
                   "ON CONFLICT(picture) DO UPDATE SET tries=tries+1", (row["id"], time.time()))
-        tries = c.execute("SELECT tries FROM suggestions WHERE picture=?", (row["id"],)).fetchone()["tries"]
+        this = c.execute("SELECT picture, at, tries FROM suggestions WHERE picture=?", (row["id"],)).fetchone()
     try:
         small = library.file_of(row["sha"], thumb=True).read_bytes()
     except OSError:
-        _close(row["id"], [])
+        _give_up(this)
         return True
     picture = library.get(row["id"])
     if _saved() != saved or picture is None or (picture["private"] and not private):  # changed just now: look again
@@ -288,12 +297,12 @@ def _look_at_next() -> bool:
         if isinstance(error, (web.NotAllowed, web.RateLimited)):
             _spend(-each)  # refused before it did anything; after any other failure it may have been billed
         if isinstance(error, (web.NotAllowed, web.RateLimited)):
-            _untried(row["id"])  # not because of this picture
-        elif tries >= TRIES:
-            _close(row["id"], [])
+            _untried(this)  # not because of this picture
+        elif this["tries"] >= TRIES:
+            _give_up(this)
         return _wait(saved, error, for_good=isinstance(error, (kit.NeedsSetup, web.NotAllowed)))
     _spend(cost - each)
-    _keep(row["id"], found, saved)
+    _keep(this, found, saved)
     return True
 
 
@@ -309,21 +318,30 @@ def _checked(seen: kit.Seen) -> list[dict]:
     return [{"tag": name, "side": False} for name in main] + [{"tag": name, "side": True} for name in side]
 
 
-def _keep(picture: int, found: list[dict], asked: dict) -> None:
-    """Unless a person stopped it or connected another service while it looked."""
-    now, saved = library.get(picture), _saved()
-    if now is None or any(saved[key] != asked[key] for key in ("service", "settings")):
+# `at` says when a person asked. When it changed while a service looked, its answer belongs to nothing any more.
+
+def _keep(this, found: list[dict], asked: dict) -> None:
+    """Unless a person stopped it, asked again or connected again while it looked."""
+    picture = this["picture"]
+    now = library.get(picture)
+    if now is None or _saved()["connection"] != asked["connection"]:
         return
     with db.connect() as c:
         row = c.execute("SELECT decided FROM suggestions WHERE picture=?", (picture,)).fetchone()
         without = {*now["tags"], *json.loads(row["decided"] if row else "[]")}
         left = [one for one in found if one["tag"] not in without]
-        c.execute("UPDATE suggestions SET state=?, tags=?, at=? WHERE picture=? AND state='waiting'", ("open" if left else "done", json.dumps(left), time.time(), picture))
+        c.execute("UPDATE suggestions SET state=?, tags=?, at=? WHERE picture=? AND at=? AND state='waiting'",
+                  ("open" if left else "done", json.dumps(left), time.time(), picture, this["at"]))
 
 
-def _untried(picture: int) -> None:
+def _give_up(this) -> None:
     with db.connect() as c:
-        c.execute("UPDATE suggestions SET tries=MAX(0, tries-1) WHERE picture=?", (picture,))
+        c.execute("UPDATE suggestions SET state='done' WHERE picture=? AND at=? AND state='waiting'", (this["picture"], this["at"]))
+
+
+def _untried(this) -> None:
+    with db.connect() as c:
+        c.execute("UPDATE suggestions SET tries=MAX(0, tries-1) WHERE picture=? AND at=? AND state='waiting'", (this["picture"], this["at"]))
 
 
 def _wait(saved: dict, error: Exception, for_good: bool = False, until_month_ends: bool = False) -> bool:

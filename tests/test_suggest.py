@@ -44,12 +44,12 @@ def server(home):
         def handle_any(self):
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             service.asked.append((self.path, json.loads(raw) if raw else None, dict(self.headers)))
+            wrong = self.path.startswith("/v1") and self.headers.get("x-api-key") != KEY
             if raw:
                 offered = {name for names in suggest.OFFERED.values() for name in names}
                 form = json.loads(raw).get("format") or json.loads(raw)["output_config"]["format"]["schema"]
-                assert set(form["properties"]["main"]["items"]["enum"]) == offered 
+                assert set(form["properties"]["main"]["items"]["enum"]) == offered == set(form["properties"]["background"]["items"]["enum"])
                 service.meanwhile()
-            wrong = self.path.startswith("/v1") and self.headers.get("x-api-key") != KEY
             data = json.dumps(service.answer(self.path)).encode()
             self.send_response(401 if wrong else service.status if raw else 200)
             self.send_header("Content-Length", str(len(data)))
@@ -192,7 +192,7 @@ def test_a_model_at_home_may_see_private_pictures(ollama):
 
 
 @pytest.mark.parametrize("address, home_", [("http://127.0.0.1:1", True), ("http://192.168.1.5:11434", True), ("http://[::1]:1", True),
-                                            ("http://198.18.0.1", False), ("http://100.64.0.1", False), ("http://0.0.0.0", False), ("http://[::ffff:8.8.8.8]", False),
+                                            ("http://198.18.0.1", False), ("http://100.64.0.1", False), ("http://[fd7a:115c:a1e0::1]", False), ("http://169.254.169.254", False), ("http://[fd12::1]", True), ("http://0.0.0.0", False), ("http://[::ffff:8.8.8.8]", False),
                                             ("https://8.8.8.8", False), ("http://nothing.invalid", False), ("", False), ("somewhere", False)])
 def test_what_counts_as_at_home(address, home_):
     assert suggest.at_home(address) is home_
@@ -230,10 +230,77 @@ def test_a_decision_is_saved_whole_or_not_at_all(ollama, monkeypatch):
     picture = add()
     ask()
     before = waiting()
-    monkeypatch.setattr(suggest, "_close", lambda *_: 1 / 0)
+    monkeypatch.setattr(suggest, "_decided", lambda *_: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         suggest.decide([{"picture": picture, "tags": ["winter"]}])
     assert "winter" not in library.get(picture)["tags"] and waiting() == before
+
+
+def test_the_faster_device_decides(ollama, monkeypatch):
+    picture = add()
+    ask()
+    seen = suggest.waiting_for_a_person()
+    suggest.decide([{"picture": picture, "tags": ["winter"]}])
+    monkeypatch.setattr(suggest, "waiting_for_a_person", lambda: seen)  # the other one read it before that
+    assert suggest.decide([{"picture": picture, "tags": ["snow"]}]) == []
+    assert "winter" in library.get(picture)["tags"] and "snow" not in library.get(picture)["tags"]
+
+
+@pytest.mark.parametrize("status", [200, 401])
+def test_a_late_answer_for_the_old_key_changes_nothing(claude, monkeypatch, status):
+    picture = add()
+
+    def new_key():
+        claude.meanwhile, claude.status = lambda: None, status
+        monkeypatch.setattr(sys.modules[__name__], "KEY", "of-another-account")
+        suggest.connect("claude", {"key": "of-another-account"})
+    claude.meanwhile = new_key
+    suggest.ask([picture])
+    seen = []
+    keep, wait = suggest._keep, suggest._wait
+    monkeypatch.setattr(suggest, "_keep", lambda *a: (keep(*a), seen.append(waiting())))
+    monkeypatch.setattr(suggest, "_wait", lambda *a, **k: (wait(*a, **k), seen.append(suggest.overview()["error"]))[0])
+    suggest._look_at_next()
+    assert seen == [{} if status == 200 else None]
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_a_late_answer_does_not_count_for_what_was_asked_again(ollama, status):
+    picture = add()
+
+    def again():
+        ollama.meanwhile, ollama.status = lambda: None, status
+        suggest.stop()
+        suggest.ask([picture])
+    ollama.meanwhile = again
+    suggest.ask([picture])
+    suggest._look_at_next()
+    with db.connect() as c:
+        assert tuple(c.execute("SELECT state, tries FROM suggestions").fetchone()) == ("waiting", 0)
+
+
+def test_disconnecting_is_done_whole_or_not_at_all(claude, monkeypatch):
+    suggest.ask([add()])
+    monkeypatch.setattr(suggest, "_forget_waiting", lambda c: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        suggest.disconnect()
+    assert suggest.overview()["service"] == "claude" and secrets.names("suggest.") == {"claude.key"}
+
+
+def test_a_name_that_is_never_found_ends_after_a_moment(home, monkeypatch):
+    monkeypatch.setattr(suggest, "LOOKUP", 0.1)
+    asked = threading.Event()
+    monkeypatch.setattr(web.socket, "getaddrinfo", lambda *_: asked.wait(5) or [])
+    begin = suggest.time.monotonic()
+    assert suggest.at_home("http://slow.example") is False and suggest.time.monotonic() - begin < 2
+    asked.set()
+
+
+def test_a_picture_is_named_by_its_number(ollama):
+    add()
+    ask()
+    with pytest.raises(suggest.Wrong):
+        suggest.decide([{"picture": True, "tags": []}])
 
 
 def test_it_tries_again_by_itself_and_forgets_the_error(ollama, monkeypatch):
