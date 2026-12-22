@@ -21,6 +21,14 @@ body { width: 1920px; height: 1080px; overflow: hidden; display: flex; backgroun
 .frame-oak { border-color: #cfae80 #ad8653 #96703f #bd9763; outline: 2px solid #7a5930; outline-offset: -36px; }
 .frame-gilt { border-width: 46px; border-color: #ecd59a #b48b42 #93692a #d3b066; outline: 5px double #7c5a22; outline-offset: -51px; }
 
+/* several pictures on one wall */
+.collage { position: relative; flex: 1; }
+.field { position: absolute; overflow: hidden; box-shadow: 0 3px 8px rgb(0 0 0 / .3), 0 14px 30px -6px rgb(0 0 0 / .36); }
+.field img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.day { box-shadow: none; display: flex; flex-direction: column; justify-content: center; padding-left: .3em; line-height: 1.1; }
+.day b { font: 500 1em/1 Bodoni, serif; letter-spacing: -.01em; }
+.day span { margin-top: .4em; font-size: .46em; color: var(--soft); }
+
 /* the label beside a picture, as in a museum */
 .label { position: absolute; right: 56px; bottom: 48px; max-width: 430px; padding: 20px 26px 22px; background: #f7f5f0;
   color: #1c1b19; box-shadow: 0 2px 5px rgb(0 0 0 / .35); font-size: 22px; line-height: 1.35; }

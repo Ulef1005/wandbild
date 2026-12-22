@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0, 22 December 2026
+
+- **Collages.** A moment can hang several pictures at once, so upright posters fill a wide screen. The pictures share a subject, such as cats or the sea, and a style. Open a moment under Day and choose **Collage**. (#541)
+- **A new kind of add-on.** A layout for a collage is one Python file with a small map of the wall.
+
 ## 0.6.0, 22 December 2026
 
 - **A new picture every so often.** Open a moment under Day, select **More**, and enter how many minutes each picture stays.

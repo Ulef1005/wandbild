@@ -2,6 +2,7 @@
 export const TOPICS = { season: 'Season', weather: 'Weather', time: 'Time of day', occasion: 'Occasion', people: 'People', subject: 'What it shows', shape: 'Shape' };
 export const SHOWS = {
   art: ['Art', 'The picture alone'], art_info: ['Art and information', 'The picture with your cards beside it'],
+  collage: ['Collage', 'Several pictures that belong together'],
   info: ['Information', 'Your cards alone'], rest: ['Rest', 'The display goes dark'], leave: ['Leave alone', 'Wandbild does nothing'],
 };
 export const RULES = {

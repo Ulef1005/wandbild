@@ -1,13 +1,14 @@
 """Custom rules: in these moments, only or never hang pictures with these tags."""
 from wandbild.kit import choice, rule, tags
 
-SHOWS = [("any", "Art, with or without information"), ("art", "Art alone"), ("art_info", "Art and information")]
+SHOWS = [("any", "Any art"), ("art", "Art alone"), ("art_info", "Art and information"),
+         ("collage", "A collage")]
 DAYS = [("any", "Every day"), ("weekday", "Weekdays"), ("free", "Free days")]
 
 
 def sentence(settings):
     where = {"any": "Whenever art hangs", "art": "When art hangs alone",
-             "art_info": "When art hangs with information"}[settings["show"]]
+             "art_info": "When art hangs with information", "collage": "In a collage"}[settings["show"]]
     days = {"any": "", "weekday": " on weekdays", "free": " on free days"}[settings["day"]]
     names = [f"“{tag.replace('-', ' ').capitalize()}”" for tag in settings["tags"]]
     return f"{where}{days}, {settings['use']} use pictures tagged {' or '.join(names)}"

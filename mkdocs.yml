@@ -75,6 +75,7 @@ nav:
       - developer/displays.md
       - developer/art-sources.md
       - developer/album-sources.md
+      - developer/layouts.md
       - developer/api.md
       - developer/how-it-works.md
       - developer/code-reference.md

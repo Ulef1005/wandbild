@@ -26,15 +26,15 @@ function Wall({ display, reload }) {
   const pick = id => { setChoosing(false); return attempt(act('hold', 'POST', { picture: id }, `It hangs in a moment on ${display.name}.`)); };
   return html`<article class="wall ${dark ? 'dark-now' : ''}" aria-label=${display.name}>
     <div class="scene"><div class="screen">${dark ? html`<span class="off"><${Icon} name=${now.state === 'in_use' ? 'display' : 'off'} />${state}</span>`
-      : html`<img src=${`/api/v1/displays/${display.id}/wall.jpg?v=${now.drawn}`} alt=${picture ? `${picture.title || 'A picture'} on ${display.name}` : `Information on ${display.name}`} />`}</div></div>
+      : html`<img src=${`/api/v1/displays/${display.id}/wall.jpg?v=${now.drawn}`} alt=${now.pictures ? `A collage on ${display.name}` : picture ? `${picture.title || 'A picture'} on ${display.name}` : `Information on ${display.name}`} />`}</div></div>
     <div class="plate">
       <p class="where"><i class="dot ${tone}" />${display.name}<span>${state}</span></p>
-      ${picture && !dark ? html`<h2>${picture.title || 'Untitled'}</h2><p class="by">${[picture.artist, picture.date].filter(Boolean).join(', ')}</p>` : html`<h2>${dark ? state : SHOWS[now.show]?.[0] || state}</h2>`}
+      ${picture && !dark && now.pictures ? html`<h2>Collage</h2><p class="by">${now.pictures.length} pictures that belong together</p>` : picture && !dark ? html`<h2>${picture.title || 'Untitled'}</h2><p class="by">${[picture.artist, picture.date].filter(Boolean).join(', ')}</p>` : html`<h2>${dark ? state : SHOWS[now.show]?.[0] || state}</h2>`}
       <p class="because">${tone === 'good' && now.why?.kind ? `${why(now.why, now.name)}. ` : ''}${sentence}${/[.!]$/.test(sentence) ? '' : '.'}</p>
       ${display.needs === 'pairing' ? html`<div class="acts"><${Button} kind="main" onClick=${() => go(`setup/displays/${display.id}`)}>Connect the TV<//></div>`
       : html`<div class="acts"><${Button} kind="main" icon="art" onClick=${() => setChoosing(true)}>Choose<//>
         ${display.hold ? html`<${Button} icon="undo" onClick=${act('hold', 'DELETE', undefined, `${display.name} follows the plan again in a moment.`)}>Back to the plan<//>`
-        : ['art', 'art_info'].includes(now.show) && html`<${Button} icon="shuffle" onClick=${act('another', 'POST', undefined, `Another picture hangs in a moment on ${display.name}.`)}>Another<//>`}
+        : ['art', 'art_info', 'collage'].includes(now.show) && html`<${Button} icon="shuffle" onClick=${act('another', 'POST', undefined, `Another picture hangs in a moment on ${display.name}.`)}>Another<//>`}
         ${display.hold?.show !== 'rest' && now.state !== 'resting' && html`<${Button} icon="off" aria-label=${`Darken ${display.name}`} title="Go dark" onClick=${act('hold', 'POST', { rest: true, hours: 4 }, `${display.name} goes dark for 4 hours.`)} />`}</div>`}
       ${display.next && html`<p class="next">${display.next_picture && html`<img src=${image(display.next_picture)} alt="" />`}<span><b>${when(display.next.start)}</b> ${display.next.name}
         <small>${display.next_picture ? display.next_picture.title || 'A picture of yours' : display.next.show === 'new' ? 'A new picture' : SHOWS[display.next.show][0]}</small></span></p>`}

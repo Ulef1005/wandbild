@@ -69,7 +69,7 @@ def _new(kind: str, name: str) -> int:
 
 
 def _check() -> int:
-    from . import cards, kit
+    from . import cards, collage, kit
     wrong = 0
     for kind in kit.KINDS:
         for item in kit.add_ons(kind).values():
@@ -80,6 +80,11 @@ def _check() -> int:
                         fault = "its sample shows no card"
                 except Exception as error:  # noqa: BLE001 - whatever an add-on does, the check names it
                     fault = f"its sample fails: {error}"
+            elif kind == "layout":
+                try:
+                    collage.fields(item.make())
+                except Exception as error:  # noqa: BLE001 - as above
+                    fault = f"its map cannot be used: {error}"
             wrong += bool(fault)
             print(f"{'ok   ' if not fault else 'WRONG'} {kind:8} {item.id:18} {fault or item.name}")
     for item in kit.problems():
