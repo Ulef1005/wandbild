@@ -133,6 +133,21 @@ def public(address: str) -> bool:
     return found.is_global and not found.is_multicast
 
 
+_HOME = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
+                                              "::1/128", "fc00::/7", "fe80::/10")]
+
+
+def home(address: str) -> bool:
+    """Whether `address` (an IP as text) is on this computer or in a home network. Every other one is outside, also a
+    special one that is not public."""
+    try:
+        found = ipaddress.ip_address(address.split("%", 1)[0])
+    except ValueError:
+        return False
+    found = getattr(found, "ipv4_mapped", None) or found
+    return any(found in net for net in _HOME)
+
+
 def _connect(address, timeout, source_address=None) -> socket.socket:
     """socket.create_connection with the lookup and each address's connect held to the running attempt's deadline.
     With no attempt running (`_watch.state` unset) it is the plain call."""
@@ -145,6 +160,9 @@ def _connect(address, timeout, source_address=None) -> socket.socket:
     for family, kind, proto, _, target in _resolve(host, port, deadline, label):
         if state.get("public_only") and not public(target[0]):  # the address the name resolved to, not the name
             error = HTTPFailed(f"{label}: the address is not a public one")
+            continue
+        if state.get("home_only") and not home(target[0]):
+            error = HTTPFailed(f"{label}: the address is not at home")
             continue
         left = deadline - monotonic()
         if left <= 0:
@@ -247,7 +265,7 @@ _kept_lock = threading.Lock()
 
 
 def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int = MAX_BYTES,
-         deadline: float | None = None, public_only: bool = False) -> tuple[bytes, object]:
+         deadline: float | None = None, public_only: bool = False, home_only: bool = False) -> tuple[bytes, object]:
     """One attempt: the whole answer within `limit` bytes, and by `deadline` (monotonic; default now + timeout).
     Returns the body and the response's headers (None from a test fake). A watchdog shuts the attempt's sockets
     when the deadline passes, so the TLS handshake, the headers and the body are held to it, and the name lookup
@@ -256,7 +274,7 @@ def body(req: urllib.request.Request, *, timeout: float, label: str, limit: int 
     Content-Length."""
     deadline = min(deadline, monotonic() + timeout) if deadline is not None else monotonic() + timeout
     state = {"socks": [], "expired": False, "done": False, "lock": threading.Lock(), "deadline": deadline,
-             "label": label, "public_only": public_only}
+             "label": label, "public_only": public_only, "home_only": home_only}
 
     def expire():
         with state["lock"]:
@@ -335,7 +353,7 @@ def _copy(req: urllib.request.Request) -> urllib.request.Request:
 def request(target: str | urllib.request.Request, *, label: str, timeout: float = 10, method: str | None = None,
             data: bytes | None = None, headers: dict | None = None, limit: int = MAX_BYTES,
             deadline: float | None = None, retries: int = 2, keep: bool = True, public_only: bool = False,
-            sleep=time.sleep) -> bytes:
+            home_only: bool = False, sleep=time.sleep) -> bytes:
     """The whole answer of one request, or one of the kinds above.
 
     `target` is an http(s) URL or a prepared Request (then `method`, `data` and `headers` must be left out).
@@ -346,7 +364,8 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
     methods. Retry-After is honoured on 429 only. With `keep`, a plain GET keeps its ETag and body in memory (bounded) and asks with
     If-None-Match; pass `keep=False` for an answer that must not stay in memory. With `public_only` a connection is
     made only to a public address (see `public`), checked on the address each name resolves to; any other raises
-    HTTPFailed (a redirect is never followed, so none can lead to a private one).
+    HTTPFailed (a redirect is never followed, so none can lead to a private one). `home_only` is the opposite: only to an address
+    in the home network (see `home`).
     """
     if deadline is None:
         deadline = monotonic() + (retries + 1) * timeout + BACKOFF * (2 ** retries - 1)
@@ -377,7 +396,7 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
         last = attempt == retries
         try:
             answer, response_headers = body(send, timeout=timeout, label=label, limit=limit, deadline=deadline,
-                                            public_only=public_only)
+                                            public_only=public_only, home_only=home_only)
         except urllib.error.HTTPError as error:
             code = error.code
             error.close()

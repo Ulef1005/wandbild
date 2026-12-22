@@ -11,7 +11,7 @@ export const Art = ({ path }) => path[0] === 'tags' ? html`<${Suggestions} />` :
 
 function Gallery({ path }) {
   const [data, error, reload, put] = useLoad('/pictures');
-  const [seen] = useLoad('/suggestions');
+  const [seen] = useLoad('/suggestions', 10000);
   const [order, setOrder] = useState(() => localStorage.getItem('art-order') || 'new');
   const [text, setText] = useState('');
   const [tag, setTag] = useState(null);

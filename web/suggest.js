@@ -28,6 +28,8 @@ export function Tagging({ open: wanted }) {
   const close = () => go('setup/tags');
   const choose = values => attempt(async () => { const next = await api('PATCH', '/suggestions/service', values); put(() => next); });
   return html`<header class="top inner"><a class="back" href="#/setup"><${Icon} name="back" />Setup</a><h1>Suggested tags</h1></header>
+    ${data.service && !used && html`<p class="alert" role="alert">The connected service is no longer installed, so no picture is looked at. Put its file back, or disconnect it.</p>
+      <${Button} kind="danger" onClick=${() => attempt(async () => { await api('DELETE', '/suggestions/service'); await reload(); })}>Disconnect<//>`}
     ${used ? html`<${Chosen} data=${data} service=${used} choose=${choose} reload=${reload} />`
       : html`<p class="note">A service can look at your pictures and suggest tags such as Winter or Sea. You decide which ones are added. Without a service, no picture is looked at.</p>`}
     <${Group} title=${used ? 'Another service' : ''}>${data.services.filter(item => item !== used).map(item => html`<${Row} key=${item.id} icon=${item.icon} title=${item.name} text=${item.about} onClick=${() => go(`setup/tags/${item.id}`)} />`)}<//>

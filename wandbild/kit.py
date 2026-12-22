@@ -176,6 +176,7 @@ class Home:
     def __init__(self, now: datetime | None = None, language: str | None = None):
         self.now = now or datetime.now()
         self.language = language or db.setting("language", "en")
+        self.inside = False  # True: connects only to addresses in the home network
 
     @property
     def today(self) -> date:
@@ -205,11 +206,12 @@ class Home:
         if url.startswith("webcal://"):
             url = "https://" + url.removeprefix("webcal://")
         return web.request(url, label="The address", headers={"User-Agent": "Wandbild"} | (headers or {}),
-                           limit=limit, timeout=timeout, keep=False)
+                           limit=limit, timeout=timeout, keep=False, home_only=self.inside)
 
     def post(self, url: str, body: dict, headers: dict | None = None, *, limit: int = 5_000_000, timeout: float = 60) -> dict:
         """Send data and read the answer, both as JSON. It is sent once and never repeated."""
         return json.loads(web.request(url, label="The address", method="POST", data=json.dumps(body).encode(), limit=limit, timeout=timeout,
+                                      home_only=self.inside,
                                       headers={"User-Agent": "Wandbild", "Content-Type": "application/json"} | (headers or {})))
 
     def picture(self, url: str, *, limit: int = 5_000_000) -> bytes:

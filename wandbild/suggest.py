@@ -10,11 +10,9 @@ What is kept, as settings: `suggest` (the service and the choices), `suggest.sta
 """
 from __future__ import annotations
 
-import ipaddress
 import json
 import logging
 import math
-import socket
 import threading
 import time
 from datetime import datetime
@@ -23,6 +21,7 @@ from urllib.parse import urlsplit
 from . import cards, db, kit, library, secrets, web
 
 log = logging.getLogger(__name__)
+LOOKUP = 3  # seconds for the name of an address
 AGAIN = 600  # seconds until a service that did not answer is asked again
 TRIES = 3  # for one picture
 CHOICES = {"private": False, "new": False, "limit": 5}  # send private pictures out, look at new ones, dollars a month
@@ -31,6 +30,7 @@ OFFERED = {topic: names.split() for topic, names in library.SHIPPED.items() if t
 SIDE = {*OFFERED["weather"], *OFFERED["time"], *OFFERED["subject"]} - {"adult"}  # what can be only in the background
 _one = threading.Lock()
 _guard = threading.Lock()  # around each change of the settings
+_connection = threading.Lock()  # one connects or disconnects at a time, with its trial
 
 
 class Wrong(ValueError):
@@ -61,15 +61,17 @@ def at_home(address: str) -> bool:
         parts = urlsplit(address)
         if not parts.hostname:  # looking up nothing finds this computer
             return False
-        found = {item[4][0] for item in socket.getaddrinfo(parts.hostname, parts.port or 80, type=socket.SOCK_STREAM)}
-        return bool(found) and not any(web.public(one) or ipaddress.ip_address(one.split("%")[0]).is_multicast for one in found)
-    except (OSError, ValueError, UnicodeError):
+        found = {item[4][0] for item in web._resolve(parts.hostname, parts.port or 80, time.monotonic() + LOOKUP, "The service")}
+        return bool(found) and all(web.home(one) for one in found)
+    except (OSError, ValueError, web.Offline):
         return False
 
 
 def _stays(tagger: kit.Tagger) -> bool:
+    """Whether the pictures stay in the house. Then it can connect to nothing else, whatever its name leads to later."""
     address = tagger.address()
-    return bool(address) and at_home(address)
+    tagger.home.inside = bool(address) and at_home(address)
+    return tagger.home.inside
 
 
 def _month() -> str:
@@ -130,20 +132,23 @@ def connect(service: str, values: dict) -> None:
         raise Wrong("unknown setting")
     given = {key: value for key, value in values.items() if types[key] != "secret" or value}
     prefix = f"suggest.{service}."
-    old = {key: secrets.get(prefix + key) for key in secrets.names(prefix)}
-    try:
-        add_on.make(kit.checked(add_on.settings, old | given), kit.Home()).check()
-    except Exception as error:  # noqa: BLE001
-        raise kit.NeedsSetup(_sentence(error)) from None
-    for key, value in given.items():
-        if types[key] == "secret":
-            secrets.put(prefix + key, value)
-    plain = {key: value for key, value in given.items() if types[key] != "secret"}
-    with _guard:
-        saved = _saved()
-        if saved["service"] != service or saved["settings"] != plain:  # what was allowed was allowed for another place
-            saved["private"] = False
-        db.put_settings({"suggest": saved | {"service": service, "settings": plain}, "suggest.state": None})
+    with _connection:
+        before = _saved()
+        kept = before["settings"] if before["service"] == service else {}
+        old = {key: secrets.get(prefix + key) for key in secrets.names(prefix)}
+        try:
+            add_on.make(kit.checked(add_on.settings, kept | old | given), kit.Home()).check()
+        except Exception as error:  # noqa: BLE001
+            raise kit.NeedsSetup(_sentence(error)) from None
+        keys = {key: value for key, value in given.items() if types[key] == "secret"}
+        plain = kept | {key: value for key, value in given.items() if key not in keys}
+        with _guard, db.connect() as c:
+            saved = _saved()
+            if saved["service"] != service or saved["settings"] != plain or any(old.get(key) != value for key, value in keys.items()):
+                saved["private"] = False  # what was allowed was allowed for another place or account
+            for key, value in keys.items():
+                secrets.put(prefix + key, value, c)
+            db.put_settings({"suggest": saved | {"service": service, "settings": plain}, "suggest.state": None}, c)
 
 
 def choose(values: dict) -> None:
@@ -163,10 +168,11 @@ def choose(values: dict) -> None:
 
 def disconnect() -> None:
     """Forget every key and stop. Suggestions that are already here can still be accepted."""
-    secrets.forget("suggest.")
-    with _guard:
-        db.put_settings({"suggest": None, "suggest.state": None})
-    stop()
+    with _connection:
+        with _guard:
+            db.put_settings({"suggest": None, "suggest.state": None})
+        secrets.forget("suggest.")
+        stop()
 
 
 def ask(pictures: list[int] | None = None) -> int:
@@ -202,7 +208,7 @@ def _forget_waiting(c) -> None:
 def decide(decisions: list[dict]) -> list[int]:
     """`[{"picture": 7, "tags": ["sea"]}]`: these tags are added, and the others that were suggested are left out for good."""
     if not isinstance(decisions, list) or not decisions or not all(
-            isinstance(one, dict) and isinstance(one.get("picture"), int) and isinstance(one.get("tags"), list) for one in decisions):
+            isinstance(one, dict) and type(one.get("picture")) is int and isinstance(one.get("tags"), list) for one in decisions):
         raise Wrong("Choose at least one picture.")
     open_ones = {one["picture"]: one["tags"] for one in waiting_for_a_person()}
     done = []
@@ -211,14 +217,14 @@ def decide(decisions: list[dict]) -> list[int]:
         if not offered:  # decided on another device in the meantime, or deleted
             continue
         wanted = [tag for tag in offered if tag in one["tags"]]
-        library.change([one["picture"]], {"add_tags": wanted, "side_tags": [tag for tag in wanted if offered[tag]], "reviewed": True})
-        _close(one["picture"], list(offered))
+        library.change([one["picture"]], {"add_tags": wanted, "side_tags": [tag for tag in wanted if offered[tag]], "reviewed": True},
+                       also=lambda c, picture=one["picture"], decided=list(offered): _close(picture, decided, c))
         done.append(one["picture"])
     return done
 
 
-def _close(picture: int, decided: list[str]) -> None:
-    with db.connect() as c:
+def _close(picture: int, decided: list[str], c=None) -> None:
+    with db.within(c) as c:
         row = c.execute("SELECT decided FROM suggestions WHERE picture=?", (picture,)).fetchone()
         if row:
             c.execute("UPDATE suggestions SET state='done', tags='[]', decided=? WHERE picture=?",
@@ -234,6 +240,9 @@ def look_due(stop_now: threading.Event | None = None) -> None:
             state = db.setting("suggest.state", {})
             if state.get("until") is None and state.get("error") or time.time() < (state.get("until") or 0) <= time.time() + AGAIN:
                 return
+            if state:  # it waited long enough: what was wrong may be over
+                with _guard:
+                    db.put_setting("suggest.state", None)
             if not _look_at_next():
                 return
 
@@ -276,15 +285,15 @@ def _look_at_next() -> bool:
         seen = tagger.look(small, {topic: list(names) for topic, names in OFFERED.items()})
         found, cost = _checked(seen), _cost(seen.cost)
     except Exception as error:  # noqa: BLE001
-        if isinstance(error, (kit.NeedsSetup, web.NotAllowed, web.RateLimited, web.HTTPFailed)):
-            _spend(-each)  # refused before it did anything
+        if isinstance(error, (web.NotAllowed, web.RateLimited)):
+            _spend(-each)  # refused before it did anything; after any other failure it may have been billed
         if isinstance(error, (web.NotAllowed, web.RateLimited)):
             _untried(row["id"])  # not because of this picture
         elif tries >= TRIES:
             _close(row["id"], [])
         return _wait(saved, error, for_good=isinstance(error, (kit.NeedsSetup, web.NotAllowed)))
     _spend(cost - each)
-    _keep(row["id"], found)
+    _keep(row["id"], found, saved)
     return True
 
 
@@ -300,15 +309,16 @@ def _checked(seen: kit.Seen) -> list[dict]:
     return [{"tag": name, "side": False} for name in main] + [{"tag": name, "side": True} for name in side]
 
 
-def _keep(picture: int, found: list[dict]) -> None:
-    now = library.get(picture)
-    if now is None:
+def _keep(picture: int, found: list[dict], asked: dict) -> None:
+    """Unless a person stopped it or connected another service while it looked."""
+    now, saved = library.get(picture), _saved()
+    if now is None or any(saved[key] != asked[key] for key in ("service", "settings")):
         return
     with db.connect() as c:
         row = c.execute("SELECT decided FROM suggestions WHERE picture=?", (picture,)).fetchone()
         without = {*now["tags"], *json.loads(row["decided"] if row else "[]")}
         left = [one for one in found if one["tag"] not in without]
-        c.execute("UPDATE suggestions SET state=?, tags=?, at=? WHERE picture=?", ("open" if left else "done", json.dumps(left), time.time(), picture))
+        c.execute("UPDATE suggestions SET state=?, tags=?, at=? WHERE picture=? AND state='waiting'", ("open" if left else "done", json.dumps(left), time.time(), picture))
 
 
 def _untried(picture: int) -> None:

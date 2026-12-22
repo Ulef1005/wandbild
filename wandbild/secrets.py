@@ -29,8 +29,8 @@ def _key(folder: Path) -> bytes:
     return path.read_bytes().strip()
 
 
-def put(name: str, value: str | None) -> None:
-    with db.connect() as c:
+def put(name: str, value: str | None, c=None) -> None:
+    with db.within(c) as c:
         if not value:
             c.execute("DELETE FROM secrets WHERE name=?", (name,))
         else:

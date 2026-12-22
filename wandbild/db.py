@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Iterator
 
@@ -80,6 +80,11 @@ def connect() -> Iterator[sqlite3.Connection]:
         connection.close()
 
 
+def within(c: sqlite3.Connection | None):
+    """This connection, so that a change is saved together with others, or a new one."""
+    return nullcontext(c) if c else connect()
+
+
 def migrate(path: Path | None = None) -> None:
     path = path or data_dir() / FILE
     connection = sqlite3.connect(path, timeout=15)
@@ -105,9 +110,9 @@ def put_setting(key: str, value) -> None:
     put_settings({key: value})
 
 
-def put_settings(values: dict) -> None:
+def put_settings(values: dict, c: sqlite3.Connection | None = None) -> None:
     """All of them or none. None removes a setting."""
-    with connect() as c:
+    with within(c) as c:
         for key, value in values.items():
             if value is None:
                 c.execute("DELETE FROM settings WHERE key=?", (key,))

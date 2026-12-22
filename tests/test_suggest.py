@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from pictures import jpeg
-from wandbild import db, kit, library, secrets, suggest
+from wandbild import db, kit, library, secrets, suggest, web
 
 KEY = "an-invented-key"
 
@@ -45,6 +45,9 @@ def server(home):
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             service.asked.append((self.path, json.loads(raw) if raw else None, dict(self.headers)))
             if raw:
+                offered = {name for names in suggest.OFFERED.values() for name in names}
+                form = json.loads(raw).get("format") or json.loads(raw)["output_config"]["format"]["schema"]
+                assert set(form["properties"]["main"]["items"]["enum"]) == offered 
                 service.meanwhile()
             wrong = self.path.startswith("/v1") and self.headers.get("x-api-key") != KEY
             data = json.dumps(service.answer(self.path)).encode()
@@ -189,9 +192,69 @@ def test_a_model_at_home_may_see_private_pictures(ollama):
 
 
 @pytest.mark.parametrize("address, home_", [("http://127.0.0.1:1", True), ("http://192.168.1.5:11434", True), ("http://[::1]:1", True),
+                                            ("http://198.18.0.1", False), ("http://100.64.0.1", False), ("http://0.0.0.0", False), ("http://[::ffff:8.8.8.8]", False),
                                             ("https://8.8.8.8", False), ("http://nothing.invalid", False), ("", False), ("somewhere", False)])
 def test_what_counts_as_at_home(address, home_):
     assert suggest.at_home(address) is home_
+
+
+def test_a_name_that_leads_outside_later_gets_no_picture(ollama, monkeypatch):
+    """The address was at home both times it was checked, and is another one when the picture is sent."""
+    add(private=1)
+    monkeypatch.setattr(web, "home", lambda address, answers=iter([True, True]): next(answers, False))
+    ask()
+    assert ollama.asked == [] and waiting() == {} and suggest.overview()["error"]
+
+
+def test_a_new_key_starts_without_the_permission(claude, monkeypatch):
+    suggest.choose({"private": True})
+    suggest.connect("claude", {"key": KEY, "model": "claude-haiku-5-5"})
+    assert suggest.overview()["private"] is True  # nothing changed
+    monkeypatch.setattr(sys.modules[__name__], "KEY", "of-another-account")
+    suggest.connect("claude", {"key": "of-another-account"})
+    assert suggest.overview()["private"] is False and suggest.overview()["settings"] == {"model": "claude-haiku-5-5"}
+
+
+@pytest.mark.parametrize("act", [suggest.stop, suggest.disconnect])
+def test_an_answer_after_stop_is_dropped(ollama, act):
+    picture = add()
+    ask()
+    suggest.decide([{"picture": picture, "tags": []}])
+    ollama.says = {"main": ["night"], "background": []}
+    ollama.meanwhile = act
+    ask(picture)
+    assert len(ollama.looked) == 2 and waiting() == {}
+
+
+def test_a_decision_is_saved_whole_or_not_at_all(ollama, monkeypatch):
+    picture = add()
+    ask()
+    before = waiting()
+    monkeypatch.setattr(suggest, "_close", lambda *_: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        suggest.decide([{"picture": picture, "tags": ["winter"]}])
+    assert "winter" not in library.get(picture)["tags"] and waiting() == before
+
+
+def test_it_tries_again_by_itself_and_forgets_the_error(ollama, monkeypatch):
+    ollama.status = 500
+    add()
+    ask()
+    suggest.look_due()
+    assert len(ollama.looked) == 1 and suggest.overview()["error"]  # it waits
+    ollama.status = 200
+    later = suggest.time.time() + suggest.AGAIN + 1
+    monkeypatch.setattr(suggest.time, "time", lambda: later)
+    suggest.look_due()
+    assert len(ollama.looked) == 2 and waiting() and suggest.overview()["error"] is None
+
+
+def test_a_service_whose_file_is_gone_can_be_disconnected(ollama, monkeypatch):
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {})
+    found = suggest.overview()
+    assert found["service"] == "ollama" and "not installed" in found["error"]
+    suggest.disconnect()
+    assert suggest.overview()["service"] is None
 
 
 def test_a_model_that_runs_elsewhere_is_refused(server):
@@ -234,10 +297,11 @@ def test_an_answer_without_a_result_is_paid_and_not_asked_again(claude, stop):
     assert len(claude.looked) == 1 and waiting() == {} and suggest.spent() == pytest.approx(.0002)
 
 
-def test_a_wrong_key_stops_everything_until_a_person_acts(claude):
+def test_a_wrong_key_stops_everything_until_a_person_acts(claude, monkeypatch):
     add("red"), add("blue")
     secrets.put("suggest.claude.key", "expired")
     ask()
+    monkeypatch.setattr(suggest.time, "time", lambda later=suggest.time.time() + 10 * suggest.AGAIN: later)
     suggest.look_due()
     assert len(claude.looked) == 1 and "refused" in suggest.overview()["error"] and suggest.spent() == 0
     suggest.connect("claude", {"key": KEY, "model": "claude-haiku-5-5"})
@@ -274,7 +338,7 @@ def test_new_pictures_are_looked_at_only_when_that_is_on(ollama):
     assert len(ollama.looked) == 1
 
 
-@pytest.mark.parametrize("values", [{"limit": True}, {"limit": -1}, {"limit": "5"}, {"private": 1}, {"service": "x"}, []])
+@pytest.mark.parametrize("values", [{"limit": True}, {"limit": None}, {"limit": -1}, {"limit": "5"}, {"private": 1}, {"service": "x"}, []])
 def test_a_wrong_choice_is_refused(ollama, values):
     with pytest.raises(suggest.Wrong):
         suggest.choose(values)
