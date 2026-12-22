@@ -22,7 +22,7 @@ import threading
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
-from . import collage, db, kit, library
+from . import collage, db, kit, library, light
 
 log = logging.getLogger(__name__)
 _custom = threading.Lock()
@@ -121,7 +121,7 @@ def set_day(day: date, kind: str | None, name: str = "", source: str = "hand") -
 def moments() -> list[dict]:
     with db.connect() as c:
         rows = c.execute("SELECT * FROM moments ORDER BY day DESC, start").fetchall()
-    return [dict(row) | {"tags": json.loads(row["tags"]), "cards": json.loads(row["cards"]),
+    return [dict(row) | {"tags": json.loads(row["tags"]), "cards": json.loads(row["cards"]), "light": json.loads(row["light"]),
                          "displays": json.loads(row["displays"]) if row["displays"] else None,
                          "before_weekday": bool(row["before_weekday"])} for row in rows]
 
@@ -132,9 +132,9 @@ def put_moment(value: dict, number: int | None = None) -> int:
     if number is not None and old is None:
         raise Wrong("This moment no longer exists.")
     new = {"day": "weekday", "start": "", "name": "", "show": "art", "tags": [], "cards": [], "displays": None,
-           "before_weekday": False, "every": 0, "layout": ""} | (old or {}) | value
+           "before_weekday": False, "every": 0, "layout": "", "light": {}} | (old or {}) | value
     new.pop("id", None)
-    unknown = set(new) - {"day", "start", "name", "show", "tags", "cards", "displays", "before_weekday", "every", "layout"}
+    unknown = set(new) - {"day", "start", "name", "show", "tags", "cards", "displays", "before_weekday", "every", "layout", "light"}
     if unknown:
         raise Wrong(f"unknown field: {sorted(unknown)[0]}")
     if new["day"] not in DAYS or new["show"] not in SHOWS:
@@ -147,6 +147,10 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong("A picture stays for at least 5 minutes and at most a day.")
     if new["layout"] != (old or {}).get("layout", "") and new["layout"] not in ("", *collage.layouts()):
         raise Wrong("This layout cannot be used.")
+    try:
+        new["light"] = light.checked(new["light"])
+    except ValueError as error:
+        raise Wrong(str(error)) from None
     if any(not isinstance(new[key], list) for key in ("tags", "cards")) or not isinstance(new["displays"], (list, type(None))):
         raise Wrong("tags, cards and displays are lists")
     if any(isinstance(item, bool) or not isinstance(item, int) for key in ("cards", "displays") for item in new[key] or []):
@@ -157,12 +161,13 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong(f"Another moment already starts at {new['start']}.")
     row = (new["day"], new["start"], new["name"].strip(), new["show"],
            json.dumps([library.tag_name(tag) for tag in new["tags"]]), json.dumps(new["cards"]),
-           json.dumps(new["displays"]) if new["displays"] else None, int(bool(new["before_weekday"])), new["every"], new["layout"])
+           json.dumps(new["displays"]) if new["displays"] else None, int(bool(new["before_weekday"])), new["every"], new["layout"],
+           json.dumps(new["light"]))
     with db.connect() as c:
         if number is None:
-            return c.execute("INSERT INTO moments (day,start,name,show,tags,cards,displays,before_weekday,every,layout) "
-                             "VALUES (?,?,?,?,?,?,?,?,?,?)", row).lastrowid
-        c.execute("UPDATE moments SET day=?,start=?,name=?,show=?,tags=?,cards=?,displays=?,before_weekday=?,every=?,layout=? WHERE id=?",
+            return c.execute("INSERT INTO moments (day,start,name,show,tags,cards,displays,before_weekday,every,layout,light) "
+                             "VALUES (?,?,?,?,?,?,?,?,?,?,?)", row).lastrowid
+        c.execute("UPDATE moments SET day=?,start=?,name=?,show=?,tags=?,cards=?,displays=?,before_weekday=?,every=?,layout=?,light=? WHERE id=?",
                   (*row, number))
         return number
 

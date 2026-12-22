@@ -12,6 +12,7 @@ class FakeTv(Tv):
         self.items = set(items if items is not None else {"SAM-1", "SAM-2"})
         self.calls: list[tuple] = []
         self.next_id = 1
+        self.lit = {"brightness": 6, "tone": 0}
         self.no_id = False                     # the next upload returns no id
         self.fail: set[str] = set()            # method names that raise TvError
         self.wake_into = TvState.ART           # the state screen_on leads to
@@ -53,6 +54,15 @@ class FakeTv(Tv):
     def _select(self, content_id: str) -> None:
         self._call("select", content_id)
         self.shown = content_id
+
+    def _light(self) -> dict:
+        self._call("light")
+        self._after("light")
+        return dict(self.lit)
+
+    def _set_light(self, key: str, value: int) -> None:
+        self._call("set_light", key, value)
+        self.lit[key] = value
 
     def _delete(self, content_id: str) -> None:
         self._call("delete", content_id)

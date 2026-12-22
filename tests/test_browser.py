@@ -8,8 +8,8 @@ import pytest
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
-from pictures import jpeg
-from wandbild import app, auth, db, library, plan, render, walls
+from pictures import jpeg, no_nights
+from wandbild import app, auth, cards, db, library, plan, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -61,6 +61,7 @@ def test_from_the_first_run_to_a_picture_on_the_wall(server, phone):
     phone.get_by_role("button", name="Open the gallery").click()
 
     phone.get_by_role("button", name="Add a display").click()
+    no_nights()
     phone.get_by_role("button", name="Web screen").click()
     phone.get_by_label("Where does it hang?").fill("Kitchen")
     phone.get_by_role("dialog").get_by_role("button", name="Add", exact=True).click()
@@ -125,6 +126,7 @@ def test_the_day_can_be_changed_and_taken_back(server, phone):
     expect(phone.get_by_role("alert")).to_contain_text("at least 5 minutes")
     assert len(phone.wrong) == 1 and "422" in phone.wrong.pop()  # the browser logs the refusal
     phone.get_by_label("Minutes until the next picture").fill("30")
+    expect(phone.get_by_text("Colour tone")).to_have_count(0)  # no display here can be dimmed
     assert phone.evaluate(UNFIT) == []
     phone.get_by_role("button", name="Save").click()
     expect(phone.get_by_role("button", name="Lunch")).to_contain_text("new every 30 minutes")
@@ -311,6 +313,54 @@ def test_thousands_of_pictures_stay_quick_and_can_be_sorted(server, phone):
     assert ("PATCH", "/pictures") in asked and ("GET", "/pictures") not in asked  # a change does not load everything again
     phone.reload()
     expect(phone.get_by_label("Sort by")).to_have_value("title")
+
+
+def test_light_and_a_sensor_are_set_on_the_pages(server, phone):
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("link", name="Day", exact=True).wait_for()
+    number = walls.put({"kind": "samsung-frame", "name": "Hall", "settings": {"address": "192.0.2.10"}})  # nothing answers there
+    phone.goto(f"{server}/#/day/plan")
+    phone.get_by_role("button", name="Add a moment").click()
+    phone.get_by_label("Name").fill("Dusk")
+    phone.get_by_label("Starts at").fill("19:00")
+    phone.get_by_text("More", exact=True).click()
+    phone.get_by_role("switch", name="Brightness").check()
+    phone.get_by_role("slider", name="Brightness, from 0 to 10").fill("2")
+    phone.get_by_role("switch", name="Colour tone").check()
+    expect(phone.get_by_text("2 of 10")).to_be_visible()
+    assert phone.evaluate(UNFIT) == []
+    if os.environ.get("SHOTS"):
+        phone.get_by_role("slider", name="Colour tone, from Cooler to Warmer").scroll_into_view_if_needed()
+        phone.screenshot(path=f"{os.environ['SHOTS']}/light-moment.png")
+    phone.get_by_role("button", name="Save").click()
+    dusk = phone.get_by_role("button", name="Dusk")
+    expect(dusk).to_contain_text("brightness 2 of 10, warmer")
+    dusk.click()
+    phone.get_by_role("switch", name="Colour tone").uncheck()
+    phone.get_by_role("button", name="Save").click()
+    expect(dusk).not_to_contain_text("warmer")
+    assert [m["light"] for m in plan.moments() if m["name"] == "Dusk"] == [{"brightness": 2}]
+
+    phone.goto(f"{server}/#/setup/displays/{number}")
+    phone.get_by_text("Brightness from a light sensor").click()
+    expect(phone.get_by_role("button", name="Open Cards")).to_be_visible()
+    card = cards.put({"plugin": "home_assistant", "name": "Light in the hall", "settings": {
+        "address": "http://192.0.2.11:8123", "token": "x", "entity": "sensor.hall_light"}})
+    phone.reload()
+    phone.get_by_text("Brightness from a light sensor").click()
+    phone.get_by_role("switch", name="Use a sensor").check()
+    phone.get_by_label("Bright room, in lux").fill("200")
+    assert phone.evaluate(UNFIT) == []
+    if os.environ.get("SHOTS"):
+        phone.get_by_label("Bright room, in lux").scroll_into_view_if_needed()
+        phone.screenshot(path=f"{os.environ['SHOTS']}/light-sensor.png")
+    with phone.expect_response(lambda answer: answer.request.method == "PATCH" and answer.ok):
+        phone.get_by_role("button", name="Save").click()
+    assert walls.get(number)["sensor"] == {"card": card, "dark": 5, "low": 1, "bright": 200, "high": 8}
+    assert phone.wrong == []
 
 
 def test_a_backup_and_back(server, phone, home, tmp_path_factory):

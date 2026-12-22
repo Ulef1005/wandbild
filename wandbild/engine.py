@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import albums, cards, collage, db, kit, library, look, plan, render, walls, web
+from . import albums, cards, collage, db, kit, library, light, look, plan, render, walls, web
 from .keeper import Keeper, Kind, Want
 from .tv import TvError
 
@@ -111,7 +111,8 @@ def check(number: int, clock=datetime.now) -> dict:
         adapter = walls.adapter(display)
         if kind is Kind.REST and not getattr(adapter, "can_sleep", True):
             kind, now["show"] = Kind.LEAVE, "leave"  # it cannot be switched, so nothing is claimed about it
-        want = Want(kind, now.get("occurrence", now["key"]), now["drawn"], by_hand)
+        lit, lit_for = _light(display, when) if kind is Kind.SHOW else ({}, "")
+        want = Want(kind, now.get("occurrence", now["key"]), now["drawn"], by_hand, lit, lit_for)
         keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
         state, memory = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
         if memory.hung and adapter.drops:
@@ -123,6 +124,14 @@ def check(number: int, clock=datetime.now) -> dict:
     now["state"] = state
     walls.put_now(number, now, asked, checked_at=time.time())
     return now
+
+
+def _light(display: dict, when: datetime) -> tuple[dict, str]:
+    """The brightness and tone for now, and the moment they belong to: the plan's, also when someone chose a picture."""
+    moment = plan.at(when, display["id"])
+    result = cards.fresh().get(display["sensor"]["card"]) if display["sensor"] else None
+    known = (display["memory"] or {}).get("light") or {}
+    return light.wanted(moment.moment if moment else {}, display["sensor"], result, known), moment.occurrence if moment else "none"
 
 
 def _look_at(hung: tuple[float, ...], drops: tuple[float, float], now: float) -> float | None:

@@ -108,6 +108,15 @@ class Tv:
         self._check()
         self._screen_off()
 
+    def read_light(self) -> dict:
+        """Its `brightness` (0 to 10) and `tone` (-5 cool to 5 warm), as far as it has them."""
+        self._check()
+        return self._light()
+
+    def send_light(self, key: str, value: int) -> None:
+        self._check()
+        self._set_light(key, value)
+
     def _open(self) -> None:
         pass
 
@@ -132,6 +141,12 @@ class Tv:
     def _screen_off(self) -> None:
         raise NotImplementedError
 
+    def _light(self) -> dict:
+        raise NotImplementedError
+
+    def _set_light(self, key: str, value: int) -> None:
+        raise NotImplementedError
+
 
 BLACK_ID = "black"  # the content id of the one black picture a pull display shows in an off slot
 BLACK_SCREEN = "off"  # its pictures row's screen id: the check expects "off" in an off slot
@@ -141,11 +156,12 @@ def is_local(content_id: str) -> bool:
     return content_id == BLACK_ID or content_id.startswith("web-")
 
 
-CAPABILITIES = {"power": ("_screen_on", "_screen_off"), "read": ("_read",), "push": ("_upload", "_select", "_delete")}
+CAPABILITIES = {"power": ("_screen_on", "_screen_off"), "read": ("_read",), "push": ("_upload", "_select", "_delete"),
+                "light": ("_light", "_set_light")}
 
 
 def implements(adapter, capability: str) -> bool:
-    """Whether an adapter (class or object) overrides every method of a capability: power, read or push."""
+    """Whether an adapter (class or object) overrides every method of a capability: power, read, push or light."""
     kind = adapter if isinstance(adapter, type) else type(adapter)
     return all(getattr(kind, name) is not getattr(Tv, name) for name in CAPABILITIES[capability])
 
