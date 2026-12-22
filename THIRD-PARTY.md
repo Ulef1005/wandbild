@@ -25,6 +25,10 @@ Installed from PyPI by `requirements.txt` and `requirements-dev.txt`, not bundle
 
 No dependency is under a source-available licence (such as BSL or SSPL).
 
+## The container image
+
+The image `ghcr.io/ulef1005/wandbild` also contains Debian packages, Python, and the headless Chromium that Playwright installs, each under its own licence. Debian's are in `/usr/share/doc` of the image, those of the Python packages beside the packages. A list of everything inside (SBOM) is attached to each published image. The LGPL libraries named above are in it unchanged, as ordinary Python packages that can be replaced.
+
 ## Outside services
 
 Wandbild ships no data or pictures from these services. Each user connects their own account or device:

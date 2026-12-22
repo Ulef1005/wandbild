@@ -1,5 +1,4 @@
 # Weekly version updates for the pinned Python dependencies and the pinned Actions.
-# Add a docker entry when the app ships a Dockerfile (see docs/workflows/README.md).
 version: 2
 updates:
   - package-ecosystem: pip
@@ -24,3 +23,10 @@ updates:
       actions:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:   # the Python version moves with .python-version and the check workflow, by hand
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
