@@ -92,6 +92,7 @@ def test_another_site_cannot_write_with_the_cookie(app):
 
 def test_a_key_for_programs_and_a_new_password(app):
     key = app.post("/api/v1/key").json()["key"]
+    before = dict(app.cookies)
     app.cookies.clear()
     head = {"Authorization": f"Bearer {key}"}
     assert app.get("/api/v1/health", headers=head).json()["ok"] is True
@@ -100,6 +101,7 @@ def test_a_key_for_programs_and_a_new_password(app):
     with db.connect() as c:
         assert c.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
     app.cookies.clear()
+    assert app.get("/api/v1/today", headers={"Cookie": "; ".join(f"{k}={v}" for k, v in before.items())}).status_code == 401
     assert app.post("/api/v1/session", json={"password": "a long one"}).status_code == 401
     assert app.post("/api/v1/session", json={"password": "another one"}).status_code == 200
 

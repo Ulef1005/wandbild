@@ -124,7 +124,8 @@ def test_the_day_can_be_changed_and_taken_back(server, phone):
 
     phone.get_by_role("radio", name="Rules").check()
     halloween = phone.get_by_role("switch", name="Use Halloween")
-    halloween.uncheck()
+    with phone.expect_response(lambda answer: "/plan/rules/" in answer.url and answer.ok):
+        halloween.uncheck()
     phone.reload()
     expect(halloween).not_to_be_checked()
     assert phone.wrong == []

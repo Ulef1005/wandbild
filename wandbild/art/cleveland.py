@@ -16,7 +16,7 @@ def cleveland(words, home):
 
 def complete(item) -> bool:
     images = item.get("images") or {}
-    return bool(item.get("title") and item.get("url") and all((images.get(size) or {}).get("url") for size in ("web", "print")))
+    return bool(item.get("id") and item.get("title") and item.get("url") and all((images.get(size) or {}).get("url") for size in ("web", "print")))
 
 
 def artist(item) -> str:

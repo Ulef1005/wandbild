@@ -88,7 +88,7 @@ function Museum() {
     setAdding(old => ({ ...old, [work.id]: got ? 'here' : null }));
   };
   return html`<form class="find" onSubmit=${event => { event.preventDefault(); search(); }}><label class="search"><${Icon} name="search" /><input type="search" placeholder="Monet, winter, ships…" aria-label="Search the museum" value=${text} onInput=${event => setText(event.target.value)} /></label></form>
-    <${Segmented} label="Museum" options=${data.museums.map(item => [item.id, item.name])} value=${source} onChange=${id => { setMuseum(id); setWorks(null); if (text) search(text, id); }} />
+    <${Segmented} label="Museum" options=${data.museums.map(item => [item.id, item.name])} value=${source} onChange=${id => { setMuseum(id); setWorks(null); last.current += 1; setBusy(false); search(text, id); }} />
     ${busy ? html`<p class="note" role="status"><span class="spinner" /> Asking the museum…</p>` : works === null ? html`<div class="chips">${['Monet', 'Winter', 'Flowers', 'Sea', 'Japan', 'Abstract'].map(word => html`<button type="button" class="chip" key=${word} onClick=${() => search(word)}>${word}</button>`)}</div><p class="note">Only works that are free to use.</p>`
     : !works.length ? html`<p class="note">Nothing found. Try one word, in English.</p>` : html`<div class="works">${works.map(work => { const state = work.here ? 'here' : adding[work.id]; return html`<figure key=${work.id}><img src=${work.thumb} alt=${work.title} loading="lazy" />
       <figcaption><b>${work.title}</b><span>${[work.artist, work.date].filter(Boolean).join(', ')}</span></figcaption>

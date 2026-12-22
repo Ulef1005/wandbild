@@ -146,12 +146,11 @@ def remove_moment(number: int) -> None:
 
 def reset_moments(cards: list[int] = ()) -> None:
     """Back to the shipped days; `cards` are shown in the moments that carry information."""
-    with db.connect() as c:
+    rows = [(day, start, name, show, json.dumps(tags), json.dumps(list(cards) if show == "art_info" else []))
+            for day, moments_of_day in SHIPPED_MOMENTS.items() for start, name, show, tags in moments_of_day]
+    with db.connect() as c:  # all or nothing
         c.execute("DELETE FROM moments")
-    for day, rows in SHIPPED_MOMENTS.items():
-        for start, name, show, tags in rows:
-            put_moment({"day": day, "start": start, "name": name, "show": show, "tags": tags,
-                        "cards": list(cards) if show == "art_info" else []})
+        c.executemany("INSERT INTO moments (day,start,name,show,tags,cards) VALUES (?,?,?,?,?,?)", rows)
 
 
 def _of_day(day: date, display: int, every: list[dict], special: dict) -> list[dict]:

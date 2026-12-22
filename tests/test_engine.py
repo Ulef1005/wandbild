@@ -179,7 +179,8 @@ def test_a_display_that_cannot_be_switched_is_never_called_dark(tv, monkeypatch)
         def show(self, jpeg):
             pass
     monkeypatch.setattr(walls, "adapter", lambda display: Paper({}, 1, render.folder()))
-    assert tv.check(NIGHT)["state"] == "left_alone"
+    now = tv.check(NIGHT)
+    assert (now["state"], now["show"]) == ("left_alone", "leave")
 
 
 def test_the_engine_can_be_stopped_and_started_again(tv):

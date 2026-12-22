@@ -95,7 +95,7 @@ def check(number: int, clock=datetime.now) -> dict:
         by_hand = now["why"].get("kind") == "by_hand" and not hold.get("done") and time.time() - hold["asked"] < ASKED
         adapter = walls.adapter(display)
         if kind is Kind.REST and not getattr(adapter, "can_sleep", True):
-            kind = Kind.LEAVE  # it cannot be switched, so nothing is claimed about it
+            kind, now["show"] = Kind.LEAVE, "leave"  # it cannot be switched, so nothing is claimed about it
         want = Want(kind, now["key"], now["drawn"], by_hand)
         keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
         state, _ = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
