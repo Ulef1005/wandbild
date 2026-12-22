@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import __version__, albums, auth, backup, cards, collage, db, engine, icons, intake, kit, library, logfilter, look, plan, render, walls, web
+from . import __version__, albums, auth, backup, cards, collage, db, engine, icons, intake, kit, library, logfilter, look, plan, render, suggest, walls, web
 from .auth import Refused
 
 log = logging.getLogger("wandbild.access")
@@ -77,7 +77,7 @@ def _error(status: int, text: str) -> JSONResponse:
     return JSONResponse({"error": text}, status)
 
 
-for kind in (backup.Wrong, library.Wrong, look.Wrong, plan.Wrong, cards.Wrong, albums.Wrong, walls.Wrong, kit.NeedsSetup, intake.Refused):
+for kind in (backup.Wrong, library.Wrong, look.Wrong, plan.Wrong, cards.Wrong, albums.Wrong, suggest.Wrong, walls.Wrong, kit.NeedsSetup, intake.Refused):
     app.add_exception_handler(kind, lambda request, error: _error(422, str(error)))
 app.add_exception_handler(Refused, lambda request, error: _error(error.status, str(error)))
 app.add_exception_handler(render.Failed, lambda request, error: _error(503, str(error)))
@@ -467,6 +467,54 @@ def look_at_albums(source: str):
 def disconnect_albums(source: str):
     albums.disconnect(source)
     return {"ok": True}
+
+
+# --- suggested tags ------------------------------------------------------------------------------------------------
+
+@api.get("/suggestions")
+def suggestions():
+    """The service, what it may do, what it spent this month, and every picture with tags that wait for a decision."""
+    return suggest.overview()
+
+
+@api.put("/suggestions/service/{service}")
+def connect_tagger(service: str, body: dict = Body()):
+    """Connect a service, or change its settings. It is tried first, without a picture."""
+    suggest.connect(service, body.get("settings") or {})
+    return suggest.overview()
+
+
+@api.patch("/suggestions/service")
+def change_tagger(body: dict = Body()):
+    """{"private": false, "new": true, "limit": 5}"""
+    suggest.choose(body)
+    return suggest.overview()
+
+
+@api.delete("/suggestions/service")
+def disconnect_tagger():
+    suggest.disconnect()
+    return {"ok": True}
+
+
+@api.post("/suggestions/ask")
+def ask_for_tags(body: dict = Body()):
+    """{"ids": [1, 2]}, or {"older": true} for every picture that was never looked at."""
+    return {"asked": suggest.ask(None if body.get("older") is True else _ids(body))}
+
+
+@api.post("/suggestions/stop")
+def stop_tagger():
+    suggest.stop()
+    return {"ok": True}
+
+
+@api.post("/suggestions/decide")
+def decide_on_tags(body: dict = Body()):
+    """{"decisions": [{"picture": 7, "tags": ["sea"]}]}: these are added, the other suggestions are left out for good."""
+    done = suggest.decide(body.get("decisions"))
+    _changed(again=True)
+    return {"pictures": [library.get(picture) for picture in done], "tags": library.tags()}
 
 
 # --- the plan ----------------------------------------------------------------------------------------------------

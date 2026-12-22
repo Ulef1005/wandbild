@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import albums, cards, collage, db, kit, library, light, look, plan, render, walls, web
+from . import albums, cards, collage, db, kit, library, light, look, plan, render, suggest, walls, web
 from .keeper import Keeper, Kind, Want
 from .tv import TvError
 
@@ -174,7 +174,7 @@ class Engine:
     def start(self) -> None:
         if self._stop.is_set():  # stopped before
             self._fresh()
-        for work, name in ((self._displays, "displays"), (self._cards, "cards"), (self._albums, "albums")):
+        for work, name in ((self._displays, "displays"), (self._cards, "cards"), (self._albums, "albums"), (self._suggestions, "suggestions")):
             thread = threading.Thread(target=work, name=name, daemon=True)
             thread.start()
             self._threads.append(thread)
@@ -280,6 +280,15 @@ class Engine:
                 albums.update_due(self._stop)
             except Exception:  # noqa: BLE001
                 log.exception("updating the albums failed")
+            self._stop.wait(5)
+
+    def _suggestions(self) -> None:
+        """On its own thread: a model at home can take minutes for one picture."""
+        while not self._stop.is_set():
+            try:
+                suggest.look_due(self._stop)
+            except Exception:  # noqa: BLE001
+                log.exception("looking for tags failed")
             self._stop.wait(5)
 
 

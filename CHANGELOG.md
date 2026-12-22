@@ -2,6 +2,7 @@
 
 ## Next version
 
+- **Suggested tags.** A model on your own computer or Claude looks at your pictures and suggests tags. It is off until you connect a service, you accept each tag, private pictures stay at home, and it stops at a monthly limit.
 - **Home Assistant.** An integration shows each display with its picture, its state, and the reason, and has buttons for another picture, back to the plan, and go dark.
 - **Darker and warmer in the evening.** A moment can set the brightness and the colour tone of a Samsung Frame, and a light sensor from Home Assistant can decide on the brightness instead. Afterwards the TV gets its own values back.
 - **Backup and restore in the app.** Setup, Your home saves your pictures, settings and keys as one file, and puts them back on this computer or a new one.

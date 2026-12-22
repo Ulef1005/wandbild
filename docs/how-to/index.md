@@ -9,6 +9,7 @@ verified: 0.2
 
 - [Add your own pictures](your-pictures.md)
 - [Show albums from Immich](photo-albums.md)
+- [Get tags suggested](suggested-tags.md)
 - [Plan the day](plan-the-day.md)
 - [Let the weather and the calendar choose](rules.md)
 - [Add cards with information](cards.md)

@@ -1,9 +1,9 @@
 // Keeps the app's shell for a lost connection. The network always comes first, so an update is never held back;
 // answers of the API and pictures are not kept here.
-const CACHE = 'wandbild-shell-2';
+const CACHE = 'wandbild-shell-3';
 const PRECACHE = [
   '/', '/index.html', '/app.css', '/app.js', '/api.js', '/ui.js', '/words.js', '/welcome.js', '/today.js', '/day.js',
-  '/art.js', '/wall.js', '/add.js', '/albums.js', '/backup.js', '/setup.js', '/manifest.webmanifest', '/sw.js', '/vendor/htm-preact-3.1.1.module.js',
+  '/art.js', '/wall.js', '/add.js', '/albums.js', '/suggest.js', '/backup.js', '/setup.js', '/manifest.webmanifest', '/sw.js', '/vendor/htm-preact-3.1.1.module.js',
   '/fonts/bodoni-moda.woff2', '/fonts/bodoni-moda-italic.woff2', '/brand/mark.svg', '/brand/favicon-32.png',
   '/brand/icon-180.png', '/brand/icon-192.png', '/brand/icon-512.png', '/brand/icon-maskable.png',
 ];

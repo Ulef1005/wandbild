@@ -4,10 +4,14 @@ import { api, image, useLoad } from './api.js';
 import { Add } from './add.js';
 import { ORDERS, PictureWall, matcher, sorted } from './wall.js';
 import { Background, Button, Confirm, Empty, Field, Group, Icon, Loading, Select, Sheet, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
+import { Suggestions, askFor } from './suggest.js';
 import { label } from './words.js';
 
-export function Art({ path }) {
+export const Art = ({ path }) => path[0] === 'tags' ? html`<${Suggestions} />` : html`<${Gallery} path=${path} />`;
+
+function Gallery({ path }) {
   const [data, error, reload, put] = useLoad('/pictures');
+  const [seen] = useLoad('/suggestions', 10000);
   const [order, setOrder] = useState(() => localStorage.getItem('art-order') || 'new');
   const [text, setText] = useState('');
   const [tag, setTag] = useState(null);
@@ -23,6 +27,7 @@ export function Art({ path }) {
     && matches(picture)), [all, tag, text, only]);
   // Only what changed comes back from the server, not the whole collection.
   const changed = ({ pictures, tags }) => { const news = new Map(pictures.map(picture => [picture.id, picture])); put(old => ({ ...old, tags, pictures: old.pictures.map(picture => news.get(picture.id) || picture) })); };
+  const hints = seen?.open.length || 0;
   const sort = next => { setOrder(next); localStorage.setItem('art-order', next); scrollTo(0, 0); };
   useEffect(() => { setChosen(null); }, [only]);
   if (!data) return html`<${Loading} error=${error} reload=${reload} />`;
@@ -43,9 +48,9 @@ export function Art({ path }) {
       <${Button} kind="main" icon="plus" onClick=${() => setAdding(true)}>Add<//></div></header>
     ${only ? html`<div class="review"><p>${found.length ? 'Say who or what is on them, and they hang at the right time. Choose several to do it together.' : 'All done. Every picture is in the plan.'}</p>
       <div>${found.length > 0 && html`<${Button} onClick=${() => { setChosen(new Set(found.map(picture => picture.id))); setEditing(true); }}>Describe all ${found.length}<//><${Button} kind="main" onClick=${() => reviewed(found.map(picture => picture.id))}>Looks good<//>`}
-      <${Button} kind="text" onClick=${() => go('art')}>All pictures<//></div></div>`
+      ${hints > 0 && html`<${Button} icon="tag" onClick=${() => go('art/tags')}>${hints} with suggestions<//>`}<${Button} kind="text" onClick=${() => go('art')}>All pictures<//></div></div>`
     : html`${data.pictures.length > 0 && html`<label class="search"><${Icon} name="search" /><input type="search" placeholder="Title, artist, person or tag" aria-label="Search" value=${text} onInput=${event => setText(event.target.value)} /></label>
-      <div class="chips scroll" role="group" aria-label="Filter">${fresh.length > 0 && html`<button type="button" class="chip new" onClick=${() => go('art/new')}>${fresh.length} new</button>`}
+      <div class="chips scroll" role="group" aria-label="Filter">${fresh.length > 0 && html`<button type="button" class="chip new" onClick=${() => go('art/new')}>${fresh.length} new</button>`}${hints > 0 && html`<button type="button" class="chip new" onClick=${() => go('art/tags')}>${hints} with suggestions</button>`}
         ${[...used.map(item => item.name), ...['private', 'never'].filter(key => data.pictures.some(picture => picture[key]))].map(name => html`<button type="button" class="chip" key=${name} aria-pressed=${tag === name ? 'true' : 'false'} onClick=${() => setTag(tag === name ? null : name)}>${name === 'never' ? 'Not shown' : label(name)}</button>`)}</div>
       <div class="sorting"><span class="note" role="status">${found.length.toLocaleString()} ${found.length === 1 ? 'picture' : 'pictures'}</span>
         <label>Sort by <select value=${order} onChange=${event => sort(event.target.value)}>${Object.entries(ORDERS).map(([key, [name]]) => html`<option key=${key} value=${key} selected=${order === key}>${name}</option>`)}</select></label></div>`}`}
@@ -57,13 +62,13 @@ export function Art({ path }) {
     ${chosen && html`<div class="bar" role="toolbar" aria-label="Chosen pictures"><span>${chosen.size ? `${chosen.size} chosen` : 'Choose pictures'}</span>
       <${Button} disabled=${!found.length} onClick=${() => setChosen(new Set(found.map(picture => picture.id)))}>All<//><${Button} kind="main" disabled=${!chosen.size} onClick=${() => setEditing(true)}>Describe<//></div>`}
     ${adding && html`<${Add} tags=${data.tags} onDone=${added} onClose=${() => { setAdding(false); reload(); }} />`}
-    ${editing && picked.length > 0 && html`<${Many} pictures=${picked} tags=${data.tags} onChanged=${changed} onGone=${async () => { setEditing(false); setChosen(null); await reload(); }} onClose=${() => { setEditing(false); setChosen(null); }} />`}
+    ${editing && picked.length > 0 && html`<${Many} helped=${Boolean(seen?.service)} pictures=${picked} tags=${data.tags} onChanged=${changed} onGone=${async () => { setEditing(false); setChosen(null); await reload(); }} onClose=${() => { setEditing(false); setChosen(null); }} />`}
     ${current && html`<${One} key=${current.id} picture=${current} tags=${data.tags} onChanged=${changed} onGone=${async () => { setOpen(null); await reload(); }} onClose=${() => setOpen(null)} />`}`;
 }
 
 const change = (ids, values) => api('PATCH', '/pictures', { ids, change: values });
 
-function Many({ pictures, tags, onChanged, onGone, onClose }) {
+function Many({ helped, pictures, tags, onChanged, onGone, onClose }) {
   const ids = pictures.map(picture => picture.id);
   const [now, setNow] = useState({ pictures, tags });
   const [asking, setAsking] = useState(false);
@@ -76,6 +81,7 @@ function Many({ pictures, tags, onChanged, onGone, onClose }) {
   return html`<${Sheet} title=${ids.length === 1 ? 'One picture' : `${ids.length} pictures`} onClose=${onClose} wide>
     <div class="pile">${pictures.slice(0, 8).map(picture => html`<img key=${picture.id} src=${image(picture)} alt="" />`)}</div>
     <p class="note">Every change is saved at once, for all of them.</p>
+    ${helped && html`<${Button} icon="tag" onClick=${() => askFor(ids)}>Suggest tags<//>`}
     <${TagPicker} tags=${now.tags} value=${all} mixed=${some} side=${side} onToggle=${(name, on) => put(on ? { add_tags: [name] } : { remove_tags: [name] })} onAdd=${(name, topic) => put({ add_tags: [name], topic })} />
     <${Background} tags=${now.tags} value=${all} side=${side} mixed=${partly} onToggle=${(name, on) => put(on ? { side_tags: [name] } : { main_tags: [name] })} />
     <${Group}><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${every('private')} onChange=${value => put({ private: value })} />

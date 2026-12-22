@@ -1310,6 +1310,220 @@
         }
       }
     },
+    "/api/v1/suggestions": {
+      "get": {
+        "summary": "Suggestions",
+        "description": "The service, what it may do, what it spent this month, and every picture with tags that wait for a decision.",
+        "operationId": "suggestions_api_v1_suggestions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/suggestions/service/{service}": {
+      "put": {
+        "summary": "Connect Tagger",
+        "description": "Connect a service, or change its settings. It is tried first, without a picture.",
+        "operationId": "connect_tagger_api_v1_suggestions_service__service__put",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Service"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/suggestions/service": {
+      "delete": {
+        "summary": "Disconnect Tagger",
+        "operationId": "disconnect_tagger_api_v1_suggestions_service_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change Tagger",
+        "description": "{\"private\": false, \"new\": true, \"limit\": 5}",
+        "operationId": "change_tagger_api_v1_suggestions_service_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/suggestions/ask": {
+      "post": {
+        "summary": "Ask For Tags",
+        "description": "{\"ids\": [1, 2]}, or {\"older\": true} for every picture that was never looked at.",
+        "operationId": "ask_for_tags_api_v1_suggestions_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/suggestions/stop": {
+      "post": {
+        "summary": "Stop Tagger",
+        "operationId": "stop_tagger_api_v1_suggestions_stop_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/suggestions/decide": {
+      "post": {
+        "summary": "Decide On Tags",
+        "description": "{\"decisions\": [{\"picture\": 7, \"tags\": [\"sea\"]}]}: these are added, the other suggestions are left out for good.",
+        "operationId": "decide_on_tags_api_v1_suggestions_decide_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plan": {
       "get": {
         "summary": "The Plan",
