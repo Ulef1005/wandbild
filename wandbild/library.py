@@ -74,12 +74,20 @@ def tags() -> list[dict]:
     with db.connect() as c:
         rows = c.execute("SELECT name, topic, COUNT(picture) AS pictures FROM tags LEFT JOIN picture_tags ON tag=name "
                          "GROUP BY name ORDER BY name").fetchall()
-    return sorted(map(dict, rows), key=lambda row: TOPICS.index(row["topic"]))
+    order = " ".join(SHIPPED.values()).split()  # spring before summer; a tag of the household comes after, by name
+    place = {name: number for number, name in enumerate(order)}
+    return sorted(map(dict, rows), key=lambda row: (TOPICS.index(row["topic"]), place.get(row["name"], len(order))))
 
 
 def _tag(c: sqlite3.Connection, picture: int, names, topic: str = "subject") -> None:
-    for name in filter(None, map(tag_name, names)):
-        c.execute("INSERT OR IGNORE INTO tags VALUES (?,?)", (name, topic))
+    """`people:mia` says where a tag that does not exist yet belongs; without it, `topic` does."""
+    for text in names:
+        before, _, after = str(text).partition(":")
+        own = after and before in TOPICS
+        name = tag_name(after if own else text)
+        if not name:
+            continue
+        c.execute("INSERT OR IGNORE INTO tags VALUES (?,?)", (name, before if own else topic))
         c.execute("INSERT OR IGNORE INTO picture_tags VALUES (?,?)", (picture, name))
 
 

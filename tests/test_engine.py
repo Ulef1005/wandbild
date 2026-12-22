@@ -136,3 +136,18 @@ def _until(ready, seconds=5):
             return
         time.sleep(0.02)
     raise AssertionError("not in time")
+
+
+def test_a_change_during_a_check_is_looked_at_right_after_it(monkeypatch):
+    runs, seen = engine.Engine(), []
+
+    def slow(number):
+        seen.append(number)
+        if len(seen) == 1:
+            runs._check(number, asked=True)  # someone adds a picture while the first drawing is under way
+            runs._check(number)  # the clock alone asks for nothing more
+    monkeypatch.setattr(engine, "check", slow)
+    runs._check(1)
+    assert seen == [1, 1] and not runs._busy and not runs._missed
+    runs._check(2)
+    assert seen == [1, 1, 2]

@@ -119,6 +119,7 @@ class Engine:
     def __init__(self, every: float = EVERY):
         self.every, self._stop, self._wake = every, threading.Event(), threading.Event()
         self._busy: set[int] = set()
+        self._missed: set[int] = set()  # asked for while their check was running
         self._guard = threading.Lock()
         self._threads: list[threading.Thread] = []
         self._pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="display")
@@ -146,20 +147,34 @@ class Engine:
 
     def _displays(self) -> None:
         while not self._stop.is_set():
+            asked = self._wake.is_set()
             self._wake.clear()
             try:
                 for display in walls.every():
                     if display["enabled"]:
-                        self._pool.submit(self._check, display["id"])
+                        self._pool.submit(self._check, display["id"], asked)
             except Exception:  # noqa: BLE001 - the loop outlives every mistake
                 log.exception("the round of displays failed")
             self._wake.wait(self.every)
 
-    def _check(self, number: int) -> None:
+    def _check(self, number: int, asked: bool = False) -> None:
+        """One check at a time for each display. One that is asked for in the meantime follows at once."""
         with self._guard:
             if number in self._busy:
+                if asked:
+                    self._missed.add(number)
                 return
             self._busy.add(number)
+        while True:
+            self._check_once(number)
+            with self._guard:
+                if number not in self._missed or self._stop.is_set():
+                    self._missed.discard(number)
+                    self._busy.discard(number)
+                    return
+                self._missed.discard(number)
+
+    def _check_once(self, number: int) -> None:
         try:
             check(number)
         except (TvError, render.Failed, kit.NeedsSetup, walls.Wrong) as error:
@@ -168,9 +183,6 @@ class Engine:
         except Exception:  # noqa: BLE001
             log.exception("display %s failed", number)
             self._note(number, "failed", "")
-        finally:
-            with self._guard:
-                self._busy.discard(number)
 
     @staticmethod
     def _note(number: int, state: str, text: str) -> None:

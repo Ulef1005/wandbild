@@ -1,4 +1,5 @@
-// A web screen: asks every ten seconds what to show, and fades to it. A lost connection keeps the picture.
+// A web screen: asks every ten seconds what to show, and fades to it; every two while a picture is being drawn.
+// A lost connection keeps the picture.
 const base = location.pathname.replace(/\/$/, '');
 let [back, front] = [document.getElementById('a'), document.getElementById('b')];
 let shown = null;
@@ -16,11 +17,13 @@ async function look() {
     [back, front] = [front, back];
     shown = now.picture;
   }
+  return now.show === 'picture' && !now.picture; // being drawn
 }
 
 async function loop() {
-  try { await look(); } catch { /* tried again */ }
-  setTimeout(loop, 10_000);
+  let soon = false;
+  try { soon = await look(); } catch { /* tried again */ }
+  setTimeout(loop, soon ? 2_000 : 10_000);
 }
 loop();
 

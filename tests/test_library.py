@@ -134,3 +134,11 @@ def test_mat_zero_wins_over_a_house_mat():
 def test_a_look_takes_only_what_can_be_drawn(wrong):
     with pytest.raises(look.Wrong):
         look.checked(wrong)
+
+
+def test_a_new_tag_may_bring_its_topic(home):
+    library.seed_tags()
+    library.add(jpeg(), "x.jpg", tags=["people:Mia", "nonsense:thing", "summer"])
+    topics = {tag["name"]: tag["topic"] for tag in library.tags()}
+    assert (topics["mia"], topics["nonsensething"], topics["summer"]) == ("people", "subject", "season")
+    assert [tag["name"] for tag in library.tags()][:4] == ["spring", "summer", "autumn", "winter"]

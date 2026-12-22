@@ -288,10 +288,16 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
             return False
         return this_season in own or not own & waits_for["season"] or bool(own & waits_for["season"] & named)
 
+    def again(rule: dict, picture: dict) -> bool:
+        """An occasion that lasts for days shows each picture once a day, so two Christmas pictures do not own the wall."""
+        last = shown.get(picture["id"], 0) if shown is not None else picture["shown_at"] or 0
+        morning = datetime.combine(now.day, datetime.min.time()).timestamp()
+        return bool(rule.get("from") or rule.get("easter")) and morning <= last < now.start.timestamp()
+
     fitting = [p for p in allowed if in_time(p)]
     steps = [({"kind": "special_day"}, [p for p in allowed if _special(p, now.day)])]
     for rule in active:
-        matching = [p for p in fitting if set(rule["tags"]) & set(p["tags"])]
+        matching = [p for p in fitting if set(rule["tags"]) & set(p["tags"]) and not again(rule, p)]
         both = [p for p in matching if wanted & set(p["tags"])]
         steps.append(({"kind": "rule", "rule": rule["id"]}, both or matching))
     if wanted:
@@ -312,7 +318,7 @@ def _fresh(found: list[dict], seed: str, shown: dict[int, float] | None) -> dict
 
 
 def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[dict]:
-    """What would hang in the coming days. Today's facts, such as the weather, count for today only."""
+    """What hangs now and would hang in the coming days. Today's facts, such as the weather, count for today only."""
     every, special, pictures, every_rule = moments(), special_days(), library.find(), rules()
     south, shown = db.setting("southern", False), {p["id"]: p["shown_at"] or 0 for p in pictures}
     out = []
@@ -320,8 +326,12 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
         day = first.date() + timedelta(days=ahead)
         rows = []
         for now in day_plan(day, display["id"], every, special):
-            choice = Choice(None)
-            if now.moment["show"] in ("art", "art_info"):
+            if now.end <= first:
+                continue
+            choice, hangs = Choice(None), display.get("now") or {}
+            if now.start <= first and hangs.get("picture") in shown:
+                choice = Choice(next(p for p in pictures if p["id"] == hangs["picture"]), hangs.get("why"))
+            elif now.moment["show"] in ("art", "art_info"):
                 choice = choose(now, display, pictures, facts=facts if not ahead else {}, every_rule=every_rule,
                                 south=south, shown=shown)
                 if choice.picture:

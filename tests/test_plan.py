@@ -141,3 +141,24 @@ def test_the_week_ahead_agrees_with_the_day_and_repeats_little(home, monkeypatch
     assert [day["day"] for day in ahead] == ["weekday"] * 5 + ["free"] * 2
     hung = [m["picture"] for m in ahead[0]["moments"] + ahead[1]["moments"] if m["show"] != "rest"]
     assert len(set(hung)) == len(hung) == 6
+
+
+def test_two_christmas_pictures_do_not_own_the_wall_all_day():
+    eve = date(2026, 12, 24)
+    seen = datetime(2026, 12, 24, 7).timestamp()
+    tree, crib = art(1, "christmas", shown_at=seen), art(2, "christmas")
+    assert chosen([tree, crib, art(3, "winter")], eve) == (2, "christmas")
+    assert chosen([tree, crib | {"shown_at": seen}, art(3, "winter")], eve)[1] == "any"
+    hanging = datetime(2026, 12, 24, 9, 1).timestamp()  # since this moment began: it stays
+    assert chosen([tree | {"shown_at": hanging}, art(3, "winter")], eve) == (1, "christmas")
+    party = {"birthday": {"mia"}}
+    assert chosen([art(1, "birthday", shown_at=datetime(2026, 7, 15, 7).timestamp())], facts=party)[1] == "birthday"
+
+
+def test_the_week_begins_with_what_hangs_now(home, monkeypatch):
+    plan.reset_moments()
+    monkeypatch.setattr(plan.library, "find", lambda: [art(number) for number in range(1, 9)])
+    display = WALL | {"now": {"picture": 5, "why": {"kind": "by_hand"}}}
+    rows = plan.week(display, datetime(2026, 7, 15, 12), facts={}, days=1)[0]["moments"]
+    assert [(row["name"], row["picture"]) for row in rows][0] == ("Daytime", 5)
+    assert rows[0]["why"] == {"kind": "by_hand"} and rows[1]["picture"] != 5
