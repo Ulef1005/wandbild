@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0, 22 December 2026
+
+- **Art stays quick with thousands of pictures.** Only the pictures near the visible part are built, and a change no longer loads the whole collection again. Choosing a picture for a display works the same way.
+- **Sort your pictures** by age, title, artist, when they were shown, or colour.
+
 ## 0.8.1, 22 December 2026
 
 - **The selected tab is easy to see.** It has the same colour as a selected tag: brass in dark mode, deep green in light mode.

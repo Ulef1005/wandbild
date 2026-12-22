@@ -39,7 +39,7 @@ export function send(file, { tags, isPrivate }, onProgress) {
   });
 }
 
-/** Loads a path, again on every `reload()`, and every `every` ms while the page is visible. */
+/** Loads a path: [data, error, reload, put]. Again on every `reload()`, and every `every` ms while the page is visible. */
 export function useLoad(path, every = 0) {
   const [state, set] = useState({ data: null, error: null });
   const last = useRef(0);
@@ -57,7 +57,9 @@ export function useLoad(path, every = 0) {
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, [reload, every]);
-  return [state.data, state.error, reload];
+  /** Changes what is shown without asking the server again. An answer still on its way is older and does not count. */
+  const put = useCallback(update => { last.current += 1; set(old => ({ ...old, data: update(old.data) })); }, []);
+  return [state.data, state.error, reload, put];
 }
 
 export const image = (picture, size = 'small') => `/api/v1/pictures/${picture.sha}/${size}.jpg`;

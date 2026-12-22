@@ -35,6 +35,20 @@ Every tap is saved for all the selected pictures. Select **Looks good** when you
 ![Four drawings described together on a phone. The tag Mia is on, and tags for season, weather, time of day, and occasion are ready to tap.](../assets/img/describe-phone-light.webp#only-light)
 ![Four drawings described together on a phone. The tag Mia is on, and tags for season, weather, time of day, and occasion are ready to tap.](../assets/img/describe-phone-dark.webp#only-dark)
 
+## Find and sort pictures
+
+Under **Art**, search for a title, an artist, a person, or a tag, or tap a tag above the pictures. Under **Sort by**, choose the order:
+
+| Order | Shows first |
+| --- | --- |
+| Newest first, Oldest first | The pictures you added last, or first |
+| Title, Artist | A to Z; pictures without one come last |
+| Shown last | What hung most recently |
+| Not shown for longest | What never hung, then what hung long ago |
+| Colour | Reds, then around the colour wheel, then the greys |
+
+The order stays until you choose another one on this device.
+
 ## Say what is only in the background
 
 A picture of a pool may have mountains far behind it. It is a picture of a pool, so it shouldn't hang when you ask for mountains.

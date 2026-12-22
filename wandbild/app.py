@@ -5,6 +5,7 @@ person: {"error": "…"}.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import mimetypes
@@ -317,9 +318,18 @@ def pairing(number: int):
 # --- pictures ----------------------------------------------------------------------------------------------------
 
 @api.get("/pictures")
-def pictures(q: str = "", tag: str = "", only: str | None = None):
-    return {"pictures": library.find(q, [name for name in tag.split(",") if name], only), "tags": library.tags(),
-            "topics": library.TOPICS}
+def pictures(request: Request, q: str = "", tag: str = "", only: str | None = None):
+    found = {"pictures": library.find(q, [name for name in tag.split(",") if name], only), "tags": library.tags(),
+             "topics": library.TOPICS}
+    data = json.dumps(found, ensure_ascii=False, separators=(",", ":")).encode()  # a few thousand: quick, and packed small
+    if "gzip" not in request.headers.get("accept-encoding", ""):
+        return Response(data, media_type="application/json")
+    return Response(gzip.compress(data, 3), media_type="application/json", headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+
+
+@api.get("/tags")
+def tags():
+    return {"tags": library.tags()}
 
 
 @api.post("/pictures")
@@ -600,7 +610,7 @@ def settings():
     return {"language": db.setting("language", "en"), "southern": db.setting("southern", False),
             "holidays": db.setting("holidays", ""), "look": look.SHIPPED | db.setting("look", {}), "look_default": look.SHIPPED,
             "api_key": bool(db.setting("api_key")), "version": __version__, "folder": str(db.data_dir()),
-            "icons": icons.PATHS}
+            "icons": icons.PATHS, "sample": library.sample()}
 
 
 @api.patch("/settings")

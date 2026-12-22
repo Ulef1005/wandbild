@@ -28,6 +28,7 @@ The key can do everything that you can do in the app. To change the password, a 
 | `DELETE /api/v1/displays/1/hold` | Returns to the plan |
 | `POST /api/v1/displays/1/another` | Hangs another picture for the rest of the moment |
 | `GET /api/v1/pictures?tag=snow` | Lists pictures with a tag |
+| `GET /api/v1/tags` | Lists the tags and how many pictures have each |
 | `POST /api/v1/pictures` with the file as the body | Adds a picture |
 | `PATCH /api/v1/pictures` with `{"ids": [5], "change": {"title": "Lake"}}` | Changes pictures |
 | `GET /api/v1/health` | Says whether the displays are being checked |
