@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1, 22 December 2026
+
+- **The Frame stays on after quick changes too.** When two pictures followed each other within a minute, the TV went dark and Wandbild took it for switched off by hand. (#539)
+
 ## 0.3.0, 22 December 2026
 
 - **Custom rules.** Say which pictures may hang, for example only wide ones when art hangs alone. You find them under Day, Rules. A new kind of rule is one Python file.

@@ -11,6 +11,7 @@ ends. Every library call has a timeout, and every failure becomes a TvError; a r
   connects: a connection without a token makes the TV ask for pairing on its screen. Until then every read is UNKNOWN.
 - About 61 seconds after `select_image` hangs a picture, the TV goes to standby by itself, once (measured on the 2022
   model, art API 6.0, 22.12.2026; not its motion timer, not the reads). `show=False` avoids it but hangs nothing.
+  After two pictures 12 seconds apart it went 61 seconds after the first one.
   Switched on again it stays on, so `drops` tells the keeper when such a standby is not a person's.
 - Only our own uploads ("MY_F" ids) are ever deleted; any other id is refused here as well.
 

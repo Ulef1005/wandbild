@@ -99,8 +99,8 @@ def check(number: int, clock=datetime.now) -> dict:
         want = Want(kind, now["key"], now["drawn"], by_hand)
         keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
         state, memory = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
-        if memory.hung_at and adapter.drops:
-            now["look_at"] = _look_at(memory.hung_at, adapter.drops, time.time())
+        if memory.hung and adapter.drops:
+            now["look_at"] = _look_at(memory.hung, adapter.drops, time.time())
     if state == "showing" and now["picture"]:
         _seen(number, now, when)
         if hold and not hold.get("done") and now["key"] == f"hold {hold['asked']}":
@@ -110,10 +110,11 @@ def check(number: int, clock=datetime.now) -> dict:
     return now
 
 
-def _look_at(hung: float, drops: tuple[float, float], now: float) -> float | None:
+def _look_at(hung: tuple[float, ...], drops: tuple[float, float], now: float) -> float | None:
     """When to look again at a display that may go dark by itself: just before that time, so that a person's switch-off
     is seen as one, and then soon after it began, so that the wall is not dark for long."""
-    return next((at for at in (hung + drops[0] - 2, hung + drops[0] + 15) if at > now), None)
+    looks = (at for one in hung for at in (one + drops[0] - 2, one + drops[0] + 15))
+    return min((at for at in looks if at > now), default=None)
 
 
 def _seen(number: int, now: dict, when: datetime) -> None:

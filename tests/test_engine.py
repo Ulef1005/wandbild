@@ -196,9 +196,11 @@ def test_the_engine_can_be_stopped_and_started_again(tv):
 
 
 def test_the_engine_looks_just_before_and_just_after_the_time_a_frame_goes_dark():
-    assert engine._look_at(1000, (50, 120), 1001) == 1048
-    assert engine._look_at(1000, (50, 120), 1049) == 1065
-    assert engine._look_at(1000, (50, 120), 1066) is None
+    assert engine._look_at((1000,), (50, 120), 1001) == 1048
+    assert engine._look_at((1000,), (50, 120), 1049) == 1065
+    assert engine._look_at((1000,), (50, 120), 1066) is None
+    assert engine._look_at((1000, 1012), (50, 120), 1049) == 1060
+    assert engine._look_at((1000, 1012), (50, 120), 1061) == 1065
 
 
 def test_a_frame_that_dropped_out_shows_the_same_picture_again(tv):

@@ -1,4 +1,6 @@
 """The promise to the people in the room: a display in use or turned off by hand is left at that."""
+import json
+
 import pytest
 
 from fake_tv import FakeTv
@@ -202,13 +204,13 @@ def frame(seconds, seen=48):
 
 
 def at(room, seconds):
-    room.now = room.memory.hung_at + seconds
+    room.now = room.memory.hung[-1] + seconds
 
 
 @pytest.mark.parametrize("want", [show(), LEAVE])
 def test_a_display_that_drops_out_after_a_picture_is_switched_back_on_once(want):
     room = frame(66)
-    hung = room.memory.hung_at
+    hung = room.memory.hung[-1]
     room.tv.state = TvState.OFF
     why, calls = room.check(want)
     assert why in ("showing", "left_alone") and calls == ["screen_on"] and room.tv.state is TvState.ART
@@ -242,7 +244,7 @@ def test_dark_in_that_time_without_a_look_just_before_is_left_alone(seen):
 
 def test_switched_off_early_and_seen_early_stays_off_when_the_time_comes():
     room = frame(49)
-    hung = room.memory.hung_at
+    hung = room.memory.hung[-1]
     room.tv.state = TvState.OFF
     room.check(show())
     room.now = hung + 66
@@ -258,7 +260,7 @@ def test_a_drop_out_as_a_rest_begins_is_ours_so_the_morning_wakes_it():
 
 def test_a_film_that_starts_after_a_picture_and_is_turned_off_is_by_hand():
     room = frame(55)
-    hung = room.memory.hung_at
+    hung = room.memory.hung[-1]
     room.tv.state = TvState.TV
     room.check(show())
     room.now = hung + 66
@@ -279,6 +281,51 @@ def test_every_new_picture_of_a_moment_gets_its_switch_on():
     for picture in ("a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"):
         room.check(show(picture=picture))
         for seconds, state in ((48, TvState.ART), (66, TvState.OFF)):
-            room.now, room.tv.state = room.memory.hung_at + seconds, state
+            room.now, room.tv.state = room.memory.hung[-1] + seconds, state
             assert room.check(show(picture=picture))[0] == "showing"
         assert room.tv.state is TvState.ART
+
+
+def series(*gaps):
+    """Pictures that follow each other: the first at 0, then one after each gap. Returns the room and the first time."""
+    room = Room()
+    room.tv.drops = (50, 120)
+    room.check(show())
+    first = after = room.memory.hung[-1]
+    for number, gap in enumerate(gaps):
+        room.now = after = after + gap
+        room.check(show(picture=f"{number}.jpg"))
+    return room, first, show(picture=f"{len(gaps) - 1}.jpg")
+
+
+@pytest.mark.parametrize("gaps", [(12,), (5, 7), (12, 30)])
+def test_a_display_that_counts_from_the_first_of_two_pictures_is_switched_back_on(gaps):
+    room, first, want = series(*gaps)
+    room.now = first + 48
+    room.check(want)
+    room.now, room.tv.state = first + 61, TvState.OFF  # not yet the time that belongs to the latest picture
+    assert room.check(want) == ("showing", ["screen_on"])
+
+
+def test_each_picture_of_a_series_has_its_own_switch_on_and_no_more():
+    room, first, want = series(12)
+    calls = []
+    for since, state in ((48, TvState.ART), (61, TvState.OFF), (64, TvState.ART), (73, TvState.OFF), (90, TvState.OFF)):
+        room.now, room.tv.state = first + since, state
+        calls.append(room.check(want)[1])
+    assert calls == [[], ["screen_on"], [], ["screen_on"], []]
+    assert room.tv.state is TvState.OFF
+
+
+def test_a_series_switched_off_early_by_hand_stays_off():
+    room, first, want = series(12)
+    room.now, room.tv.state = first + 40, TvState.OFF
+    assert room.check(want) == ("off_by_hand", [])
+    room.now = first + 66
+    assert room.check(want) == ("off_by_hand", [])
+
+
+def test_the_memory_of_a_series_is_the_same_after_json():
+    room, _, _ = series(12)
+    assert Memory.from_dict(json.loads(json.dumps(room.memory.as_dict()))) == room.memory and len(room.memory.hung) == 2
+    assert Memory.from_dict({"hung_at": 5.0, "hung_seen": True}) == Memory()
