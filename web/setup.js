@@ -3,6 +3,7 @@ import { html, useEffect, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, get, useLoad } from './api.js';
 import { Albums } from './albums.js';
 import { LookForm } from './art.js';
+import { Backup } from './backup.js';
 import { Button, Confirm, Field, Group, Icon, Loading, Row, Segmented, Select, SettingsForm, Sheet, SwitchRow, attempt, go, say } from './ui.js';
 import { status } from './words.js';
 
@@ -74,10 +75,28 @@ function Display({ display, kind, reload, onClose }) {
       ${JSON.stringify(settings) !== JSON.stringify(display.settings) && html`<${Button} kind="main" onClick=${() => put({ settings })}>Save<//>`}`}
     <${Group}><${SwitchRow} icon="lock" title="Private pictures" text="Turn it off where guests look" on=${display.shows_private} onChange=${shows_private => put({ shows_private })} />
       <${SwitchRow} icon="display" title="Use this display" on=${display.enabled} onChange=${enabled => put({ enabled })} /><//>
+    ${display.dims && html`<${LightSensor} sensor=${display.sensor} onSave=${sensor => put({ sensor })} />`}
     ${house && html`<details><summary>Pictures hang differently here</summary><${LookForm} look=${display.look} base=${house.look} onChange=${look => put({ look })} /></details>`}
     ${display.needs !== 'pairing' && kind?.pairs && html`<details><summary>Connect again</summary><${Pair} display=${display} reload=${reload} /></details>`}
     <${Button} kind="danger" onClick=${() => setAsking(true)}>Remove this display<//>
     ${asking && html`<${Confirm} title=${`Remove ${display.name}?`} text="Your pictures and your plan stay." verb="Remove" onYes=${async () => { await api('DELETE', `/displays/${display.id}`); onClose(); await reload(); }} onClose=${() => setAsking(false)} />`}<//>`;
+}
+
+const ENDS = [['dark', 'Dark room, in lux'], ['low', 'Brightness then, 0 to 10'], ['bright', 'Bright room, in lux'], ['high', 'Brightness then, 0 to 10']];
+
+/** A sensor in Home Assistant that sets the brightness. Its value comes from a Home Assistant card. */
+function LightSensor({ sensor, onSave }) {
+  const [data] = useLoad('/cards');
+  const [value, set] = useState(sensor);
+  if (!data) return null;
+  const cards = data.cards.filter(card => card.plugin === 'home_assistant' && (card.enabled || card.id === sensor?.card));
+  const start = { card: cards[0]?.id, dark: 5, low: 1, bright: 300, high: 8 };
+  return html`<details open=${Boolean(sensor)}><summary>Brightness from a light sensor</summary>
+    ${!cards.length && !sensor ? html`<p class="note">Add a Home Assistant card with your light sensor first. You can take the card out of your moments again, and the sensor still works.</p><${Button} onClick=${() => go('setup/cards')}>Open Cards<//>`
+      : html`<${Group}><${SwitchRow} title="Use a sensor" text="It decides instead of the moments" on=${Boolean(value)} onChange=${on => { set(on ? start : null); if (!on && sensor) onSave(null); }} /><//>
+      ${value && html`<div class="form"><${Select} label="Sensor" value=${value.card} options=${cards.map(card => [card.id, card.name])} onChange=${card => set({ ...value, card: Number(card) })} /></div>
+        <div class="form two">${ENDS.map(([key, name]) => html`<${Field} key=${key} label=${name} type="number" inputmode="decimal" min="0" value=${value[key] ?? ''} onInput=${text => set({ ...value, [key]: text === '' ? null : Number(text) })} />`)}</div>
+        ${JSON.stringify(value) !== JSON.stringify(sensor) && html`<${Button} kind="main" onClick=${() => onSave(value)}>Save<//>`}`}`}</details>`;
 }
 
 function Pair({ display, reload }) {
@@ -177,7 +196,8 @@ function Home() {
     <${Group} title="Access"><${Row} icon="lock" title="Change the password" text="Everyone signs in again" onClick=${() => setPasswords({ old: '', new: '' })} />
       <${Row} icon="key" title="Key for programs" text=${settings.api_key ? 'In use, for example by Home Assistant' : 'Lets Home Assistant or a script use Wandbild'} onClick=${() => setKey({})} />
       <${Row} icon="phone" title="Sign out on this device" onClick=${() => attempt(async () => { await api('DELETE', '/session'); dispatchEvent(new Event('signed-out')); })} /><//>
-    <p class="note">Everything is kept in <code>${settings.folder}</code>. Back up this folder.</p>
+    <${Backup} />
+    <p class="note">Everything is kept in <code>${settings.folder}</code>.</p>
     ${passwords && html`<${Sheet} title="Password" onClose=${() => setPasswords(null)} action=${html`<${Button} kind="text strong" disabled=${passwords.new.length < 8} onClick=${async () => { await api('POST', '/password', passwords); setPasswords(null); say('The password was changed.'); }}>Save<//>`}>
       <div class="form"><${Field} label="Now" type="password" autocomplete="current-password" value=${passwords.old} onInput=${old => setPasswords({ ...passwords, old })} /><${Field} label="New" type="password" autocomplete="new-password" value=${passwords.new} onInput=${text => setPasswords({ ...passwords, new: text })} help="At least 8 characters." /></div><//>`}
     ${key && html`<${Sheet} title="Key for programs" onClose=${() => setKey(null)}>${key.key ? html`<p>Copy it now. It is not shown again.</p><${Group}><div class="row address"><code>${key.key}</code><${Button} onClick=${async () => { await navigator.clipboard.writeText(key.key); say('Copied.'); }}>Copy<//></div><//>`

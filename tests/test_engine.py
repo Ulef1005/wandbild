@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 
 from fake_tv import FakeTv
-from pictures import jpeg
+from pictures import jpeg, no_nights
 from wandbild import cards, engine, kit, library, plan, render, walls
 from wandbild.tv import TvState
 
@@ -262,6 +262,7 @@ def test_the_extra_look_leaves_a_display_that_is_no_longer_used(tv, monkeypatch)
 
 
 def test_a_check_plans_one_extra_look_and_a_stop_cancels_it(tv):
+    no_nights()
     tv.drops = (50, 120)
     running = engine.Engine()
     running._check_once(tv.number)

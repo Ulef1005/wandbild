@@ -62,15 +62,7 @@ Do not open Wandbild to the internet. To reach it from outside, use a VPN.
 
 ## Back it up
 
-Everything is in one folder, which **Setup**, **Your home** names at the end of the page. Stop Wandbild, copy the folder, and start Wandbild again:
-
-```sh
-sudo systemctl stop wandbild
-cp -a ~/.local/share/wandbild ~/wandbild-backup
-sudo systemctl start wandbild
-```
-
-The folder holds your private pictures and the key to your stored links and tokens. Keep the copy safe.
+Download a backup in the app, or let the computer write one every night: [Back up and restore](backup.md).
 
 With Docker, stop the container and copy the volume to a new folder:
 

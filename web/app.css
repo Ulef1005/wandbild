@@ -147,6 +147,9 @@ form, .form { display: grid; gap: 14px; }
 .field input, .field select { width: 100%; min-width: 0; min-height: 46px; padding: 8px 12px; border: 1px solid var(--track); border-radius: 4px; background: var(--paper); font-size: 1.0625rem; }
 .field select { appearance: none; padding-right: 34px; background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808a85' stroke-width='2'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E") right 8px center / 22px no-repeat; }
 @media (min-width: 560px) { .form.two { grid-template-columns: 1fr 1fr; } }
+details .group + .form, details .form + .form, details .form + .group { margin-top: 16px; }
+.slide { padding: 0 16px 14px; } .slide input { width: 100%; min-height: 44px; margin: 0; accent-color: var(--main); }
+.slide div { display: flex; justify-content: space-between; color: var(--soft); } .slide small { font-size: .875rem; }
 .search { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 9%, var(--wall)); color: var(--soft); }
 .search input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; outline: 0; color: var(--ink); font-size: 1.0625rem; appearance: none; }
 .search input::placeholder { color: var(--soft); opacity: 1; }

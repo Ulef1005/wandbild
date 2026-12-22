@@ -12,16 +12,18 @@ and tested as one piece; `Keeper` carries it out on a display inside one session
   each other quickly the display may count from any of them, so each one keeps its own time. Anything else was a person.
 - Asleep once per moment: someone who turns the display back on during a rest keeps it on.
 - Another picture chosen by hand stays until the next moment begins.
+- Brightness and colour tone are touched only while our picture hangs; `light.py` says when.
 """
 from __future__ import annotations
 
 import logging
 import time
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
 from typing import Callable
 
-from .tv import Reading, Tv, TvError, TvState
+from . import light
+from .tv import Reading, Tv, TvError, TvState, implements
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +45,8 @@ class Want:
     moment: str
     picture: str | None = None
     by_hand: bool = False  # "Show now": a person asked, so an off display may be woken
+    light: dict = field(default_factory=dict)  # the brightness and tone asked for; empty: as it is
+    lit_for: str = ""  # the moment of the plan that asks for them, also while a picture chosen by hand hangs
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,7 @@ class Memory:
     seen_on: float = 0.0  # when it was last seen on, kept only while `hung` holds something
     woken: str | None = None
     wakes: int = 0
+    light: dict = field(default_factory=dict)  # what we set, what was there before, and for which moment
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -159,22 +164,26 @@ class Keeper:
     def check(self, want: Want, memory: Memory, picture: Callable[[], bytes]) -> tuple[str, Memory]:
         """One check: at most a wake and then a picture. Returns why it ended there, and the new memory."""
         with self.display.session():
-            for _ in range(2):
-                reading = self.display.read()
-                decision = decide(reading, want, memory, self.clock(), self.display.drops)
-                memory = self._keep(memory, decision.memory)
-                if decision.do is Do.NOTHING:
-                    return decision.why, memory
-                if decision.do is Do.SLEEP:
-                    return self._sleep(want, memory)
-                if decision.do is Do.SHOW:
-                    return self._show(want, memory, picture, reading)
-                self.display.screen_on()
+            why, memory = self._check(want, memory, picture)
+            return why, self._dim(want, memory) if why == "showing" else memory
+
+    def _check(self, want: Want, memory: Memory, picture: Callable[[], bytes]) -> tuple[str, Memory]:
+        for _ in range(2):
             reading = self.display.read()
             decision = decide(reading, want, memory, self.clock(), self.display.drops)
+            memory = self._keep(memory, decision.memory)
+            if decision.do is Do.NOTHING:
+                return decision.why, memory
+            if decision.do is Do.SLEEP:
+                return self._sleep(want, memory)
             if decision.do is Do.SHOW:
-                return self._show(want, self._keep(memory, decision.memory), picture, reading)
-            return decision.why, self._keep(memory, decision.memory if decision.do is Do.NOTHING else memory)
+                return self._show(want, memory, picture, reading)
+            self.display.screen_on()
+        reading = self.display.read()
+        decision = decide(reading, want, memory, self.clock(), self.display.drops)
+        if decision.do is Do.SHOW:
+            return self._show(want, self._keep(memory, decision.memory), picture, reading)
+        return decision.why, self._keep(memory, decision.memory if decision.do is Do.NOTHING else memory)
 
     def _keep(self, old: Memory, new: Memory) -> Memory:
         if new != old:
@@ -222,6 +231,38 @@ class Keeper:
         if old and old != content:
             self._drop(old)
         return "showing", memory
+
+    def _dim(self, want: Want, memory: Memory) -> Memory:
+        """Give the picture its brightness and tone. A display that refuses still shows the picture."""
+        if not implements(self.display, "light") or not light.due(want.light, want.lit_for, memory.light):
+            return memory
+        wish = [want.lit_for, want.light]
+        tries = memory.light.get("tries", 0) + 1 if memory.light.get("tried") == wish else 1
+        again = {"tried": wish, "tries": tries}
+        try:
+            reading = light.sane(self.display.read_light())
+            if not self._ours(memory):
+                return memory
+            if (memory.light.get("sending") or {}).keys() - reading.keys():  # without them nobody knows which commands arrived
+                return self._keep(memory, replace(memory, light=memory.light | again))
+            send, after = light.step(want.light, want.lit_for, reading, memory.light)
+            if send:
+                memory = self._keep(memory, replace(memory, light=light.sending(memory.light, send, after)))
+            for key, value in send.items():
+                if not self._ours(memory):  # asked again before each command
+                    return memory
+                self.display.send_light(key, value)
+        except TvError as error:
+            log.warning("brightness or tone not set: %s", error)
+            return self._keep(memory, replace(memory, light=memory.light | again))
+        if (want.light.keys() | after["set"].keys()) - reading.keys():  # it left a value out, perhaps only this time
+            after = {key: item for key, item in after.items() if key != "done"} | again
+        return self._keep(memory, replace(memory, light=after))
+
+    def _ours(self, memory: Memory) -> bool:
+        """Whether our picture still hangs there and nobody took the remote."""
+        reading = self.display.read()
+        return reading.state is TvState.ART and reading.content_id in (None, memory.content)
 
     def _drop(self, content: str) -> None:
         try:

@@ -4,6 +4,14 @@ import io
 from PIL import Image
 
 
+def no_nights():
+    """For a test that looks at the real clock: it must also pass late in the evening."""
+    from wandbild import plan
+    for moment in plan.moments():
+        if moment["show"] == "rest":
+            plan.remove_moment(moment["id"])
+
+
 def jpeg(colour="navy", size=(600, 400), taken=None, title=None, gps=False, rotate=None, windows_words=None) -> bytes:
     exif = Image.Exif()
     if title:

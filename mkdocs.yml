@@ -63,6 +63,7 @@ nav:
           - how-to/web-screen.md
           - how-to/home-assistant.md
           - how-to/docker.md
+          - how-to/backup.md
           - how-to/run-as-a-service.md
       - Concepts:
           - concepts/index.md

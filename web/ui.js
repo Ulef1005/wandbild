@@ -6,6 +6,8 @@ export const ICONS = { // more come from the server: the add-ons' own (see learn
   today: '<path d="M3.4 4.4h17.2v11.4H3.4zM12 15.8v2.6M8.4 20.2h7.2"/><path d="m3.4 13 4.4-4 4 3.6 2.8-2.4 6 4.4"/>',
   day: '<circle cx="12" cy="12" r="8.6"/><path d="M12 6.8V12l3.6 2.2"/>',
   art: '<path d="M3 4.4h18v15.2H3zM6.6 8h10.8v8H6.6z"/>',
+  down: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  up: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/>',
   setup: '<path d="M4 7h9M17.4 7H20M4 17h2.6M11 17h9"/><circle cx="15.2" cy="7" r="2.2"/><circle cx="8.8" cy="17" r="2.2"/>',
   plus: '<path d="M12 4.6v14.8M4.6 12h14.8"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>', check: '<path d="m5 12.6 4.6 4.6L19.4 7"/>',
   next: '<path d="m9 5 7 7-7 7"/>', back: '<path d="m15 5-7 7 7 7"/>', search: '<circle cx="10.6" cy="10.6" r="6.4"/><path d="m15.4 15.4 5 5"/>',
@@ -94,6 +96,10 @@ export const Switch = ({ on, onChange, label: text, disabled }) => html`<input t
   aria-label=${text} onChange=${event => onChange(event.target.checked)} />`;
 export const SwitchRow = ({ title, text, on, onChange, icon }) => html`<label class="row">${icon && html`<span class="row-icon"><${Icon} name=${icon} /></span>`}
   <span class="row-text"><b>${title}</b>${text && html`<small>${text}</small>`}</span><${Switch} on=${on} onChange=${onChange} label=${title} /></label>`;
+
+/** A value that is left as it is until someone turns it on; then a slider. */
+export const Dial = ({ title, off, value, start, min, max, ends, onChange }) => html`<div class="dial"><${SwitchRow} title=${title} text=${value == null ? off : ends ? '' : `${value} of ${max}`} on=${value != null} onChange=${on => onChange(on ? start : null)} />
+  ${value != null && html`<div class="slide"><input type="range" min=${min} max=${max} step="1" value=${value} aria-label=${`${title}, from ${ends ? ends.join(' to ') : `${min} to ${max}`}`} onInput=${event => onChange(Number(event.target.value))} />${ends && html`<div aria-hidden="true"><small>${ends[0]}</small><small>${ends[1]}</small></div>`}</div>`}</div>`;
 
 export const Segmented = ({ options, value, onChange, label: name }) => html`<div class="segmented" role="radiogroup" aria-label=${name}>
   ${options.map(([key, text]) => html`<label key=${key}><input type="radio" name=${name} checked=${value === key} onChange=${() => onChange(key)} /><span>${text}</span></label>`)}</div>`;
