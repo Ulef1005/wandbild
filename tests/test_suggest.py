@@ -279,6 +279,23 @@ def test_a_late_answer_does_not_count_for_what_was_asked_again(ollama, status):
         assert tuple(c.execute("SELECT state, tries FROM suggestions").fetchone()) == ("waiting", 0)
 
 
+@pytest.mark.parametrize("step", ["ask", "look"])
+def test_nothing_waits_after_disconnecting_in_the_middle_of_a_step(ollama, monkeypatch, step):
+    picture = add()
+    if step == "look":
+        suggest.choose({"new": True})
+    stays = suggest._stays
+    monkeypatch.setattr(suggest, "_stays", lambda tagger: (stays(tagger), suggest.disconnect())[0])
+    if step == "ask":
+        with pytest.raises(suggest.Wrong, match="changed"):
+            suggest.ask([picture])
+    else:
+        suggest.look_due()
+    with db.connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM suggestions").fetchone()[0] == 0
+    assert ollama.looked == []
+
+
 def test_disconnecting_is_done_whole_or_not_at_all(claude, monkeypatch):
     suggest.ask([add()])
     monkeypatch.setattr(suggest, "_forget_waiting", lambda c: 1 / 0)
