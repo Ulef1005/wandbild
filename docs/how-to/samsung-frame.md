@@ -36,5 +36,7 @@ Wandbild deletes only pictures that it sent itself.
 | --- | --- |
 | No answer | Check the address, and that the TV is plugged in. |
 | Off | Turn the TV on. Wandbild does not wake a TV that someone switched off. |
+| The TV goes dark for a few seconds, about a minute after a new picture | The TV does this by itself. Wandbild switches it back on. |
+| The TV goes dark later than that | On the TV, look at the Art Mode options: the motion sensor's **Sleep After** and the night mode switch it off. |
 | In use | Put the TV into Art Mode. |
 | The TV no longer asks | On the TV, open the device connection manager and remove Wandbild. Then select **Connect again**. |

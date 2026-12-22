@@ -98,7 +98,9 @@ def check(number: int, clock=datetime.now) -> dict:
             kind, now["show"] = Kind.LEAVE, "leave"  # it cannot be switched, so nothing is claimed about it
         want = Want(kind, now["key"], now["drawn"], by_hand)
         keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
-        state, _ = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
+        state, memory = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
+        if memory.hung_at and adapter.drops:
+            now["look_at"] = _look_at(memory.hung_at, adapter.drops, time.time())
     if state == "showing" and now["picture"]:
         _seen(number, now, when)
         if hold and not hold.get("done") and now["key"] == f"hold {hold['asked']}":
@@ -106,6 +108,12 @@ def check(number: int, clock=datetime.now) -> dict:
     now["state"] = state
     walls.put_now(number, now, asked, checked_at=time.time())
     return now
+
+
+def _look_at(hung: float, drops: tuple[float, float], now: float) -> float | None:
+    """When to look again at a display that may go dark by itself: just before that time, so that a person's switch-off
+    is seen as one, and then soon after it began, so that the wall is not dark for long."""
+    return next((at for at in (hung + drops[0] - 2, hung + drops[0] + 15) if at > now), None)
 
 
 def _seen(number: int, now: dict, when: datetime) -> None:
@@ -184,9 +192,17 @@ class Engine:
                     return
                 self._missed.discard(number)
 
+    def _look_again(self, number: int) -> None:
+        if not self._stop.is_set() and any(d["id"] == number and d["enabled"] for d in walls.every()):
+            self._check(number)
+
     def _check_once(self, number: int) -> None:
         try:
-            check(number)
+            again = (check(number) or {}).get("look_at")
+            if again:
+                timer = threading.Timer(max(1, again - time.time()), self._look_again, (number,))
+                timer.daemon = True
+                timer.start()
         except (TvError, render.Failed, kit.NeedsSetup, walls.Wrong) as error:
             log.warning("display %s: %s", number, error)
             self._note(number, "render_failed" if isinstance(error, render.Failed) else "failed", str(error))

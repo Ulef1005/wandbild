@@ -187,3 +187,61 @@ def test_a_display_that_shows_an_upload_by_itself_is_not_taken_for_a_person():
     room.tv._upload = shows_it
     assert room.check(show("d1 12:00", "b.jpg"))[0] == "showing"
     assert room.tv.shown == room.memory.content in room.tv.items
+
+
+def frame(seconds):
+    """A display that goes dark by itself after a new picture, with a picture hung this many seconds ago."""
+    room = Room()
+    room.tv.drops = (50, 120)
+    room.check(show())
+    room.now += seconds - 60  # check() itself moves the clock by 60
+    return room
+
+
+@pytest.mark.parametrize("want", [show(), LEAVE])
+def test_a_display_that_drops_out_after_a_picture_is_switched_back_on_once(want):
+    room = frame(66)
+    room.tv.state = TvState.OFF
+    assert room.check(want) == ("waking", ["screen_on"])
+    assert room.tv.state is TvState.ART
+    room.tv.state = TvState.OFF
+    assert room.check(want) == ("off_by_hand", [])
+
+
+@pytest.mark.parametrize("seconds", [20, 48, 130, 4000])
+def test_dark_before_or_after_that_time_is_by_hand(seconds):
+    room = frame(seconds)
+    room.tv.state = TvState.OFF
+    assert room.check(show()) == ("off_by_hand", [])
+    assert room.check(show("d1 12:00", "b.jpg")) == ("off_by_hand", [])
+
+
+def test_switched_off_early_and_seen_early_stays_off_when_the_time_comes():
+    room = frame(48)
+    room.tv.state = TvState.OFF
+    room.check(show())
+    room.now -= 42  # 66 seconds after the picture
+    assert room.check(show()) == ("off_by_hand", [])
+
+
+def test_a_drop_out_as_a_rest_begins_is_ours_so_the_morning_wakes_it():
+    room = frame(66)
+    room.tv.state = TvState.OFF
+    assert room.check(REST) == ("resting", [])
+    assert room.check(show("d2 07:00", "b.jpg"))[1][0] == "screen_on"
+
+
+def test_a_film_that_starts_after_a_picture_and_is_turned_off_is_by_hand():
+    room = frame(20)
+    room.tv.state = TvState.TV
+    room.check(show())
+    room.now -= 14
+    room.tv.state = TvState.OFF
+    assert room.check(show()) == ("off_by_hand", [])
+
+
+def test_a_display_without_that_habit_is_never_switched_back_on():
+    room = Room()
+    room.check(show())
+    room.tv.state = TvState.OFF
+    assert room.check(show()) == ("off_by_hand", [])

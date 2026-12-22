@@ -193,3 +193,29 @@ def test_the_engine_can_be_stopped_and_started_again(tv):
             assert time.monotonic() < until, "nothing was checked"
             time.sleep(.02)
         running.stop()
+
+
+def test_the_engine_looks_just_before_and_just_after_the_time_a_frame_goes_dark():
+    assert engine._look_at(1000, (50, 120), 1001) == 1048
+    assert engine._look_at(1000, (50, 120), 1049) == 1065
+    assert engine._look_at(1000, (50, 120), 1066) is None
+
+
+def test_a_frame_that_dropped_out_shows_the_same_picture_again(tv):
+    tv.drops = (0, 120)
+    first = tv.check(NOON)
+    assert first["look_at"]
+    tv.state = TvState.OFF
+    assert tv.check(NOON)["state"] == "waking" and tv.state is TvState.ART
+    after = tv.check(NOON)
+    assert after["state"] == "showing" and after["picture"] == first["picture"]
+    assert tv.names().count("upload") == 1
+
+
+def test_the_extra_look_leaves_a_display_that_is_no_longer_used(tv, monkeypatch):
+    looked, running = [], engine.Engine()
+    monkeypatch.setattr(running, "_check", looked.append)
+    running._look_again(tv.number)
+    walls.save(tv.number, enabled=0)
+    running._look_again(tv.number)
+    assert looked == [tv.number]
