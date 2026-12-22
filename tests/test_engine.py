@@ -180,3 +180,15 @@ def test_a_display_that_cannot_be_switched_is_never_called_dark(tv, monkeypatch)
             pass
     monkeypatch.setattr(walls, "adapter", lambda display: Paper({}, 1, render.folder()))
     assert tv.check(NIGHT)["state"] == "left_alone"
+
+
+def test_the_engine_can_be_stopped_and_started_again(tv):
+    running = engine.Engine(every=.05)
+    for _ in range(2):
+        walls.save(tv.number, checked_at=None)
+        running.start()
+        until = time.monotonic() + 10
+        while walls.get(tv.number)["checked_at"] is None:
+            assert time.monotonic() < until, "nothing was checked"
+            time.sleep(.02)
+        running.stop()

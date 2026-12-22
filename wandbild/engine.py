@@ -121,7 +121,11 @@ def _seen(number: int, now: dict, when: datetime) -> None:
 
 class Engine:
     def __init__(self, every: float = EVERY):
-        self.every, self._stop, self._wake = every, threading.Event(), threading.Event()
+        self.every = every
+        self._fresh()
+
+    def _fresh(self) -> None:
+        self._stop, self._wake = threading.Event(), threading.Event()
         self._busy: set[int] = set()
         self._missed: set[int] = set()  # asked for while their check was running
         self._guard = threading.Lock()
@@ -129,6 +133,8 @@ class Engine:
         self._pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="display")
 
     def start(self) -> None:
+        if self._stop.is_set():  # stopped before
+            self._fresh()
         for work, name in ((self._displays, "displays"), (self._cards, "cards")):
             thread = threading.Thread(target=work, name=name, daemon=True)
             thread.start()
