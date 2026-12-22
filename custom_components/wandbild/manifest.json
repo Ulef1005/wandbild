@@ -5,7 +5,7 @@
     "@Ulef1005"
   ],
   "config_flow": true,
-  "documentation": "https://ulef1005.github.io/wandbild/how-to/home-assistant/",
+  "documentation": "https://ulef1005.github.io/wandbild/docs/how-to/home-assistant/",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Ulef1005/wandbild/issues",

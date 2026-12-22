@@ -89,4 +89,7 @@ def test_every_language_says_the_same_and_the_version_fits():
     assert others and all(keys(other) == keys(english) for other in others)
     states, const = english["entity"]["sensor"], part("const")
     assert set(states["status"]["state"]) == set(const.STATUSES) and set(states["reason"]["state"]) == set(const.REASONS)
-    assert json.loads((PLACE / "manifest.json").read_text())["version"] == __version__
+    manifest = json.loads((PLACE / "manifest.json").read_text())
+    assert manifest["version"] == __version__
+    page = manifest["documentation"].removeprefix("https://ulef1005.github.io/wandbild/").strip("/")  # where the website has the docs
+    assert page.startswith("docs/") and (PLACE.parents[1] / f"{page}.md").is_file()
