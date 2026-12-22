@@ -116,7 +116,15 @@ def test_the_next_picture_never_switches_on_what_a_person_switched_off(half_hour
     half_hourly.check(NOON)
     half_hourly.state = TvState.OFF
     assert half_hourly.check(NOON.replace(minute=30))["state"] == half_hourly.check(NOON.replace(hour=15))["state"] == "off_by_hand"
-    assert half_hourly.state is TvState.OFF
+    assert half_hourly.state is TvState.OFF and plan.at(NOON.replace(minute=30), 1).key != plan.at(NOON, 1).key
+
+
+def test_the_only_picture_stays_and_is_counted_once(half_hourly):
+    for picture in library.find()[1:]:
+        library.remove([picture["id"]])
+    for minute in (0, 30):
+        assert half_hourly.check(NOON.replace(minute=minute))["state"] == "showing"
+    assert [picture["shown"] for picture in library.find()] == [1] and half_hourly.names().count("upload") == 1
 
 
 def test_a_picture_chosen_with_the_remote_stays_until_the_next_moment(half_hourly):

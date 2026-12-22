@@ -280,6 +280,7 @@ def test_the_last_picture_of_a_moment_ends_with_it_and_a_rest_has_no_parts(home)
     part = plan.at(datetime(2026, 7, 15, 13, 30), 1)
     assert (part.moment["id"], part.start, part.end) == (number, datetime(2026, 7, 15, 13), datetime(2026, 7, 15, 14))
     assert part.occurrence == plan.at(datetime(2026, 7, 15, 9, 5), 1).key != part.key
+    assert part.part(datetime(2026, 7, 15, 18)) is part  # over: it does not go on
     assert plan.at(datetime(2026, 7, 15, 20), 1).key == plan.at(datetime(2026, 7, 15, 14), 1).key and night
 
 

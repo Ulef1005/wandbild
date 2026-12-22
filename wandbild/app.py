@@ -178,6 +178,10 @@ def today():
         rows = [row for day in plan.week(display, now, facts=facts, days=2) for row in day["moments"]]
         later = [row for row in rows if row["start"] > now.isoformat()]
         shown = (display["now"] or {}).get("picture")
+        running = plan.at(now, display["id"])
+        if running and running.began and (display["now"] or {}).get("state") == "showing" and not display["hold"] \
+                and (not later or running.end.isoformat() < later[0]["start"]):  # a new picture within the same moment
+            later = [{"name": running.moment["name"], "show": "new", "start": running.end.isoformat(), "picture": None}]
         after = later[0]["picture"] if later else None
         out.append(_public(display, kinds) | {"next": later[0] if later else None, "picture": pictures.get(shown),
                                               "next_picture": pictures.get(after)})

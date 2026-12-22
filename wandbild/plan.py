@@ -73,7 +73,7 @@ class Now:
 
     def part(self, when: datetime) -> Now:
         """The part running at `when`: a moment can change its picture every so many minutes."""
-        if not self.moment["every"] or self.moment["show"] not in ("art", "art_info"):
+        if not self.moment["every"] or self.moment["show"] not in ("art", "art_info") or when >= self.end:
             return self
         every = timedelta(minutes=self.moment["every"])
         start = self.start + (when - self.start) // every * every

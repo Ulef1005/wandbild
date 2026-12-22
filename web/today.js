@@ -37,7 +37,7 @@ function Wall({ display, reload }) {
         : ['art', 'art_info'].includes(now.show) && html`<${Button} icon="shuffle" onClick=${act('another', 'POST', undefined, `Another picture hangs in a moment on ${display.name}.`)}>Another<//>`}
         ${display.hold?.show !== 'rest' && now.state !== 'resting' && html`<${Button} icon="off" aria-label=${`Darken ${display.name}`} title="Go dark" onClick=${act('hold', 'POST', { rest: true, hours: 4 }, `${display.name} goes dark for 4 hours.`)} />`}</div>`}
       ${display.next && html`<p class="next">${display.next_picture && html`<img src=${image(display.next_picture)} alt="" />`}<span><b>${when(display.next.start)}</b> ${display.next.name}
-        <small>${display.next_picture ? display.next_picture.title || 'A picture of yours' : SHOWS[display.next.show][0]}</small></span></p>`}
+        <small>${display.next_picture ? display.next_picture.title || 'A picture of yours' : display.next.show === 'new' ? 'A new picture' : SHOWS[display.next.show][0]}</small></span></p>`}
     </div>
     ${choosing && html`<${Chooser} title=${`On ${display.name}`} display=${display} onPick=${pick} onClose=${() => setChoosing(false)} />`}</article>`;
 }

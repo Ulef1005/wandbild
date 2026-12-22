@@ -227,3 +227,18 @@ def test_the_page_sends_strict_headers(door):
 def test_a_body_of_unknown_size_is_refused_before_it_is_read(door):
     answer = door.post("/api/v1/session", content=iter([b"{", b"}"]), headers={"X-Wandbild": "1"})
     assert answer.status_code == 411
+
+
+def test_today_tells_the_next_picture_of_the_same_moment(app, monkeypatch):
+    class Noon(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 7, 15, 12, 10)
+    _send(app, "red", "red.jpg", **{"X-Private": "0"})
+    screen = app.post("/api/v1/displays", json={"kind": "web-screen", "name": "Hall"}).json()
+    daytime = next(m for m in app.get("/api/v1/plan").json()["moments"] if m["name"] == "Daytime" and m["day"] == "weekday")
+    assert app.patch(f"/api/v1/plan/moments/{daytime['id']}", json={"every": 45}).status_code == 200
+    engine.check(screen["id"], Noon.now)
+    monkeypatch.setattr("wandbild.app.datetime", Noon)
+    after = app.get("/api/v1/today").json()["displays"][0]["next"]
+    assert (after["show"], after["start"], after["name"]) == ("new", "2026-07-15T12:15:00", "Daytime")
