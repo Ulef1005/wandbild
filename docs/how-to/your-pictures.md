@@ -42,7 +42,9 @@ A picture of a pool may have mountains far behind it. It is a picture of a pool,
 1. Open the picture in **Art**.
 2. Under **Only in the background**, tap the tag, such as Mountains.
 
-The tag stays, so you still find the picture when you search. Rules and moments no longer choose the picture for it. A custom rule with **Never these pictures** still counts every tag. A season or an occasion always counts, so a picture tagged Winter waits for winter.
+The tag stays, so you still find the picture when you search. Rules and moments no longer choose the picture for it. When you have no picture of mountains at all, Wandbild hangs any fitting picture, and that can be the pool.
+
+A custom rule with **Never these pictures** still counts every tag. **Adult**, the seasons, and the occasions are never only in the background.
 
 ## Give one picture its own dates
 

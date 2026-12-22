@@ -260,7 +260,10 @@ def test_a_tag_in_the_background_does_not_choose_the_picture():
 
 
 def test_a_season_in_the_background_still_waits_for_its_time():
-    assert chosen([art(1, "people", "winter", side=["winter"]), art(2, "people")], day=WED, tags=["people"]) == (2, "moment")
+    ski, people = art(1, "people", "winter", side=["winter"]), art(2, "people", shown_at=1)  # one not shown yet goes first
+    assert chosen([ski, people], day=WED, tags=["people"]) == (2, "moment")
+    assert chosen([ski, people], day=WED, tags=["winter"]) == (2, "any")
+    assert chosen([ski, people], day=date(2026, 1, 14), tags=["people"]) == (1, "moment")
 
 
 def test_only_looks_at_main_tags_and_never_at_all_of_them(home):

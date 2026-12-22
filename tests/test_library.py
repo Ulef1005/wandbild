@@ -155,13 +155,14 @@ def test_adult_is_a_tag_from_the_start_and_has_one_name(home):
 
 
 def test_a_tag_can_be_only_in_the_background(home):
-    picture = library.add(jpeg(), tags=["swimming", "mountains"], side=["mountains", "wide"])
+    picture = library.add(jpeg(), tags=["swimming", "mountains", "adult"], side=["mountains", "wide", "adult"])
     assert picture["side"] == ["mountains"] and picture["tags"][-1] == "mountains"
     counts = {tag["name"]: (tag["pictures"], tag["main"]) for tag in library.tags()}
     assert counts["mountains"] == (1, 0) and counts["swimming"] == (1, 1) and counts["sea"] == (0, 0)
     assert [found["id"] for found in library.find(tags=["mountains"])] == [picture["id"]]
     assert library.change([picture["id"]], {"add_tags": ["mountains"]})[0]["side"] == ["mountains"]
     assert library.change([picture["id"]], {"main_tags": ["mountains"], "side_tags": ["swimming"]})[0]["side"] == ["swimming"]
+    assert library.change([picture["id"]], {"side_tags": ["adult"]})[0]["side"] == ["swimming"]
     with pytest.raises(library.Wrong):
         library.change([picture["id"]], {"side_tags": "swimming"})
 

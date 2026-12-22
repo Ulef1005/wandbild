@@ -376,11 +376,10 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
     this_season = library.season(now.day, south)
 
     def in_time(picture: dict) -> bool:
-        own = set(picture["tags"])
-        occasion = own & waits_for["occasion"]
-        if occasion and not occasion & named:
+        own, asked = set(picture["tags"]), named & library.main_tags(picture)  # being asked for ends the wait
+        if own & waits_for["occasion"] and not asked & waits_for["occasion"]:
             return False
-        return this_season in own or not own & waits_for["season"] or bool(own & waits_for["season"] & named)
+        return this_season in own or not own & waits_for["season"] or bool(asked & waits_for["season"])
 
     def again(rule: dict, picture: dict) -> bool:
         """An occasion that lasts for days shows each picture once a day, so two Christmas pictures do not own the wall."""

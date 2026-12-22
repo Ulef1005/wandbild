@@ -2,7 +2,7 @@
 
 ## 0.4.0, 22 December 2026
 
-- **Main tags and background tags.** A picture of a pool with mountains far behind it no longer hangs when you ask for mountains. Open a picture and tap the tag under **Only in the background**.
+- **Main tags and background tags.** A picture of a pool with mountains far behind it no longer comes up when you ask for mountains and have pictures of them. Open a picture and tap the tag under **Only in the background**.
 
 ## 0.3.2, 22 December 2026
 

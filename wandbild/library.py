@@ -96,9 +96,9 @@ def _tag(c: sqlite3.Connection, picture: int, names, topic: str = "subject") -> 
 
 
 def _side(c: sqlite3.Connection, picture: int, names, side: bool) -> None:
-    """Say which tags of a picture are only in the background. The shape always counts."""
+    """Say which tags of a picture are only in the background. The shape and Adult always count."""
     c.executemany("UPDATE picture_tags SET side=? WHERE picture=? AND tag=? "
-                  "AND tag NOT IN (SELECT name FROM tags WHERE topic='shape')",
+                  "AND tag!='adult' AND tag NOT IN (SELECT name FROM tags WHERE topic='shape')",
                   [(int(side), picture, tag_name(name)) for name in names])
 
 

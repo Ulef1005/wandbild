@@ -62,13 +62,14 @@ function Many({ pictures, tags, onClose }) {
   const all = now.pictures[0].tags.filter(tag => now.pictures.every(picture => picture.tags.includes(tag)));
   const some = [...new Set(now.pictures.flatMap(picture => picture.tags))].filter(tag => !all.includes(tag));
   const side = all.filter(tag => now.pictures.every(picture => picture.side.includes(tag)));
+  const partly = all.filter(tag => !side.includes(tag) && now.pictures.some(picture => picture.side.includes(tag)));
   const put = values => attempt(async () => setNow(await change(ids, { ...values, reviewed: true })));
   const every = key => now.pictures.every(picture => picture[key]);
   return html`<${Sheet} title=${ids.length === 1 ? 'One picture' : `${ids.length} pictures`} onClose=${onClose} wide>
     <div class="pile">${pictures.slice(0, 8).map(picture => html`<img key=${picture.id} src=${image(picture)} alt="" />`)}</div>
     <p class="note">Every change is saved at once, for all of them.</p>
     <${TagPicker} tags=${now.tags} value=${all} mixed=${some} side=${side} onToggle=${(name, on) => put(on ? { add_tags: [name] } : { remove_tags: [name] })} onAdd=${(name, topic) => put({ add_tags: [name], topic })} />
-    <${Background} tags=${now.tags} value=${all} side=${side} onToggle=${(name, on) => put(on ? { side_tags: [name] } : { main_tags: [name] })} />
+    <${Background} tags=${now.tags} value=${all} side=${side} mixed=${partly} onToggle=${(name, on) => put(on ? { side_tags: [name] } : { main_tags: [name] })} />
     <${Group}><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${every('private')} onChange=${value => put({ private: value })} />
       <${SwitchRow} icon="off" title="Do not show" text="Keep them, but never hang them" on=${every('never')} onChange=${value => put({ never: value })} /><//>
     <${Dates} value=${now.pictures[0]} onChange=${put} />

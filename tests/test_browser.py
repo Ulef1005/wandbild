@@ -79,8 +79,9 @@ def test_from_the_first_run_to_a_picture_on_the_wall(server, phone):
     people = phone.get_by_role("group", name="People")
     expect(people.get_by_role("button", name="Mia")).to_have_attribute("aria-pressed", "true")
     expect(phone.get_by_role("button", name="Summer", exact=True)).to_have_attribute("aria-pressed", "mixed")
-    phone.get_by_role("button", name="Sea", exact=True).click()
-    expect(phone.get_by_role("button", name="Sea", exact=True)).to_have_attribute("aria-pressed", "true")
+    sea = phone.get_by_role("group", name="What it shows").get_by_role("button", name="Sea", exact=True)
+    sea.click()
+    expect(sea).to_have_attribute("aria-pressed", "true")
     phone.keyboard.press("Escape")
 
     # the screen in the kitchen shows one of them, and then the one that is chosen
