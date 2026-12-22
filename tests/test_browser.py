@@ -128,4 +128,15 @@ def test_the_day_can_be_changed_and_taken_back(server, phone):
         halloween.uncheck()
     phone.reload()
     expect(halloween).not_to_be_checked()
+
+    phone.get_by_role("button", name="Add a custom rule").click()
+    phone.get_by_label("When the display shows").select_option("art")
+    phone.get_by_role("button", name="Wide", exact=True).click()
+    phone.get_by_role("button", name="Save").click()
+    mine = phone.get_by_role("button", name="When art hangs alone, only use pictures tagged “Wide”")
+    expect(mine).to_be_visible()
+    assert phone.evaluate(UNFIT) == []
+    mine.click()
+    phone.get_by_role("button", name="Remove this rule").click()
+    expect(mine).to_be_hidden()
     assert phone.wrong == []

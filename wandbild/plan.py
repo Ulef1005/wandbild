@@ -9,17 +9,23 @@ How a picture is chosen, first match wins:
 2. the rules for occasions, then those for the weather and other facts, then those for dates
 3. the moment's own tags
 4. everything that fits the time of year
+Before all of this, custom rules leave out the pictures that may not hang in this moment.
 Christmas pictures wait for Christmas, and winter pictures for winter, unless a rule or the moment names them.
 """
 from __future__ import annotations
 
 import json
+import logging
 import random
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from . import db, library
+from . import db, kit, library
+
+log = logging.getLogger(__name__)
+_custom = threading.Lock()
 
 DAYS = ("weekday", "free")
 SHOWS = ("art", "art_info", "info", "rest", "leave")
@@ -262,6 +268,89 @@ def applies(rule: dict, day: date, facts: dict) -> bool:
     return library.in_dates({"starts": rule["from"], "ends": rule["to"]}, day)
 
 
+# --- custom rules ------------------------------------------------------------------------------------------------
+
+def custom_rules() -> list[dict]:
+    """The rules made with a rule add-on, each with its sentence. `error` says why one is not used."""
+    known, out = kit.add_ons("rule"), []
+    for saved in db.setting("custom_rules", []):
+        found, words, error = known.get(saved["rule"]), "", None
+        if found is None:
+            error = "The rule's file is missing."
+        else:
+            try:
+                settings = kit.checked(found.settings, saved["settings"])
+                words = _sentence(found, settings)
+            except kit.NeedsSetup as problem:
+                error = str(problem)
+        out.append(saved | {"name": found.name if found else saved["rule"], "sentence": words, "error": error})
+    return out
+
+
+def _sentence(found: kit.AddOn, settings: dict) -> str:
+    try:
+        return str(found.describe(settings)) if found.describe else found.about
+    except Exception as error:  # noqa: BLE001 - the rule itself may still work
+        log.warning("rule %s has no sentence: %s", found.id, type(error).__name__)
+        return found.about
+
+
+def put_custom_rule(value: dict, number: int | None = None) -> int:
+    """Save a new custom rule: {"rule": "custom", "settings": {...}}; or change one."""
+    with _custom:
+        saved = db.setting("custom_rules", [])
+        old = next((one for one in saved if one["id"] == number), None)
+        if number is not None and old is None:
+            raise Wrong("This rule no longer exists.")
+        new = old or {"id": max([one["id"] for one in saved], default=0) + 1, "rule": str(value.get("rule")),
+                      "enabled": True, "settings": {}}
+        if "enabled" in value:
+            if not isinstance(value["enabled"], bool):
+                raise Wrong("a rule is on or off")
+            new = new | {"enabled": value["enabled"]}
+        if old is None or "settings" in value:
+            found, settings = kit.add_ons("rule").get(new["rule"]), value.get("settings", {})
+            if found is None:
+                raise Wrong("This kind of rule is not installed.")
+            if not isinstance(settings, dict) or set(settings) - {item.key for item in found.settings}:
+                raise Wrong("unknown setting")
+            new = new | {"settings": kit.checked(found.settings, new["settings"] | settings)}
+        db.put_setting("custom_rules", [new if one["id"] == new["id"] else one for one in saved] + ([] if old else [new]))
+        return new["id"]
+
+
+def remove_custom_rule(number: int) -> None:
+    with _custom:
+        db.put_setting("custom_rules", [one for one in db.setting("custom_rules", []) if one["id"] != number])
+
+
+def limits() -> list:
+    """The custom rules in use, each as a function of the moment and the pictures."""
+    known, out = kit.add_ons("rule"), []
+    for saved in db.setting("custom_rules", []):
+        found = known.get(saved["rule"])
+        if found is None or not saved["enabled"]:
+            continue
+        try:
+            settings = kit.checked(found.settings, saved["settings"])
+        except kit.NeedsSetup:
+            continue
+        out.append(lambda moment, pictures, make=found.make, settings=settings: make(settings, moment, pictures))
+    return out
+
+
+def _limited(moment: dict, pictures: list[dict], rules_in_use) -> list[dict]:
+    """What the custom rules leave. One that would leave nothing, or fails, is passed over, so the wall never goes empty."""
+    for limit in rules_in_use:
+        try:
+            kept = {picture["id"] for picture in limit(moment, pictures)}
+        except Exception as error:  # noqa: BLE001 - an add-on's mistake never stops the wall
+            log.warning("a custom rule failed: %s", type(error).__name__)
+            continue
+        pictures = [picture for picture in pictures if picture["id"] in kept] or pictures
+    return pictures
+
+
 # --- the choice --------------------------------------------------------------------------------------------------
 
 def _special(picture: dict, day: date) -> bool:
@@ -273,11 +362,13 @@ def _special(picture: dict, day: date) -> bool:
 
 
 def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_rule: list[dict], south: bool = False,
-           shown: dict[int, float] | None = None) -> Choice:
-    """The picture for this moment on this display. `shown` replaces the pictures' own last-shown times in a preview."""
+           shown: dict[int, float] | None = None, limits=()) -> Choice:
+    """The picture for this moment on this display. `shown` replaces the pictures' own last-shown times in a preview;
+    `limits` are the custom rules in use."""
     wanted = set(now.moment["tags"])
     allowed = [p for p in pictures if not p["never"] and library.in_dates(p, now.day)
                and (display["shows_private"] or not p["private"])]
+    allowed = _limited(now.moment, allowed, limits)
     active = [rule for rule in every_rule if applies(rule, now.day, facts)]
     named = wanted.union(*(rule["tags"] for rule in active))
     waits_for = {"season": {*library.SHIPPED["season"].split()} - {library.season(now.day, south)},
@@ -324,6 +415,7 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
     """What hangs now and would hang in the coming days. Today's facts, such as the weather, count for today only."""
     every, special, pictures, every_rule = moments(), special_days(), library.find(), rules()
     south, shown = db.setting("southern", False), {p["id"]: p["shown_at"] or 0 for p in pictures}
+    custom = limits()
     out = []
     for ahead in range(days):
         day = first.date() + timedelta(days=ahead)
@@ -336,7 +428,7 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
                 choice = Choice(next(p for p in pictures if p["id"] == hangs["picture"]), hangs.get("why"))
             elif now.moment["show"] in ("art", "art_info"):
                 choice = choose(now, display, pictures, facts=facts if not ahead else {}, every_rule=every_rule,
-                                south=south, shown=shown)
+                                south=south, shown=shown, limits=custom)
                 if choice.picture:
                     shown[choice.picture["id"]] = now.start.timestamp()
             rows.append({"moment": now.moment["id"], "name": now.moment["name"], "show": now.moment["show"],

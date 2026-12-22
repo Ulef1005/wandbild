@@ -57,7 +57,7 @@ def work_out(display: dict, now: datetime) -> dict:
             if picture["id"] == before["picture"]:
                 picture["shown_at"] = before.get("seen")
     choice = plan.choose(moment, display, pictures, facts=cards.facts(), every_rule=plan.rules(),
-                         south=db.setting("southern", False))
+                         south=db.setting("southern", False), limits=plan.limits())
     if choice.picture is None:
         return out | {"show": "info" if out["cards"] else "leave", "why": choice.why}
     return out | {"picture": choice.picture["id"], "why": choice.why, "seen": choice.picture["shown_at"]}

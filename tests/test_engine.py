@@ -230,3 +230,11 @@ def test_a_check_plans_one_extra_look_and_a_stop_cancels_it(tv):
     assert first.finished.is_set() and not second.finished.is_set() and 1 < second.interval < 49
     running.stop()
     assert second.finished.is_set()
+
+
+@pytest.mark.parametrize("colour", ["red", "green", "blue"])
+def test_a_custom_rule_changes_what_hangs(tv, colour):
+    tv.check(NOON)
+    plan.put_custom_rule({"rule": "custom", "settings": {"show": "art", "use": "only", "tags": [colour]}})
+    engine.Engine().nudge(again=True)
+    assert colour in library.get(tv.check(NOON.replace(minute=5))["picture"])["tags"]

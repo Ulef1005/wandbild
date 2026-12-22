@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0, 22 December 2026
+
+- **Custom rules.** Say which pictures may hang, for example only wide ones when art hangs alone. You find them under Day, Rules. A new kind of rule is one Python file.
+
 ## 0.2.1, 22 December 2026
 
 - **The Frame stays on.** A Samsung Frame goes dark by itself about a minute after a new picture. Wandbild now switches it back on, instead of taking it for switched off by hand. (#539)

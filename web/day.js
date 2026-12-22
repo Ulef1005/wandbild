@@ -1,7 +1,7 @@
 // Day: the plan of a weekday and a free day, the week ahead, and what changes the pictures.
 import { html, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
-import { Button, Confirm, Empty, Field, Group, Icon, Loading, Row, Segmented, Sheet, Switch, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
+import { Button, Confirm, Empty, Field, Group, Icon, Loading, Row, Segmented, SettingsForm, Sheet, Switch, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
 import { RULES, SHOWS, dayName, label, list, ruleSentence, time, why } from './words.js';
 
 const TABS = [['plan', 'Plan'], ['week', 'This week'], ['rules', 'Rules']];
@@ -102,10 +102,12 @@ function Rules() {
   const [data, error, reload] = useLoad('/plan');
   const [pictures] = useLoad('/pictures');
   const [editing, setEditing] = useState(null);
+  const [custom, setCustom] = useState(null);
   if (!data || !pictures) return html`<${Loading} error=${error} reload=${reload} />`;
   const count = Object.fromEntries(pictures.tags.map(tag => [tag.name, tag.pictures]));
   const flip = (rule, enabled) => attempt(async () => { await api('PATCH', `/plan/rules/${rule.id}`, { enabled }); await reload(); });
-  const done = async () => { setEditing(null); await reload(); };
+  const done = async () => { setEditing(null); setCustom(null); await reload(); };
+  const flipCustom = (rule, enabled) => attempt(async () => { await api('PATCH', `/plan/custom-rules/${rule.id}`, { enabled }); await reload(); });
   const group = (title, note, rules) => html`<${Group} title=${title} note=${note}>${rules.map(rule => { const have = rule.tags.reduce((sum, tag) => sum + (count[tag] || 0), 0);
     return html`<div class="row rule" key=${rule.id}><button type="button" onClick=${() => setEditing(rule)}><span class="row-text"><b>${RULES[rule.id] || rule.tags.map(label).join(', ')}</b><small>${ruleSentence(rule)}.</small>
       <small >${have ? `${have} ${have === 1 ? 'picture' : 'pictures'}` : 'No picture has this tag yet, so nothing changes'}</small></span></button>
@@ -116,6 +118,11 @@ function Rules() {
     ${group('Weather', 'Needs the Weather card.', facts)}
     ${group('Your own dates', '', data.rules.filter(rule => rule.group === 'dates'))}
     <${Button} icon="plus" onClick=${() => setEditing({ from: '', to: '', tags: [] })}>Add a rule<//>
+    <${Group} title="Custom rules" note="They choose which pictures may hang at all, before everything above. A rule that would leave no picture is passed over, so even a “never” picture can hang then.">
+      ${data.custom_rules.map(rule => html`<div class="row rule" key=${rule.id}><button type="button" onClick=${() => setCustom(rule)}><span class="row-text"><b>${rule.name}</b><small>${rule.error || `${rule.sentence}.`}</small></span></button>
+        <${Switch} on=${rule.enabled} label=${`Use: ${rule.sentence || rule.name}`} onChange=${on => flipCustom(rule, on)} /></div>`)}
+      ${data.rule_kinds.map(kind => html`<${Row} key=${kind.id} icon="plus" title=${kind.id === 'custom' ? 'Add a custom rule' : `Add “${kind.name}”`} text=${kind.about} onClick=${() => setCustom({ rule: kind.id, settings: {} })} />`)}<//>
+    ${custom && html`<${CustomRule} rule=${custom} kind=${data.rule_kinds.find(kind => kind.id === custom.rule)} tags=${pictures.tags} onDone=${done} onClose=${() => setCustom(null)} />`}
     ${editing && html`<${Rule} rule=${editing} tags=${pictures.tags} onDone=${done} onClose=${() => setEditing(null)} />`}`;
 }
 
@@ -133,4 +140,15 @@ function Rule({ rule, tags, onDone, onClose }) {
     ${dates ? html`<div class="form two">${[['from', 'From'], ['to', 'To']].map(([key, name]) => html`<${Field} key=${key} label=${name} type="date" value=${value[key] ? `${year}-${value[key]}` : ''} onInput=${text => set({ ...value, [key]: text.slice(5) })} />`)}</div><p class="note">Every year.</p>` : html`<p>${ruleSentence(rule).split(', show')[0]}:</p>`}
     <section class="group"><div class="group-head"><h2>Show pictures tagged</h2></div><${TagPicker} tags=${tags} value=${value.tags} onToggle=${(name, on) => set({ ...value, tags: on ? [...value.tags, name] : value.tags.filter(old => old !== name) })} /></section>
     ${rule.id && (rule.shipped ? rule.changed : true) && html`<${Button} kind=${rule.shipped ? 'text' : 'danger'} onClick=${async () => { await api('DELETE', `/plan/rules/${rule.id}`); await onDone(); }}>${rule.shipped ? 'Reset to default' : 'Remove this rule'}<//>`}<//>`;
+}
+
+function CustomRule({ rule, kind, tags, onDone, onClose }) {
+  const [settings, set] = useState(rule.settings);
+  const [error, setError] = useState('');
+  const send = async (...request) => { try { await api(...request); await onDone(); } catch (problem) { setError(problem.message); } };
+  const path = `/plan/custom-rules${rule.id ? `/${rule.id}` : ''}`;
+  return html`<${Sheet} title=${rule.id ? rule.name : kind.name} onClose=${onClose} action=${kind && html`<${Button} kind="text strong" onClick=${() => send(rule.id ? 'PATCH' : 'POST', path, rule.id ? { settings } : { rule: rule.rule, settings })}>Save<//>`}>
+    ${error && html`<p class="alert" role="alert">${error}</p>`}
+    ${kind ? html`<${SettingsForm} fields=${kind.settings} values=${settings} tags=${tags} onChange=${next => { setError(''); set(next); }} />` : html`<p>${rule.error}</p>`}
+    ${rule.id && html`<${Button} kind="danger" onClick=${() => send('DELETE', path)}>Remove this rule<//>`}<//>`;
 }

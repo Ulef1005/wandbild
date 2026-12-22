@@ -109,7 +109,7 @@ export const Loading = ({ error, reload }) => error ? html`<${Empty} icon="off" 
   : html`<div class="loading" role="status" aria-label="Loading"><span class="spinner" /></div>`;
 
 /** The form an add-on described: one field for each of its settings. Secrets are never sent back to the page. */
-export function SettingsForm({ fields, values, onChange, kept = [] }) {
+export function SettingsForm({ fields, values, onChange, kept = [], tags = [] }) {
   const set = (key, value) => onChange({ ...values, [key]: value });
   if (!fields.length) return null;
   return html`<div class="form">${fields.map(field => {
@@ -118,6 +118,8 @@ export function SettingsForm({ fields, values, onChange, kept = [] }) {
     if (field.type === 'toggle') return html`<${SwitchRow} key=${field.key} title=${field.label} text=${field.help} on=${Boolean(value)} onChange=${on => set(field.key, on)} />`;
     if (field.type === 'choice') return html`<${Select} ...${props} value=${value} options=${field.choices} onChange=${next => set(field.key, next)} />`;
     if (field.type === 'number') return html`<${Field} ...${props} type="number" min=${field.low} max=${field.high} step="any" value=${value} onInput=${next => set(field.key, next === '' ? null : Number(next))} />`;
+    if (field.type === 'tags') return html`<section class="group" key=${field.key}><div class="group-head"><h2>${props.label}</h2></div>${field.help && html`<p class="note">${field.help}</p>`}
+      <${TagPicker} tags=${tags} value=${value || []} topics=${['shape', ...Object.keys(TOPICS).filter(topic => topic !== 'shape')]} onToggle=${(name, on) => set(field.key, on ? [...(value || []), name] : value.filter(old => old !== name))} /></section>`;
     if (field.type === 'secret') return html`<${Field} ...${props} type="password" autocomplete="off" value=${values[field.key] ?? ''} placeholder=${kept.includes(field.key) ? 'Saved. Type to replace it' : ''} onInput=${next => set(field.key, next)} />`;
     return html`<${Field} ...${props} type=${field.type === 'day' ? 'date' : 'text'} value=${value} onInput=${next => set(field.key, next)} />`;
   })}</div>`;
