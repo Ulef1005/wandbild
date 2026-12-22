@@ -5,7 +5,7 @@ verified: 0.2
 
 # Use the API
 
-Everything the app does goes through a JSON API under `/api/v1`. Your programs can use the same one, for example to hang a picture from Home Assistant.
+Everything the app does goes through a JSON API under `/api/v1`. Your programs can use the same one, for example to hang a picture from a script. For Home Assistant there is a [finished integration](../how-to/home-assistant.md).
 
 ## Get a key
 

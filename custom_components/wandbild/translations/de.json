@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wandbild",
+        "description": "Öffne in Wandbild „Setup“, „Your home“ und erstelle einen „Key for programs“.",
+        "data": {
+          "url": "Adresse",
+          "api_key": "Schlüssel für Programme"
+        },
+        "data_description": {
+          "url": "So wie im Browser, zum Beispiel http://192.0.2.10:9100"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Wandbild",
+        "description": "Der Schlüssel gilt nicht mehr. Erstelle in Wandbild unter „Setup“, „Your home“ einen neuen.",
+        "data": {
+          "api_key": "Schlüssel für Programme"
+        }
+      }
+    },
+    "error": {
+      "no_address": "Das ist keine Adresse.",
+      "no_answer": "Unter dieser Adresse antwortet kein Wandbild.",
+      "wrong_key": "Wandbild hat diesen Schlüssel abgelehnt. Ein neuer Schlüssel ersetzt den alten."
+    },
+    "abort": {
+      "already_configured": "Dieses Wandbild ist schon da.",
+      "reauth_successful": "Der neue Schlüssel funktioniert."
+    }
+  },
+  "entity": {
+    "button": {
+      "another": {
+        "name": "Anderes Bild"
+      },
+      "back_to_plan": {
+        "name": "Zurück zum Plan"
+      },
+      "go_dark": {
+        "name": "Dunkel schalten"
+      }
+    },
+    "image": {
+      "wall": {
+        "name": "An der Wand"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "showing": "Zeigt ein Bild",
+          "in_use": "In Benutzung",
+          "waking": "Wacht auf",
+          "off": "Aus",
+          "resting": "Ruht",
+          "left_alone": "In Ruhe gelassen",
+          "no_answer": "Keine Antwort",
+          "problem": "Problem",
+          "paused": "Pausiert",
+          "not_connected": "Nicht verbunden"
+        }
+      },
+      "picture": {
+        "name": "Bild"
+      },
+      "reason": {
+        "name": "Grund",
+        "state": {
+          "by_hand": "Von dir gewählt",
+          "special_day": "Heute ist sein Tag",
+          "rule": "Eine Regel",
+          "moment": "Passt zum Moment",
+          "any": "Lange nicht gesehen",
+          "no_plan": "Nichts geplant",
+          "no_pictures": "Kein Bild darf hier hängen"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_done": {
+      "message": "Wandbild hat es nicht getan: {error}"
+    }
+  }
+}
