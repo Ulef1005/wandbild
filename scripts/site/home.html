@@ -1,193 +1,97 @@
-<section class="hero">
-  <div>
-    <div class="tags">
-      <span class="tag">Open source · MIT</span>
-      <span class="tag">Early stage</span>
-    </div>
-    <h1>One app for every screen on your wall.</h1>
-    <p class="lede">Wandbild composes what each screen shows across the day: a painting in the morning, the children's timetable before school, tomorrow's appointments in the evening, family photos at the weekend. You decide what goes where and when. It runs on your own server, with no cloud of its own.</p>
-    <div class="buttons">
-      <a class="btn btn-primary" href="{up}design/site/index.html">See the clickable design</a>
-      <a class="btn" href="{up}contribute/">Help build it</a>
-    </div>
-    <p class="note">Not ready to install yet. It runs every day on the maintainer's Samsung Frame TV, set up from the command line; much of this page is designed, not built. Built with Claude Code.</p>
+<section class="room hall">
+  <div class="words">
+    <h1>Your home has a&nbsp;museum in it</h1>
+    <p class="lead">Wandbild hangs paintings, your photos and the children's drawings on a TV or any other screen, each when it fits. When someone watches a film, it stays out of the way.</p>
+    <p class="go"><a class="button" href="{up}docs/tutorials/first-wall/">Hang your first wall</a> <a class="quiet" href="https://github.com/Ulef1005/wandbild">See the code on GitHub</a></p>
   </div>
-  <figure class="figure">
-    <img src="{up}design/screens/12-school-morning-wall/readme-hero.png" alt="A TV on the wall on a school morning: a framed painting on the left, the day's weather, appointments and two timetables on the right" width="1760" height="1040">
-    <figcaption>A proposed design for the school-morning screen, with an invented family. The painting is public domain.</figcaption>
+  <figure class="view">
+    {room}
+    <figcaption>A real Samsung Frame in a real living room. The picture on it is drawn by Wandbild and was placed into the photo by script. The appointments are invented.</figcaption>
   </figure>
 </section>
 
-<section class="band highlights">
-  <div class="grid band-grid">
-    <div class="highlight">
-      <div class="band-label">Art TVs</div>
-      <p class="band-statement">show art.</p>
-    </div>
-    <div class="highlight">
-      <div class="band-label">Dashboards</div>
-      <p class="band-statement">show the calendar and the weather.</p>
-    </div>
-    <div class="highlight">
-      <div class="band-label">Wandbild</div>
-      <p class="band-statement">does both on the screens you already own, and picks what is relevant now: timetables on a school morning, art on a holiday.</p>
-    </div>
+<section class="room green" aria-labelledby="day">
+  <h2 id="day">One wall, all day</h2>
+  <p class="lead">You plan a day once, as a few moments. Wandbild finds the picture for each, and always says why it hangs there.</p>
+  <fieldset class="day">
+    <legend class="hidden">Choose a time of day</legend>
+    <input type="radio" name="time" id="t1" checked><label for="t1"><b>06:30</b> Morning</label>
+    <input type="radio" name="time" id="t2"><label for="t2"><b>08:30</b> Daytime</label>
+    <input type="radio" name="time" id="t3"><label for="t3"><b>17:00</b> Evening</label>
+    <input type="radio" name="time" id="t4"><label for="t4"><b>22:00</b> Night</label>
+    <div class="exhibit e1">{wall-morning}<div class="plate"><h3>The Park, Winter</h3><p>Leon Kroll</p><p class="why">It is snowing.</p></div></div>
+    <div class="exhibit e2">{wall-day}<div class="plate"><h3>Gardener's House at Antibes</h3><p>Claude Monet, 1888</p><p class="why">Not seen for a while.</p></div></div>
+    <div class="exhibit e3">{wall-evening}<div class="plate"><h3>Twilight in the Wilderness</h3><p>Frederic Edwin Church, 1860</p><p class="why">It fits “Evening”.</p></div></div>
+    <div class="exhibit e4"><div class="dark" role="img" aria-label="The display is dark."></div><div class="plate"><h3>Good night</h3><p>The display goes dark</p><p class="why">It wakes with the first moment of the next day.</p></div></div>
+  </fieldset>
+</section>
+
+<section class="room oxblood split" aria-labelledby="own">
+  <div class="words">
+    <h2 id="own">Hang what matters to&nbsp;you</h2>
+    <p class="lead">A drawing from kindergarten deserves an oak frame, too. Pick a hundred pictures on your phone and say once who is on them.</p>
+    <ul>
+      <li><b>They hang at the right time.</b> Birthday pictures on birthdays, snow when it snows, the sea in July.</li>
+      <li><b>Private stays private.</b> Turn family pictures off for the displays that guests see. The place where a photo was taken is thrown away.</li>
+      <li><b>There is art from the start.</b> Thirty paintings come with the app, and two museums can be searched for more.</li>
+    </ul>
+    <p><a href="{up}docs/how-to/your-pictures/">Add your own pictures</a></p>
+  </div>
+  <figure>{wall-drawing}</figure>
+</section>
+
+<section class="room hall" aria-labelledby="alone">
+  <h2 id="alone" class="statement">Someone is watching. Wandbild leaves it&nbsp;alone.</h2>
+  <dl class="states">
+    <div><dt>In use</dt><dd>A film is on. Nothing is sent, not even a picture you chose yourself.</dd></div>
+    <div><dt>Off</dt><dd>Someone switched it off, so it stays off until someone turns it on.</dd></div>
+    <div><dt>Resting</dt><dd>Wandbild put it to sleep, so Wandbild may wake it in the morning.</dd></div>
+    <div><dt>No answer</dt><dd>When Wandbild is not sure, it does nothing.</dd></div>
+  </dl>
+</section>
+
+<section class="room floor split wide" aria-labelledby="four">
+  <div class="words">
+    <h2 id="four">Four places, and you know them all</h2>
+    <dl class="places">
+      <div><dt>Today</dt><dd>What hangs now, why, and what comes next.</dd></div>
+      <div><dt>Day</dt><dd>The moments of a weekday and a free day, and the rules.</dd></div>
+      <div><dt>Art</dt><dd>Your pictures, and what is on them.</dd></div>
+      <div><dt>Setup</dt><dd>Displays, cards, frames and mats.</dd></div>
+    </dl>
+  </div>
+  <figure>{today}</figure>
+</section>
+
+<section class="room blue split" aria-labelledby="build">
+  <div class="words">
+    <h2 id="build">One file adds a&nbsp;plug-in</h2>
+    <p class="lead">Write a function, drop the file into a folder, and it is in the app: with its form, its preview and its place on the wall. No restart, no manifest.</p>
+    <p>A display needs a class with two methods. One says what the display is doing, the other sends a picture.</p>
+    <p><a href="{up}docs/developer/plugins/">Write a plug-in</a><br><a href="{up}docs/developer/displays/">Add a display</a></p>
+  </div>
+  <div class="code">
+    <pre tabindex="0"><code>from wandbild.kit import Card, plugin, text
+
+@plugin("tides", "Tides", every="1h",
+        settings=[text("station", "Station")],
+        sample={"card": Card("Cuxhaven", "14:20")})
+def tides(settings, home):
+    data = home.json("https://example.org/tides?at="
+                     + settings["station"])
+    return Card(settings["station"], data["high"],
+                text="High water")</code></pre>
+    <div class="card" role="img" aria-label="The card this plug-in makes: Cuxhaven, 14:20, High water."><p>Cuxhaven</p><p class="big">14:20</p><p>High water</p></div>
   </div>
 </section>
 
-<section class="features">
-  <h2>What it does</h2>
-  <p>Every part is designed, with invented sample data. <b>Today</b> says what runs now.</p>
-  <div class="grid">
-    <article class="card">
-      <picture class="figure">
-        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/16-admin-displays/dark.png">
-        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/16-admin-displays/dark-1440.png">
-        <source media="(max-width: 600px)" srcset="{up}design/screens/16-admin-displays/light.png">
-        <img src="{up}design/screens/16-admin-displays/light-1440.png" alt="The Displays page: four displays, the selected one's picture now, its log and pairing steps">
-      </picture>
-      <div><span class="tag">Designed</span></div>
-      <h3>Your displays</h3>
-      <p>Every screen in one list: its state, what it shows now, a log of what it showed, and pairing. Each kind of display has an adapter behind one interface.</p>
-      <p><b>Today:</b> the Samsung Frame, paired from the command line.</p>
-    </article>
-    <article class="card">
-      <picture class="figure">
-        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/13-admin-slot-plan/dark.png">
-        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/13-admin-slot-plan/dark-1440.png">
-        <source media="(max-width: 600px)" srcset="{up}design/screens/13-admin-slot-plan/light.png">
-        <img src="{up}design/screens/13-admin-slot-plan/light-1440.png" alt="The slot plan: five coloured slots across the day, a template per slot and day type">
-      </picture>
-      <div><span class="tag">Designed</span></div>
-      <h3>Your schedule</h3>
-      <p>A slot plan per display, from Early to Night. Day types (school day, holidays, free day) come from your calendar. A preview shows any date on each display, and why.</p>
-      <p><b>Today:</b> the engine follows a plan set up from a file.</p>
-    </article>
-    <article class="card">
-      <picture class="figure">
-        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/17-admin-templates/dark.png">
-        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/17-admin-templates/dark-1440.png">
-        <source media="(max-width: 600px)" srcset="{up}design/screens/17-admin-templates/light.png">
-        <img src="{up}design/screens/17-admin-templates/light-1440.png" alt="The template editor: art and data proportions, data columns and a preview">
-      </picture>
-      <div><span class="tag">Designed</span></div>
-      <h3>Your layouts</h3>
-      <p>Templates set where art and information sit, from art only to art beside one or two columns of data. A plug-in can bring its own design for an area.</p>
-      <p><b>Today:</b> fixed layouts.</p>
-    </article>
-    <article class="card">
-      <picture class="figure">
-        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/14-admin-vault/dark.png">
-        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/14-admin-vault/dark-1440.png">
-        <source media="(max-width: 600px)" srcset="{up}design/screens/14-admin-vault/light.png">
-        <img src="{up}design/screens/14-admin-vault/light-1440.png" alt="The vault: filters by kind and tag, picture cards with their tags">
-      </picture>
-      <div><span class="tag">Designed</span></div>
-      <h3>Your art and photos</h3>
-      <p>Drop in any pictures; an AI model of your choice writes the title, the artist and the tags, and you review only what it was unsure about. Children's drawings and family photos from Immich are kinds of their own.</p>
-      <p><b>Today:</b> a picture vault with tagged cards.</p>
-    </article>
-    <article class="card">
-      <picture class="figure">
-        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/18-admin-plugins/dark.png">
-        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/18-admin-plugins/dark-1440.png">
-        <source media="(max-width: 600px)" srcset="{up}design/screens/18-admin-plugins/light.png">
-        <img src="{up}design/screens/18-admin-plugins/light-1440.png" alt="The plug-ins page: calendar, weather, timetables, pollen, bin days and more, with one plug-in's settings">
-      </picture>
-      <div><span class="tag">Designed</span></div>
-      <h3>Your data sources</h3>
-      <p>Plug-ins bring the calendar, weather, school timetables, the bin collection, Home Assistant, family photos and anything with an API, each with a rule for when it is relevant.</p>
-      <p><b>Today:</b> calendar, hallway and picture-vault plug-ins.</p>
-    </article>
-    <article class="card">
-      <picture class="figure">
-        <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="{up}design/screens/15-admin-picture/dark.png">
-        <source media="(prefers-color-scheme: dark)" srcset="{up}design/screens/15-admin-picture/dark-1440.png">
-        <source media="(max-width: 600px)" srcset="{up}design/screens/15-admin-picture/light.png">
-        <img src="{up}design/screens/15-admin-picture/light-1440.png" alt="The picture page: a snowy woodblock print with its tags (Winter, Snow, Evening), mood and warmth, and when it was last and will next be on the wall">
-      </picture>
-      <div><span class="tag">Designed</span></div>
-      <h3>Which art to show</h3>
-      <p>Every picture carries tags: season, weather, mood, warmth. Rules pick by tag for each slot, so a snowy print comes up on a winter morning and calm pictures in the evening. Pins and a check that nothing repeats too soon keep it fresh; each picture shows when it was last on the wall and when it comes next.</p>
-      <p><b>Today:</b> tagged picture cards; the selection rules are milestone 3.</p>
-    </article>
-  </div>
-</section>
-
-<section class="extend">
-  <h2>Built to be extended</h2>
-  <p>Two doors in: plug-ins bring information in, display adapters take the finished picture out. Between them one engine follows the day plan.</p>
-  <div class="flow">
-    <div class="flow-box">
-      <b>Plug-ins</b>
-      <span>Calendar · Weather · Timetables · Bins · Home Assistant · Photos · yours</span>
-    </div>
-    <div class="flow-arrow" aria-hidden="true">
-      <span class="arrow-wide">→</span>
-      <span class="arrow-narrow">↓</span>
-    </div>
-    <div class="flow-box flow-engine">
-      <b>Engine</b>
-      <span>Day plan, relevance rules, art selection, layout. Renders one picture per screen.</span>
-    </div>
-    <div class="flow-arrow" aria-hidden="true">
-      <span class="arrow-wide">→</span>
-      <span class="arrow-narrow">↓</span>
-    </div>
-    <div class="flow-box">
-      <b>Display adapters</b>
-      <span>Samsung Frame · web screen (next) · Hisense CanvasTV (open) · yours</span>
-    </div>
-  </div>
-  <div class="grid">
-    <div>
-      <h3>A plug-in is one folder</h3>
-      <p>A manifest, a config file or a little code, and a rule for when it is relevant, so the screen shows the bin only the evening before. Start from the template; building it with an AI coding assistant is welcome under the same checks.</p>
-      <p><a href="{up}docs/developer/add-a-plugin/">Add a plug-in</a> · <a href="{up}docs/developer/build-a-plugin-with-ai/">Build one with AI</a> · <a href="https://github.com/Ulef1005/wandbild/issues/93">Most wanted plug-ins</a></p>
-    </div>
-    <div>
-      <h3>A new kind of screen is one adapter</h3>
-      <p>Every display sits behind one interface. The Samsung Frame works today; a web screen for any device with a browser (a streaming box, a tablet, e-paper) is next; a Hisense CanvasTV adapter is a good first issue.</p>
-      <p><a href="{up}docs/developer/add-a-display/">Add a display</a> · <a href="https://github.com/Ulef1005/wandbild/issues/53">Hisense CanvasTV, #53</a></p>
-    </div>
-  </div>
-</section>
-
-<section id="help" class="help">
-  <h2>Help build it</h2>
-  <p>We'd rather not build it alone. Most first contributions are a single plug-in, with a test and an example config.</p>
-  <ol class="steps">
-    <li>
-      <b class="step-number">1</b>
-      <b class="step-title">Pick an issue</b>
-      <span class="step-text">A good first issue: most are a single plug-in.</span>
-    </li>
-    <li>
-      <b class="step-number">2</b>
-      <b class="step-title">Build it</b>
-      <span class="step-text">By hand or with an AI coding assistant, against the plug-in contract.</span>
-    </li>
-    <li>
-      <b class="step-number">3</b>
-      <b class="step-title">Open a pull request</b>
-      <span class="step-text">From your fork. The checks run, a maintainer reviews.</span>
-    </li>
-  </ol>
-  <div class="buttons">
-    <a class="btn" href="https://github.com/Ulef1005/wandbild/issues?q=is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a>
-    <a class="btn" href="{up}contribute/">How to contribute</a>
-  </div>
-</section>
-
-<section class="roadmap">
-  <h2>Roadmap</h2>
-  <ol class="milestones">
-    <li><b>1 · now</b><div>Admin app: setup</div></li>
-    <li><b>2</b><div>Plan and templates</div></li>
-    <li><b>3</b><div>Art</div></li>
-    <li><b>4</b><div>Plug-ins</div></li>
-    <li><b>5</b><div>More plug-ins</div></li>
-    <li><b>6</b><div>Every day on the TV</div></li>
-  </ol>
-  <p><a href="{up}roadmap/">The full roadmap</a> · <a href="{up}changelog/">Changelog</a></p>
+<section class="room hall last" aria-labelledby="start">
+  <h2 id="start">Free, open, and at home on your own computer</h2>
+  <p class="lead">Wandbild runs on a small computer in your home. There is no account and no cloud, and your pictures stay with you.</p>
+  <pre tabindex="0"><code>git clone https://github.com/Ulef1005/wandbild.git && cd wandbild
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium
+APP_HOST=0.0.0.0 .venv/bin/python -m wandbild</code></pre>
+  <p class="go"><a class="button" href="{up}docs/tutorials/first-wall/">Read the first steps</a></p>
+  <p class="small">Tested with the Samsung Frame of 2022 and with any screen that has a browser. Wandbild is not affiliated with Samsung.</p>
 </section>

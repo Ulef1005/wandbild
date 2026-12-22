@@ -1,22 +1,17 @@
 # The docs (App Docs Standard): Zensical reads this file unchanged.
-# Three tabs (Home, User guide, Developers) from the explicit nav below. The site bar on every page carries Design and
-# Wireframes (published by scripts/build_site.py). Every built page is in nav: and every nav: entry exists;
+# Three tabs (Home, User guide, Developers) from the explicit nav below; the site bar above them comes from
+# scripts/build_site.py. Every built page is in nav: and every nav: entry exists;
 # a new docs page needs its nav: entry in the same change. The user docs follow app-docs-user, the developer docs app-docs-developer.
 site_name: Wandbild
 docs_dir: docs
 # Repo only: records and design documents. A link from a page on the site to one of them points at GitHub.
 exclude_docs: |
   adr/
-  examples/
-  ux-concept/
-  workflows/
-  contract.md
-  data-model.md
-  runbook.md
 theme:
   name: material
-  logo: assets/logo/lockup.svg  # the dark lockup is swapped in by assets/logo.css
-  font: false  # no Google Fonts: Hanken Grotesk comes from docs/assets/fonts (the theme CSS), so the pages make no external requests
+  logo: assets/mark.svg
+  favicon: assets/mark.svg
+  font: false  # no Google Fonts: the title font comes from docs/assets/fonts, so the pages make no external requests
   # Light and dark with a toggle: without a palette the #only-light / #only-dark images both show
   palette:
     - media: "(prefers-color-scheme: light)"
@@ -30,9 +25,8 @@ theme:
         icon: material/brightness-4
         name: Switch to light mode
   features: [navigation.tabs, navigation.sections, navigation.indexes, search.highlight]
-# The theme: generated from the app's tokens by scripts/docs_theme.py (the docs-design step of the app's design skill); edit the tokens, not the CSS.
-extra_css: [assets/docs.css, assets/logo.css]
-extra_javascript: [assets/screens.js]
+# The theme: generated from the app's tokens by scripts/docs_theme.py ; edit web/app.css, not the CSS here.
+extra_css: [assets/docs.css]
 markdown_extensions: [admonition, tables, toc, attr_list, pymdownx.details, pymdownx.highlight, pymdownx.superfences]
 # Generated references: a markdown-exec block prints an API or tool reference at build time, mkdocstrings renders the code reference from docstrings.
 # An explicit plugins: list replaces the default one, so search is named too. Preview from the repo root with `PYTHONPATH=. zensical serve`.
@@ -48,7 +42,7 @@ plugins:
             members_order: source
             show_root_heading: false
             show_root_toc_entry: false
-            show_submodules: true
+            show_submodules: false
             heading_level: 2
             filters: ["!^_[^_]"]
 nav:
@@ -57,19 +51,28 @@ nav:
   - User guide:
       - Tutorials:
           - tutorials/index.md
+          - tutorials/first-wall.md
       - How-to guides:
           - how-to/index.md
-          - how-to/preview-the-day.md
+          - how-to/your-pictures.md
+          - how-to/plan-the-day.md
+          - how-to/rules.md
+          - how-to/cards.md
+          - how-to/samsung-frame.md
           - how-to/web-screen.md
+          - how-to/run-as-a-service.md
       - Concepts:
           - concepts/index.md
+          - concepts/how-wandbild-chooses.md
+          - concepts/leave-it-at-that.md
       - Reference:
           - reference/index.md
           - reference/terminology.md
   - Developers:
       - developer/index.md
+      - developer/plugins.md
+      - developer/displays.md
+      - developer/art-sources.md
+      - developer/api.md
+      - developer/how-it-works.md
       - developer/code-reference.md
-      - developer/add-a-plugin.md
-      - developer/add-a-display.md
-      - developer/send-to-a-display.md
-      - developer/build-a-plugin-with-ai.md

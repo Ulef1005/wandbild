@@ -1,6 +1,6 @@
 # 0018. A Home Assistant dashboard on the TV
 
-- **Status:** accepted
+- **Status:** superseded by [0019](0019-the-rebuild.md)
 - **Date:** 2026-12-15
 - **Decided by:** the maintainer, on 2026-12-16, after the spike, in [#29](https://github.com/Ulef1005/wandbild/issues/29): option 1, a picture from a Home Assistant image or camera entity
 

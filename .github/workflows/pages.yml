@@ -1,4 +1,4 @@
-# The public site on GitHub Pages: the user docs and the design click-through, built by scripts/build_site.py into _site/.
+# The public site on GitHub Pages: the website and the docs, built by scripts/build_site.py into _site/.
 # Built on every push to main; deployed only while the repository is public (Pages needs a public
 # repository on the current plan, and a Pages site is always public). Template: docs/workflows/pages.yml.
 name: pages

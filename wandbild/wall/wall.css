@@ -1,0 +1,55 @@
+/* What hangs on the wall. The page is 1920 x 1080 and is drawn at twice that size. */
+@font-face { font-family: Bodoni; src: url(fonts/bodoni-moda.woff2); font-weight: 400 900; }
+@font-face { font-family: Bodoni; src: url(fonts/bodoni-moda-italic.woff2); font-weight: 400 900; font-style: italic; }
+@font-face { font-family: Hanken; src: url(fonts/hanken-400.woff2); font-weight: 400; }
+@font-face { font-family: Hanken; src: url(fonts/hanken-600.woff2); font-weight: 600; }
+* { box-sizing: border-box; margin: 0; }
+html { width: 1920px; height: 1080px; overflow: hidden; }
+body { width: 1920px; height: 1080px; overflow: hidden; display: flex; background: var(--wall); color: var(--ink);
+  font: 400 30px/1.35 Hanken, sans-serif; font-feature-settings: "tnum"; }
+
+/* the picture */
+.hang { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; }
+.piece { position: relative; display: block; }
+.piece img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus); }
+.mat { background: var(--mat); box-shadow: inset 0 0 14px rgb(0 0 0 / .22); }
+.mat img { box-shadow: 0 0 0 2px rgb(255 255 255 / .55), 0 0 0 3px rgb(0 0 0 / .16); }
+.hung { box-shadow: 0 5px 10px rgb(0 0 0 / .28), 0 34px 60px -8px rgb(0 0 0 / .42); }
+/* four border colours meet in mitred corners, as on a real frame */
+.frame { border: 34px solid; }
+.frame-black { border-color: #3a3735 #1b1918 #100f0e #262321; outline: 3px solid #0a0909; outline-offset: -37px; }
+.frame-oak { border-color: #cfae80 #ad8653 #96703f #bd9763; outline: 2px solid #7a5930; outline-offset: -36px; }
+.frame-gilt { border-width: 46px; border-color: #ecd59a #b48b42 #93692a #d3b066; outline: 5px double #7c5a22; outline-offset: -51px; }
+
+/* the label beside a picture, as in a museum */
+.label { position: absolute; right: 56px; bottom: 48px; max-width: 430px; padding: 20px 26px 22px; background: #f7f5f0;
+  color: #1c1b19; box-shadow: 0 2px 5px rgb(0 0 0 / .35); font-size: 22px; line-height: 1.35; }
+.label b { display: block; font: italic 500 30px/1.2 Bodoni, serif; margin-bottom: 6px; text-wrap: balance; }
+.label span { display: block; }
+
+/* information beside a picture */
+.side { width: var(--side); flex: none; padding: 76px 72px 70px 28px; display: flex; flex-direction: column; gap: 46px; overflow: hidden; }
+.date b { display: block; font: 500 84px/1 Bodoni, serif; letter-spacing: -.01em; }
+.date span { display: block; margin-top: 12px; font-size: 32px; color: var(--soft); }
+.cards { display: flex; flex-direction: column; gap: 46px; }
+.card { border-top: 2px solid var(--line); padding-top: 24px; min-width: 0; }
+.card h2 { display: flex; align-items: center; gap: 14px; font: 600 26px/1.2 Hanken, sans-serif; color: var(--soft); }
+.card h2 svg { width: 30px; height: 30px; flex: none; }
+.value { font: 500 92px/1.02 Bodoni, serif; margin-top: 12px; overflow-wrap: anywhere; }
+.value.long { font-size: 54px; line-height: 1.12; }
+.value small { font: 400 34px/1 Hanken, sans-serif; color: var(--soft); margin-left: 12px; }
+.value small.degree { font: inherit; color: inherit; margin-left: 0; }
+.text { font-size: 34px; margin-top: 10px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.items { list-style: none; padding: 0; margin-top: 14px; display: grid; gap: 12px; }
+.items li { display: grid; grid-template-columns: auto 1fr auto; gap: 0 20px; align-items: baseline; }
+.items .when { color: var(--soft); white-space: nowrap; }
+.items .what { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.items .note { color: var(--soft); white-space: nowrap; }
+
+/* information alone */
+.sheet { flex: 1; padding: 84px 100px 76px; display: flex; flex-direction: column; gap: 62px; overflow: hidden; }
+.sheet .date b { font-size: 130px; }
+.sheet .date span { font-size: 40px; }
+.grid { flex: 1; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 58px 76px; align-content: start; }
+.empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 22px; text-align: center; font-size: 36px; color: var(--soft); }
+.empty b { font: 500 92px/1.1 Bodoni, serif; color: var(--ink); }

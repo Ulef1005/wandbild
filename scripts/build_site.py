@@ -1,266 +1,224 @@
-"""Build the app's site: the user docs from docs/ and mkdocs.yml, rendered by Zensical into OUT_DIR/docs/,
-the design click-through and the site's own pages.
+"""Build the website: its own pages from scripts/site/ and the docs from docs/, which Zensical renders.
 
     python scripts/build_site.py OUT_DIR
 
-The click-through is the list in design/site/files.txt (written by design/sources/site/build.cjs), copied to the
-same paths under OUT_DIR. The admin frames (design/screens/<nn>-admin-*/) get design/site/nav.js, which links
-their menus. The site's own homepage is scripts/site/home.html, written through scripts/site/nav.py as
-OUT_DIR/index.html; the other scripts/site pages are built beside it, and the
-design pages get the same site bar.
-
-One script for both hosts: the maintainer's host builds the internal site from main while the repo is private, and the
-optional pages.yml (docs/workflows/) calls it once the repo is public. An app with a landing page or a
-demo adds them here and keeps the user docs under docs/ (App Standard, Maintenance § Rules, User docs).
+The colours come from web/app.css, the pictures from docs/assets/img/ (scripts/screenshots.py takes them). Each picture is
+written in two sizes as AVIF and WebP. Every link and picture of the finished site is checked; a broken one stops the
+build. SITE_URL is the address the site will have, https://ulef1005.github.io/wandbild/ by default.
 """
 import argparse
-import importlib.util
+import functools
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from html import unescape
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import markdown
 import yaml
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-_NAV_SPEC = importlib.util.spec_from_file_location('wandbild_site_nav', ROOT / 'scripts' / 'site' / 'nav.py')
-nav = importlib.util.module_from_spec(_NAV_SPEC)
-_NAV_SPEC.loader.exec_module(nav)
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/site")]
+import nav  # noqa: E402
+from tokens_base import colours  # noqa: E402
 
-LIST = 'design/site/files.txt'
-MARKER = '.wandbild-site'
-NAV = '<script src="../../site/nav.js"></script>'
-SITE_BAR = re.compile(r'<nav\b[^>]*class="sitebar"')
-CURRENT = {'design/site/index.html': 'Design', 'design/site/wireframes.html': 'Wireframes'}
-SITE_PAGES = (
-    ('home.html', 'index.html', 'Wandbild: one app for every screen on your wall',
-     'Wandbild composes what each screen shows across the day: a painting in the morning, the children\'s '
-     'timetable before school, tomorrow\'s appointments in the evening, family photos at the weekend.', None),
-    ('contribute.html', 'contribute/index.html', 'Wandbild: Contribute',
-     'How to contribute to Wandbild: pick an issue, build it and open a pull request.', 'Contribute'),
-    ('roadmap.html', 'roadmap/index.html', 'Wandbild: Roadmap',
-     'The Wandbild roadmap: the admin app, plans and templates, art, plug-ins, and every day on the TV.', 'Roadmap'),
-    (None, 'changelog/index.html', 'Wandbild: Changelog',
-     "Changes to Wandbild, from the repository's CHANGELOG.md.", 'Changelog'),
-    ('about.html', 'about/index.html', 'Wandbild: About',
-     "Wandbild started as one family's Samsung Frame TV, which should show more than art without turning into "
-     'a dashboard.', 'About'),
-    ('impressum.html', 'impressum/index.html', 'Wandbild: Impressum',
-     'Legal notice and contact details for Wandbild.', None),
-    ('privacy.html', 'privacy/index.html', 'Wandbild: Privacy',
-     'Privacy information for the Wandbild site.', None),
-    ('404.html', '404.html', 'Wandbild: page not found',
-     'There is nothing at this address.', None),
-)
-SITE_ASSETS = ('design/screens/12-school-morning-wall/readme-hero.png',) + tuple(
-    f'design/screens/{folder}/{size}.png'
-    for folder in ('13-admin-slot-plan', '14-admin-vault', '15-admin-picture',
-                   '16-admin-displays', '17-admin-templates', '18-admin-plugins')
-    for size in ('light', 'light-1440', 'dark', 'dark-1440'))
-SITE_BAR_CSS = ('scripts/site/bar.css', 'site/bar.css')
-SITE_CSS = ('scripts/site/site.css', 'site/site.css')
-DEFAULT_BASE = '/wandbild/'
-SITE_REQUIRED = (
-    'design/fonts/hanken-grotesk-latin-400-normal.woff2',
-    'design/fonts/hanken-grotesk-latin-600-normal.woff2',
-    'design/fonts/hanken-grotesk-latin-800-normal.woff2',
-    'design/logo/lockup.svg',
-    'design/logo/lockup-on-dark.svg',
-    'design/tokens/tokens.css',
-    'design/tokens/wandbild-tokens.css',
-)
+SITE_URL = os.environ.get("SITE_URL") or "https://ulef1005.github.io/wandbild/"
+MARKER = ".wandbild-site"
+IMG = ROOT / "docs/assets/img"
+PAGES = {  # page -> its title, its description, its entry in the bar
+    "home": ("Wandbild: your home has a museum in it", "Wandbild hangs paintings, family photos and children's drawings on a Samsung "
+             "Frame or any screen, each at the right time. Free, open source and at home on your own computer.", None),
+    "contribute": ("Contribute to Wandbild", "Write a plug-in, connect a display or try Wandbild on your TV.", "Contribute"),
+    "changelog": ("Changes to Wandbild", "What is new in each version of Wandbild.", None),
+    "impressum": ("Impressum of Wandbild", "Who is behind this website.", None),
+    "privacy": ("Privacy on this website", "This website sets no cookies and has no analytics.", None),
+    "404": ("Page not found on Wandbild", "There is no page at this address.", None)}
+PICTURES = {  # name in home.html -> file, what it shows, how wide it is on a large and on a small page
+    "room": ("room", "A Samsung Frame TV above a walnut sideboard. It shows a painting of a snowy park with skaters beside the date, the "
+             "weather, three appointments and the paper bin for tomorrow.", "100vw"),
+    "wall-morning": ("wall-morning", "A snowy park with skaters, beside Thursday, minus two degrees, three appointments and the bins.",
+                     "(max-width: 860px) 92vw, 940px"),
+    "wall-day": ("wall-day", "A pink house among trees by the sea, in a gilt frame with a small label.", "(max-width: 860px) 92vw, 940px"),
+    "wall-evening": ("wall-evening", "A burning red evening sky above a dark lake, filling the whole screen.", "(max-width: 860px) 92vw, 940px"),
+    "wall-drawing": ("wall-drawing", "A child's drawing in an oak frame with a wide mat, on a wall in the drawing's own colour.",
+                     "(max-width: 860px) 92vw, 680px")}
+MOVED = {  # addresses the earlier site had
+    "roadmap": nav.GITHUB + "/milestones", "about": "", "design/site/index.html": "", "design/site/wireframes.html": "",
+    "docs/how-to/preview-the-day": "docs/how-to/plan-the-day/", "docs/developer/add-a-plugin": "docs/developer/plugins/",
+    "docs/developer/add-a-display": "docs/developer/displays/", "docs/developer/send-to-a-display": "docs/developer/api/",
+    "docs/developer/build-a-plugin-with-ai": "docs/developer/plugins/"}
 
 
 class SiteError(Exception):
-    """files.txt or a site page cannot be built."""
+    """The site cannot be built, and the text says what to change."""
 
 
-def design_files(root):
-    """The paths in files.txt: relative, inside design/, existing, sorted and each once."""
-    root = Path(root).resolve()
-    design = root / 'design'
-    lines = [line.strip() for line in (root / LIST).read_text().splitlines() if line.strip()]
-    if lines != sorted(lines):
-        raise SiteError(f'{LIST}: the paths are not sorted')
-    if len(lines) != len(set(lines)):
-        raise SiteError(f'{LIST}: a path is listed twice')
-    for line in lines:
-        path = (root / line).resolve()
-        if Path(line).is_absolute() or not path.is_relative_to(design):
-            raise SiteError(f'{LIST}: {line} is outside design/')
-        if not path.is_file():
-            raise SiteError(f'{LIST}: {line} does not exist')
-    for needed in ('design/site/nav.js', 'design/site/index.html'):
-        if needed not in lines:
-            raise SiteError(f'{LIST}: {needed} is missing')
-    return lines
+def _tokens() -> str:
+    light, dark = colours()["light"], colours()["dark"]
+    rule = ":root {{ {} }}".format
+    names = [";".join(f"--{key}: {value}" for key, value in known.items()) for known in (light, dark)]
+    return f":root {{ color-scheme: light dark; }} {rule(names[0])}\n@media (prefers-color-scheme: dark) {{ {rule(names[1])} }}\n"
 
 
-def is_admin_frame(path):
-    parts = Path(path).parts
-    return path.endswith('.html') and len(parts) == 4 and parts[:2] == ('design', 'screens') and '-admin-' in parts[2]
+@functools.cache
+def _sized(out: Path, name: str) -> list[int]:
+    """The picture as AVIF and WebP, at its own width and at 1000 pixels."""
+    with Image.open(IMG / f"{name}.webp") as picture:
+        picture = picture.convert("RGB")
+        widths = sorted({min(1000, picture.width), picture.width})
+        for width in widths:
+            sized = picture.resize((width, round(width * picture.height / picture.width)), Image.Resampling.LANCZOS)
+            sized.save(out / f"{name}-{width}.webp", quality=82, method=6)
+            sized.save(out / f"{name}-{width}.avif", quality=62, speed=7)
+    return widths
 
 
-def _sitebar_page(line, html, required):
-    """The page with its one sitebar replaced by the current site bar; None when an optional page has none."""
-    count = len(SITE_BAR.findall(html))
-    if count != 1:
-        if count or required:
-            raise SiteError(f'{line}: needs exactly one sitebar')
-        return None
-    depth = len(Path(line).parts) - 1
-    return nav.replace_bar(html, nav.prefix(depth), CURRENT.get(line))
+def _picture(out: Path, up: str, name: str, alt: str, sizes: str, first: bool) -> str:
+    def rows(file: str, kind: str, media: str = "") -> str:
+        with_widths = ", ".join(f"{up}site/{file}-{width}.{kind} {width}w" for width in made[file])
+        return f'<source{media} type="image/{kind}" srcset="{with_widths}" sizes="{sizes}">'
+    files = [name] if (IMG / f"{name}.webp").is_file() else [f"{name}-dark", f"{name}-light"]
+    made = {file: _sized(out / "site", file) for file in files}
+    dark = ' media="(prefers-color-scheme: dark)"'
+    sources = "".join(rows(file, kind, dark if file.endswith("-dark") else "") for file in files for kind in ("avif", "webp"))
+    with Image.open(IMG / f"{files[-1]}.webp") as picture:
+        width, height = picture.size
+    when = 'fetchpriority="high"' if first else 'loading="lazy"'
+    return (f'<picture>{sources}<img src="{up}site/{files[-1]}-{made[files[-1]][-1]}.webp" width="{width}" height="{height}" '
+            f'alt="{alt}" {when} decoding="async"></picture>')
 
 
-def build_design(root, out):
-    """Copy the click-through to the same paths under out, give the design pages the site bar and link the
-    admin frames' menus. The site's own index.html is built by build_site_pages."""
-    root = Path(root).resolve()
-    for line in design_files(root):
-        target = out / line
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if is_admin_frame(line):
-            html = (root / line).read_text(encoding='utf-8')
-            replaced = _sitebar_page(line, html, required=False)
-            if replaced is not None:
-                html = replaced
-            if html.count('</body>') != 1:
-                raise SiteError(f'{line}: needs exactly one </body> for nav.js')
-            target.write_text(html.replace('</body>', NAV + '</body>'), encoding='utf-8')
-        elif Path(line).parent == Path('design/site') and line.endswith('.html'):
-            html = (root / line).read_text(encoding='utf-8')
-            target.write_text(_sitebar_page(line, html, required=True), encoding='utf-8')
-        else:
-            shutil.copyfile(root / line, target)
+def _changelog() -> str:
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").partition("\n")[2]
+    return "<h1>Changes</h1>\n" + markdown.markdown(re.sub(r"\(#(\d+)\)", rf"([#\1]({nav.GITHUB}/issues/\1))", text))
 
 
-def inject_docs(out):
-    """Add the site bar to every built docs page below out/docs; a page that already has one is unchanged."""
-    out = Path(out)
-    for path in sorted((out / 'docs').rglob('*.html')):
-        depth = len(path.relative_to(out).parts) - 1
-        html = path.read_text(encoding='utf-8')
+def own_pages(out: Path) -> None:
+    (out / "site").mkdir()
+    fonts = ROOT / "wandbild/wall/fonts"
+    for source in (fonts / "bodoni-moda.woff2", fonts / "bodoni-moda-italic.woff2", ROOT / "design/logo/mark.svg", ROOT / "web/brand/icon-180.png",
+                   ROOT / "scripts/site/bar.css"):
+        shutil.copy(source, out / "site")
+    (out / "site/site.css").write_text(_tokens() + "".join((ROOT / f"scripts/site/{name}.css").read_text(encoding="utf-8") for name in ("bar", "site")),
+                                       encoding="utf-8")
+    with Image.open(IMG / "room.webp") as room:
+        high = round(room.width * 630 / 1200)
+        top = round((room.height - high) * .45)
+        room.convert("RGB").crop((0, top, room.width, top + high)).resize((1200, 630), Image.Resampling.LANCZOS).save(out / "site/social.jpg", quality=86)
+    for name, (title, description, current) in PAGES.items():
+        home, lost = name == "home", name == "404"
+        up = urlsplit(SITE_URL).path if lost else "" if home else "../"
+        address = None if lost else SITE_URL + ("" if home else f"{name}/")
+        body = _changelog() if name == "changelog" else (ROOT / f"scripts/site/{name}.html").read_text(encoding="utf-8").replace("{up}", up)
+        if home:
+            files = [file for file, *_ in PICTURES.values()] + ["today-desktop-light", "today-desktop-dark"]
+            with ThreadPoolExecutor(3) as pool:  # made first and side by side, because AVIF takes seconds for each picture
+                list(pool.map(functools.partial(_sized, out / "site"), files))
+            for key, (file, alt, sizes) in PICTURES.items():
+                body = body.replace(f"{{{key}}}", _picture(out, up, file, alt, sizes, key == "room"))
+            body = body.replace("{today}", _picture(out, up, "today-desktop", "The Today page of the app: a TV on a gallery wall, and beside it a "
+                                                    "label with the painting's title, artist and the reason it hangs there.",
+                                                    "(max-width: 860px) 92vw, 780px", False))
+        path = out / ("index.html" if home else "404.html" if lost else f"{name}/index.html")
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(nav.page(nav.head(title, description, address, up, home), body, up, current, home), encoding="utf-8")
+
+
+def docs(out: Path) -> None:
+    """Zensical writes only inside the project, so it builds into a temporary folder here, which is then copied."""
+    program = Path(sys.executable).with_name("zensical")
+    with tempfile.TemporaryDirectory(prefix=".build-site-", dir=ROOT) as folder:
+        config = yaml.safe_load((ROOT / "mkdocs.yml").read_text(encoding="utf-8")) | {"site_dir": f"{folder}/site", "site_url": SITE_URL + "docs/"}
+        path = ROOT / f"{Path(folder).name}.yml"
+        path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True), encoding="utf-8")
         try:
-            current = 'Developers' if path.relative_to(out).parts[1:2] == ('developer',) else 'Docs'
-            html = nav.inject(html, nav.prefix(depth), current)
-        except ValueError as error:
-            raise SiteError(f'{path.relative_to(out)}: {error}') from error
-        path.write_text(html, encoding='utf-8')
-
-
-def build_docs(out):
-    """Zensical takes its output directory only from the config and keeps it inside the project root,
-    so build into a temporary directory in the repo and copy the result out."""
-    zensical = Path(sys.executable).with_name('zensical')
-    with tempfile.TemporaryDirectory(prefix='.build-site-', dir=ROOT) as tmp:
-        config = yaml.safe_load((ROOT / 'mkdocs.yml').read_text())
-        config['site_dir'] = str(Path(tmp) / 'site')
-        path = ROOT / f'{Path(tmp).name}.yml'
-        path.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True))
-        try:
-            subprocess.run((str(zensical) if zensical.exists() else 'zensical', 'build', '--strict', '--clean',
-                            '--config-file', str(path)), check=True)
+            subprocess.run((str(program) if program.exists() else "zensical", "build", "--strict", "--clean", "--config-file", str(path)), check=True)
         finally:
             path.unlink()
-        shutil.copytree(Path(tmp) / 'site', out)
-        inject_docs(Path(out).resolve().parent)
+        shutil.copytree(f"{folder}/site", out / "docs")
+    for page in sorted((out / "docs").rglob("*.html")):
+        parts = page.relative_to(out).parts
+        up = urlsplit(SITE_URL).path if page.name == "404.html" else "../" * (len(parts) - 1)
+        page.write_text(nav.into_docs(page.read_text(encoding="utf-8"), up, "Developers" if parts[1] == "developer" else "Docs", ""), encoding="utf-8")
 
 
-def site_base():
-    """SITE_BASE for the 404 page; unset or empty defaults to the project's GitHub Pages path."""
-    base = os.environ.get('SITE_BASE')
-    if base is None or base == '':
-        return DEFAULT_BASE
-    if not (base.startswith('/') and base.endswith('/')):
-        raise SiteError(f'SITE_BASE must start and end with "/": got {base!r}')
-    return base
-
-
-def _changelog_body():
-    """CHANGELOG.md without its first H1, rendered, with the site's H1 and a link to the file on GitHub."""
-    source = ROOT / 'CHANGELOG.md'
-    if not source.is_file():
-        raise SiteError(f'{source.name} is missing')
-    try:
-        lines = source.read_text(encoding='utf-8').splitlines()
-    except OSError as error:
-        raise SiteError(f'{source.name} is missing') from error
-    for number, line in enumerate(lines):
-        if line.startswith('# '):
-            del lines[number]
-            break
-    return ('<h1>Changelog</h1>\n' + markdown.markdown('\n'.join(lines)) +
-            '\n<p><a href="https://github.com/Ulef1005/wandbild/blob/main/CHANGELOG.md">'
-            'CHANGELOG.md on GitHub</a></p>')
-
-
-def build_site_pages(out, base):
-    """Write the site's own pages from scripts/site; the 404 page is prefixed with base at every depth."""
-    out = Path(out)
-    sources = {entry[0]: ROOT / 'scripts' / 'site' / entry[0] for entry in SITE_PAGES if entry[0]}
-    needed = [f'scripts/site/{source}' for source, path in sources.items() if not path.is_file()]
-    if not (ROOT / 'CHANGELOG.md').is_file():
-        needed.append('CHANGELOG.md')
-    if needed:
-        raise SiteError(f'{", ".join(needed)} is missing')
-    for source, target, title, description, current in SITE_PAGES:
-        depth = len(Path(target).parts) - 1
-        up = base if target == '404.html' else nav.prefix(depth)
-        body = _changelog_body() if source is None else sources[source].read_text(encoding='utf-8')
-        body = body.replace('{up}', up)
-        if source == '404.html':
-            body = body.replace('{base}', base)
-        path = out / target
+def moved(out: Path) -> None:
+    for old, new in MOVED.items():
+        path = out / old if old.endswith(".html") else out / old / "index.html"
+        target = new if new.startswith("https:") else SITE_URL + new
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(nav.page(title, description, body, up, current), encoding='utf-8')
+        path.write_text(f'<!doctype html><html lang="en"><meta charset="utf-8"><title>This page has moved</title><link rel="canonical" href="{target}">'
+                        f'<meta http-equiv="refresh" content="0; url={target}"><p>This page has moved to <a href="{target}">{target}</a>.</p></html>\n',
+                        encoding="utf-8")
 
 
-def copy_site_assets(out):
-    """Copy the screen images the site pages show and both stylesheets; every one must exist in the repo."""
-    out = Path(out)
-    assets = tuple((name, name) for name in SITE_ASSETS) + (SITE_BAR_CSS, SITE_CSS)
-    for source_name, target_name in assets:
-        source = ROOT / source_name
-        if not source.is_file():
-            raise SiteError(f'{source_name} is missing')
-        target = out / target_name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
+def for_search_engines(out: Path) -> None:
+    gone = {out / old if old.endswith(".html") else out / old / "index.html" for old in MOVED}
+    pages = sorted(path for path in out.rglob("*.html") if path.name != "404.html" and path not in gone)
+    rows = "".join(f"<url><loc>{SITE_URL}{path.relative_to(out).as_posix().removesuffix('index.html')}</loc></url>\n" for path in pages)
+    (out / "docs/sitemap.xml").unlink(missing_ok=True)
+    (out / "docs/sitemap.xml.gz").unlink(missing_ok=True)
+    (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}</urlset>\n')
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n")
 
 
-def check_site_files(out):
-    """The fonts, logos and tokens the built pages link to; a missing one names the file."""
-    out = Path(out)
-    for name in SITE_REQUIRED:
-        if not (out / name).is_file():
-            raise SiteError(f'{name} is missing')
+def broken(out: Path) -> list[str]:
+    """Every link and picture that leads to nothing on this site, and everything a page would load from another one."""
+    base, found = urlsplit(SITE_URL).path, []
+    ids: dict[Path, set[str]] = {}
+    for page in sorted(out.rglob("*.html")):
+        html = page.read_text(encoding="utf-8")
+        name = page.relative_to(out)
+        for tag, attributes in re.findall(r"(?i)<(a|img|link|script|source|iframe)\b([^>]*)>", html):
+            links = [unescape(value) for key, value in re.findall(r'\b(href|src)="([^"]*)"', attributes)]
+            links += [part.split()[0] for value in re.findall(r'\bsrcset="([^"]*)"', attributes) for part in value.split(",")]
+            for link in links:
+                parts = urlsplit(link)
+                if parts.scheme or parts.netloc:
+                    if tag != "a" and not link.startswith("data:") and 'rel="canonical"' not in attributes:
+                        found.append(f"{name}: loads {link}")
+                    continue
+                place = page if not parts.path else out / unquote(parts.path).removeprefix(base) if parts.path.startswith("/") else page.parent / unquote(parts.path)
+                place = place.resolve()
+                place = place / "index.html" if place.is_dir() else place
+                if not place.is_file() or not place.is_relative_to(out):
+                    found.append(f"{name}: {link}")
+                elif tag == "a" and parts.fragment and place.suffix == ".html":
+                    known = ids.setdefault(place, set(re.findall(r'\b(?:id|name)="([^"]+)"', place.read_text(encoding="utf-8"))))
+                    if unquote(parts.fragment) not in known:
+                        found.append(f"{name}: {link}")
+    return found
 
 
-def is_site(out):
-    """An earlier build: the marker this script writes, or (builds before the marker) the docs site's index page."""
-    return (out / MARKER).is_file() or ((out / 'docs/index.html').is_file() and not (out / '.git').exists())
-
-
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('out', type=Path)
+    parser.add_argument("out", type=Path)
     out = parser.parse_args().out.resolve()
-    base = site_base()
-    if out.exists() and any(out.iterdir()) and not is_site(out):
-        raise SystemExit(f'build_site: {out} is not empty and holds no earlier site build; give an empty or new folder')
+    if not re.fullmatch(r"https?://[^/]+/(.*/)?", SITE_URL):
+        raise SiteError(f"SITE_URL must be a full address that ends with a slash, not {SITE_URL!r}")
+    if out.exists() and any(out.iterdir()) and not (out / MARKER).is_file():
+        raise SiteError(f"{out} is not empty and holds no earlier build. Give a new folder.")
     if out.exists():
         shutil.rmtree(out)
-    build_docs(out / 'docs')
-    build_design(ROOT, out)
-    build_site_pages(out, base)
-    copy_site_assets(out)
-    (out / MARKER).write_text('Built by scripts/build_site.py; the next build replaces this folder.\n', encoding='utf-8')
-    check_site_files(out)
+    out.mkdir(parents=True)
+    (out / MARKER).write_text("Written by scripts/build_site.py. The next build replaces this folder.\n")
+    own_pages(out)
+    docs(out)
+    moved(out)
+    for_search_engines(out)
+    if wrong := broken(out):
+        raise SiteError("These lead to nothing:\n" + "\n".join(wrong))
+    print(f"Built {len(list(out.rglob('*.html')))} pages into {out}")
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    try:
+        main()
+    except SiteError as error:
+        sys.exit(f"build_site: {error}")

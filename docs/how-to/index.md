@@ -1,11 +1,19 @@
 ---
 audience: user
-verified: 0.1
+verified: 0.2
 ---
 
 # How-to guides
 
-One task per page, for someone who already knows the app.
+## Pictures and the day
 
-- [See what the TV shows today](preview-the-day.md)
-- [Show Wandbild on any screen with a browser](web-screen.md)
+- [Add your own pictures](your-pictures.md)
+- [Plan the day](plan-the-day.md)
+- [Let the weather and the calendar choose](rules.md)
+- [Add cards with information](cards.md)
+
+## Displays and the server
+
+- [Connect a Samsung Frame](samsung-frame.md)
+- [Use any screen with a browser](web-screen.md)
+- [Run Wandbild all the time](run-as-a-service.md)

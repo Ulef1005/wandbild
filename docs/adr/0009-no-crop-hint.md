@@ -1,6 +1,6 @@
 # 0009. No crop hint; the chosen tagging model sets the utility flag and proposes Family friendly
 
-- **Status:** accepted
+- **Status:** superseded by [0019](0019-the-rebuild.md)
 - **Date:** 2026-12-10
 - **Decided by:** the maintainer, in the admin app's wireframe review
 - **Supersedes:** an earlier plan (the card-writing rules) for an on-device Vision step on a Mac at import, the rule that a Mac's on-device model writes every card, and the rule that only a person rates whether a picture is family friendly

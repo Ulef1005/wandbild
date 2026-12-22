@@ -38,7 +38,7 @@ def check(root: Path) -> list[str]:
         if url:
             required.add(url)
     # Covers static imports, side-effect imports, exports-from and literal dynamic imports.
-    imports = re.compile(r"(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)[\"']([^\"']+)[\"']")
+    imports = re.compile(r"(?:(?<!['\"])\bfrom\s*|\bimport\s*(?:\(\s*)?)[\"']([^\"']+)[\"']")
     for path in (root / "web").glob("*.js"):
         for reference in imports.findall(path.read_text()):
             url = local_url(reference, "/" + path.name)

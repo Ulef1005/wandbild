@@ -1,6 +1,6 @@
 # 0016. Plan, day types and templates
 
-- **Status:** accepted
+- **Status:** superseded by [0019](0019-the-rebuild.md)
 - **Date:** 2026-12-13
 - **Decided by:** the maintainer, who started milestone 2 on 2026-12-13, on the slicing of [#11](https://github.com/Ulef1005/wandbild/issues/11), [#12](https://github.com/Ulef1005/wandbild/issues/12) and [#14](https://github.com/Ulef1005/wandbild/issues/14) (accepted by product 2026-12-13)
 

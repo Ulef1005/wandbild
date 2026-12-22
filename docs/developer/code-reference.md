@@ -1,10 +1,10 @@
 ---
 audience: developer
-verified: 0.1
+verified: 0.2
 ---
 
 # Code reference
 
-One section per module, rendered from the docstrings when the site is built.
+This page lists everything that an add-on can import from `wandbild.kit`. It's rendered from the docstrings when the site is built.
 
-::: wandbild
+::: wandbild.kit

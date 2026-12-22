@@ -1,354 +1,229 @@
-import json
-import re
-from datetime import datetime, timezone
-from pathlib import Path
+"""The API: the door, the way of a picture from an upload to a web screen, and what each address refuses."""
+import time
+from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
-from wandbild import __version__, playlist, store
-from wandbild.app import app
+from pictures import jpeg
+from wandbild import auth, cards, db, engine, kit, render, walls, web
+from wandbild import app as module
+
+ASK = {"X-Wandbild": "1"}
 
 
-
-from wandbild import calendars as _calendars  # noqa: E402
-
-REAL_CHILDREN = _calendars.children
-
-
-@pytest.fixture(autouse=True)
-def household(monkeypatch):
-    """The sample household: two children in People."""
-    from wandbild import calendars, daytype
-    monkeypatch.setattr(calendars, "children", lambda: daytype.CHILDREN)
-
-def test_health_requires_token():
-    with TestClient(app) as client:
-        assert client.get("/api/v1/health").status_code == 401
-        assert client.get("/api/v1/health", headers={"Authorization": "Bearer wrong"}).status_code == 401
+@pytest.fixture
+def door(home, monkeypatch):
+    monkeypatch.setenv("APP_NO_ENGINE", "1")
+    auth._failed.clear()
+    monkeypatch.setattr(render, "jpeg", _drawn)
+    with TestClient(module.app, client=("192.168.1.5", 5000), headers=ASK) as client:
+        yield client
 
 
-def test_health_with_token():
-    with TestClient(app) as client:
-        response = client.get("/api/v1/health", headers={"Authorization": "Bearer test-token"})
-        assert response.status_code == 200
-        assert response.json() == {"status": "ok", "version": __version__, "store": len(store.MIGRATIONS)}
+def _drawn(page):
+    for name in (f"{page.id}.jpg", f"{page.id}.small.jpg"):
+        (render.folder() / name).write_bytes(b"\xff\xd8\xffdrawn")
+    return render.folder() / f"{page.id}.jpg"
 
 
-def test_static_shell():
-    with TestClient(app) as client:
-        for path in ("/", "/design/tokens/tokens.css", "/design/tokens/wandbild-tokens.css", "/vendor/htm-preact-3.1.1.module.js",
-                     "/tv-status.js", "/preview-pane.js"):
-            assert client.get(path).status_code == 200
+@pytest.fixture
+def app(door):
+    assert door.post("/api/v1/setup", json={"password": "a long one", "paintings": False}).status_code == 200
+    return door
 
 
-AUTH = {"Authorization": "Bearer test-token"}
+def test_every_address_but_the_door_needs_a_sign_in(door):
+    open_ones = {"/api/v1/state", "/api/v1/setup", "/api/v1/session", "/{path:path}"}
+    seen = 0
+    for route in _routes(module.app):
+        path = route.path
+        if path in open_ones or path.startswith("/screen/"):
+            continue
+        for method in route.methods - {"HEAD"}:
+            url = path.replace("{number}", "1").replace("{sha}", "a" * 64).replace("{size}", "small") \
+                .replace("{source}", "cleveland").replace("{day}", "2026-01-01")
+            assert door.request(method, url, json={} if method != "GET" else None).status_code == 401, (method, path)
+            seen += 1
+    assert seen > 35
+    assert door.delete("/api/v1/session").status_code == 401
 
 
-def test_preview_requires_token():
-    with TestClient(app) as client:
-        assert client.get("/api/v1/preview").status_code == 401
-
-
-@pytest.mark.parametrize("hours", [3, 12, 24])
-def test_preview_shape(hours):
-    with TestClient(app) as client:
-        response = client.get("/api/v1/preview", params={"hours": hours, "at": "2026-12-09T06:30"}, headers=AUTH)
-    assert response.status_code == 200
-    body = response.json()
-    assert set(body) == {"at", "hours", "sample", "timeline"}
-    assert body["hours"] == hours and body["sample"] is True
-    assert set(body["timeline"][0]) == {"slot", "date", "start", "end", "screen", "kind", "title", "sources", "picture",
-                                     "day_type", "children", "now", "why", "gate", "empty"}
-    assert body["timeline"][0]["children"] == {"Mia": "school", "Jonas": "school"}  # no calendars: the rules alone
-
-
-def test_preview_defaults_to_now():
-    with TestClient(app) as client:
-        body = client.get("/api/v1/preview", headers=AUTH).json()
-    assert body["hours"] == 12 and body["timeline"][0]["now"] is True
-
-
-@pytest.mark.parametrize("params", [{"hours": 6}, {"hours": "x"}, {"at": "yesterday"},
-                                    {"at": "9999-12-31T23:30", "hours": 24}, {"at": "0001-01-01T00:00", "hours": 3},
-                                    {"at": "9999-12-31T23:30:00+00:00"}, {"at": "0001-01-01T00:30:00+05:00"}])
-def test_preview_refuses_bad_input(params):
-    with TestClient(app) as client:
-        assert client.get("/api/v1/preview", params=params, headers=AUTH).status_code == 422
-
-
-def test_preview_mark_moves_with_at():
-    with TestClient(app) as client:
-        early = client.get("/api/v1/preview", params={"at": "2026-12-09T06:30"}, headers=AUTH).json()
-        evening = client.get("/api/v1/preview", params={"at": "2026-12-09T19:00"}, headers=AUTH).json()
-    assert early["timeline"][0]["slot"] == "Early" and evening["timeline"][0]["slot"] == "Evening"
-
-
-def test_api_is_read_only():
-    """Done 4: no endpoint writes, except the admin's display writes (#9), which tests/test_display_setup.py covers."""
+def _routes(app):
     from fastapi.routing import APIRoute
-
-    generated = {app.openapi_url, app.docs_url, app.redoc_url, "/docs/oauth2-redirect"}
-    writes = {"/api/v1/art-settings": {"PUT"}, "/api/v1/displays/{display}/art-settings": {"PUT"},
-              "/api/v1/quiet-hours": {"PUT"}, "/api/v1/refresh": {"PUT"}, "/api/v1/displays": {"POST"}, "/api/v1/displays/{tv_id}": {"PUT", "DELETE"},
-              "/api/v1/displays/{tv_id}/token": {"POST"}, "/api/v1/displays/{tv_id}/restore": {"POST"},
-              "/api/v1/displays/{tv_id}/check": {"POST"},
-              "/api/v1/displays/{tv_id}/show": {"POST", "DELETE"},
-        "/api/v1/displays/{tv_id}/show/picture": {"POST"},
-              "/api/v1/displays/{tv_id}/render": {"POST"},
-              "/api/v1/displays/{tv_id}/pair": {"POST"},
-              "/api/v1/pictures": {"PATCH"}, "/api/v1/review/decisions": {"POST"}, "/api/v1/pictures/{card_id}": {"PUT", "DELETE"}, "/api/v1/pictures/{card_id}/pin": {"POST"}, "/api/v1/topics": {"POST"}, "/api/v1/topics/{topic_id}": {"PUT", "DELETE"},
-              "/api/v1/tags": {"POST"}, "/api/v1/tags/{tag_id}": {"PUT", "DELETE"}, "/api/v1/tags/{tag_id}/merge": {"POST"},
-              "/api/v1/setup-link": {"POST"}, "/api/v1/calendars/test": {"POST"},
-              "/api/v1/callers": {"POST"}, "/api/v1/callers/{caller_id}": {"DELETE"},
-              "/api/v1/people": {"POST"}, "/api/v1/people/{person_id}": {"PUT", "DELETE"},
-              "/api/v1/secrets/{name}": {"PUT", "DELETE"}, "/api/v1/selection/rules": {"PUT"}, "/api/v1/pins": {"POST"}, "/api/v1/pins/{pin_id}": {"DELETE"}, "/api/v1/daytypes/rules": {"PUT"},
-              "/api/v1/plans/{name}": {"PUT"}, "/api/v1/displays/{tv_id}/plan/own": {"POST"},
-              "/api/v1/connections/ha": {"PUT"}, "/api/v1/connections/ha/test": {"POST"},
-              "/api/v1/connections/ai": {"PUT"}, "/api/v1/connections/ai/test": {"POST"},
-              "/api/v1/templates": {"POST"}, "/api/v1/templates/{template_id}": {"PUT", "DELETE"},
-              "/api/v1/plugins": {"POST"}, "/api/v1/plugins/{plugin_id}": {"PUT", "DELETE"}, "/api/v1/plugins/{plugin_id}/test": {"POST"}, "/api/v1/plugins/{plugin_id}/settings": {"PUT"}, "/api/v1/plugins/{plugin_id}/designs/{design_id}/approve": {"POST"},
-              "/api/v1/imports": {"POST"}, "/api/v1/art-search/import": {"POST"}, "/api/v1/immich/import": {"POST"}, "/api/v1/imports/{import_id}/resume": {"POST"}, "/api/v1/imports/{import_id}/stop": {"POST"}, "/api/v1/retag": {"POST"},
-              "/api/v1/connections/ai/limits": {"PUT"}}
-    for route in app.routes:
-        if isinstance(route, APIRoute) and route.path not in generated:
-            assert route.methods <= {"GET", "HEAD"} | writes.get(route.path, set()), route.path
-    with TestClient(app) as client:
-        for method in ("post", "put", "delete"):
-            assert getattr(client, method)("/api/v1/preview", headers=AUTH).status_code == 405
+    out, waiting = [], list(app.routes)
+    while waiting:
+        route = waiting.pop()
+        if isinstance(route, APIRoute):
+            out.append(route)
+        else:
+            inner = getattr(route, "routes", None) or getattr(getattr(route, "router", None), "routes", None) \
+                or getattr(getattr(route, "original_router", None), "routes", None)
+            waiting += inner or []
+    return out
 
 
-def test_preview_pane_is_served_and_read_only():
-    """The pane is its own module, imported by the shell, and only reads."""
-    with TestClient(app) as client:
-        for path in ("/preview-pane.js", "/design/components/components.css"):
-            assert client.get(path).status_code == 200
-    root = Path(__file__).resolve().parent.parent / "web"
-    pane = (root / "preview-pane.js").read_text()
-    assert "export function PreviewPane" in pane
-    assert "from './preview-pane.js'" in (root / "app.js").read_text()
-    assert not re.search(r"method\s*:", pane), "the pane may only GET"
-    assert "trmnl" not in pane.lower()
-    assert "day_type" in pane and "entry.kind === 'off'" in pane, "day type and kind come from each entry"
+def test_setup_works_once_and_only_from_home(home, monkeypatch):
+    monkeypatch.setenv("APP_NO_ENGINE", "1")
+    body = {"password": "a long one", "paintings": False}
+    with TestClient(module.app, client=("203.0.113.7", 1), headers=ASK) as far:
+        assert far.post("/api/v1/setup", json=body).status_code == 403
+    with TestClient(module.app, client=("127.0.0.1", 1), headers=ASK) as near:
+        assert near.post("/api/v1/setup", json=body, headers={"X-Forwarded-For": "203.0.113.7"}).status_code == 403
+        assert near.post("/api/v1/setup", json={"password": "short"}).status_code == 422
+        assert near.post("/api/v1/setup", json=body).status_code == 200
+        assert near.post("/api/v1/setup", json=body).status_code == 409
 
 
-def test_s4_picture_is_served():
-    """The tomorrow screen's picture (S4) comes through the /design mount unchanged."""
-    path = "/design/screens/09-evening/light-1920-evening.png"
-    with TestClient(app) as client:
-        response = client.get(path)
-    assert response.status_code == 200
-    assert response.content == (Path(__file__).resolve().parent.parent / path.lstrip("/")).read_bytes()
+def test_wrong_passwords_run_into_a_wall(app):
+    app.cookies.clear()
+    codes = [app.post("/api/v1/session", json={"password": "no"}).status_code for _ in range(6)]
+    assert codes == [401] * 5 + [429]
+    auth._failed.clear()
+    assert app.post("/api/v1/session", json={"password": "a long one"}).status_code == 200
+    assert app.get("/api/v1/today").status_code == 200
 
 
-def test_preview_takes_the_day_types_from_stored_calendars():
-    from wandbild import calendars, store
-    store.migrate()
-    data = {"from": "2026-12-08", "until": "2027-02-07", "feiertage": [],
-            "familie": [{"summary": "Schulfrei (Jonas, Mia)", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}}]}
-    store.save_plugin(calendars.PLUGIN, data, datetime.now(timezone.utc))
-    with TestClient(app) as client:
-        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
-    entry = response.json()["timeline"][0]
-    assert (entry["screen"], entry["day_type"]) == ("art-mode", "Day off")  # no Day off column: the Free day's cell
-    assert entry["children"] == {"Mia": "day-off", "Jonas": "day-off"}
+def test_another_site_cannot_write_with_the_cookie(app):
+    app.headers.pop("X-Wandbild")
+    assert app.get("/api/v1/today").status_code == 200
+    assert app.post("/api/v1/plan/reset").status_code == 401
 
 
-def test_preview_shows_the_stored_playlist_of_the_first_tv():
-    import json
-    from wandbild import playlist as playlist_module, store
-    body = json.loads(json.dumps(playlist_module.load_sample()))
-    body["screens"]["school-morning"]["title"] = "Our morning"  # copied from the sample, "sample": true kept
-    other = json.loads(json.dumps(body))
-    other["screens"]["school-morning"]["title"] = "Not this one"
-    store.migrate()
-    store.seed({"playlists": {"a-other": other, "main": body},
-                "tvs": [{"name": "living room", "address": "192.0.2.10", "model": "QE55LS03B",
-                         "adapter": "frame-2022", "resolution": "3840x2160", "playlist": "main"}]})
-    with TestClient(app) as client:
-        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH).json()
-    assert response["sample"] is False and response["timeline"][0]["title"] == "Our morning"
+def test_a_key_for_programs_and_a_new_password(app):
+    key = app.post("/api/v1/key").json()["key"]
+    before = dict(app.cookies)
+    app.cookies.clear()
+    head = {"Authorization": f"Bearer {key}"}
+    assert app.get("/api/v1/health", headers=head).json()["ok"] is True
+    assert app.get("/api/v1/health", headers={"Authorization": "Bearer "}).status_code == 401
+    assert app.post("/api/v1/password", json={"old": "a long one", "new": "another one"}, headers=head).status_code == 200
+    with db.connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+    app.cookies.clear()
+    assert app.get("/api/v1/today", headers={"Cookie": "; ".join(f"{k}={v}" for k, v in before.items())}).status_code == 401
+    assert app.post("/api/v1/session", json={"password": "a long one"}).status_code == 401
+    assert app.post("/api/v1/session", json={"password": "another one"}).status_code == 200
 
 
-def test_preview_falls_back_to_the_sample_without_a_stored_playlist():
-    with TestClient(app) as client:
-        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH).json()
-    assert response["sample"] is True and response["timeline"][0]["title"] == "School morning"
+def test_no_key_set_means_no_key_works(app):
+    app.cookies.clear()
+    assert app.get("/api/v1/health", headers={"Authorization": "Bearer x"}).status_code == 401
 
 
-def test_preview_answers_from_the_sample_when_the_store_fails(monkeypatch):
-    import sqlite3
-    from wandbild import store
-
-    def broken():
-        raise sqlite3.OperationalError("database is locked")
-    with TestClient(app) as client:
-        monkeypatch.setattr(store, "preview_playlist", broken)
-        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
-    assert response.status_code == 200 and response.json()["sample"] is True
+def _send(app, colour, name, **headers):
+    return app.post("/api/v1/pictures", content=jpeg(colour), headers={"X-File-Name": name, **headers})
 
 
-def test_preview_answers_from_the_sample_when_the_stored_body_is_broken():
-    from contextlib import closing
-    from wandbild import store
-    store.migrate()
-    with closing(store.connect()) as connection, connection:
-        connection.execute("INSERT INTO playlists(name, body) VALUES ('main', '{\"weekdays\": []')")
-    with TestClient(app) as client:
-        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
-    assert response.status_code == 200 and response.json()["sample"] is True
-    with closing(store.connect()) as connection, connection:
-        connection.execute("UPDATE playlists SET body='{\"weekdays\": [], \"slots\": []}'")
-    with TestClient(app) as client:
-        response = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T06:30"}, headers=AUTH)
-    assert response.status_code == 200 and response.json()["sample"] is True
+def test_from_an_upload_to_a_web_screen(app):
+    first = _send(app, "red", "Oma%20im%20Garten.jpg", **{"X-Tags": "garden"}).json()
+    assert (first["title"], first["private"], first["new"]) == ("Oma im Garten", True, True) and "garden" in first["tags"]
+    assert _send(app, "red", "again.jpg").json()["new"] is False
+    second = _send(app, "blue", "sea.jpg", **{"X-Private": "0"}).json()
+    changed = app.patch("/api/v1/pictures", json={"ids": [first["id"], second["id"]],
+                                                  "change": {"add_tags": ["Oma"], "topic": "people", "reviewed": True}}).json()
+    assert all("oma" in picture["tags"] for picture in changed["pictures"])
+    assert {"name": "oma", "topic": "people", "pictures": 2} in changed["tags"]
+    assert len(app.get("/api/v1/pictures?tag=oma&q=garten").json()["pictures"]) == 1
+    screen = app.post("/api/v1/displays", json={"kind": "web-screen", "name": "Hall", "shows_private": False}).json()
+    engine.check(screen["id"], lambda: datetime(2026, 7, 15, 12))
+    display = app.get("/api/v1/today").json()["displays"][0]
+    assert display["picture"]["id"] == second["id"] and display["next"]["name"]
+    app.cookies.clear()
+    now = app.get(screen["screen"] + "/now").json()
+    assert now["show"] == "picture" and app.get(f"{screen['screen']}/{now['picture']}.jpg").status_code == 200
+    assert app.get(f"{screen['screen']}/{'0' * 32}.jpg").status_code == 404
+    assert app.get("/screen/wrong/now").status_code == 404
+    other = render.folder() / f"{'a' * 32}.jpg"  # drawn for another display
+    other.write_bytes(b"private")
+    assert app.get(f"{screen['screen']}/{other.name}").status_code == 404
 
 
-# --- #11: GET /daytypes ------------------------------------------------------------------------------------------
+def test_what_is_not_a_picture_is_refused_with_a_sentence(app):
+    answer = app.post("/api/v1/pictures", content=b"<svg/>")
+    assert answer.status_code == 422 and answer.json()["error"].endswith(".")
+    assert app.post("/api/v1/pictures", content=b"", headers={"Content-Length": str(10**9)}).status_code == 413
 
 
-def test_daytypes_gives_each_child_and_the_house_with_the_calendars_state(monkeypatch):
-    from wandbild import calendars
-    store.migrate()
-    monkeypatch.setattr(calendars, "read_calendar", lambda *args: pytest.fail("the request asked a calendar"))
-    fetched = datetime.now(timezone.utc)
-    data = {"from": "2026-12-08", "until": "2027-02-07", "feiertage": [
-                {"summary": "Mariä Empfängnis", "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-09"}}],
-            "familie": [{"summary": "Schulfrei (Jonas)", "start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}}],
-            "sources": {"feiertage": {"fetched_at": fetched.isoformat(), "error": None},
-                        "familie": {"fetched_at": "2026-12-07T05:00:00+01:00", "error": "OSError"}},
-            "failing": ["familie"]}
-    store.save_plugin(calendars.PLUGIN, data, fetched)
-    with TestClient(app) as client:
-        response = client.get("/api/v1/daytypes", params={"at": "2026-12-08T07:00"}, headers=AUTH)
-    assert response.status_code == 200
-    body = response.json()
-    assert len(body["days"]) == 14
-    assert body["days"][0] == {"date": "2026-12-08", "children": {"Mia": "public-holiday", "Jonas": "public-holiday"},
-                               "house": "Public holiday", "source": "calendar"}
-    assert body["days"][1]["children"] == {"Mia": "school", "Jonas": "day-off"} and body["days"][1]["house"] == "School day"
-    assert body["days"][4]["house"] == "Free day"  # Saturday 12.12.
-    assert body["calendars"] == [
-        {"name": "feiertage", "kind": "ha", "ready": False, "fetched_at": fetched.isoformat(), "error": None,
-         "failing": False},
-        {"name": "familie", "kind": "ha", "ready": False, "fetched_at": "2026-12-07T05:00:00+01:00", "error": "OSError",
-         "failing": True}]
+def test_show_now_another_and_back_to_the_plan(app):
+    pictures = [_send(app, colour, "x.jpg").json()["id"] for colour in ("red", "green", "blue")]
+    number = app.post("/api/v1/displays", json={"kind": "web-screen", "name": "Hall"}).json()["id"]
+    at = lambda: engine.check(number, lambda: datetime(2026, 7, 15, 12))["picture"]  # noqa: E731
+    app.post(f"/api/v1/displays/{number}/hold", json={"picture": pictures[1]})
+    assert at() == pictures[1]
+    app.delete(f"/api/v1/displays/{number}/hold")
+    first = at()
+    app.post(f"/api/v1/displays/{number}/another")
+    second = at()
+    assert second != first and at() == second
+    assert app.post(f"/api/v1/displays/{number}/hold", json={"picture": 999}).status_code == 422
+    app.post(f"/api/v1/displays/{number}/hold", json={"rest": True, "hours": 2})
+    assert engine.check(number)["state"] == "resting"
 
 
-def test_daytypes_never_waits_for_a_calendar(monkeypatch):
-    import threading
-    from wandbild import calendars
-    store.migrate()
-    monkeypatch.setenv("HA_URL", "http://ha.invalid")
-    monkeypatch.setenv("HA_LONG_LIVED_TOKEN", "x")
-    monkeypatch.setattr(calendars, "_last_failure", None)
-    release, started, calls = threading.Event(), threading.Event(), []
-
-    def slow(*args):
-        calls.append(args)
-        started.set()
-        release.wait(5)
-        return []
-    monkeypatch.setattr(calendars, "read_calendar", slow)
-    try:
-        with TestClient(app) as client:
-            response = client.get("/api/v1/daytypes", params={"days": 3, "at": "2026-12-12T07:00"}, headers=AUTH)
-        assert response.status_code == 200 and not release.is_set()  # answered while the read still waits
-        assert started.wait(2) and len(calls) == 1  # the read was started, beside the request
-        assert [day["source"] for day in response.json()["days"]] == ["rules"] * 3
-        assert response.json()["days"][0]["house"] == "Free day"
-    finally:
-        release.set()
+def test_a_new_card_appears_in_the_moments_with_information(app):
+    card = app.post("/api/v1/cards", json={"plugin": "note", "settings": {"words": "Hello"}}).json()
+    assert card["result"]["text"] == "Hello"
+    moments = app.get("/api/v1/plan").json()["moments"]
+    assert all((card["id"] in m["cards"]) == (m["show"] == "art_info") for m in moments)
+    app.delete(f"/api/v1/cards/{card['id']}")
+    assert not any(m["cards"] for m in app.get("/api/v1/plan").json()["moments"])
 
 
-@pytest.mark.parametrize("params", [{"days": 0}, {"days": 63}, {"days": "x"}])
-def test_daytypes_refuses_bad_input(params):
-    with TestClient(app) as client:
-        assert client.get("/api/v1/daytypes", params=params, headers=AUTH).status_code == 422
-        assert client.get("/api/v1/daytypes").status_code in (401, 403)
+def test_a_secret_never_comes_back(app, monkeypatch):
+    monkeypatch.setattr(web, "request", lambda *a, **k: b'{"a": 1}')
+    body = {"plugin": "web_data", "settings": {"title": "X", "path": "a", "address": "https://example.org/?key=hidden1"}}
+    app.post("/api/v1/cards", json=body)
+    assert "hidden1" not in app.get("/api/v1/cards").text and cards.every()[0]["secrets"] == ["address"]
 
 
-def test_daytypes_at_never_decides_a_read(monkeypatch):
-    from wandbild import calendars, daytype
-    store.migrate()
-    monkeypatch.setenv("HA_URL", "http://ha.invalid")
-    monkeypatch.setenv("HA_LONG_LIVED_TOKEN", "x")
-    monkeypatch.setattr(calendars, "_last_failure", None)
-    monkeypatch.setattr(calendars, "WAIT", True)
-    calls = []
-    monkeypatch.setattr(calendars, "read_calendar", lambda *args: calls.append(args) or [])
-    now = datetime.now(timezone.utc)
-    data = {"from": "2026-01-01", "until": "2099-01-01", "feiertage": [], "familie": [], "sources": {}, "failing": [],
-            "plan": calendars.fingerprint(calendars.DEFAULT_SOURCES, daytype.DEFAULT_RULES)}
-    store.save_plugin(calendars.PLUGIN, data, now)
-    with TestClient(app) as client:
-        response = client.get("/api/v1/daytypes", params={"days": 2, "at": "2098-06-01T07:00"}, headers=AUTH)
-    assert response.status_code == 200 and calls == []  # the row is fresh by the real clock
-    assert response.json()["days"][0]["source"] == "calendar"
+def test_a_museum_work_is_added_only_from_a_search(app, monkeypatch):
+    work = kit.Work("7", "Waves", "Hokusai", "1831", "https://m/t.jpg", "https://m/i.jpg", "https://m/7", "CC0 1.0", "Museum")
+    source = kit.add_ons("art")["cleveland"]
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"cleveland": type("S", (), {"make": staticmethod(lambda q, h: [work]),
+                                                                                "public": source.public})()})
+    monkeypatch.setattr(web, "request", lambda *a, **k: jpeg("teal"))
+    module._works.clear()
+    assert app.post("/api/v1/museums/cleveland/7").status_code == 404
+    assert app.get("/api/v1/museums/cleveland?q=waves").json()["works"][0]["here"] is False
+    assert app.get("/api/v1/museums/cleveland/7.jpg").headers["content-type"] == "image/jpeg"
+    added = app.post("/api/v1/museums/cleveland/7").json()
+    assert (added["title"], added["private"], added["licence"]) == ("Waves", False, "CC0 1.0")
+    assert app.get("/api/v1/museums/cleveland?q=waves").json()["works"][0]["here"] is True
 
 
-def test_daytypes_with_bad_house_rules_answers_from_the_rules_alone(monkeypatch):
-    from wandbild import calendars
-    store.migrate()
-    store.save_plugin(calendars.PLUGIN, {"from": "2026-01-01", "until": "2099-01-01", "feiertage": [], "familie": []},
-                      datetime.now(timezone.utc))  # a row that covers the days: only the bad rules make them rules-only
-    monkeypatch.setattr(store, "house_rules", lambda path=None: {"rules": True})
-    monkeypatch.setattr(calendars, "read_calendar", lambda *args: pytest.fail("bad rules read a calendar"))
-    with TestClient(app) as client:
-        response = client.get("/api/v1/daytypes", params={"days": 2, "at": "2026-12-12T07:00"}, headers=AUTH)
-    assert response.status_code == 200 and response.json()["calendars"] == []
-    assert [day["source"] for day in response.json()["days"]] == ["rules"] * 2
+def test_plan_and_settings_are_checked(app):
+    assert app.post("/api/v1/plan/moments", json={"start": "25:00", "name": "x"}).status_code == 422
+    assert app.patch("/api/v1/settings", json={"language": "fr"}).status_code == 422
+    assert app.patch("/api/v1/settings", json={"holidays": "file:///etc/passwd"}).status_code == 422
+    assert app.patch("/api/v1/settings", json={"look": {"mat": 0, "frame": "gilt"}}).json()["look"]["frame"] == "gilt"
+    assert app.put("/api/v1/plan/days/2026-12-24", json={"day": "free", "name": "Holiday"}).status_code == 200
+    assert app.get("/api/v1/plan").json()["days"][0]["name"] == "Holiday"
 
 
-def test_daytypes_dates_a_row_from_before_109_by_its_own_time(monkeypatch):
-    from wandbild import calendars
-    store.migrate()
-    fetched = datetime(2026, 12, 9, 5, 0, tzinfo=timezone.utc)
-    store.save_plugin(calendars.PLUGIN, {"from": "2026-12-08", "until": "2027-02-07", "feiertage": [], "familie": []},
-                      fetched)
-    with TestClient(app) as client:
-        body = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-10T07:00"}, headers=AUTH).json()
-    assert [c["fetched_at"] for c in body["calendars"]] == [fetched.isoformat()] * 2
+def test_pairing_tells_what_happens(app, monkeypatch):
+    number = app.post("/api/v1/displays", json={"kind": "samsung-frame", "name": "TV", "settings": {"address": "192.0.2.1"}}).json()
+    assert number["needs"] == "pairing"
+    monkeypatch.setattr(walls, "pair", lambda display, step: (step(2), (_ for _ in ()).throw(kit.DisplayError("Not allowed."))))
+    app.post(f"/api/v1/displays/{number['id']}/pair")
+    for _ in range(100):
+        status = app.get(f"/api/v1/displays/{number['id']}/pair").json()
+        if status["state"] != "running":
+            break
+        time.sleep(0.01)
+    assert status == {"state": "failed", "step": 2, "error": "Not allowed."}
 
 
-def test_daytypes_gives_no_time_for_a_calendar_missing_from_the_row(monkeypatch):
-    from wandbild import calendars
-    store.migrate()
-    fetched = datetime(2026, 12, 9, 5, 0, tzinfo=timezone.utc)
-    store.save_plugin(calendars.PLUGIN, {"from": "2026-12-08", "until": "2027-02-07", "feiertage": [],
-                                         "sources": {"feiertage": {"fetched_at": fetched.isoformat(), "error": None}},
-                                         "failing": []}, fetched)
-    with TestClient(app) as client:
-        body = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-10T07:00"}, headers=AUTH).json()
-    assert [(c["name"], c["fetched_at"]) for c in body["calendars"]] == [("feiertage", fetched.isoformat()),
-                                                                         ("familie", None)]
+@pytest.mark.parametrize("path", ["/../run.py", "/..%2frun.py", "/%2e%2e/wandbild/db.py", "/.env", "/api/v1/nothing"])
+def test_nothing_outside_the_web_folder_is_served(door, path):
+    assert door.get(path).status_code == 404
 
 
-def test_daytypes_refuses_a_time_out_of_range():
-    with TestClient(app) as client:
-        assert client.get("/api/v1/daytypes", params={"days": 62, "at": "9999-12-30T07:00"}, headers=AUTH).status_code == 422
+def test_the_page_sends_strict_headers(door):
+    answer = door.get("/screen.js")
+    assert "default-src 'self'" in answer.headers["content-security-policy"] and answer.headers["x-content-type-options"] == "nosniff"
 
 
-def test_daytypes_children_come_from_people(monkeypatch):
-    from wandbild import calendars, people
-    monkeypatch.setattr(calendars, "children", REAL_CHILDREN)
-    store.migrate()
-    with TestClient(app) as client:
-        first = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-12T07:00"}, headers=AUTH).json()
-        people.create({"name": "Clara", "kind": "child"})
-        second = client.get("/api/v1/daytypes", params={"days": 1, "at": "2026-12-12T07:00"}, headers=AUTH).json()
-    assert first["days"][0]["children"] == {} and first["days"][0]["house"] == "Free day"
-    assert list(second["days"][0]["children"]) == ["Clara"]
-
-
-def test_preview_hides_the_template_blocks_and_word_of_a_screen():
-    plan = json.loads(json.dumps(playlist.load_sample()))
-    plan["screens"]["tomorrow"] = {"kind": "screen", "title": "T", "sources": [], "picture": None,
-                                   "template": "art-2-3-left", "blocks": [[{"block": "tomorrow"}]], "word": "sun"}
-    store.migrate()
-    store.seed({"playlists": {"main": plan}})
-    with TestClient(app) as client:
-        body = client.get("/api/v1/preview", params={"hours": 3, "at": "2026-12-09T19:00"}, headers=AUTH).json()
-    entry = body["timeline"][0]
-    assert entry["screen"] == "tomorrow"
-    assert not {"template", "blocks", "word", "html", "layout"} & set(entry)
+def test_a_body_of_unknown_size_is_refused_before_it_is_read(door):
+    answer = door.post("/api/v1/session", content=iter([b"{", b"}"]), headers={"X-Wandbild": "1"})
+    assert answer.status_code == 411

@@ -17,30 +17,35 @@ New issues get the `needs-triage` label and land in the **Ideas and bugs** miles
 
 ## Where you can help
 
-- **Open for pull requests:** plug-ins ([Add a plug-in](docs/developer/add-a-plugin.md)), display adapters ([Add a display](docs/developer/add-a-display.md)), docs, translations and tests. [Most wanted plug-ins (#93)](https://github.com/Ulef1005/wandbild/issues/93) lists what people ask for.
+- **Open for pull requests:** plug-ins ([Add a plug-in](docs/developer/plugins.md)), display adapters ([Add a display](docs/developer/displays.md)), docs, translations and tests. [Most wanted plug-ins (#93)](https://github.com/Ulef1005/wandbild/issues/93) lists what people ask for.
 - **Ask in an issue first:** the engine, the API contract, sign-in, secrets and storage.
 - **Maintainers only:** releases, deploys and the CI gates.
 
-Pull requests written with an AI coding assistant are welcome under the same checks and review; [Build a plug-in with an AI coding assistant](docs/developer/build-a-plugin-with-ai.md) has a prompt to start from.
+Pull requests written with an AI coding assistant are welcome under the same checks and review. You answer for the code you send, so read it first.
 
 ## Contributions that are welcome
 
 - Bug fixes with a test that fails before the fix.
-- Anything larger, or anything that changes a screen: open or comment on an issue first, so the design can be agreed before you write code. Screens follow the design reference in `design/`. The design click-through in `design/site/` is generated: after changing a frame or a wireframe, run that frame's builder first (`design/sources/README.md` lists them), then `node design/sources/site/build.cjs <path to playwright>`, and commit the result; `node design/sources/check.cjs <path to playwright>` checks that it is current.
+- Anything larger, or anything that changes a screen: open or comment on an issue first, so the design can be agreed before you write code. [`design/BRAND.md`](design/BRAND.md) says how Wandbild looks and why.
 
-Out of scope: fill in what this app will not do.
+Wandbild stays simple: four places in the app, one plan, one folder of data. A feature that needs a fifth place, an account or a cloud service will not be added.
 
 ## Set up and run the checks
 
-You need Python 3.13.
+You need Python 3.13 or later.
 
 ```sh
-python3.13 -m venv .venv
+python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m playwright install chromium
 APP_VENV=.venv bash scripts/check.sh
 ```
 
-`scripts/check.sh` is the gate. On GitHub it runs the test suite, the precache check, the design-token provenance check, the design gate, the docs site and docs checks, and the workflow runs one gitleaks scan. On your machine it runs the same checks and a gitleaks scan (the gate fails without [gitleaks](https://github.com/gitleaks/gitleaks#installing)), but leaves the test suite to the pull request's check when the repository's origin is GitHub (`APP_LOCAL_TESTS=1` runs it locally anyway). Tests use synthetic data only and block network access; never add a fixture taken from real data.
+`scripts/check.sh` is the gate, here and on GitHub: the tests, the files the web app keeps offline, the contrast of the colours, the website with its links, the docs and a scan for secrets. It needs [gitleaks](https://github.com/gitleaks/gitleaks#installing). On your machine it leaves the tests out unless you add `APP_LOCAL_TESTS=1`.
+
+Tests use invented data and cannot reach the network. Never add a fixture taken from real data.
+
+After a change to a screen, take the pictures of the docs again: `python scripts/screenshots.py today` for one page, without a name for all.
 
 ## Pull requests
 
@@ -48,17 +53,17 @@ Every change goes through a pull request. Fork the repo, make a branch from `mai
 
 - One concern per pull request: one feature, or one batch of related fixes (same issue, review round or area) with a commit per fix. Unrelated changes go in separate pull requests. With tests, `scripts/check.sh` green before the push, and the `check` run green on the latest commit before the merge.
 - A draft pull request runs no check; marking it ready starts the one run.
-- Schema changes go in a new forward migration, never in an edit of an old one.
-- Keep `docs/contract.md` in step with any API change.
+- A change of the database goes in a new migration at the end of the list in `wandbild/db.py`, never in an edit of an old one.
+- After a change of a route, run `python -m wandbild openapi > docs/openapi.json`.
 - Write commit messages that say what changed and why.
 - **A squash merge keeps the trailers in its own message.** GitHub builds the squash commit from the pull request title and body, and the checks read that commit on `main`. Put every trailer the pull request's commits carry (`Docs: none, <reason>`, and an app's own trailers such as `Rendered: passed`) at the end of the squash message body when you merge, by hand if need be.
 
 ### What review checks in a plug-in
 
-- Every host `fetch` calls is in `hosts`, and every call goes through `wandbild.plugins.http` (or has its own timeout and size limit).
-- No secret is printed, logged or put in `sample.json`; every sample value is invented.
-- A key or token goes over `https`, or plain `http` only to a host on the home network (such as Home Assistant).
-- A plug-in that both `reads` another plug-in and lists outside `hosts` needs a maintainer review of what it sends.
+- Every request goes through `home`, which limits time and size.
+- No secret is printed, logged or put in the sample; every sample value is invented.
+- A link or value that lets someone in is a `secret` setting, and it travels over `https`, or over plain `http` only within the home network.
+- `python -m wandbild check` finds nothing.
 
 ## Licence of contributions
 

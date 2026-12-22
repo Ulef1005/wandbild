@@ -4,7 +4,7 @@ labels: ["enhancement", "needs-triage"]
 body:
   - type: markdown
     attributes:
-      value: "A display is a screen Wandbild sends pictures to; a plug-in is a source of data for its blocks. Never put personal data, keys or private URLs here."
+      value: "A display is a screen Wandbild sends pictures to; a plug-in makes a card with information. Never put personal data, keys or private URLs here."
   - type: input
     id: what
     attributes:
