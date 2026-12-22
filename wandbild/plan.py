@@ -28,6 +28,8 @@ log = logging.getLogger(__name__)
 _custom = threading.Lock()
 
 DAYS = ("weekday", "free")
+TRIES = 12  # pictures to build a collage around, before one hangs alone
+ENOUGH = 24  # pictures for collages that differ from day to day; with fewer, an occasion counts before the moment's tags
 SHOWS = ("art", "art_info", "collage", "info", "rest", "leave")
 ART = ("art", "art_info", "collage")  # those that hang pictures
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
@@ -392,7 +394,9 @@ def _special(picture: dict, day: date) -> bool:
 def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_rule: list[dict], south: bool = False,
            shown: dict[int, float] | None = None, limits=()) -> Choice:
     """The picture for this moment on this display. `shown` replaces the pictures' own last-shown times in a preview;
-    `limits` are the custom rules in use. Only main tags choose a picture; every tag can keep it for its season."""
+    `limits` are the custom rules in use. Only main tags choose a picture; every tag can keep it for its season.
+    A collage looks for pictures that belong together. When a step has none, one picture hangs alone, and then the custom
+    rules for art alone count as well."""
     wanted = set(now.moment["tags"])
     allowed = [p for p in pictures if not p["never"] and library.in_dates(p, now.day)
                and (display["shows_private"] or not p["private"])]
@@ -416,24 +420,28 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
         return bool(rule.get("from") or rule.get("easter")) and morning <= last < now.start.timestamp()
 
     fitting = [p for p in allowed if in_time(p)]
-    steps = [({"kind": "special_day"}, [p for p in allowed if _special(p, now.day)])]
+    steps = [({"kind": "special_day"}, [[p for p in allowed if _special(p, now.day)]])]
     for rule in active:
         matching = [p for p in fitting if set(rule["tags"]) & library.main_tags(p) and not again(rule, p)]
         both = [p for p in matching if wanted & library.main_tags(p)]
-        steps.append(({"kind": "rule", "rule": rule["id"]}, both or matching))
+        steps.append(({"kind": "rule", "rule": rule["id"]}, [both, matching]))
     if wanted:
-        steps.append(({"kind": "moment"}, [p for p in fitting if wanted & library.main_tags(p)]))
-    steps += [({"kind": "any"}, fitting), ({"kind": "any"}, allowed)]
+        steps.append(({"kind": "moment"}, [[p for p in fitting if wanted & library.main_tags(p)]]))
+    steps += [({"kind": "any"}, [fitting]), ({"kind": "any"}, [allowed])]
     seed = f"{now.key}|{display['id']}"
-    for why, found in steps:
-        if found:
-            first = _fresh(found, seed, shown)
-            # The last step hangs a picture out of its season rather than none; one is enough.
-            if now.moment["show"] == "collage" and found is not allowed and all(_obeyed(now.moment, allowed, limit) for limit in limits):
-                made = collage.make(first, found, seed, _last(shown), now.moment["layout"])
+    many = now.moment["show"] == "collage" and all(_obeyed(now.moment, allowed, limit) for limit in limits)
+    alone = {p["id"] for p in _limited(now.moment | {"show": "art"}, allowed, limits)} if now.moment["show"] == "collage" else None
+    for why, pools in steps:
+        wide = pools[0] if len(pools[0]) >= ENOUGH else pools[-1]
+        if many and wide and wide is not allowed:  # the last step hangs a picture out of its season; one is enough
+            for first in _firsts(wide, seed, shown):
+                made = collage.make(first, wide, seed, _last(shown), now.moment["layout"])
                 if made:
                     return Choice(first, why, made[0], tuple(made[1]))
-            return Choice(first, why)
+        for found in pools:
+            one = found if alone is None else [p for p in found if p["id"] in alone]
+            if one:
+                return Choice(_fresh(one, seed, shown), why)
     return Choice(None, {"kind": "no_pictures"})
 
 
@@ -447,6 +455,14 @@ def _fresh(found: list[dict], seed: str, shown: dict[int, float] | None) -> dict
     order = sorted(found, key=lambda p: (last(p), p["id"]))
     never = [p for p in order if not last(p)]
     return random.Random(seed).choice(never or order[:max(1, len(order) // 3)])
+
+
+def _firsts(found: list[dict], seed: str, shown: dict[int, float] | None) -> list[dict]:
+    """The pictures to build a collage around, one after the other, until one has company."""
+    first = _fresh(found, seed, shown)
+    others = sorted((p for p in found if p is not first), key=lambda p: p["id"])
+    random.Random(seed).shuffle(others)
+    return [first, *sorted(others, key=_last(shown))][:TRIES]
 
 
 def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[dict]:
