@@ -174,3 +174,16 @@ def test_a_picture_chosen_on_the_tv_while_ours_is_on_its_way_stays(step):
     why, room.memory = keeper.check(show("d1 12:00", "b.jpg"), room.memory, by_hand if step == "drawing" else lambda: b"jpeg")
     assert why == "chosen_by_hand" and room.tv.shown == "SAM-S1234567"
     assert room.check(show("d1 12:00", "b.jpg")) == ("chosen_by_hand", [])
+
+
+def test_a_display_that_shows_an_upload_by_itself_is_not_taken_for_a_person():
+    room = Room()
+    room.check(show())
+    upload = room.tv._upload
+
+    def shows_it(data):
+        room.tv.shown = upload(data)
+        return room.tv.shown
+    room.tv._upload = shows_it
+    assert room.check(show("d1 12:00", "b.jpg"))[0] == "showing"
+    assert room.tv.shown == room.memory.content in room.tv.items

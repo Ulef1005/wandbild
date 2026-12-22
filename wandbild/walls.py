@@ -113,8 +113,8 @@ def put_now(number: int, now: dict, asked, **values) -> None:
 def hold_done(number: int, value: dict) -> None:
     """The chosen picture hangs. Nothing happens when the hold was taken back or replaced in the meantime."""
     with db.connect() as c:
-        c.execute("UPDATE displays SET hold=? WHERE id=? AND json_extract(hold,'$.asked')=?",
-                  (json.dumps(value | {"done": True}), number, value["asked"]))
+        c.execute("UPDATE displays SET hold=? WHERE id=? AND hold=?",
+                  (json.dumps(value | {"done": True}), number, json.dumps(value)))
 
 
 def memory(display: dict) -> Memory:

@@ -186,7 +186,7 @@ class Keeper:
         if after.state is not TvState.ART:
             self._drop(content)
             return "in_use" if after.state is TvState.TV else "no_answer", memory
-        if chosen_meanwhile(after):
+        if after.content_id != content and chosen_meanwhile(after):  # some displays switch to an upload by themselves
             self._drop(content)
             return "chosen_by_hand", self._keep(memory, replace(memory, yielded=want.moment))
         self.display.select(content)
