@@ -133,8 +133,8 @@ def public(address: str) -> bool:
     return found.is_global and not found.is_multicast
 
 
-_HOME = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
-                                              "::1/128", "fc00::/7", "fe80::/10")]
+_HOME = [ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
+                                              "::1/128", "fc00::/7", "fe80::/10")]  # 169.254 and fe80: no router passes them on
 _TAILSCALE = ipaddress.ip_network("fd7a:115c:a1e0::/48")  # looks like a home network, and its computers can be anywhere
 
 

@@ -192,7 +192,7 @@ def test_a_model_at_home_may_see_private_pictures(ollama):
 
 
 @pytest.mark.parametrize("address, home_", [("http://127.0.0.1:1", True), ("http://192.168.1.5:11434", True), ("http://[::1]:1", True),
-                                            ("http://198.18.0.1", False), ("http://100.64.0.1", False), ("http://[fd7a:115c:a1e0::1]", False), ("http://169.254.169.254", False), ("http://[fd12::1]", True), ("http://0.0.0.0", False), ("http://[::ffff:8.8.8.8]", False),
+                                            ("http://198.18.0.1", False), ("http://100.64.0.1", False), ("http://[fd7a:115c:a1e0::1]", False), ("http://169.254.7.7", True), ("http://[fe80::1]", True), ("http://[fd12::1]", True), ("http://0.0.0.0", False), ("http://[::ffff:8.8.8.8]", False),
                                             ("https://8.8.8.8", False), ("http://nothing.invalid", False), ("", False), ("somewhere", False)])
 def test_what_counts_as_at_home(address, home_):
     assert suggest.at_home(address) is home_
