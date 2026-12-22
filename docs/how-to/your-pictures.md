@@ -22,7 +22,7 @@ New pictures are private. You decide for each display whether it may show privat
 
 ## What Wandbild fills in
 
-Wandbild reads the title, the artist, the date, and the keywords from the file. A photo also gets its season from the date. Wandbild removes the place where a photo was taken and never stores it.
+Wandbild reads the title, the artist, the date, and the keywords from the file. A photo also gets its season from the date. Every picture gets the tag Wide, Upright, or Square. Wandbild removes the place where a photo was taken and never stores it.
 
 ## Describe many at once
 

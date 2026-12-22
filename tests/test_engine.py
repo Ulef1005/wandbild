@@ -93,7 +93,7 @@ def test_a_change_to_the_plan_chooses_again(tv):
     plan.put_moment({"tags": [colour]}, moment["id"])
     engine.Engine().nudge(again=True)
     now = tv.check(NOON)
-    assert library.get(now["picture"])["tags"] == [colour] and now["why"]["kind"] == "moment"
+    assert library.get(now["picture"])["tags"] == [colour, "wide"] and now["why"]["kind"] == "moment"
 
 
 def test_a_web_screen_is_ready_without_any_command(tv):

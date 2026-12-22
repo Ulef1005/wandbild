@@ -125,6 +125,7 @@ button.row:active, .rule > button:active { background: var(--press); }
 .address { flex-wrap: wrap; } .address code { flex: 1 1 200px; }
 .address .button, .form + .button { background: var(--sheet); } .form + .button.main { background: var(--main); }
 .switch { appearance: none; flex: none; width: 51px; height: 31px; margin: 0; border-radius: 16px; background: var(--track); position: relative; cursor: pointer; transition: background .2s; }
+.switch::before { content: ''; position: absolute; inset: -7px 0; }
 .switch::after { content: ''; position: absolute; inset: 2px auto auto 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--thumb); box-shadow: 0 2px 5px rgb(0 0 0 / .3); transition: transform .2s; }
 .switch:checked { background: var(--good); } .switch:checked::after { transform: translateX(20px); }
 @media (prefers-color-scheme: dark) { .switch:checked { background: #3f9169; } }

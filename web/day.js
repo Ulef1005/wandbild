@@ -68,7 +68,7 @@ function Moment({ moment, tags, cards, displays, onSave, onRemove, onClose }) {
       ${cards.map(card => html`<${SwitchRow} key=${card.id} title=${card.name} on=${value.cards.includes(card.id)} onChange=${on => flip('cards', card.id, on)} />`)}
       ${!cards.length && html`<${Row} icon="puzzle" title="Add your first card" text="Weather, calendar, birthdays and more" onClick=${() => go('setup/cards')} />`}<//>`}
     ${['art', 'art_info'].includes(value.show) && html`<section class="group"><div class="group-head"><h2>Which pictures</h2></div><p class="note">Choose nothing for any picture that fits the season.</p>
-      <${TagPicker} tags=${tags} value=${value.tags} topics=${['time', 'subject', 'people', 'weather', 'season']} onToggle=${(name, on) => flip('tags', name, on)} /></section>`}
+      <${TagPicker} tags=${tags} value=${value.tags} topics=${['time', 'subject', 'people', 'weather', 'season', 'shape']} onToggle=${(name, on) => flip('tags', name, on)} /></section>`}
     <details><summary>More</summary><${Group}>
       <${SwitchRow} title="Only before a weekday" text="For example an earlier night before school" on=${value.before_weekday} onChange=${before_weekday => change({ before_weekday })} />
       ${displays.length > 1 && html`<${SwitchRow} title="On every display" on=${everywhere} onChange=${on => change({ displays: on ? null : displays.map(display => display.id) })} />`}
@@ -93,7 +93,7 @@ function Week() {
     <p class="note">What will hang, as far as it is known now. Weather and birthdays can still change it.</p>
     ${data.days.map(day => html`<section class="weekday" key=${day.date}><header><h2>${dayName(day.date)}</h2><span>${day.name}</span>
       <label>Free day<${Switch} on=${day.day === 'free'} label=${`${dayName(day.date)} is a free day`} onChange=${() => attempt(() => mark(day))} /></label></header>
-      <div class="strip">${day.moments.map(row => { const picture = data.pictures[row.picture]; return html`<figure key=${row.start} class=${picture ? '' : 'plain'}>
+      <div class="strip" tabindex="0" role="group" aria-label=${`Pictures of ${dayName(day.date)}`}>${day.moments.map(row => { const picture = data.pictures[row.picture]; return html`<figure key=${row.start} class=${picture ? '' : 'plain'}>
         ${picture ? html`<img src=${image(picture)} alt=${picture.title || 'A picture of yours'} loading="lazy" />` : html`<div><${Icon} name=${row.show === 'rest' ? 'moon' : 'note'} /></div>`}
         <figcaption><b>${time(row.start)}</b> ${row.name}${row.why?.kind === 'rule' && html`<small>${why(row.why, row.name)}</small>`}</figcaption></figure>`; })}</div></section>`)}`;
 }

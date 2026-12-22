@@ -21,7 +21,7 @@ export function Art({ path }) {
   useEffect(() => { setChosen(null); }, [only]);
   if (!data) return html`<${Loading} error=${error} reload=${reload} />`;
   const fresh = data.pictures.filter(picture => !picture.reviewed && picture.origin !== 'starter');
-  const used = data.tags.filter(item => item.pictures > 0).sort((a, b) => (b.topic === 'people') - (a.topic === 'people') || b.pictures - a.pictures);
+  const used = data.tags.filter(item => item.pictures > 0).sort((a, b) => (b.topic === 'people') - (a.topic === 'people') || (a.topic === 'shape') - (b.topic === 'shape') || b.pictures - a.pictures);
   const tap = picture => {
     if (!chosen) { setOpen(picture.id); return; }
     const next = new Set(chosen);

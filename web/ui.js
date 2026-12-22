@@ -123,8 +123,8 @@ export function SettingsForm({ fields, values, onChange, kept = [] }) {
   })}</div>`;
 }
 
-/** Tags by topic. `mixed` are those that only some of the chosen pictures have. */
-export function TagPicker({ tags, value, mixed = [], onToggle, topics = Object.keys(TOPICS), onAdd }) {
+/** Tags by topic; the shape is left out, because Wandbild knows it. `mixed` are those that only some of the chosen pictures have. */
+export function TagPicker({ tags, value, mixed = [], onToggle, topics = Object.keys(TOPICS).filter(topic => topic !== 'shape'), onAdd }) {
   const [text, setText] = useState({});
   const names = topic => tags.filter(tag => tag.topic === topic).map(tag => tag.name);
   const known = new Set(tags.map(tag => tag.name));

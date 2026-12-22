@@ -12,13 +12,13 @@ from wandbild import db, intake, library, look
 def test_a_photo_brings_its_date_season_title_and_words(home):
     got = library.add(jpeg(taken="2025:07:14 10:00:00", title="At the lake", windows_words="Strand;Oma Resi"), "IMG_1.jpg")
     assert (got["title"], got["taken"], got["date"]) == ("At the lake", "2025-07-14", "2025")
-    assert got["tags"] == ["oma-resi", "sea", "summer"]
+    assert got["tags"] == ["oma-resi", "sea", "summer", "wide"]
     assert got["private"] and not got["reviewed"] and got["new"]
 
 
 def test_the_season_follows_the_hemisphere(home):
     db.put_setting("southern", True)
-    assert library.add(jpeg(taken="2025:07:14 10:00:00"))["tags"] == ["winter"]
+    assert library.add(jpeg(taken="2025:07:14 10:00:00"))["tags"] == ["wide", "winter"]
 
 
 def test_location_and_other_hidden_data_are_not_kept(home):
@@ -68,7 +68,7 @@ def test_a_file_that_cannot_be_used_is_refused_with_a_sentence(home, data):
 def test_many_pictures_are_tagged_together_and_keep_their_own_tags(home):
     a, b = library.add(jpeg("red"), tags=["sea"])["id"], library.add(jpeg("blue"))["id"]
     both = library.change([a, b], {"add_tags": ["Oma Resi", "Birthday"], "topic": "people", "reviewed": True})
-    assert [picture["tags"] for picture in both] == [["birthday", "oma-resi", "sea"], ["birthday", "oma-resi"]]
+    assert [picture["tags"] for picture in both] == [["birthday", "oma-resi", "sea", "wide"], ["birthday", "oma-resi", "wide"]]
     topics = {tag["name"]: tag["topic"] for tag in library.tags()}
     assert (topics["oma-resi"], topics["birthday"]) == ("people", "occasion")
 
@@ -105,7 +105,7 @@ def test_a_folder_is_added_with_its_subfolders_as_tags(home, tmp_path_factory):
     (place / "broken.jpg").write_bytes(b"no")
     added, known, refused = library.add_folder(place)
     assert (added, known, len(refused)) == (1, 0, 1)
-    assert library.find()[0]["tags"] == ["tirol", "winter"]
+    assert library.find()[0]["tags"] == ["tirol", "wide", "winter"]
 
 
 def test_removing_a_picture_removes_its_files(home):
@@ -142,3 +142,8 @@ def test_a_new_tag_may_bring_its_topic(home):
     topics = {tag["name"]: tag["topic"] for tag in library.tags()}
     assert (topics["mia"], topics["nonsensething"], topics["summer"]) == ("people", "subject", "season")
     assert [tag["name"] for tag in library.tags()][:4] == ["spring", "summer", "autumn", "winter"]
+
+
+@pytest.mark.parametrize("size, tag", [((600, 400), "wide"), ((400, 600), "upright"), ((500, 510), "square")])
+def test_the_shape_of_a_picture_is_a_tag(home, size, tag):
+    assert library.add(jpeg(size=size))["tags"] == [tag]

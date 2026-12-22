@@ -17,13 +17,14 @@ from pathlib import Path
 
 from . import db, intake
 
-TOPICS = ("season", "weather", "time", "occasion", "people", "subject")  # the order they are shown in
+TOPICS = ("season", "weather", "time", "occasion", "people", "subject", "shape")  # the order they are shown in
 SHIPPED = {
     "season": "spring summer autumn winter",
     "weather": "sun clouds rain storm snow fog",
     "time": "morning evening night",
     "occasion": "birthday christmas easter halloween",
     "subject": "abstract animals city flowers forest garden modern mountains people sea still-life sunset water",
+    "shape": "wide upright square",  # Wandbild sets it from the size of the picture
 }
 SAME = {  # what people and programs write, and the tag it means here
     "fall": "autumn", "herbst": "autumn", "winterlich": "winter", "sommer": "summer", "frühling": "spring",
@@ -97,6 +98,10 @@ def season(day: date, south: bool = False) -> str:
     return names[(day.month % 12 // 3 + (2 if south else 0)) % 4]
 
 
+def shape(width: int, height: int) -> str:
+    return "wide" if width > height * 1.05 else "upright" if height > width * 1.05 else "square"
+
+
 # --- pictures ----------------------------------------------------------------------------------------------------
 
 def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str | None = None, tags=(), **facts) -> dict:
@@ -115,7 +120,7 @@ def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str |
         part.replace(path)
     title = got.title or title_from(name)
     values = {"title": title, "artist": got.artist, "taken": got.taken, "date": (got.taken or "")[:4]} | facts
-    found = [*tags, *got.keywords]
+    found = [*tags, *got.keywords, shape(got.width, got.height)]
     if got.taken and origin == "upload":
         found.append(season(date.fromisoformat(got.taken), db.setting("southern", False)))
     values |= {"sha": got.sha, "origin": origin, "origin_id": origin_id, "width": got.width, "height": got.height,
@@ -179,7 +184,7 @@ def find(text: str = "", tags=(), only: str | None = None) -> list[dict]:
         where.append("id IN (SELECT picture FROM picture_tags WHERE tag=?)")
         values.append(tag_name(tag))
     filters = {"new": "reviewed=0 AND origin!='starter'", "private": "private=1", "never": "never=1",
-               "untagged": "id NOT IN (SELECT picture FROM picture_tags)"}
+               "untagged": "id NOT IN (SELECT picture FROM picture_tags JOIN tags ON name=tag WHERE topic!='shape')"}
     if only:
         if only not in filters:
             raise Wrong(f"unknown filter: {only}")
@@ -209,7 +214,8 @@ def change(pictures: list[int], values: dict) -> list[dict]:
                 c.execute(f"UPDATE pictures SET {', '.join(f'{key}=?' for key in columns)} WHERE id=?",
                           (*columns.values(), picture))
             if "tags" in lists:
-                c.execute("DELETE FROM picture_tags WHERE picture=?", (picture,))
+                c.execute("DELETE FROM picture_tags WHERE picture=? AND tag NOT IN (SELECT name FROM tags WHERE topic='shape')",
+                          (picture,))
             _tag(c, picture, [*lists.get("tags", []), *lists.get("add_tags", [])], topic)
             c.executemany("DELETE FROM picture_tags WHERE picture=? AND tag=?",
                           [(picture, tag_name(name)) for name in lists.get("remove_tags", [])])
