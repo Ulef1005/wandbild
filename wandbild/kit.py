@@ -8,7 +8,7 @@
 
 Put the file into the `plugins` folder of the data directory (or this package's) and it appears in Setup, with a form
 made from its settings. A display goes into `displays`, a place to find art into `art`, a rule for the pictures into
-`rules`, a place with photo albums into `albums_from`; all work the same way.
+`rules`, a place with photo albums into `albums_from`, a layout for a collage into `layouts`; all work the same way.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from . import db, web
 from .tv import Reading, Tv, TvError, TvState
 
 __all__ = ["Card", "Item", "Work", "Album", "Photo", "Albums", "NotThere", "Display", "On", "Off", "InUse", "Unknown", "DisplayError", "NeedsSetup", "plugin",
-           "display", "art_source", "album_source", "rule", "text", "secret", "number", "choice", "toggle", "day", "tags", "Home"]
+           "display", "art_source", "album_source", "rule", "layout", "text", "secret", "number", "choice", "toggle", "day", "tags", "Home"]
 
 log = logging.getLogger(__name__)
 
@@ -160,6 +160,7 @@ class AddOn:
     pair: Callable | None = None
     pulls: bool = False
     describe: Callable | None = None
+    whole: bool = False
     own: bool = False  # from the data folder and not shipped with the app
 
     def public(self) -> dict:
@@ -338,7 +339,7 @@ class Albums:
 
 # --- registering and finding add-ons -----------------------------------------------------------------------------
 
-KINDS = {"plugin": "plugins", "display": "displays", "art": "art", "rule": "rules", "albums": "albums_from"}
+KINDS = {"plugin": "plugins", "display": "displays", "art": "art", "rule": "rules", "albums": "albums_from", "layout": "layouts"}
 _ID = re.compile(r"[a-z][a-z0-9_-]{1,39}")
 _EVERY = {"m": 60, "h": 3600, "d": 86400}
 _lock = threading.RLock()
@@ -408,6 +409,17 @@ def rule(number: str, name: str, *, about: str = "", settings=(), describe: Call
     return add
 
 
+def layout(number: str, name: str, *, about: str = "", whole: bool = False):
+    """A layout for a collage: a function without arguments that returns a map of the wall as text.
+
+    Each letter is a picture, 0 is the date. `whole` puts the pictures in one row and cuts nothing off.
+    """
+    def add(make):
+        _register("layout", number, name, about, (), make, whole=whole)
+        return make
+    return add
+
+
 def _load(path: Path, own: bool) -> tuple[list[AddOn], str | None]:
     global _loading
     _loading = []
@@ -418,7 +430,7 @@ def _load(path: Path, own: bool) -> tuple[list[AddOn], str | None]:
         sys.modules[name] = module
         spec.loader.exec_module(module)
         if not _loading:
-            return [], "The file has no @plugin, @display, @art_source, @album_source or @rule."
+            return [], "The file has no @plugin, @display, @art_source, @album_source, @rule or @layout."
         return [AddOn(**{**{key: getattr(item, key) for key in AddOn.__dataclass_fields__}, "file": str(path), "own": own})
                 for item in _loading], None
     except Exception as error:  # noqa: BLE001 - one broken add-on never stops the app

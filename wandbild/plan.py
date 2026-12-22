@@ -22,13 +22,14 @@ import threading
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
-from . import db, kit, library
+from . import collage, db, kit, library
 
 log = logging.getLogger(__name__)
 _custom = threading.Lock()
 
 DAYS = ("weekday", "free")
-SHOWS = ("art", "art_info", "info", "rest", "leave")
+SHOWS = ("art", "art_info", "collage", "info", "rest", "leave")
+ART = ("art", "art_info", "collage")  # those that hang pictures
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 GROUPS = ("occasion", "fact", "dates")  # the fixed order of importance
 
@@ -73,7 +74,7 @@ class Now:
 
     def part(self, when: datetime) -> Now:
         """The part running at `when`: a moment can change its picture every so many minutes."""
-        if not self.moment["every"] or self.moment["show"] not in ("art", "art_info") or when >= self.end:
+        if not self.moment["every"] or self.moment["show"] not in ART or when >= self.end:
             return self
         every = timedelta(minutes=self.moment["every"])
         start = self.start + (when - self.start) // every * every
@@ -84,6 +85,8 @@ class Now:
 class Choice:
     picture: dict | None
     why: dict = field(default_factory=dict)  # {"kind": "rule", "rule": "snow"}, {"kind": "moment"}, ...
+    layout: str = ""  # of a collage
+    pictures: tuple = ()  # all of a collage, in the order of the layout's fields
 
 
 # --- the days ----------------------------------------------------------------------------------------------------
@@ -127,9 +130,9 @@ def put_moment(value: dict, number: int | None = None) -> int:
     if number is not None and old is None:
         raise Wrong("This moment no longer exists.")
     new = {"day": "weekday", "start": "", "name": "", "show": "art", "tags": [], "cards": [], "displays": None,
-           "before_weekday": False, "every": 0} | (old or {}) | value
+           "before_weekday": False, "every": 0, "layout": ""} | (old or {}) | value
     new.pop("id", None)
-    unknown = set(new) - {"day", "start", "name", "show", "tags", "cards", "displays", "before_weekday", "every"}
+    unknown = set(new) - {"day", "start", "name", "show", "tags", "cards", "displays", "before_weekday", "every", "layout"}
     if unknown:
         raise Wrong(f"unknown field: {sorted(unknown)[0]}")
     if new["day"] not in DAYS or new["show"] not in SHOWS:
@@ -140,6 +143,8 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong("Give the moment a name of at most 40 characters.")
     if isinstance(new["every"], bool) or not isinstance(new["every"], int) or not (new["every"] == 0 or 5 <= new["every"] <= 1440):
         raise Wrong("A picture stays for at least 5 minutes and at most a day.")
+    if new["layout"] != (old or {}).get("layout", "") and new["layout"] not in ("", *kit.add_ons("layout")):
+        raise Wrong("This layout is not installed.")
     if any(not isinstance(new[key], list) for key in ("tags", "cards")) or not isinstance(new["displays"], (list, type(None))):
         raise Wrong("tags, cards and displays are lists")
     if any(isinstance(item, bool) or not isinstance(item, int) for key in ("cards", "displays") for item in new[key] or []):
@@ -150,12 +155,12 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong(f"Another moment already starts at {new['start']}.")
     row = (new["day"], new["start"], new["name"].strip(), new["show"],
            json.dumps([library.tag_name(tag) for tag in new["tags"]]), json.dumps(new["cards"]),
-           json.dumps(new["displays"]) if new["displays"] else None, int(bool(new["before_weekday"])), new["every"])
+           json.dumps(new["displays"]) if new["displays"] else None, int(bool(new["before_weekday"])), new["every"], new["layout"])
     with db.connect() as c:
         if number is None:
-            return c.execute("INSERT INTO moments (day,start,name,show,tags,cards,displays,before_weekday,every) "
-                             "VALUES (?,?,?,?,?,?,?,?,?)", row).lastrowid
-        c.execute("UPDATE moments SET day=?,start=?,name=?,show=?,tags=?,cards=?,displays=?,before_weekday=?,every=? WHERE id=?",
+            return c.execute("INSERT INTO moments (day,start,name,show,tags,cards,displays,before_weekday,every,layout) "
+                             "VALUES (?,?,?,?,?,?,?,?,?,?)", row).lastrowid
+        c.execute("UPDATE moments SET day=?,start=?,name=?,show=?,tags=?,cards=?,displays=?,before_weekday=?,every=?,layout=? WHERE id=?",
                   (*row, number))
         return number
 
@@ -366,6 +371,14 @@ def _limited(moment: dict, pictures: list[dict], rules_in_use) -> list[dict]:
     return pictures
 
 
+def _obeyed(moment: dict, pictures: list[dict], limit) -> bool:
+    """False for a custom rule that had to be passed over. One picture may hang then, but not a wall full of them."""
+    try:
+        return len(list(limit(moment, pictures))) == len(pictures)
+    except Exception:  # noqa: BLE001 - named in the log by _limited
+        return False
+
+
 # --- the choice --------------------------------------------------------------------------------------------------
 
 def _special(picture: dict, day: date) -> bool:
@@ -411,15 +424,25 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
     if wanted:
         steps.append(({"kind": "moment"}, [p for p in fitting if wanted & library.main_tags(p)]))
     steps += [({"kind": "any"}, fitting), ({"kind": "any"}, allowed)]
+    seed = f"{now.key}|{display['id']}"
     for why, found in steps:
         if found:
-            return Choice(_fresh(found, f"{now.key}|{display['id']}", shown), why)
+            first = _fresh(found, seed, shown)
+            if now.moment["show"] == "collage" and all(_obeyed(now.moment, allowed, limit) for limit in limits):
+                made = collage.make(first, fitting, seed, _last(shown), now.moment["layout"])
+                if made:
+                    return Choice(first, why, made[0], tuple(made[1]))
+            return Choice(first, why)
     return Choice(None, {"kind": "no_pictures"})
+
+
+def _last(shown: dict[int, float] | None):
+    return (lambda p: shown.get(p["id"], 0)) if shown is not None else (lambda p: p["shown_at"] or 0)
 
 
 def _fresh(found: list[dict], seed: str, shown: dict[int, float] | None) -> dict:
     """One of those not seen for the longest time; the same answer each time for the same moment and display."""
-    last = (lambda p: (shown or {}).get(p["id"], 0)) if shown is not None else (lambda p: p["shown_at"] or 0)
+    last = _last(shown)
     order = sorted(found, key=lambda p: (last(p), p["id"]))
     never = [p for p in order if not last(p)]
     return random.Random(seed).choice(never or order[:max(1, len(order) // 3)])
@@ -440,11 +463,11 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
             choice, hangs = Choice(None), display.get("now") or {}
             if now.start <= first and hangs.get("picture") in shown:
                 choice = Choice(next(p for p in pictures if p["id"] == hangs["picture"]), hangs.get("why"))
-            elif now.moment["show"] in ("art", "art_info"):
+            elif now.moment["show"] in ART:
                 choice = choose(now, display, pictures, facts=facts if not ahead else {}, every_rule=every_rule,
                                 south=south, shown=shown, limits=custom)
-                if choice.picture:
-                    shown[choice.picture["id"]] = now.start.timestamp()
+                for picture in choice.pictures or filter(None, [choice.picture]):
+                    shown[picture["id"]] = now.start.timestamp()
             rows.append({"moment": now.moment["id"], "name": now.moment["name"], "show": now.moment["show"], "every": now.moment["every"],
                          "start": now.start.isoformat(), "end": now.end.isoformat(), "why": choice.why,
                          "picture": choice.picture["id"] if choice.picture else None})

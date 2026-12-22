@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
+from . import collage as composing
 from . import db, icons, library
 from .kit import Home
 
@@ -29,6 +30,8 @@ WIDTH, HEIGHT, SCALE = 1920, 1080, 2
 TIMEOUT = 60
 KEEP = 3 * 24 * 3600
 _one = threading.Lock()
+DAYS_EN = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday"
+DAYS_DE = "Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag"
 
 
 class Failed(Exception):
@@ -138,9 +141,34 @@ def _side(cards: list[dict], home: Home) -> str:
 
 
 def _date(home: Home) -> str:
-    names = home.say("Monday Tuesday Wednesday Thursday Friday Saturday Sunday",
-                     "Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag").split()
+    names = home.say(DAYS_EN, DAYS_DE).split()
     return f'<header class="date"><b>{names[home.today.weekday()]}</b><span>{home.date_text(home.today)}</span></header>'
+
+
+def collage(fields: list, whole: bool, pictures: list[dict], looks: list[dict], home: Home) -> Page:
+    """Several pictures on one wall, in the fields of a layout. Each keeps its own focus and trimmed edges."""
+    if whole:
+        fields = composing.in_row(pictures)
+    left, body = iter(zip(pictures, looks)), []
+    for field in fields:
+        place = f"left:{field.x:.0f}px;top:{field.y:.0f}px;width:{field.width:.0f}px;height:{field.height:.0f}px"
+        if field.name == composing.DATE and not whole:
+            names = home.say(DAYS_EN, DAYS_DE).split()
+            size = min(field.width / 6.2, field.height / 3)
+            body.append(f'<div class="field day" style="{place};font-size:{size:.0f}px"><b>{names[home.today.weekday()]}</b>'
+                        f"<span>{home.date_text(home.today)}</span></div>")
+            continue
+        picture, look = next(left)
+        cut = f"object-view-box:inset({look['trim']}%);" if look["trim"] else ""
+        source = library.file_of(picture["sha"]).resolve().as_uri()
+        body.append(f'<div class="field" style="{place}"><img src="{source}" alt="" style="{cut}object-position:'
+                    f'{picture["focus_x"]:.0%} {picture["focus_y"]:.0%}"></div>')
+    return _document(_colours(looks[0]["wall"], pictures[0]), f'<div class="collage">{"".join(body)}</div>', home)
+
+
+def _document(style: str, body: str, home: Home) -> Page:
+    return Page(f'<!doctype html><html lang="{home.language}"><meta charset="utf-8">'
+                f'<link rel="stylesheet" href="{(HERE / "wall.css").resolve().as_uri()}"><body style="{style}">{body}</body></html>')
 
 
 def page(show: str, picture: dict | None, look: dict, cards: list[dict], home: Home) -> Page:
@@ -168,8 +196,7 @@ def page(show: str, picture: dict | None, look: dict, cards: list[dict], home: H
         if side:
             body += _side(cards, home)
     style = f'{_colours(wall, picture)};--mat:{look["mat_colour"]}{extra}'
-    return Page(f'<!doctype html><html lang="{home.language}"><meta charset="utf-8">'
-                f'<link rel="stylesheet" href="{(HERE / "wall.css").resolve().as_uri()}"><body style="{style}">{body}</body></html>')
+    return _document(style, body, home)
 
 
 def folder() -> Path:

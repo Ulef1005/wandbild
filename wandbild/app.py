@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import __version__, albums, auth, cards, db, engine, icons, intake, kit, library, logfilter, look, plan, render, walls, web
+from . import __version__, albums, auth, cards, collage, db, engine, icons, intake, kit, library, logfilter, look, plan, render, walls, web
 from .auth import Refused
 
 log = logging.getLogger("wandbild.access")
@@ -243,7 +243,7 @@ def preview(body: dict = Body()):
     own = look.checked(body["look"]) if "look" in body else (picture or {}).get("look", {})
     shown = look.checked(body["display_look"]) if "display_look" in body else display["look"]
     fresh = cards.fresh()
-    page = render.page(body.get("show") if body.get("show") in plan.SHOWS[:3] else "art", picture,
+    page = render.page(body.get("show") if body.get("show") in ("art", "art_info", "info") else "art", picture,
                        look.resolve(house, shown, own), [fresh[n] for n in body.get("cards") or [] if n in fresh], kit.Home())
     render.jpeg(page)
     return {"image": f"/api/v1/drawn/{page.id}.jpg"}
@@ -460,7 +460,8 @@ def disconnect_albums(source: str):
 def the_plan():
     return {"moments": plan.moments(), "days": list(plan.special_days().values()), "rules": plan.rules(),
             "cards": [{"id": card["id"], "name": card["name"]} for card in cards.every()],
-            "custom_rules": plan.custom_rules(), "rule_kinds": [kind.public() for kind in kit.add_ons("rule").values()]}
+            "custom_rules": plan.custom_rules(), "rule_kinds": [kind.public() for kind in kit.add_ons("rule").values()],
+            "layouts": [found.public() for found, _ in collage.layouts().values()]}
 
 
 @api.get("/plan/week")

@@ -13,6 +13,7 @@ Wandbild is a Python app that draws web pages and hangs them on displays. Most o
 | Connect a TV or another screen | [Add a display](displays.md) |
 | Search another museum | [Add an art source](art-sources.md) |
 | Connect a photo service | [Add a place with albums](album-sources.md) |
+| Arrange pictures in a new way | [Add a layout for a collage](layouts.md) |
 | Control Wandbild from a program | [Use the API](api.md) |
 | Change the app itself | [How it works](how-it-works.md) |
 

@@ -50,7 +50,8 @@ CREATE TABLE history (
 CREATE INDEX history_at ON history(at);
 """,
          "ALTER TABLE picture_tags ADD COLUMN side INTEGER NOT NULL DEFAULT 0",  # 1: only in the background
-         "ALTER TABLE moments ADD COLUMN every INTEGER NOT NULL DEFAULT 0"]  # minutes; 0: one picture for the moment
+         "ALTER TABLE moments ADD COLUMN every INTEGER NOT NULL DEFAULT 0",  # minutes; 0: one picture for the moment
+         "ALTER TABLE moments ADD COLUMN layout TEXT NOT NULL DEFAULT ''"]  # of a collage; empty: the best one
 
 
 def data_dir() -> Path:

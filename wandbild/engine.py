@@ -11,14 +11,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import albums, cards, db, kit, library, look, plan, render, walls, web
+from . import albums, cards, collage, db, kit, library, look, plan, render, walls, web
 from .keeper import Keeper, Kind, Want
 from .tv import TvError
 
 log = logging.getLogger(__name__)
 EVERY = 30
 ASKED = 120  # seconds during which "Show now" may wake a display that is off
-KINDS = {"art": Kind.SHOW, "art_info": Kind.SHOW, "info": Kind.SHOW, "rest": Kind.REST, "leave": Kind.LEAVE}
+KINDS = {"art": Kind.SHOW, "art_info": Kind.SHOW, "collage": Kind.SHOW, "info": Kind.SHOW, "rest": Kind.REST, "leave": Kind.LEAVE}
 
 
 def _hold(display: dict, now: datetime) -> dict | None:
@@ -46,22 +46,23 @@ def work_out(display: dict, now: datetime) -> dict:
     out = {"key": moment.key, "show": moment.moment["show"], "name": moment.moment["name"], "picture": None, "why": {},
            "until": moment.end.isoformat(), "cards": moment.moment["cards"], "moment": moment.moment["id"],
            "occurrence": moment.occurrence}
-    if out["show"] not in ("art", "art_info"):
+    if out["show"] not in plan.ART:
         return out
     before = display["now"] or {}
     same = before.get("key") == out["key"]
-    if same and before.get("picture") and not before.get("again") and _still_fine(before["picture"], display):
-        return out | {"picture": before["picture"], "why": before["why"], "seen": before.get("seen")}
+    if same and before.get("picture") and not before.get("again") and all(_still_fine(number, display) for number in before.get("pictures") or [before["picture"]]):
+        return out | {key: before[key] for key in ("picture", "why", "seen", "layout", "pictures") if key in before}
     pictures = library.find()
     if same and before.get("picture"):  # chosen again after a change: this moment's own showing does not count
         for picture in pictures:
-            if picture["id"] == before["picture"]:
+            if picture["id"] in (before.get("pictures") or [before["picture"]]):
                 picture["shown_at"] = before.get("seen")
     choice = plan.choose(moment, display, pictures, facts=cards.facts(), every_rule=plan.rules(),
                          south=db.setting("southern", False), limits=plan.limits())
     if choice.picture is None:
         return out | {"show": "info" if out["cards"] else "leave", "why": choice.why}
-    return out | {"picture": choice.picture["id"], "why": choice.why, "seen": choice.picture["shown_at"]}
+    out |= {"picture": choice.picture["id"], "why": choice.why, "seen": choice.picture["shown_at"]}
+    return out | {"layout": choice.layout, "pictures": [p["id"] for p in choice.pictures]} if choice.pictures else out
 
 
 def _still_fine(number: int, display: dict) -> bool:
@@ -74,7 +75,13 @@ def draw(display: dict, now: dict, home: kit.Home | None = None) -> render.Page:
     picture = library.get(now["picture"]) if now["picture"] else None
     fresh = cards.fresh()
     style = look.resolve(db.setting("look", {}), display["look"], picture["look"] if picture else {})
-    show = now["show"] if now["show"] in ("art", "art_info", "info") else "info"
+    show = now["show"] if now["show"] in (*plan.ART, "info") else "info"
+    if now.get("pictures"):
+        found, members = collage.layouts().get(now["layout"]), [library.get(number) for number in now["pictures"]]
+        if found and all(members):
+            house = db.setting("look", {})
+            looks = [look.resolve(house, display["look"], member["look"]) for member in members]
+            return render.collage(found[1], found[0].whole, members, looks, home or kit.Home())
     return render.page(show, picture, style, [fresh[n] for n in now["cards"] if n in fresh], home or kit.Home())
 
 
@@ -127,7 +134,8 @@ def _seen(number: int, now: dict, when: datetime) -> None:
             return
         c.execute("INSERT INTO history VALUES (?,?,?,?)", (when.timestamp(), number, now["picture"], moment))
         c.execute("DELETE FROM history WHERE at<?", ((when - timedelta(days=90)).timestamp(),))
-        c.execute("UPDATE pictures SET shown_at=?, shown=shown+1 WHERE id=?", (when.timestamp(), now["picture"]))
+        c.executemany("UPDATE pictures SET shown_at=?, shown=shown+1 WHERE id=?",
+                      [(when.timestamp(), number) for number in now.get("pictures") or [now["picture"]]])
 
 
 class Engine:
