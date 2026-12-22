@@ -40,7 +40,7 @@ A suggestion never changes or removes a tag that you set. A tag that you left ou
 
 For each picture, the service gets a copy with at most 640 pixels on its long side, and the list of Wandbild's own tags. It doesn't get the title, the filename, names of people, your own tags, the date, or the place.
 
-- **With Ollama**, the copy goes to the address you entered. Wandbild refuses models that Ollama runs on its own servers. Only addresses in your home network count as your home. Every other one, also one of a private network over the internet such as Tailscale, is treated like an online service.
+- **With Ollama**, the copy goes to the address you entered. Wandbild refuses models that Ollama runs on its own servers. Only addresses that home networks use count as your home. Every other one, also one from Tailscale, is treated like an online service. Wandbild can't tell when such an address leads to another place through a VPN, so don't enter one that does.
 - **With an online service**, private pictures stay at home. They leave it only when you turn on **Send private pictures, too**. When you connect another service, or change the connection or its key, this is off again.
 
 The picture itself can still show a face, a name on a birthday cake, or an address on a letter. Mark such a picture as private.
