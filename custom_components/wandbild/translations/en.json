@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wandbild",
+        "description": "In Wandbild, open Setup, Your home, and create a key for programs.",
+        "data": {
+          "url": "Address",
+          "api_key": "Key for programs"
+        },
+        "data_description": {
+          "url": "As you open it in the browser, such as http://192.0.2.10:9100"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Wandbild",
+        "description": "The key no longer works. Create a new one in Wandbild under Setup, Your home.",
+        "data": {
+          "api_key": "Key for programs"
+        }
+      }
+    },
+    "error": {
+      "no_address": "This is not an address.",
+      "no_answer": "Wandbild does not answer at this address.",
+      "wrong_key": "Wandbild refused this key. A new key replaces the old one."
+    },
+    "abort": {
+      "already_configured": "This Wandbild is already here.",
+      "reauth_successful": "The new key works."
+    }
+  },
+  "entity": {
+    "button": {
+      "another": {
+        "name": "Another picture"
+      },
+      "back_to_plan": {
+        "name": "Back to the plan"
+      },
+      "go_dark": {
+        "name": "Go dark"
+      }
+    },
+    "image": {
+      "wall": {
+        "name": "On the wall"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "showing": "Showing",
+          "in_use": "In use",
+          "waking": "Waking up",
+          "off": "Off",
+          "resting": "Resting",
+          "left_alone": "Left alone",
+          "no_answer": "No answer",
+          "problem": "Problem",
+          "paused": "Paused",
+          "not_connected": "Not connected"
+        }
+      },
+      "picture": {
+        "name": "Picture"
+      },
+      "reason": {
+        "name": "Reason",
+        "state": {
+          "by_hand": "You chose it",
+          "special_day": "Today is its day",
+          "rule": "A rule",
+          "moment": "It fits the moment",
+          "any": "Not seen for a while",
+          "no_plan": "Nothing planned",
+          "no_pictures": "No picture may hang here"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_done": {
+      "message": "Wandbild did not do it: {error}"
+    }
+  }
+}

@@ -17,5 +17,6 @@ verified: 0.2
 
 - [Connect a Samsung Frame](samsung-frame.md)
 - [Use any screen with a browser](web-screen.md)
+- [Use Wandbild in Home Assistant](home-assistant.md)
 - [Install Wandbild with Docker](docker.md)
 - [Run Wandbild all the time](run-as-a-service.md)

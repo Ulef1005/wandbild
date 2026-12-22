@@ -1,5 +1,9 @@
 # Changelog
 
+## Next version
+
+- **Home Assistant.** An integration shows each display with its picture, its state, and the reason, and has buttons for another picture, back to the plan, and go dark.
+
 ## 0.9.0, 22 December 2026
 
 - **Art stays quick with thousands of pictures.** Only the pictures near the visible part are built, and a change no longer loads the whole collection again. Choosing a picture for a display works the same way.

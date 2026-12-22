@@ -61,6 +61,7 @@ nav:
           - how-to/cards.md
           - how-to/samsung-frame.md
           - how-to/web-screen.md
+          - how-to/home-assistant.md
           - how-to/docker.md
           - how-to/run-as-a-service.md
       - Concepts:

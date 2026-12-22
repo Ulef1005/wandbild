@@ -1,0 +1,31 @@
+{
+  "entity": {
+    "button": {
+      "another": {
+        "default": "mdi:image-refresh"
+      },
+      "back_to_plan": {
+        "default": "mdi:calendar-check"
+      },
+      "go_dark": {
+        "default": "mdi:weather-night"
+      }
+    },
+    "image": {
+      "wall": {
+        "default": "mdi:image-frame"
+      }
+    },
+    "sensor": {
+      "status": {
+        "default": "mdi:television-ambient-light"
+      },
+      "picture": {
+        "default": "mdi:palette"
+      },
+      "reason": {
+        "default": "mdi:help-circle-outline"
+      }
+    }
+  }
+}
