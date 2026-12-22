@@ -34,8 +34,8 @@ If you use [Home Assistant](home-assistant.md), update the integration, too, and
 ## Go back
 
 1. Install the older version again. With Docker, write its number into `compose.yaml` in place of `latest`.
-2. Start it with an empty data folder.
-3. [Restore the backup](backup.md#restore-a-backup) that you made before the update.
+2. Give it an empty data folder. With Docker, change `wandbild:/data` to `wandbild-back:/data`, and add a line `wandbild-back:` under the last `volumes:`. With Python, stop Wandbild and rename the data folder. What the newer version saved stays where it is.
+3. Start Wandbild, and [restore the backup](backup.md#restore-a-backup) that you made before the update.
 
 ## What changes
 

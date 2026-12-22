@@ -3,8 +3,10 @@
     python scripts/fetch_starter.py
 
 Each work is taken only when the museum's own record says CC0. That covers the United States; in Europe a work can stay
-protected for 70 years after its artist's death, so an artist who died in the last 70 years is refused, too. The pictures are scaled to 2400 px on the long side.
+protected for 70 years after its artist's death, so an artist who died in the last 70 years is refused, too, and one
+whose year of death the museum does not name. The pictures are scaled to 2400 px on the long side.
 `collection.json` beside them keeps the title, artist, date, museum, link and licence of each one, and its tags.
+Nothing is written unless every work passes.
 """
 import io
 import json
@@ -42,16 +44,25 @@ def get(url: str) -> bytes:
         return answer.read()
 
 
-def fetch(number: int, tags: str) -> dict | str:
-    """The work's entry with its picture saved, or the reason it was refused."""
+def protected(makers: list[dict]) -> str | None:
+    """Why the work may still be protected in Europe, or None when each artist is known to be dead for 70 years."""
+    if not makers:
+        return "no artist is named"
+    for maker in makers:
+        died = str(maker.get("death_year") or "")
+        if not died.isdigit() or int(died) + 70 >= date.today().year:
+            return f"{maker.get('description') or 'an artist'}, died {died or 'in an unknown year'}"
+    return None
+
+
+def fetch(number: int, tags: str) -> tuple[dict, bytes] | str:
+    """The work's entry and its picture, or the reason it was refused."""
     record = json.loads(get(f"{API}{number}"))["data"]
     if record.get("share_license_status") != "CC0":
         return f"{number}: licence is {record.get('share_license_status')!r}"
     makers = record.get("creators") or []
-    late = [maker["description"] for maker in makers if str(maker.get("death_year") or "").isdigit()
-            and int(maker["death_year"]) + 70 >= date.today().year]
-    if late:
-        return f"{number}: may still be protected in Europe: {late[0]}"
+    if reason := protected(makers):
+        return f"{number}: may still be protected in Europe: {reason}"
     picture = Image.open(io.BytesIO(get(record["images"]["print"]["url"]))).convert("RGB")
     left, top, right, bottom = EDGES.get(number, (0, 0, 0, 0))
     wide, high = picture.size
@@ -59,25 +70,32 @@ def fetch(number: int, tags: str) -> dict | str:
                             round(wide * (1 - right / 100)), round(high * (1 - bottom / 100))))
     picture.thumbnail((LONG_SIDE, LONG_SIDE), Image.Resampling.LANCZOS)
     name = f"cma-{number}.jpg"
-    picture.save(OUT / name, quality=82, optimize=True, progressive=True)
+    data = io.BytesIO()
+    picture.save(data, "JPEG", quality=82, optimize=True, progressive=True)
     return {"id": f"cma-{number}", "file": name, "title": " ".join(record["title"].split()).split(" (number ")[0],
-            "artist": makers[0]["description"].split(" (")[0] if makers else "",
+            "artist": makers[0]["description"].split(" (")[0],
             "date": record.get("creation_date") or "", "museum": "The Cleveland Museum of Art",
             "url": record["url"], "licence": "CC0 1.0", "tags": tags.split(),
-            "width": picture.width, "height": picture.height}
+            "width": picture.width, "height": picture.height}, data.getvalue()
 
 
 def main() -> int:
-    OUT.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=6) as pool:  # a few at a time: polite to the museum's server
         results = list(pool.map(fetch, WORKS.keys(), WORKS.values()))
-    collection = [entry for entry in results if isinstance(entry, dict)]
     refused = [entry for entry in results if isinstance(entry, str)]
-    (OUT / "collection.json").write_text(json.dumps(collection, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{len(collection)} works saved")
     for line in refused:
         print("refused", line, file=sys.stderr)
-    return 1 if refused else 0
+    if refused:
+        return 1
+    OUT.mkdir(parents=True, exist_ok=True)
+    collection = [entry for entry, _ in results]
+    for old in OUT.glob("cma-*.jpg"):
+        old.unlink()
+    for entry, data in results:
+        (OUT / entry["file"]).write_bytes(data)
+    (OUT / "collection.json").write_text(json.dumps(collection, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{len(collection)} works saved")
+    return 0
 
 
 if __name__ == "__main__":
