@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1, 22 December 2026
+
+- **Cut off the edges of a scan.** An old print often has a border of blank paper. Open the picture, then **How it hangs**, and choose how much to cut off. The original stays as it is.
+
 ## 0.4.0, 22 December 2026
 
 - **Main tags and background tags.** A picture of a pool with mountains far behind it no longer comes up when you ask for mountains and have pictures of them. Open a picture and tap the tag under **Only in the background**.

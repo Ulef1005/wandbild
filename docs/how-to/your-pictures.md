@@ -46,6 +46,10 @@ The tag stays, so you still find the picture when you search. Rules and moments 
 
 A custom rule with **Never these pictures** still counts every tag. **Adult**, the seasons, and the occasions are never only in the background.
 
+## Cut off a border of paper
+
+A scan of an old print often has blank paper around it, and you see it on the display as a border. Open the picture, then **How it hangs**, and choose a size under **Cut off the edges**. The preview shows the result. Your original stays as it is.
+
 ## Give one picture its own dates
 
 A picture with its own dates hangs before all others when its day comes. This suits a wedding photo or a birthday drawing.
