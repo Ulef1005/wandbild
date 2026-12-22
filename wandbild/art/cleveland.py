@@ -1,0 +1,19 @@
+"""The Cleveland Museum of Art, Open Access: only works its own record marks CC0."""
+import urllib.parse
+
+from wandbild.kit import Work, art_source
+
+
+@art_source("cleveland", "Cleveland Museum of Art", about="More than 30,000 works, free to use")
+def cleveland(words, home):
+    data = home.json("https://openaccess-api.clevelandart.org/api/artworks/?" + urllib.parse.urlencode(
+        {"q": words, "cc0": 1, "has_image": 1, "limit": 24, "type": "Painting"}))
+    return [Work(str(item["id"]), " ".join(item["title"].split()), artist(item), item.get("creation_date") or "",
+                 item["images"]["web"]["url"], item["images"]["print"]["url"], item["url"], "CC0 1.0",
+                 "The Cleveland Museum of Art")
+            for item in data["data"] if item.get("share_license_status") == "CC0" and (item.get("images") or {}).get("print")]
+
+
+def artist(item) -> str:
+    makers = item.get("creators") or []
+    return makers[0]["description"].split(" (")[0] if makers else ""

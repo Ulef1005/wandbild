@@ -1,0 +1,138 @@
+"""The whole way from the plan to a display, with a fake display and a fake drawing."""
+import time
+from datetime import datetime
+
+import pytest
+
+from fake_tv import FakeTv
+from pictures import jpeg
+from wandbild import cards, engine, kit, library, plan, render, walls
+from wandbild.tv import TvState
+
+NOON, NIGHT, NEXT = datetime(2026, 7, 15, 12), datetime(2026, 7, 15, 23), datetime(2026, 7, 16, 9)
+
+
+@pytest.fixture
+def tv(home, monkeypatch):
+    fake = FakeTv()
+    number = walls.put({"kind": "samsung-frame", "name": "Living room", "settings": {"address": "192.0.2.10"}})
+    monkeypatch.setattr(walls, "adapter", lambda display: fake)
+
+    def drawn(page):
+        path = render.folder() / f"{page.id}.jpg"
+        path.write_bytes(b"jpeg")
+        return path
+    monkeypatch.setattr(render, "jpeg", drawn)
+    for colour in ("red", "green", "blue"):
+        library.add(jpeg(colour), tags=[colour], private=0)
+    plan.reset_moments()
+    fake.check = lambda when: engine.check(number, lambda: when)
+    fake.number = number
+    return fake
+
+
+def test_a_picture_hangs_for_its_moment_and_is_counted_once(tv):
+    first = tv.check(NOON)
+    assert first["state"] == "showing" and first["name"] == "Daytime" and tv.shown.startswith("MY_F")
+    assert tv.check(NOON.replace(hour=13))["picture"] == first["picture"]
+    assert tv.names().count("upload") == 1
+    assert [p["shown"] for p in library.find() if p["id"] == first["picture"]] == [1]
+
+
+def test_the_night_and_the_morning_after(tv):
+    tv.check(NOON)
+    assert tv.check(NIGHT)["state"] == "resting" and tv.state is TvState.OFF
+    assert tv.check(NEXT)["state"] == "showing" and tv.state is TvState.ART
+
+
+def test_turned_off_by_hand_stays_off_the_next_day_until_show_now(tv):
+    tv.check(NOON)
+    tv.state = TvState.OFF
+    assert tv.check(NIGHT)["state"] == tv.check(NEXT)["state"] == "off_by_hand"
+    picture = library.find()[0]["id"]
+    walls.hold(tv.number, {"show": "art", "picture": picture})
+    assert tv.check(NEXT)["state"] == "showing" and tv.state is TvState.ART
+    tv.state = TvState.OFF
+    assert tv.check(NEXT)["state"] == "off_by_hand"
+
+
+def test_show_now_does_not_wake_a_tv_long_after_it_was_asked(tv):
+    tv.state = TvState.TV
+    walls.hold(tv.number, {"show": "art", "picture": library.find()[0]["id"]}, clock=lambda: time.time() - 600)
+    assert tv.check(NOON)["state"] == "in_use"
+    tv.state = TvState.OFF
+    assert tv.check(NOON)["state"] == "off_by_hand"
+
+
+def test_a_hold_ends_at_its_time(tv):
+    picture = library.find()[0]["id"]
+    walls.hold(tv.number, {"show": "art", "picture": picture, "until": "2026-07-15T17:00:00"})
+    now = tv.check(NOON)
+    assert (now["picture"], now["why"]["kind"]) == (picture, "by_hand")
+    assert tv.check(NOON.replace(hour=18))["name"] == "Evening" and walls.get(tv.number)["hold"] is None
+
+
+def test_a_picture_taken_out_is_replaced_at_once(tv):
+    first = tv.check(NOON)["picture"]
+    library.change([first], {"never": True})
+    assert tv.check(NOON)["picture"] != first
+
+
+def test_a_private_picture_stays_off_a_display_for_guests(tv):
+    for picture in library.find():
+        library.change([picture["id"]], {"private": True})
+    walls.put({"shows_private": False}, tv.number)
+    now = tv.check(NOON)
+    assert now["picture"] is None and now["state"] == "left_alone" and "upload" not in tv.names()
+
+
+def test_a_change_to_the_plan_chooses_again(tv):
+    tv.check(NOON)
+    moment = next(m for m in plan.moments() if m["name"] == "Daytime" and m["day"] == "weekday")
+    colour = next(p["tags"][0] for p in library.find() if p["id"] != tv.check(NOON)["picture"])
+    plan.put_moment({"tags": [colour]}, moment["id"])
+    engine.Engine().nudge(again=True)
+    now = tv.check(NOON)
+    assert library.get(now["picture"])["tags"] == [colour] and now["why"]["kind"] == "moment"
+
+
+def test_a_web_screen_is_ready_without_any_command(tv):
+    number = walls.put({"kind": "web-screen", "name": "Tablet"})
+    now = engine.check(number, lambda: NOON)
+    assert now["state"] == "showing" and render.file_of(now["drawn"])
+    assert engine.check(number, lambda: NIGHT)["state"] == "resting"
+
+
+def test_the_weather_changes_the_picture_and_the_card(tv, monkeypatch):
+    snow = library.add(jpeg("white"), tags=["snow"], private=0)["id"]
+    card = cards.put({"plugin": "weather", "settings": {"place": "Vienna"}})
+    monkeypatch.setattr(cards, "run", lambda add_on, values, home=None: kit.Card("Vienna", "−2", "°", facts={"weather": "snow"}))
+    cards.update(card)
+    now = tv.check(NOON)
+    assert (now["picture"], now["why"]) == (snow, {"kind": "rule", "rule": "snow"})
+
+
+def test_the_engine_runs_and_keeps_going_after_a_failure(tv):
+    tv.fail = {"upload"}
+    runs = engine.Engine(every=0.05)
+    runs.start()
+    try:
+        _until(lambda: walls.get(tv.number)["now"] and walls.get(tv.number)["now"].get("state"))
+        plan.put_moment({"day": "weekday", "start": "00:00", "name": "All"}), plan.put_moment({"day": "free", "start": "00:00", "name": "All"})
+        for moment in plan.moments():
+            if moment["name"] != "All":
+                plan.remove_moment(moment["id"])
+        _until(lambda: walls.get(tv.number)["now"].get("state") == "failed")
+        tv.fail = set()
+        _until(lambda: walls.get(tv.number)["now"].get("state") == "showing")
+    finally:
+        runs.stop()
+
+
+def _until(ready, seconds=5):
+    end = time.time() + seconds
+    while time.time() < end:
+        if ready():
+            return
+        time.sleep(0.02)
+    raise AssertionError("not in time")

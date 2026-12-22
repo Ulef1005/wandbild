@@ -114,12 +114,13 @@ def _off(want: Want, memory: Memory) -> Decision:
 def _on(reading: Reading, want: Want, memory: Memory) -> Decision:
     if want.by_hand:
         memory = replace(memory, yielded=None)
-    ours = memory.content is not None and reading.content_id == memory.content
+    # a display that cannot say which picture it shows is trusted to still show ours
+    ours = memory.content is not None and reading.content_id in (None, memory.content)
     if ours and memory.picture == want.picture:
         return Decision(Do.NOTHING, replace(memory, moment=want.moment), "showing")
     if memory.yielded == want.moment:
         return Decision(Do.NOTHING, memory, "chosen_by_hand")
-    replaced = memory.content is not None and reading.content_id is not None and not ours
+    replaced = memory.content is not None and not ours
     if replaced and memory.moment == want.moment and not want.by_hand:
         return Decision(Do.NOTHING, replace(memory, yielded=want.moment), "chosen_by_hand")
     return Decision(Do.SHOW, memory, "showing")

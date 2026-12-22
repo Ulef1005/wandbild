@@ -1,0 +1,59 @@
+"""Passwords, keys and private links: encrypted in the database with `secrets.key` from the data folder.
+
+This protects a copy of the database that leaves the machine without the key file. No route returns a secret.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+
+from cryptography.fernet import Fernet, InvalidToken
+
+from . import db
+
+log = logging.getLogger(__name__)
+
+
+def _key(folder: Path) -> bytes:
+    path = folder / "secrets.key"
+    try:
+        handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return path.read_bytes().strip()
+    key = Fernet.generate_key()
+    with os.fdopen(handle, "wb") as file:
+        file.write(key)
+    return key
+
+
+def put(name: str, value: str | None) -> None:
+    with db.connect() as c:
+        if not value:
+            c.execute("DELETE FROM secrets WHERE name=?", (name,))
+        else:
+            c.execute("INSERT INTO secrets VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+                      (name, Fernet(_key(db.data_dir())).encrypt(value.encode())))
+
+
+def get(name: str) -> str | None:
+    with db.connect() as c:
+        row = c.execute("SELECT value FROM secrets WHERE name=?", (name,)).fetchone()
+    if row is None:
+        return None
+    try:
+        return Fernet(_key(db.data_dir())).decrypt(row["value"]).decode()
+    except (InvalidToken, ValueError):
+        log.warning("a saved secret cannot be read: secrets.key was lost or changed")
+        return None
+
+
+def names(prefix: str) -> set[str]:
+    with db.connect() as c:
+        return {row["name"].removeprefix(prefix) for row in c.execute("SELECT name FROM secrets")
+                if row["name"].startswith(prefix)}
+
+
+def forget(prefix: str) -> None:
+    for name in names(prefix):
+        put(prefix + name, None)
