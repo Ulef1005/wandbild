@@ -175,7 +175,7 @@ def broken(out: Path) -> list[str]:
     for page in sorted(out.rglob("*.html")):
         html = page.read_text(encoding="utf-8")
         name = page.relative_to(out)
-        for tag, attributes in re.findall(r"<(a|img|link|script|source|iframe)\b([^>]*)>", html):
+        for tag, attributes in re.findall(r"(?i)<(a|img|link|script|source|iframe)\b([^>]*)>", html):
             links = [unescape(value) for key, value in re.findall(r'\b(href|src)="([^"]*)"', attributes)]
             links += [part.split()[0] for value in re.findall(r'\bsrcset="([^"]*)"', attributes) for part in value.split(",")]
             for link in links:

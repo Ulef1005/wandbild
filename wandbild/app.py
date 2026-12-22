@@ -610,12 +610,13 @@ app.include_router(api)
 
 # --- the pages ---------------------------------------------------------------------------------------------------
 
+PAGES = {file.relative_to(WEB).as_posix(): file for file in WEB.rglob("*") if file.is_file() and not file.name.startswith(".")}
+
+
 @app.get("/{path:path}", include_in_schema=False)
 def page(path: str):
-    if path.startswith("api/"):
-        raise HTTPException(404, "There is nothing here.")
-    file = (WEB / (path or "index.html")).resolve()
-    if not file.is_relative_to(WEB) or not file.is_file() or file.name.startswith("."):
+    file = PAGES.get(path or "index.html")  # looked up, so an address never becomes a path
+    if file is None:
         raise HTTPException(404, "There is nothing here.")
     kind = {".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".js": "text/javascript"}.get(file.suffix)
     return FileResponse(file, media_type=kind or mimetypes.guess_type(file.name)[0], headers={"Cache-Control": "no-cache"})
