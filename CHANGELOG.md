@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0, 22 December 2026
+
+- **One tag makes a collage.** All its pictures share the occasion's tag, or one of the tags you chose for the moment. Today and This week name the tag. The same style is preferred, no longer required.
+
 ## 0.7.2, 22 December 2026
 
 - **A collage gives up less easily.** When too few pictures fit both the moment and an occasion such as Christmas, it now takes all pictures of the occasion.

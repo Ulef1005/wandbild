@@ -1,7 +1,7 @@
 """Several pictures on one wall: which ones belong together, and which layout suits their shapes.
 
-The first picture is chosen like any other. The rest share a subject and a style with it. A layout is an add-on that
-returns a small map of the wall; see docs/developer/layouts.md.
+One tag makes a collage: every picture has it as a main tag. The rule or the moment names it; without one it is a subject
+of the first picture. A layout is an add-on that returns a small map of the wall; see docs/developer/layouts.md.
 """
 from __future__ import annotations
 
@@ -132,21 +132,26 @@ def holding(number: str, pictures: list[dict]) -> tuple[kit.AddOn, list[Field]] 
     return (found, every) if fits else None
 
 
-def _together(first: dict, pool: list[dict]) -> list[list[dict]]:
-    """Groups that belong to the first picture, the most particular subject first: lighthouses before the sea."""
-    own = library.main_tags(first)
-    plain = PLAIN | {tag["name"] for tag in library.tags() if tag["topic"] in NO_SUBJECT}
-    alike = [p for p in pool if p["id"] != first["id"] and library.main_tags(p) & STYLES == own & STYLES]
-    groups = {tag: [p for p in alike if tag in library.main_tags(p)] for tag in own - plain}
-    return [groups[tag] for tag in sorted(groups, key=lambda tag: (len(groups[tag]), tag))]
+def _together(first: dict, pool: list[dict], tag: str) -> list[tuple[str, list[dict]]]:
+    """The tags that can bring pictures to the first one, and those pictures. Without a tag, its own subjects count, the
+    most particular first: lighthouses before the sea. Pictures in the same style come before a mixture."""
+    own, others = library.main_tags(first), [p for p in pool if p["id"] != first["id"]]
+    if tag:
+        names = [tag] if tag in own else []
+    else:
+        names = own - PLAIN - {known["name"] for known in library.tags() if known["topic"] in NO_SUBJECT}
+    groups = {name: [p for p in others if name in library.main_tags(p)] for name in names}
+    order = sorted(groups, key=lambda name: (len(groups[name]), name))
+    alike = [(name, [p for p in groups[name] if library.main_tags(p) & STYLES == own & STYLES]) for name in order]
+    return [*alike, *((name, groups[name]) for name in order)]
 
 
-def make(first: dict, pool: list[dict], seed: str, last, only: str = "") -> tuple[str, list[dict]] | None:
-    """The layout and its pictures, `first` among them; None when too few belong together. `last(picture)` says when a
-    picture was last seen, `only` names the one layout to use."""
+def make(first: dict, pool: list[dict], seed: str, last, only: str = "", tag: str = "") -> tuple[str, list[dict], str] | None:
+    """The layout, its pictures with `first` among them, and the tag they share; None when too few share one.
+    `last(picture)` says when a picture was last seen, `only` names the one layout to use, `tag` the one tag."""
     known = {number: found for number, found in layouts().items() if not only or number == only}
     dice = random.Random(seed)
-    for group in _together(first, pool):
+    for shared, group in _together(first, pool, tag):
         mixed = sorted(group, key=lambda picture: picture["id"])
         dice.shuffle(mixed)
         others = sorted(mixed, key=last)[:2 * MOST]  # not seen for the longest time first
@@ -158,5 +163,5 @@ def make(first: dict, pool: list[dict], seed: str, last, only: str = "") -> tupl
         if good:
             best = max(score for _, score in good.values())
             number = dice.choice(sorted(number for number, (_, score) in good.items() if score >= best * .8))
-            return number, good[number][0]
+            return number, good[number][0], shared
     return None

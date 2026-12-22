@@ -29,7 +29,6 @@ _custom = threading.Lock()
 
 DAYS = ("weekday", "free")
 TRIES = 12  # pictures to build a collage around, before one hangs alone
-ENOUGH = 24  # pictures for collages that differ from day to day; with fewer, an occasion counts before the moment's tags
 SHOWS = ("art", "art_info", "collage", "info", "rest", "leave")
 ART = ("art", "art_info", "collage")  # those that hang pictures
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
@@ -89,6 +88,7 @@ class Choice:
     why: dict = field(default_factory=dict)  # {"kind": "rule", "rule": "snow"}, {"kind": "moment"}, ...
     layout: str = ""  # of a collage
     pictures: tuple = ()  # all of a collage, in the order of the layout's fields
+    tag: str = ""  # that all of a collage share
 
 
 # --- the days ----------------------------------------------------------------------------------------------------
@@ -395,8 +395,8 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
            shown: dict[int, float] | None = None, limits=()) -> Choice:
     """The picture for this moment on this display. `shown` replaces the pictures' own last-shown times in a preview;
     `limits` are the custom rules in use. Only main tags choose a picture; every tag can keep it for its season.
-    A collage looks for pictures that belong together. When a step has none, one picture hangs alone, and then the custom
-    rules for art alone count as well."""
+    A collage has one tag: of the rule, else one of the moment's, else a subject of its first picture. When too few pictures
+    share it, one picture hangs alone, and then the custom rules for art alone count as well."""
     wanted = set(now.moment["tags"])
     allowed = [p for p in pictures if not p["never"] and library.in_dates(p, now.day)
                and (display["shows_private"] or not p["private"])]
@@ -420,24 +420,25 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
         return bool(rule.get("from") or rule.get("easter")) and morning <= last < now.start.timestamp()
 
     fitting = [p for p in allowed if in_time(p)]
-    steps = [({"kind": "special_day"}, [[p for p in allowed if _special(p, now.day)]])]
+    steps = [({"kind": "special_day"}, [""], [[p for p in allowed if _special(p, now.day)]])]
     for rule in active:
         matching = [p for p in fitting if set(rule["tags"]) & library.main_tags(p) and not again(rule, p)]
         both = [p for p in matching if wanted & library.main_tags(p)]
-        steps.append(({"kind": "rule", "rule": rule["id"]}, [both, matching]))
+        steps.append(({"kind": "rule", "rule": rule["id"]}, rule["tags"], [both, matching]))
     if wanted:
-        steps.append(({"kind": "moment"}, [[p for p in fitting if wanted & library.main_tags(p)]]))
-    steps += [({"kind": "any"}, [fitting]), ({"kind": "any"}, [allowed])]
+        steps.append(({"kind": "moment"}, wanted, [[p for p in fitting if wanted & library.main_tags(p)]]))
+    steps += [({"kind": "any"}, [""], [fitting]), ({"kind": "any"}, [""], [allowed])]
     seed = f"{now.key}|{display['id']}"
     many = now.moment["show"] == "collage" and all(_obeyed(now.moment, allowed, limit) for limit in limits)
     alone = {p["id"] for p in _limited(now.moment | {"show": "art"}, allowed, limits)} if now.moment["show"] == "collage" else None
-    for why, pools in steps:
-        wide = pools[0] if len(pools[0]) >= ENOUGH else pools[-1]
-        if many and wide and wide is not allowed:  # the last step hangs a picture out of its season; one is enough
-            for first in _firsts(wide, seed, shown):
-                made = collage.make(first, wide, seed, _last(shown), now.moment["layout"])
-                if made:
-                    return Choice(first, why, made[0], tuple(made[1]))
+    for why, tags, pools in steps:
+        if many and pools[-1] is not allowed:  # the last step hangs a picture out of its season; one is enough
+            for tag in random.Random(seed).sample(sorted(tags), len(tags)):  # another one each time
+                having = [p for p in pools[-1] if not tag or tag in library.main_tags(p)]
+                for first in _firsts(having, seed, shown) if having else []:
+                    made = collage.make(first, having, seed, _last(shown), now.moment["layout"], tag)
+                    if made:
+                        return Choice(first, why, made[0], tuple(made[1]), made[2])
         for found in pools:
             one = found if alone is None else [p for p in found if p["id"] in alone]
             if one:
@@ -481,7 +482,7 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
             if now.start <= first and hangs.get("picture") in shown:
                 by_id = {p["id"]: p for p in pictures}
                 choice = Choice(by_id[hangs["picture"]], hangs.get("why"),
-                                pictures=[by_id[n] for n in hangs.get("pictures") or [] if n in by_id])
+                                pictures=[by_id[n] for n in hangs.get("pictures") or [] if n in by_id], tag=hangs.get("tag", ""))
             elif now.moment["show"] in ART:
                 choice = choose(now, display, pictures, facts=facts if not ahead else {}, every_rule=every_rule,
                                 south=south, shown=shown, limits=custom)
@@ -490,7 +491,7 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
             rows.append({"moment": now.moment["id"], "name": now.moment["name"], "show": now.moment["show"], "every": now.moment["every"],
                          "start": now.start.isoformat(), "end": now.end.isoformat(), "why": choice.why,
                          "picture": choice.picture["id"] if choice.picture else None,
-                         "pictures": [picture["id"] for picture in choice.pictures or []]})  # of a collage
+                         "pictures": [picture["id"] for picture in choice.pictures or []], "tag": choice.tag})  # of a collage
         out.append({"date": day.isoformat(), "day": day_of(day, special),
                     "name": special.get(day.isoformat(), {}).get("name", ""), "moments": rows})
     return out

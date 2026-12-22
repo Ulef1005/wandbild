@@ -47,7 +47,7 @@ def test_every_shipped_layout_can_be_used(home):
     assert set(collage.layouts()) == {"side-by-side", "one-large", "mixed"}
 
 
-def test_the_pictures_share_a_subject_and_a_style(home):
+def test_the_pictures_share_a_subject_and_the_same_style_when_enough_have_it(home):
     sea = {add(n, "sea", "calm", "photo") for n in range(1, 5)}
     for n in range(5, 9):  # another subject, another style, and the sea only far behind
         add(n, "city", "calm", "photo")
@@ -56,7 +56,7 @@ def test_the_pictures_share_a_subject_and_a_style(home):
     library.change([behind], {"side_tags": ["sea"]})
     first = library.get(min(sea))
     for seed in "abcdefgh":
-        _, pictures = collage.make(first, library.find(), seed, lambda p: 0, "side-by-side")
+        _, pictures, _ = collage.make(first, library.find(), seed, lambda p: 0, "side-by-side")
         found = {p["id"] for p in pictures}
         assert len(found) == 3 and first["id"] in found and found <= sea and behind not in found
 
@@ -185,7 +185,7 @@ def test_a_collage_is_drawn_with_the_date(home):
     for n in range(1, 9):
         add(n, "sea")
     library.change([library.find()[0]["id"]], {"focus_x": 0.2})
-    number, pictures = collage.make(library.find()[0], library.find(), "x", lambda p: 0, "one-large")
+    number, pictures, _ = collage.make(library.find()[0], library.find(), "x", lambda p: 0, "one-large")
     looks = [engine.look.resolve({}, {}, {"trim": 2}) for _ in pictures]
     found, places = collage.layouts()[number]
     page = render.collage(places, found.whole, pictures, looks, kit.Home(datetime(2026, 7, 15), "de"))
@@ -252,3 +252,23 @@ def test_an_occasion_with_few_pictures_for_the_moment_takes_all_of_its_own(home,
     alone = plan.at(datetime(2026, 7, 15, 13), 1)
     alone.moment["show"] = "art"
     assert plan.choose(alone, {"id": 1, "shows_private": False}, library.find(), facts={}, every_rule=[CHRISTMAS]).picture["id"] == lone
+
+
+def test_a_collage_takes_one_tag_of_the_moment_and_another_one_later(home):
+    cats, sea = {add(n, "cats") for n in range(1, 4)}, {add(n, "sea") for n in range(4, 7)}
+    moment(layout="side-by-side", tags=["cats", "sea"])
+    seen = {(choice.tag, frozenset(ids(choice))) for choice in (chosen(id=number) for number in range(1, 20))}
+    assert seen == {("cats", frozenset(cats)), ("sea", frozenset(sea))}
+
+
+def test_a_tag_brings_styles_together_when_one_style_has_too_few(home):
+    mixed = {add(1, "cats", "photo"), add(2, "cats", "painting"), add(3, "cats", "illustration")}
+    moment(layout="side-by-side", tags=["cats"])
+    assert ids(chosen()) == mixed
+
+
+def test_a_tag_of_the_moment_may_be_a_mood_but_not_one_far_behind(home):
+    calm = {add(n, "calm") for n in range(1, 4)}
+    library.change([add(4, "calm", "city")], {"side_tags": ["calm"]})
+    moment(layout="side-by-side", tags=["calm"])
+    assert all(ids(chosen(id=number)) == calm and chosen(id=number).tag == "calm" for number in range(1, 9))

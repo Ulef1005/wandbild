@@ -69,9 +69,9 @@ function Moment({ moment, tags, cards, layouts, displays, onSave, onRemove, onCl
     ${['art_info', 'info'].includes(value.show) && html`<${Group} title="Cards" note=${cards.length ? 'Up to three stand beside a picture, up to six alone.' : ''}>
       ${cards.map(card => html`<${SwitchRow} key=${card.id} title=${card.name} on=${value.cards.includes(card.id)} onChange=${on => flip('cards', card.id, on)} />`)}
       ${!cards.length && html`<${Row} icon="puzzle" title="Add your first card" text="Weather, calendar, birthdays and more" onClick=${() => go('setup/cards')} />`}<//>`}
-    ${value.show === 'collage' && html`<${Group} title="Layout" note="The pictures share a subject and a style. When too few belong together, one picture hangs.">
+    ${value.show === 'collage' && html`<${Group} title="Layout" note="All pictures share one tag. When too few have it, one picture hangs.">
       ${[['', 'Wandbild chooses', 'The layout that suits the pictures best'], ...layouts.map(item => [item.id, item.name, item.about])].map(([id, name, text]) => html`<label class="row" key=${id}><span class="row-text"><b>${name}</b><small>${text}</small></span><input type="radio" class="radio" name="layout" checked=${value.layout === id} onChange=${() => change({ layout: id })} /></label>`)}<//>`}
-    ${ART.includes(value.show) && html`<section class="group"><div class="group-head"><h2>Which pictures</h2></div><p class="note">Choose nothing for any picture that fits the season.</p>
+    ${ART.includes(value.show) && html`<section class="group"><div class="group-head"><h2>Which pictures</h2></div><p class="note">${value.show === 'collage' ? 'Each collage takes one of these tags, another one each time. Choose nothing, and Wandbild finds a subject.' : 'Choose nothing for any picture that fits the season.'}</p>
       <${TagPicker} tags=${tags} value=${value.tags} topics=${['time', 'subject', 'people', 'weather', 'season', 'shape']} onToggle=${(name, on) => flip('tags', name, on)} /></section>`}
     <details open=${moment.every > 0}><summary>More</summary>
       ${ART.includes(value.show) && html`<div class="form"><${Field} label="Minutes until the next picture" type="number" inputmode="numeric" min="5" max="1440" step="1" value=${value.every || ''} placeholder="Empty: one picture for the whole moment"
@@ -103,7 +103,7 @@ function Week() {
       <div class="strip" tabindex="0" role="group" aria-label=${`Pictures of ${dayName(day.date)}`}>${day.moments.map(row => { const picture = data.pictures[row.picture]; const members = row.pictures.map(id => data.pictures[id]).filter(Boolean); return html`<figure key=${row.start} class=${picture ? '' : 'plain'}>
         ${members.length > 1 ? html`<div class="several" role="img" aria-label=${`A collage of ${members.length} pictures`}>${members.slice(0, 3).map(member => html`<img key=${member.id} src=${image(member)} alt="" loading="lazy" />`)}</div>`
           : picture ? html`<img src=${image(picture)} alt=${picture.title || 'A picture of yours'} loading="lazy" />` : html`<div><${Icon} name=${row.show === 'rest' ? 'moon' : 'note'} /></div>`}
-        <figcaption><b>${time(row.start)}</b> ${row.name}${members.length > 1 && html`<small>Collage of ${members.length} pictures</small>`}${row.every > 0 && picture && html`<small>${members.length > 1 ? 'First collage' : 'First picture'}, then new ${every(row.every)}</small>`}${row.why?.kind === 'rule' && html`<small>${why(row.why, row.name)}</small>`}</figcaption></figure>`; })}</div></section>`)}`;
+        <figcaption><b>${time(row.start)}</b> ${row.name}${members.length > 1 && html`<small>Collage of ${members.length} pictures${row.tag && `: ${label(row.tag)}`}</small>`}${row.every > 0 && picture && html`<small>${members.length > 1 ? 'First collage' : 'First picture'}, then new ${every(row.every)}</small>`}${row.why?.kind === 'rule' && html`<small>${why(row.why, row.name)}</small>`}</figcaption></figure>`; })}</div></section>`)}`;
 }
 
 function Rules() {

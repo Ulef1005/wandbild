@@ -20,7 +20,7 @@ A day is a short list of moments. Each moment says what the wall shows until the
 | --- | --- |
 | Art | One picture |
 | Art and information | A picture with up to three cards beside it |
-| Collage | Several pictures that belong together |
+| Collage | Several pictures with the same tag |
 | Information | Up to six cards |
 | Rest | The display goes dark |
 | Leave alone | Wandbild does nothing to the display |
@@ -40,7 +40,13 @@ Upright pictures leave much of a wide screen empty. A collage fills it with seve
 | One large | A large picture, five small ones, and the date |
 | Mixed grid | Seven pictures of different shapes and the date |
 
-The pictures share a tag that says what they show, such as Cats or Sea. They also share a style when they have a tag for it: Photo, Painting, Illustration, or Typography. Tags for a mood, a season, the weather, or a time of day, and tags that are only in the background don't count. Your rules and the tags of the moment apply to each picture. When too few pictures belong together, one picture hangs.
+All pictures of a collage share one tag:
+
+1. During an occasion such as Christmas, it is the tag of the occasion.
+2. Otherwise it is one of the tags you chose for the moment, another one each time. With Skiing and Sea, one collage shows skiing and a later one the sea, never both.
+3. Without a tag, Wandbild takes a subject such as Cats from the first picture.
+
+Pictures in the same style, such as Photo or Painting, come together when there are enough of them. A tag that is only in the background doesn't count, and your custom rules apply to each picture. When too few pictures share the tag, one picture hangs.
 
 ## Change the picture more often
 
