@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1, 22 December 2026
+
+- **The selected tab is easy to see.** It has the same colour as a selected tag: brass in dark mode, deep green in light mode.
+
 ## 0.8.0, 22 December 2026
 
 - **One tag makes a collage.** All its pictures share the occasion's tag, or one of the tags you chose for the moment. Today and This week name the tag. The same style is preferred, no longer required.
