@@ -19,7 +19,7 @@ import logging
 import random
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 from . import db, kit, library
@@ -56,15 +56,28 @@ class Wrong(ValueError):
 
 @dataclass(frozen=True)
 class Now:
-    """A moment on a certain day. `key` names this occurrence."""
+    """A moment on a certain day, or the part of it that has one picture. `key` names this part, `occurrence` the whole."""
     moment: dict
     day: date
     start: datetime
     end: datetime
+    began: datetime | None = None  # of the whole moment, when this is a part
 
     @property
     def key(self) -> str:
         return f"{self.start:%Y-%m-%d %H:%M} #{self.moment['id']}"
+
+    @property
+    def occurrence(self) -> str:
+        return replace(self, start=self.began or self.start).key
+
+    def part(self, when: datetime) -> Now:
+        """The part running at `when`: a moment can change its picture every so many minutes."""
+        if not self.moment["every"] or self.moment["show"] not in ("art", "art_info") or when >= self.end:
+            return self
+        every = timedelta(minutes=self.moment["every"])
+        start = self.start + (when - self.start) // every * every
+        return replace(self, start=start, end=min(self.end, start + every), began=self.start)
 
 
 @dataclass(frozen=True)
@@ -114,9 +127,9 @@ def put_moment(value: dict, number: int | None = None) -> int:
     if number is not None and old is None:
         raise Wrong("This moment no longer exists.")
     new = {"day": "weekday", "start": "", "name": "", "show": "art", "tags": [], "cards": [], "displays": None,
-           "before_weekday": False} | (old or {}) | value
+           "before_weekday": False, "every": 0} | (old or {}) | value
     new.pop("id", None)
-    unknown = set(new) - {"day", "start", "name", "show", "tags", "cards", "displays", "before_weekday"}
+    unknown = set(new) - {"day", "start", "name", "show", "tags", "cards", "displays", "before_weekday", "every"}
     if unknown:
         raise Wrong(f"unknown field: {sorted(unknown)[0]}")
     if new["day"] not in DAYS or new["show"] not in SHOWS:
@@ -125,6 +138,8 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong("Enter a start time, like 07:30.")
     if not isinstance(new["name"], str) or not new["name"].strip() or len(new["name"]) > 40:
         raise Wrong("Give the moment a name of at most 40 characters.")
+    if isinstance(new["every"], bool) or not isinstance(new["every"], int) or not (new["every"] == 0 or 5 <= new["every"] <= 1440):
+        raise Wrong("A picture stays for at least 5 minutes and at most a day.")
     if any(not isinstance(new[key], list) for key in ("tags", "cards")) or not isinstance(new["displays"], (list, type(None))):
         raise Wrong("tags, cards and displays are lists")
     if any(isinstance(item, bool) or not isinstance(item, int) for key in ("cards", "displays") for item in new[key] or []):
@@ -135,12 +150,12 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong(f"Another moment already starts at {new['start']}.")
     row = (new["day"], new["start"], new["name"].strip(), new["show"],
            json.dumps([library.tag_name(tag) for tag in new["tags"]]), json.dumps(new["cards"]),
-           json.dumps(new["displays"]) if new["displays"] else None, int(bool(new["before_weekday"])))
+           json.dumps(new["displays"]) if new["displays"] else None, int(bool(new["before_weekday"])), new["every"])
     with db.connect() as c:
         if number is None:
-            return c.execute("INSERT INTO moments (day,start,name,show,tags,cards,displays,before_weekday) "
-                             "VALUES (?,?,?,?,?,?,?,?)", row).lastrowid
-        c.execute("UPDATE moments SET day=?,start=?,name=?,show=?,tags=?,cards=?,displays=?,before_weekday=? WHERE id=?",
+            return c.execute("INSERT INTO moments (day,start,name,show,tags,cards,displays,before_weekday,every) "
+                             "VALUES (?,?,?,?,?,?,?,?,?)", row).lastrowid
+        c.execute("UPDATE moments SET day=?,start=?,name=?,show=?,tags=?,cards=?,displays=?,before_weekday=?,every=? WHERE id=?",
                   (*row, number))
         return number
 
@@ -186,7 +201,7 @@ def at(when: datetime, display: int) -> Now | None:
         started = [now for now in day_plan(when.date() - timedelta(days=back), display, every, special)
                    if now.start <= when]
         if started:
-            return started[-1]
+            return started[-1].part(when)
     return None
 
 
@@ -430,7 +445,7 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
                                 south=south, shown=shown, limits=custom)
                 if choice.picture:
                     shown[choice.picture["id"]] = now.start.timestamp()
-            rows.append({"moment": now.moment["id"], "name": now.moment["name"], "show": now.moment["show"],
+            rows.append({"moment": now.moment["id"], "name": now.moment["name"], "show": now.moment["show"], "every": now.moment["every"],
                          "start": now.start.isoformat(), "end": now.end.isoformat(), "why": choice.why,
                          "picture": choice.picture["id"] if choice.picture else None})
         out.append({"date": day.isoformat(), "day": day_of(day, special),

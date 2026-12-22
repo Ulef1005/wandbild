@@ -44,7 +44,8 @@ def work_out(display: dict, now: datetime) -> dict:
         return {"key": "none", "show": "leave", "name": "", "picture": None, "why": {"kind": "no_plan"}, "until": None,
                 "cards": [], "moment": None}
     out = {"key": moment.key, "show": moment.moment["show"], "name": moment.moment["name"], "picture": None, "why": {},
-           "until": moment.end.isoformat(), "cards": moment.moment["cards"], "moment": moment.moment["id"]}
+           "until": moment.end.isoformat(), "cards": moment.moment["cards"], "moment": moment.moment["id"],
+           "occurrence": moment.occurrence}
     if out["show"] not in ("art", "art_info"):
         return out
     before = display["now"] or {}
@@ -96,7 +97,7 @@ def check(number: int, clock=datetime.now) -> dict:
         adapter = walls.adapter(display)
         if kind is Kind.REST and not getattr(adapter, "can_sleep", True):
             kind, now["show"] = Kind.LEAVE, "leave"  # it cannot be switched, so nothing is claimed about it
-        want = Want(kind, now["key"], now["drawn"], by_hand)
+        want = Want(kind, now.get("occurrence", now["key"]), now["drawn"], by_hand)
         keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
         state, memory = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
         if memory.hung and adapter.drops:
@@ -118,12 +119,13 @@ def _look_at(hung: tuple[float, ...], drops: tuple[float, float], now: float) ->
 
 
 def _seen(number: int, now: dict, when: datetime) -> None:
-    """Count a picture once for each time it is hung."""
+    """Count a picture once for each time it is hung. One that stays while its moment runs on is not hung again."""
+    moment = now.get("occurrence", now["key"])
     with db.connect() as c:
         last = c.execute("SELECT picture, why FROM history WHERE display=? ORDER BY at DESC LIMIT 1", (number,)).fetchone()
-        if last and last["picture"] == now["picture"] and last["why"] == now["key"]:
+        if last and last["picture"] == now["picture"] and last["why"] == moment:
             return
-        c.execute("INSERT INTO history VALUES (?,?,?,?)", (when.timestamp(), number, now["picture"], now["key"]))
+        c.execute("INSERT INTO history VALUES (?,?,?,?)", (when.timestamp(), number, now["picture"], moment))
         c.execute("DELETE FROM history WHERE at<?", ((when - timedelta(days=90)).timestamp(),))
         c.execute("UPDATE pictures SET shown_at=?, shown=shown+1 WHERE id=?", (when.timestamp(), now["picture"]))
 

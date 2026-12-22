@@ -116,7 +116,15 @@ def test_the_day_can_be_changed_and_taken_back(server, phone):
     phone.get_by_role("button", name="Add a moment").click()
     phone.get_by_label("Name").fill("Lunch")
     phone.get_by_label("Starts at").fill("12:00")
+    phone.get_by_text("More", exact=True).click()
+    phone.get_by_label("Minutes until the next picture").fill("3")
     phone.get_by_role("button", name="Save").click()
+    expect(phone.get_by_role("alert")).to_contain_text("at least 5 minutes")
+    assert len(phone.wrong) == 1 and "422" in phone.wrong.pop()  # the browser logs the refusal
+    phone.get_by_label("Minutes until the next picture").fill("30")
+    assert phone.evaluate(UNFIT) == []
+    phone.get_by_role("button", name="Save").click()
+    expect(phone.get_by_role("button", name="Lunch")).to_contain_text("new every 30 minutes")
     phone.get_by_role("button", name="Lunch").click()
     phone.get_by_role("button", name="Remove this moment").click()
     expect(phone.get_by_role("button", name="Lunch")).to_be_hidden()
