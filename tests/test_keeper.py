@@ -303,7 +303,7 @@ def test_a_display_that_counts_from_the_first_of_two_pictures_is_switched_back_o
     room, first, want = series(*gaps)
     room.now = first + 48
     room.check(want)
-    room.now, room.tv.state = first + 62, TvState.OFF
+    room.now, room.tv.state = first + 61, TvState.OFF  # not yet the time that belongs to the latest picture
     assert room.check(want) == ("showing", ["screen_on"])
 
 
@@ -325,7 +325,7 @@ def test_a_series_switched_off_early_by_hand_stays_off():
     assert room.check(want) == ("off_by_hand", [])
 
 
-def test_the_memory_of_a_series_survives_the_database():
+def test_the_memory_of_a_series_is_the_same_after_json():
     room, _, _ = series(12)
     assert Memory.from_dict(json.loads(json.dumps(room.memory.as_dict()))) == room.memory and len(room.memory.hung) == 2
     assert Memory.from_dict({"hung_at": 5.0, "hung_seen": True}) == Memory()
