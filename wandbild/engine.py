@@ -50,7 +50,8 @@ def work_out(display: dict, now: datetime) -> dict:
         return out
     before = display["now"] or {}
     same = before.get("key") == out["key"]
-    if same and before.get("picture") and not before.get("again") and all(_still_fine(number, display) for number in before.get("pictures") or [before["picture"]]):
+    if same and before.get("picture") and not before.get("again") and all(_still_fine(number, display) for number in before.get("pictures") or [before["picture"]]) \
+            and (not before.get("pictures") or collage.still_fits(before["layout"], len(before["pictures"]))):
         return out | {key: before[key] for key in ("picture", "why", "seen", "layout", "pictures") if key in before}
     pictures = library.find()
     if same and before.get("picture"):  # chosen again after a change: this moment's own showing does not count
@@ -78,7 +79,7 @@ def draw(display: dict, now: dict, home: kit.Home | None = None) -> render.Page:
     show = now["show"] if now["show"] in (*plan.ART, "info") else "info"
     if now.get("pictures"):
         found, members = collage.layouts().get(now["layout"]), [library.get(number) for number in now["pictures"]]
-        if found and all(members):
+        if all(members) and collage.still_fits(now["layout"], len(members)):
             house = db.setting("look", {})
             looks = [look.resolve(house, display["look"], member["look"]) for member in members]
             return render.collage(found[1], found[0].whole, members, looks, home or kit.Home())
@@ -129,13 +130,16 @@ def _seen(number: int, now: dict, when: datetime) -> None:
     """Count a picture once for each time it is hung. One that stays while its moment runs on is not hung again."""
     moment = now.get("occurrence", now["key"])
     with db.connect() as c:
-        last = c.execute("SELECT picture, why FROM history WHERE display=? ORDER BY at DESC LIMIT 1", (number,)).fetchone()
-        if last and last["picture"] == now["picture"] and last["why"] == moment:
+        last = c.execute("SELECT picture, why FROM history WHERE display=? AND at=(SELECT MAX(at) FROM history WHERE display=?)",
+                         (number, number)).fetchall()
+        hung = {row["picture"] for row in last if row["why"] == moment}
+        every = now.get("pictures") or [now["picture"]]
+        if hung == set(every):
             return
-        c.execute("INSERT INTO history VALUES (?,?,?,?)", (when.timestamp(), number, now["picture"], moment))
+        c.executemany("INSERT INTO history VALUES (?,?,?,?)", [(when.timestamp(), number, one, moment) for one in every])
         c.execute("DELETE FROM history WHERE at<?", ((when - timedelta(days=90)).timestamp(),))
         c.executemany("UPDATE pictures SET shown_at=?, shown=shown+1 WHERE id=?",
-                      [(when.timestamp(), number) for number in now.get("pictures") or [now["picture"]]])
+                      [(when.timestamp(), one) for one in every if one not in hung])
 
 
 class Engine:

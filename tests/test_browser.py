@@ -130,6 +130,7 @@ def test_the_day_can_be_changed_and_taken_back(server, phone):
     expect(phone.get_by_role("button", name="Lunch")).to_contain_text("new every 30 minutes")
     expect(phone.get_by_role("button", name="Lunch")).to_contain_text("Collage")
     phone.get_by_role("button", name="Lunch").click()
+    expect(phone.get_by_role("radio", name="One large")).to_be_checked()
     phone.get_by_role("button", name="Remove this moment").click()
     expect(phone.get_by_role("button", name="Lunch")).to_be_hidden()
     phone.get_by_role("button", name="Undo").click()

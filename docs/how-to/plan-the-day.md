@@ -40,7 +40,7 @@ Upright pictures leave much of a wide screen empty. A collage fills it with seve
 | One large | A large picture, five small ones, and the date |
 | Mixed grid | Seven pictures of different shapes and the date |
 
-The pictures share a tag that says what they show, such as Cats or Sea. They also share a style when they have a tag for it: Photo, Painting, Illustration, or Typography. Tags for a mood, such as Calm, and tags that are only in the background don't count. Your rules apply to each picture. When too few pictures belong together, one picture hangs.
+The pictures share a tag that says what they show, such as Cats or Sea. They also share a style when they have a tag for it: Photo, Painting, Illustration, or Typography. Tags for a mood, a season, the weather, or a time of day, and tags that are only in the background don't count. Your rules and the tags of the moment apply to each picture. When too few pictures belong together, one picture hangs.
 
 ## Change the picture more often
 

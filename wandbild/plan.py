@@ -143,8 +143,8 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong("Give the moment a name of at most 40 characters.")
     if isinstance(new["every"], bool) or not isinstance(new["every"], int) or not (new["every"] == 0 or 5 <= new["every"] <= 1440):
         raise Wrong("A picture stays for at least 5 minutes and at most a day.")
-    if new["layout"] != (old or {}).get("layout", "") and new["layout"] not in ("", *kit.add_ons("layout")):
-        raise Wrong("This layout is not installed.")
+    if new["layout"] != (old or {}).get("layout", "") and new["layout"] not in ("", *collage.layouts()):
+        raise Wrong("This layout cannot be used.")
     if any(not isinstance(new[key], list) for key in ("tags", "cards")) or not isinstance(new["displays"], (list, type(None))):
         raise Wrong("tags, cards and displays are lists")
     if any(isinstance(item, bool) or not isinstance(item, int) for key in ("cards", "displays") for item in new[key] or []):
@@ -374,7 +374,7 @@ def _limited(moment: dict, pictures: list[dict], rules_in_use) -> list[dict]:
 def _obeyed(moment: dict, pictures: list[dict], limit) -> bool:
     """False for a custom rule that had to be passed over. One picture may hang then, but not a wall full of them."""
     try:
-        return len(list(limit(moment, pictures))) == len(pictures)
+        return {p["id"] for p in limit(moment, pictures)} == {p["id"] for p in pictures}
     except Exception:  # noqa: BLE001 - named in the log by _limited
         return False
 
@@ -429,7 +429,7 @@ def choose(now: Now, display: dict, pictures: list[dict], *, facts: dict, every_
         if found:
             first = _fresh(found, seed, shown)
             if now.moment["show"] == "collage" and all(_obeyed(now.moment, allowed, limit) for limit in limits):
-                made = collage.make(first, fitting, seed, _last(shown), now.moment["layout"])
+                made = collage.make(first, found, seed, _last(shown), now.moment["layout"])
                 if made:
                     return Choice(first, why, made[0], tuple(made[1]))
             return Choice(first, why)

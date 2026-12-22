@@ -17,9 +17,10 @@ DATE = "0"  # the field of a map that holds the date
 LEAST = .6  # of a picture must stay visible in its field
 MOST = 12  # pictures in a layout
 STYLES = {"photo", "painting", "illustration", "typography"}
-# Words for a look or a mood. Pictures that share only these do not belong together.
+# Words for a look, a mood or a time. Pictures that share only these do not belong together.
 PLAIN = STYLES | {"adult", "black-and-white", "calm", "cheerful", "colourful", "cosy", "dramatic", "funny", "lively",
-                  "minimal", "modern", "pastel", "vintage"} | set(library.SHIPPED["shape"].split())
+                  "minimal", "modern", "pastel", "vintage"} | {
+    name for topic in ("shape", "season", "weather", "time") for name in library.SHIPPED[topic].split()}
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,12 @@ def layouts() -> dict[str, tuple[kit.AddOn, list[Field]]]:
         except Exception as error:  # noqa: BLE001 - an add-on's mistake never stops the wall
             log.warning("layout %s cannot be used: %s", number, error)
     return out
+
+
+def still_fits(number: str, pictures: int) -> bool:
+    """Whether a layout chosen earlier is still there and still holds as many pictures; its file can change at any time."""
+    found = layouts().get(number)
+    return bool(found) and sum(field.name != DATE for field in found[1]) == pictures
 
 
 def _ratio(picture: dict) -> float:

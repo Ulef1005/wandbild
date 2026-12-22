@@ -1,10 +1,12 @@
 """Several pictures on one wall: which belong together, how a layout is read, and that every rule still counts."""
+import os
 from datetime import datetime, timedelta
 
 import pytest
 
 from pictures import jpeg
 from wandbild import collage, db, engine, kit, library, plan, render
+from wandbild.__main__ import main
 from wandbild.tv import TvState
 from test_engine import NOON, tv  # noqa: F401 - the fixture
 
@@ -34,9 +36,10 @@ def test_a_map_becomes_fields():
     assert day.name == collage.DATE and day.x == small.x and day.y > small.y
 
 
-@pytest.mark.parametrize("text", ["", "a b\na", "a b\nb a", "a", "a 0"])
-def test_a_wrong_map_is_refused(text):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize("text, says", [("", "same number"), ("a b\na", "same number"), ("a b\nb a", "rectangle"),
+                                        ("a", "2 to"), ("a 0", "2 to")])
+def test_a_wrong_map_is_refused(text, says):
+    with pytest.raises(ValueError, match=says):
         collage.fields(text)
 
 
@@ -59,9 +62,22 @@ def test_the_pictures_share_a_subject_and_a_style(home):
 
 
 def test_a_mood_alone_does_not_bring_pictures_together(home):
-    for n in range(1, 8):
-        add(n, "calm", "modern", "photo")
+    alike = [add(n, "calm", "summer", "photo") for n in range(1, 8)]
     assert collage.make(library.find()[0], library.find(), "x", lambda p: 0) is None
+    library.change(alike, {"add_tags": ["sea"]})
+    assert collage.make(library.find()[0], library.find(), "x", lambda p: 0)
+
+
+def test_every_picture_fits_the_moment_and_the_rule_that_chose_the_first(home):
+    evening = {add(n, "sea", "evening") for n in range(1, 4)}
+    snow = {add(n, "sea", "snow") for n in range(4, 7)}
+    for n in range(7, 15):
+        add(n, "sea")
+    moment(tags=["evening"])
+    assert ids(chosen()) == evening
+    now, rule = plan.at(datetime(2026, 7, 15, 13), 1), next(r for r in plan.rules() if r["id"] == "snow")
+    found = plan.choose(now, {"id": 1, "shows_private": False}, library.find(), facts={"weather": "snow"}, every_rule=[rule])
+    assert found.why == {"kind": "rule", "rule": "snow"} and ids(found) == snow
 
 
 def test_too_few_pictures_hang_one(home):
@@ -88,6 +104,8 @@ def test_a_rule_for_art_alone_leaves_upright_pictures_to_the_collage(home):
     moment(layout="side-by-side")
     choices = [chosen(plan.limits(), id=number) for number in range(1, 9)]
     assert any(len(choice.pictures) == 3 for choice in choices)
+    plan.put_custom_rule({"settings": {"show": "any"}}, 1)
+    assert not any(chosen(plan.limits(), id=number).pictures for number in range(1, 9))
 
 
 def test_a_rule_counts_for_every_picture_and_one_passed_over_allows_no_collage(home):
@@ -118,29 +136,60 @@ def test_a_collage_hangs_stays_and_counts_every_picture(tv):  # noqa: F811
     first = tv.check(NOON)
     assert first["state"] == "showing" and tv.state is TvState.ART and len(first["pictures"]) == 3
     assert tv.check(NOON + timedelta(minutes=5))["pictures"] == first["pictures"] and tv.names().count("upload") == 1
-    assert {p["id"] for p in library.find() if p["shown"]} == set(first["pictures"])
+    assert {p["id"]: p["shown"] for p in library.find() if p["shown"]} == dict.fromkeys(first["pictures"], 1)
     gone = next(number for number in first["pictures"] if number != first["picture"])
     library.change([gone], {"never": True})
     after = tv.check(NOON + timedelta(minutes=6))
     assert gone not in after["pictures"] and len(after["pictures"]) == 3
+    assert all(library.get(number)["shown"] == 1 for number in after["pictures"])
     tomorrow = tv.check(NOON + timedelta(days=1))
     assert not set(tomorrow["pictures"]) & set(after["pictures"])
+
+
+def test_a_member_that_is_replaced_is_counted_though_the_first_picture_stays(tv):  # noqa: F811
+    numbers = [add(n, "sea") for n in range(1, 6)]
+    for members in (numbers[:3], [numbers[0], *numbers[3:]]):
+        engine._seen(tv.number, {"key": "k", "picture": numbers[0], "pictures": members}, NOON + timedelta(minutes=members[1]))
+    assert [library.get(number)["shown"] for number in numbers] == [1, 1, 1, 1, 1]
+
+
+def test_a_layout_that_changes_while_it_hangs_is_chosen_again(tv):  # noqa: F811
+    folder = db.data_dir() / "layouts"
+    folder.mkdir(exist_ok=True)
+    text = 'from wandbild.kit import layout\n@layout("own", "Own")\ndef own():\n    return "{}"\n'
+    (folder / "own.py").write_text(text.format("a b"))
+    for n in range(1, 10):
+        add(n, "sea")
+    daytime = next(m for m in plan.moments() if m["day"] == "weekday" and m["name"] == "Daytime")
+    plan.put_moment({"show": "collage", "tags": ["sea"], "layout": "own"}, daytime["id"])
+    assert len(tv.check(NOON)["pictures"]) == 2
+    (folder / "own.py").write_text(text.format("a b c"))
+    os.utime(folder / "own.py", (1, 1))
+    after = tv.check(NOON + timedelta(minutes=1))
+    assert after["state"] == "showing" and len(after["pictures"]) == 3
 
 
 def test_a_collage_is_drawn_with_the_date(home):
     for n in range(1, 9):
         add(n, "sea")
+    library.change([library.find()[0]["id"]], {"focus_x": 0.2})
     number, pictures = collage.make(library.find()[0], library.find(), "x", lambda p: 0, "one-large")
     looks = [engine.look.resolve({}, {}, {"trim": 2}) for _ in pictures]
     found, places = collage.layouts()[number]
     page = render.collage(places, found.whole, pictures, looks, kit.Home(datetime(2026, 7, 15), "de"))
     assert page.html.count("<img") == 6 and "Mittwoch" in page.html and page.html.count("inset(2%)") == 6
+    assert "object-position:20% 50%" in page.html
     assert render.jpeg(page).stat().st_size > 10_000
 
 
-def test_a_broken_layout_is_left_out(home):
+def test_a_broken_layout_is_left_out(home, capsys):
     folder = db.data_dir() / "layouts"
     folder.mkdir(exist_ok=True)
     (folder / "bad.py").write_text('from wandbild.kit import layout\n@layout("bad", "Bad")\ndef bad():\n    return "a b\\nb a"\n')
     (folder / "pair.py").write_text('from wandbild.kit import layout\n@layout("pair", "Pair", whole=True)\ndef pair():\n    return "a b"\n')
     assert "bad" not in collage.layouts() and "pair" in collage.layouts()
+    assert main(["check"]) == 1
+    wrong = [line for line in capsys.readouterr().out.splitlines() if line.startswith("WRONG")]
+    assert len(wrong) == 1 and "bad" in wrong[0] and "rectangle" in wrong[0]
+    with pytest.raises(plan.Wrong):
+        moment(layout="bad")
