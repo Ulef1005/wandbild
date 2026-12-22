@@ -15,6 +15,7 @@ import ssl
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from email.utils import parsedate_to_datetime
 from datetime import UTC, datetime
@@ -47,6 +48,8 @@ class ServerError(FetchError):
 
 class HTTPFailed(FetchError):
     """Any other 3xx or 4xx (the text has the status code), or a request that cannot be sent."""
+
+    moved = ""  # where a redirect points; `picture` alone looks at it
 
 
 class TooLarge(ValueError):
@@ -388,7 +391,9 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
                 sleep(pause)
                 continue
             if not 500 <= code < 600:
-                raise HTTPFailed(f"{label}: HTTP {code}") from None
+                failed = HTTPFailed(f"{label}: HTTP {code}")
+                failed.moved = (error.headers.get("Location") or "") if error.headers is not None and code < 400 else ""
+                raise failed from None
             failure = ServerError(f"{label}: HTTP {code}")
         except Offline as error:
             failure = error
@@ -414,3 +419,22 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
         sleep(wait)
         wait *= 2
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+def picture(url: str, *, label: str, limit: int, headers: dict | None = None) -> bytes:
+    """A public picture. The one place that follows a redirect: once, by https, to a public address of the same site
+    (images.museum.org may point to images2.museum.org). Never use it with a key."""
+    try:
+        return request(url, label=label, limit=limit, headers=headers, keep=False, public_only=True)
+    except HTTPFailed as failed:
+        there = urllib.parse.urljoin(url, failed.moved) if failed.moved else ""
+        if not there.startswith("https://") or _site(there) != _site(url):
+            raise
+    return request(there, label=label, limit=limit, headers=headers, keep=False, public_only=True)
+
+
+def _site(url: str) -> str:
+    """museum.org for images.museum.org; a name with two parts or an address stands for itself."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    first, _, rest = host.partition(".")
+    return rest if first and "." in rest and not host.replace(".", "").isdigit() else host

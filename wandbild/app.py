@@ -388,7 +388,7 @@ def _work(source: str, number: str) -> kit.Work:
 @api.get("/museums/{source}/{number}.jpg")
 def museum_thumb(source: str, number: str):
     """The museum's small picture, fetched by the server, so that the museum does not see who looks."""
-    data = kit.Home().get(_work(source, number).thumb)
+    data = kit.Home().picture(_work(source, number).thumb)
     if intake.kind_of(data) != "JPEG":
         raise HTTPException(404, "There is no picture.")
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
@@ -397,7 +397,7 @@ def museum_thumb(source: str, number: str):
 @api.post("/museums/{source}/{number}")
 def add_work(source: str, number: str):
     work = _work(source, number)
-    added = library.add(kit.Home().get(work.image, limit=intake.MAX_BYTES), origin=source, origin_id=work.id, title=work.title,
+    added = library.add(kit.Home().picture(work.image, limit=intake.MAX_BYTES), origin=source, origin_id=work.id, title=work.title,
                         artist=work.artist, date=work.date, credit=work.credit, url=work.url, licence=work.licence, private=0)
     _changed()
     return added

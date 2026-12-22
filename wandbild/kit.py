@@ -191,6 +191,10 @@ class Home:
         return web.request(url, label="The address", headers={"User-Agent": "Wandbild"} | (headers or {}),
                            limit=limit, keep=False)
 
+    def picture(self, url: str, *, limit: int = 5_000_000) -> bytes:
+        """Fetch a museum's public picture. It may have moved to another address of the same museum."""
+        return web.picture(url, label="The museum", limit=limit, headers={"User-Agent": "Wandbild"})
+
     def json(self, url: str, headers: dict | None = None):
         try:
             return json.loads(self.get(url, headers))

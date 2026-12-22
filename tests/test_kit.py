@@ -158,3 +158,38 @@ def test_a_display_needs_its_address_and_an_own_name(home):
     walls.put({"kind": "web-screen", "name": "Hall"})
     with pytest.raises(walls.Wrong, match="already"):
         walls.put({"kind": "web-screen", "name": "hall"})
+
+
+@pytest.mark.parametrize("there, followed", [
+    ("https://images2.museum.org/a.jpg", True), ("/b.jpg", True), ("http://images2.museum.org/a.jpg", False),
+    ("https://elsewhere.org/a.jpg", False), ("", False)])
+def test_a_museum_picture_moves_only_inside_its_own_site(monkeypatch, there, followed):
+    asked = []
+
+    def request(url, **more):
+        asked.append(url)
+        assert more["public_only"]
+        if len(asked) == 1:
+            failed = web.HTTPFailed("HTTP 302")
+            failed.moved = there
+            raise failed
+        return b"picture"
+    monkeypatch.setattr(web, "request", request)
+    if followed:
+        assert web.picture("https://images.museum.org/a.jpg", label="x", limit=9) == b"picture"
+    else:
+        with pytest.raises(web.HTTPFailed):
+            web.picture("https://images.museum.org/a.jpg", label="x", limit=9)
+    assert len(asked) == 1 + followed
+
+
+def test_the_met_leaves_out_what_is_not_free(home):
+    class Museum:
+        def json(self, url):
+            if "search" in url:
+                return {"objectIDs": [1, 2, 3]}
+            if url.endswith("/3"):
+                raise web.Offline("x")
+            return {"objectID": 1, "title": "Waves", "isPublicDomain": url.endswith("/1"), "objectURL": "https://m/1",
+                    "primaryImage": "https://m/large.jpg", "primaryImageSmall": "https://m/small.jpg"}
+    assert [work.id for work in kit.add_ons("art")["met"].make("waves", Museum())] == ["1"]

@@ -78,8 +78,9 @@ def upgrade(path: Path, say=print) -> None:
     say(f"{new} pictures taken over" + (f", {len(missing)} not: {'; '.join(missing[:5])}" if missing else ""))
 
     here, taken = {display["name"] for display in walls.every()}, {display["id"] for display in walls.every()}
-    for tv in source.execute("SELECT id, name, address, adapter FROM tvs"):
-        if tv["name"] in here or "frame" not in tv["adapter"].lower():
+    for tv in source.execute("SELECT * FROM tvs"):
+        retired = "retired_at" in tv.keys() and tv["retired_at"]
+        if retired or tv["name"] in here or "frame" not in tv["adapter"].lower():
             continue
         number = walls.put({"kind": "samsung-frame", "name": tv["name"], "settings": {"address": tv["address"]}})
         if tv["id"] in taken:  # its files would land on another TV's
