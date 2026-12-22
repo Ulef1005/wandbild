@@ -7,7 +7,8 @@
         return Card("Hello", text=settings["name"])
 
 Put the file into the `plugins` folder of the data directory (or this package's) and it appears in Setup, with a form
-made from its settings. A display goes into `displays`, a place to find art into `art`; both work the same way.
+made from its settings. A display goes into `displays`, a place to find art into `art`, a rule for the pictures into
+`rules`; all work the same way.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ from . import db, web
 from .tv import Reading, Tv, TvError, TvState
 
 __all__ = ["Card", "Item", "Work", "Display", "On", "Off", "InUse", "Unknown", "DisplayError", "NeedsSetup", "plugin",
-           "display", "art_source", "text", "secret", "number", "choice", "toggle", "day", "Home"]
+           "display", "art_source", "rule", "text", "secret", "number", "choice", "toggle", "day", "tags", "Home"]
 
 log = logging.getLogger(__name__)
 
@@ -73,6 +74,11 @@ def day(key, label, *, help="", required=True) -> Setting:
     return Setting(key, label, "day", help, "", required)
 
 
+def tags(key, label, *, help="", required=True) -> Setting:
+    """Tags of the pictures, chosen from those that exist. The add-on gets a list of names."""
+    return Setting(key, label, "tags", help, (), required)
+
+
 class NeedsSetup(Exception):
     """Raise it when a setting is missing or wrong; the text is shown beside the form."""
 
@@ -82,6 +88,13 @@ def checked(settings: list[Setting] | tuple, values: dict) -> dict:
     out = {}
     for item in settings:
         value = values.get(item.key, item.default)
+        if item.type == "tags":
+            if not isinstance(value, (list, tuple)) or not all(isinstance(name, str) and name for name in value):
+                raise NeedsSetup(f"{item.label} must be a list of tags.")
+            if item.required and not value:
+                raise NeedsSetup("Choose at least one tag.")
+            out[item.key] = list(value)
+            continue
         if value in (None, ""):
             if item.required and item.type != "toggle":
                 raise NeedsSetup(f"{item.label} is missing.")
@@ -146,6 +159,7 @@ class AddOn:
     icon: str = "puzzle"
     pair: Callable | None = None
     pulls: bool = False
+    describe: Callable | None = None
     own: bool = False  # from the data folder and not shipped with the app
 
     def public(self) -> dict:
@@ -284,7 +298,7 @@ class Work:
 
 # --- registering and finding add-ons -----------------------------------------------------------------------------
 
-KINDS = {"plugin": "plugins", "display": "displays", "art": "art"}
+KINDS = {"plugin": "plugins", "display": "displays", "art": "art", "rule": "rules"}
 _ID = re.compile(r"[a-z][a-z0-9_-]{1,39}")
 _EVERY = {"m": 60, "h": 3600, "d": 86400}
 _lock = threading.RLock()
@@ -332,6 +346,17 @@ def art_source(number: str, name: str, *, about: str = ""):
     return add
 
 
+def rule(number: str, name: str, *, about: str = "", settings=(), describe: Callable | None = None):
+    """A rule for the pictures: `(settings, moment, pictures)` returns those that may hang in this moment.
+
+    It can only leave pictures out. `describe(settings)` says in one sentence what the rule does.
+    """
+    def add(make):
+        _register("rule", number, name, about, settings, make, describe=describe)
+        return make
+    return add
+
+
 def _load(path: Path, own: bool) -> tuple[list[AddOn], str | None]:
     global _loading
     _loading = []
@@ -342,7 +367,7 @@ def _load(path: Path, own: bool) -> tuple[list[AddOn], str | None]:
         sys.modules[name] = module
         spec.loader.exec_module(module)
         if not _loading:
-            return [], "The file has no @plugin, @display or @art_source."
+            return [], "The file has no @plugin, @display, @art_source or @rule."
         return [AddOn(**{**{key: getattr(item, key) for key in AddOn.__dataclass_fields__}, "file": str(path), "own": own})
                 for item in _loading], None
     except Exception as error:  # noqa: BLE001 - one broken add-on never stops the app

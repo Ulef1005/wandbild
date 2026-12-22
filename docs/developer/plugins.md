@@ -91,6 +91,29 @@ Use `secret` for a link that contains a key, too.
 
 The command loads every add-on, draws every sample, and names the file and the line of an error.
 
+## Write a rule for the pictures
+
+A rule decides which pictures may hang. It is one file in the `rules` folder of the data folder, and it appears under **Day**, **Rules**, **Custom rules**.
+
+```python
+from wandbild.kit import rule, text
+
+
+@rule("artist", "One artist", about="Only pictures of one artist",
+      settings=[text("name", "Artist")],
+      describe=lambda settings: f"Only pictures by {settings['name']}")
+def artist(settings, moment, pictures):
+    return [picture for picture in pictures if picture["artist"] == settings["name"]]
+```
+
+- `moment` has `day` (`weekday` or `free`), `start`, `name`, `show` (`art` or `art_info`), and `tags`.
+- Each picture has `id`, `title`, `artist`, `date`, `tags`, `width`, `height`, and more. Don't change them.
+- Return the pictures that may hang. A rule can only leave pictures out, so a private picture never comes back.
+- `describe` returns the sentence that people see, without a full stop.
+- A rule that fails or returns nothing is passed over.
+
+The form can also use `tags(key, label)`, which lets people choose from the tags of their pictures. The shipped example is `wandbild/rules/custom_rules.py`.
+
 ## Share it
 
 To ship a plug-in with Wandbild, put the file into `wandbild/plugins/` and open a pull request. Reviewers check that:

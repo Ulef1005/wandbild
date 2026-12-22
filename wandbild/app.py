@@ -415,7 +415,8 @@ def add_work(source: str, number: str):
 @api.get("/plan")
 def the_plan():
     return {"moments": plan.moments(), "days": list(plan.special_days().values()), "rules": plan.rules(),
-            "cards": [{"id": card["id"], "name": card["name"]} for card in cards.every()]}
+            "cards": [{"id": card["id"], "name": card["name"]} for card in cards.every()],
+            "custom_rules": plan.custom_rules(), "rule_kinds": [kind.public() for kind in kit.add_ons("rule").values()]}
 
 
 @api.get("/plan/week")
@@ -472,6 +473,26 @@ def change_rule(number: str, body: dict = Body()):
 @api.delete("/plan/rules/{number}")
 def reset_rule(number: str):
     plan.reset_rule(number)
+    return _changed(again=True)
+
+
+@api.post("/plan/custom-rules")
+def new_custom_rule(body: dict = Body()):
+    """{"rule": "custom", "settings": {"show": "art", "use": "only", "tags": ["wide"]}}"""
+    number = plan.put_custom_rule(body)
+    _changed(again=True)
+    return {"id": number}
+
+
+@api.patch("/plan/custom-rules/{number}")
+def change_custom_rule(number: int, body: dict = Body()):
+    plan.put_custom_rule(body, number)
+    return _changed(again=True)
+
+
+@api.delete("/plan/custom-rules/{number}")
+def remove_custom_rule(number: int):
+    plan.remove_custom_rule(number)
     return _changed(again=True)
 
 

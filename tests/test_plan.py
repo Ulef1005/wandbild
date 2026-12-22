@@ -168,3 +168,70 @@ def test_the_week_begins_with_what_hangs_now(home, monkeypatch):
 def test_a_rule_with_an_impossible_date_is_refused(home, wrong):
     with pytest.raises(plan.Wrong):
         plan.put_rule(None, wrong)
+
+
+def custom(**settings):
+    return plan.put_custom_rule({"rule": "custom", "settings": settings})
+
+
+def limited(pictures, show="art", **more):
+    moment = now(**more)
+    moment.moment["show"] = show
+    moment.moment["day"] = "weekday"
+    got = plan.choose(moment, WALL, pictures, facts={}, every_rule=[], limits=plan.limits())
+    return got.picture and got.picture["id"]
+
+
+def test_a_custom_rule_only_counts_in_its_moments(home):
+    pictures = [art(1, "upright"), art(2, "wide", shown_at=5.0)]
+    assert limited(pictures) == 1
+    number = custom(show="art", use="only", tags=["wide"])
+    assert limited(pictures) == 2 and limited(pictures, show="art_info") == 1
+    plan.put_custom_rule({"enabled": False}, number)
+    assert limited(pictures) == 1
+    plan.put_custom_rule({"enabled": True, "settings": {"use": "never", "tags": ["upright"]}}, number)
+    assert limited(pictures) == 2
+    plan.put_custom_rule({"settings": {"day": "free"}}, number)
+    assert limited(pictures) == 1
+    plan.remove_custom_rule(number)
+    assert plan.custom_rules() == []
+
+
+def test_a_custom_rule_holds_on_a_special_day_and_never_brings_a_picture_back(home):
+    custom(use="only", tags=["wide"])
+    today = [art(1, "upright", starts="07-15", ends="07-15"), art(2, "wide")]
+    assert limited(today) == 2
+    assert limited([art(1, "wide", never=True), art(2, "upright")]) == 2  # nothing wide is left, so it is passed over
+
+
+def test_a_custom_rule_that_fails_or_adds_pictures_changes_nothing(home):
+    def broken(moment, pictures):
+        raise KeyError("x")
+    for limit in (broken, lambda moment, pictures: [], lambda moment, pictures: [art(9)]):
+        got = plan.choose(now(), WALL, [art(1)], facts={}, every_rule=[], limits=[limit])
+        assert got.picture["id"] == 1
+
+
+def test_custom_rules_count_for_every_day_of_the_week_ahead(home, monkeypatch):
+    plan.reset_moments()
+    pictures = [art(n, "upright" if n % 2 else "wide") for n in range(1, 60)]
+    monkeypatch.setattr(plan.library, "find", lambda: pictures)
+    custom(show="art", use="only", tags=["wide"])
+    rows = [row for day in plan.week(WALL, datetime(2026, 7, 13), facts={}) for row in day["moments"] if row["picture"]]
+    assert len({row["start"][:10] for row in rows if row["show"] == "art"}) == 7
+    assert all(row["picture"] % 2 == 0 for row in rows if row["show"] == "art")
+    assert any(row["picture"] % 2 for row in rows if row["show"] == "art_info")
+
+
+@pytest.mark.parametrize("settings", [{}, {"tags": []}, {"tags": "wide"}, {"tags": ["wide"], "show": "rest"}, {"tags": ["wide"], "x": 1}])
+def test_a_custom_rule_that_cannot_work_is_refused(home, settings):
+    with pytest.raises((plan.Wrong, plan.kit.NeedsSetup)):
+        custom(**settings)
+    assert plan.custom_rules() == []
+
+
+def test_a_custom_rule_says_what_it_does_and_when_its_file_is_gone(home, monkeypatch):
+    custom(show="art", use="only", tags=["wide", "still-life"])
+    assert plan.custom_rules()[0]["sentence"] == "When art hangs alone, only use pictures tagged “Wide” or “Still life”"
+    monkeypatch.setattr(plan.kit, "add_ons", lambda kind: {})
+    assert plan.custom_rules()[0]["error"] and plan.limits() == []
