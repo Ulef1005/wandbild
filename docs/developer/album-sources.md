@@ -43,6 +43,4 @@ Wandbild does the rest. It shows the albums, copies new photos, adds the tags, a
 - `picture` returns JPEG, PNG, or WebP. `NotThere` is raised when the service answers without the photo, and Wandbild tries it again later.
 - Raise `NeedsSetup("The key has expired.")` when the person can fix it.
 
-A search that needs a POST request works with `self.home.json(address, headers, send={"album": album.id})`.
-
 [`immich.py`](https://github.com/Ulef1005/wandbild/blob/main/wandbild/albums_from/immich.py) ships with Wandbild.

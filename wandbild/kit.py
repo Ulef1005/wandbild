@@ -209,13 +209,9 @@ class Home:
         """Fetch a museum's public picture. It may have moved to another address of the same museum."""
         return web.picture(url, label="The museum", limit=limit, headers={"User-Agent": "Wandbild"})
 
-    def json(self, url: str, headers: dict | None = None, *, send=None):
-        """The parsed answer of an address. With `send`, this value goes there as JSON: a search that needs a POST."""
+    def json(self, url: str, headers: dict | None = None):
         try:
-            if send is None:
-                return json.loads(self.get(url, headers))
-            return json.loads(web.request(url, label="The address", data=json.dumps(send).encode(), limit=5_000_000, headers={
-                "User-Agent": "Wandbild", "Content-Type": "application/json"} | (headers or {}), method="POST", keep=False))
+            return json.loads(self.get(url, headers))
         except ValueError:
             raise NeedsSetup("The address did not answer with data that can be read.") from None
 

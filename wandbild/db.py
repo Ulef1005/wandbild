@@ -94,9 +94,15 @@ def setting(key: str, default=None):
 
 
 def put_setting(key: str, value) -> None:
+    put_settings({key: value})
+
+
+def put_settings(values: dict) -> None:
+    """All of them or none. None removes a setting."""
     with connect() as c:
-        if value is None:
-            c.execute("DELETE FROM settings WHERE key=?", (key,))
-        else:
-            c.execute("INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                      (key, json.dumps(value, ensure_ascii=False)))
+        for key, value in values.items():
+            if value is None:
+                c.execute("DELETE FROM settings WHERE key=?", (key,))
+            else:
+                c.execute("INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                          (key, json.dumps(value, ensure_ascii=False)))

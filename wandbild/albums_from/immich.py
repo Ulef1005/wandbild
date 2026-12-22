@@ -1,5 +1,7 @@
 """Albums of an Immich server at home. Written from Immich's public API description; it only reads."""
 import re
+from datetime import datetime, timedelta
+from urllib.parse import urlencode
 
 from wandbild.kit import Album, Albums, NeedsSetup, NotThere, Photo, album_source, secret, text
 
@@ -22,30 +24,28 @@ class Immich(Albums):
 
     def albums(self):
         return [Album(album["id"], " ".join(album["albumName"].split()) or "Untitled", album["assetCount"])
-                for album in self.home.json(self.api + "/albums", self.key) if ID.fullmatch(album["id"])]
+                for album in self._ask("/albums") if ID.fullmatch(album["id"])]
 
     def photos(self, album):
-        page, found = 1, 0
-        while page:
-            answer = self.home.json(self.api + "/search/metadata", self.key, send={
-                "albumIds": [album.id], "type": "IMAGE", "visibility": "timeline", "order": "desc", "size": 250,
-                "page": page})["assets"]
-            found += len(answer["items"])
-            if found > album.count and found > self._count(album):  # a server that doesn't know albumIds sends everything
-                raise NeedsSetup("This Immich is too old to list one album. Update it.")
-            for item in answer["items"]:
-                if (ID.fullmatch(item["id"]) and item["type"] == "IMAGE" and not item.get("isTrashed")
-                        and not item.get("isArchived") and item.get("visibility", "timeline") == "timeline"):
-                    yield Photo(item["id"], item.get("originalFileName") or "", (item.get("localDateTime") or "")[:10],
-                                {"type": item.get("originalMimeType"), "edited": bool(item.get("isEdited"))})
-            page = int(answer.get("nextPage") or 0)
-
-    def _count(self, album):
-        return next((one.count for one in self.albums() if one.id == album.id), 0)
+        """From the timeline of the album. Immich's search would leave out what other people added to a shared album."""
+        which = {"albumId": album.id, "isTrashed": "false", "order": "desc"}
+        months = self._ask("/timeline/buckets", which)
+        found = sum(month["count"] for month in months)
+        if found > album.count and found > self._count(album):  # never every photo of the server
+            raise NeedsSetup("This version of Immich does not list one album.")
+        for month in months:
+            some = self._ask("/timeline/bucket", which | {"timeBucket": month["timeBucket"]})
+            for number, image, trashed, seen, taken, hours in zip(
+                    some["id"], some["isImage"], some["isTrashed"], some["visibility"], some["fileCreatedAt"],
+                    some["localOffsetHours"], strict=True):
+                if image and not trashed and seen == "timeline" and ID.fullmatch(number):
+                    there = datetime.fromisoformat(taken[:19]) + timedelta(hours=hours)
+                    yield Photo(number, taken=there.date().isoformat())
 
     def picture(self, photo):
-        if photo.more.get("type") in AS_IT_IS:
-            return self._file(photo, "original?edited=true" if photo.more["edited"] else "original")
+        about = self._ask(f"/assets/{photo.id}")
+        if about.get("originalMimeType") in AS_IT_IS:
+            return self._file(photo, "original?edited=true" if about.get("isEdited") else "original")
         try:  # a phone's own format: Immich has it as JPEG, in full size when it is set up to keep that
             data = self._file(photo, "thumbnail?size=fullsize")
             if data[4:8] != b"ftyp":
@@ -53,6 +53,12 @@ class Immich(Albums):
         except NotThere:
             pass
         return self._file(photo, "thumbnail?size=preview")
+
+    def _count(self, album):
+        return next((one.count for one in self.albums() if one.id == album.id), 0)
+
+    def _ask(self, path, values=None):
+        return self.home.json(self.api + path + ("?" + urlencode(values) if values else ""), self.key)
 
     def _file(self, photo, which):
         return self.home.get(f"{self.api}/assets/{photo.id}/{which}", {"x-api-key": self.key["x-api-key"]},

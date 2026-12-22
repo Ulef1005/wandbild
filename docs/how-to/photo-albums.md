@@ -9,7 +9,7 @@ Choose albums on your Immich server, and Wandbild hangs their photos. When you a
 
 ## Make a key in Immich
 
-1. In Immich, select your picture, then **Account Settings**, and open **API Keys**.
+1. In Immich, open the settings of your account and add an API key.
 2. Make a new key and call it `Wandbild`.
 3. Give it only these permissions: `album.read`, `asset.read`, `asset.view`, and `asset.download`.
 4. Copy the key. Immich shows it once.
@@ -24,7 +24,7 @@ With these permissions, the key can't change or delete anything.
 
 Wandbild copies the photos, so the wall works when Immich is off. A large album takes a while the first time.
 
-The photos are private. They hang only on displays where **Private pictures** is on.
+The photos are private. They hang only on displays where **Private pictures** is on. A photo that you had uploaded yourself before keeps its own setting.
 
 ## Decide when they hang
 
@@ -38,7 +38,7 @@ Wandbild also adds the season in which the photo was taken.
 ## Good to know
 
 - Wandbild leaves out videos, and photos in the archive, the locked folder, or the trash.
-- It copies the newest 1,000 photos of each album.
-- iPhone photos in HEIC format come as the JPEG that Immich makes. For the full size, turn on **Full-size image** in Immich under **Administration**, **Settings**, **Image Settings**.
+- It copies the newest 1,000 photos of each album. In a shared album, that includes the photos of other people.
+- iPhone photos in HEIC format come as the JPEG that Immich makes. For the full size, turn on full-size images in the image settings of Immich.
 - When you delete a photo in Wandbild, it doesn't come back, and it stays in Immich.
 - When you delete a whole album in Immich, its photos stay in Wandbild until you change your choice.
