@@ -54,13 +54,9 @@ Put a reverse proxy in front of Wandbild, as in [Run Wandbild all the time](run-
 
 Do not open Wandbild to the internet. Docker can hide where a visitor comes from, so Wandbild can't always tell a stranger from someone at home.
 
-## Update it
+## Back it up and update it
 
-```sh
-docker compose pull && docker compose up -d
-```
-
-[Back up](run-as-a-service.md#back-it-up) before you update. An older version can't open the data of a newer one.
+Follow [Back up and restore](backup.md) and [Update Wandbild](upgrade.md).
 
 ## Run a command
 

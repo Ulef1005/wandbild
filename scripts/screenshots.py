@@ -168,7 +168,7 @@ def main(words):
         now = list(cards.fresh().values())
         art = demo.paintings
         if want("room") or want("wall-morning"):
-            big = hang("wall-morning", "art_info", art["The Park-Winter"], now)
+            big = hang("wall-morning", "art_info", art["Evening Snow at Kambara"], now)
             room(big)
         for name, args in {
                 "wall-day": ("art", art["Gardener's House at Antibes"], (), {"frame": "gilt", "mat": 0, "label": "on"}),

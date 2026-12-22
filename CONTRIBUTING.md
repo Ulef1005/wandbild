@@ -19,7 +19,7 @@ New issues get the `needs-triage` label and land in the **Ideas and bugs** miles
 
 - **Open for pull requests:** plug-ins ([Add a plug-in](docs/developer/plugins.md)), display adapters ([Add a display](docs/developer/displays.md)), docs, translations and tests. [Most wanted plug-ins (#93)](https://github.com/Ulef1005/wandbild/issues/93) lists what people ask for.
 - **Ask in an issue first:** the engine, the API contract, sign-in, secrets and storage.
-- **Maintainers only:** releases, deploys and the CI gates.
+- **Maintainers only:** releases ([RELEASING.md](RELEASING.md)), deploys and the CI gates.
 
 Pull requests written with an AI coding assistant are welcome under the same checks and review. You answer for the code you send, so read it first.
 
@@ -28,7 +28,7 @@ Pull requests written with an AI coding assistant are welcome under the same che
 - Bug fixes with a test that fails before the fix.
 - Anything larger, or anything that changes a screen: open or comment on an issue first, so the design can be agreed before you write code. [`design/BRAND.md`](design/BRAND.md) says how Wandbild looks and why.
 
-Wandbild stays simple: four places in the app, one plan, one folder of data. A feature that needs a fifth place, an account or a cloud service will not be added.
+Wandbild stays simple: four places in the app, one plan, one folder of data. A feature that needs a fifth place will not be added, and neither will one that makes an account or an online service necessary. An online service may be offered when it is off from the start, says what leaves the house, and nothing else depends on it.
 
 ## Set up and run the checks
 

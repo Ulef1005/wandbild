@@ -10,7 +10,7 @@ Wandbild is MIT-licensed (see [LICENSE](LICENSE)). This page lists what it uses 
 | Hanken Grotesk (latin subset) | `wandbild/wall/fonts/` | SIL Open Font License 1.1, beside the files |
 | Bodoni Moda (latin subset) | `wandbild/wall/fonts/`, `docs/assets/fonts/` | SIL Open Font License 1.1, in `wandbild/wall/fonts/` |
 | Vale style packs Google v0.7.1 and Microsoft v0.15.1 | `.vale/styles/Google/`, `.vale/styles/Microsoft/` | MIT (`LICENSE` in each folder) |
-| 30 paintings, also in the pictures of the docs | `wandbild/starter/` | CC0 1.0, from The Cleveland Museum of Art Open Access; `collection.json` names the record of each. Some are cropped at the edge of the scan. |
+| 30 paintings, also in the pictures of the docs | `wandbild/starter/` | CC0 1.0, from The Cleveland Museum of Art Open Access; `collection.json` names the record of each. Every artist died more than 70 years ago. Some are cropped at the edge of the scan. |
 
 Everything else in the repository (code, design, logo, drawings, the photo of the living room, documentation) is Wandbild's own work under the MIT licence.
 
@@ -35,9 +35,10 @@ Wandbild ships no data or pictures from these services. Each user connects their
 
 - **Open-Meteo:** the weather, asked without a key and only when the Weather card is added. Its free service is for non-commercial use; the data is CC BY 4.0.
 - **The Cleveland Museum of Art and The Metropolitan Museum of Art:** their open-access APIs, asked only when someone searches. Wandbild offers only works that the museum marks as CC0 or public domain.
-- **Home Assistant and iCal links:** read from the user's own server or link.
+- **Home Assistant, Immich and iCal links:** read from the user's own server or link.
+- **Claude (Anthropic) and Ollama:** can suggest tags, with the user's own key or own computer. Both are off until someone connects them, and are called over their published web interfaces; none of their software or models is bundled.
 - **Samsung Frame TV:** controlled over the home network through the TV's local interface, via samsungframetv. No Samsung software is bundled.
 
 ## Names
 
-Wandbild is not affiliated with Samsung, Hisense or any other maker of displays. The Frame is a trademark of Samsung Electronics Co., Ltd.; Hisense and CanvasTV are trademarks of Hisense; other names are the trademarks of their owners and are used only to say which devices Wandbild works with.
+Wandbild is not affiliated with Samsung, Hisense or any other maker of displays. The Frame is a trademark of Samsung Electronics Co., Ltd.; Claude is a trademark of Anthropic, PBC; Hisense and CanvasTV are trademarks of Hisense; other names are the trademarks of their owners and are used only to say which devices Wandbild works with.

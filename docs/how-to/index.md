@@ -22,3 +22,4 @@ verified: 0.2
 - [Install Wandbild with Docker](docker.md)
 - [Back up and restore](backup.md)
 - [Run Wandbild all the time](run-as-a-service.md)
+- [Update Wandbild](upgrade.md)

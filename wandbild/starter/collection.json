@@ -162,37 +162,39 @@
   "height": 1990
  },
  {
-  "id": "cma-93015",
-  "file": "cma-93015.jpg",
-  "title": "The Park-Winter",
-  "artist": "Leon Kroll",
-  "date": "1923",
+  "id": "cma-152495",
+  "file": "cma-152495.jpg",
+  "title": "Evening Snow at Kambara",
+  "artist": "Utagawa Hiroshige",
+  "date": "1833",
   "museum": "The Cleveland Museum of Art",
-  "url": "https://clevelandart.org/art/1923.1339",
+  "url": "https://clevelandart.org/art/1985.317",
   "licence": "CC0 1.0",
   "tags": [
    "winter",
    "snow",
-   "city"
+   "night"
   ],
   "width": 2400,
-  "height": 1764
+  "height": 1530
  },
  {
-  "id": "cma-131996",
-  "file": "cma-131996.jpg",
-  "title": "Backyards in Winter (Castoff Christmas Tree)",
-  "artist": "Charles Burchfield",
-  "date": "January 1917",
+  "id": "cma-141995",
+  "file": "cma-141995.jpg",
+  "title": "Central Park, Winter: The Skating Pond",
+  "artist": "Nathaniel Currier",
+  "date": "1862",
   "museum": "The Cleveland Museum of Art",
-  "url": "https://clevelandart.org/art/1954.571",
+  "url": "https://clevelandart.org/art/1965.526",
   "licence": "CC0 1.0",
   "tags": [
    "winter",
-   "snow"
+   "snow",
+   "people",
+   "city"
   ],
   "width": 2400,
-  "height": 1911
+  "height": 1413
  },
  {
   "id": "cma-95272",
@@ -244,20 +246,20 @@
   "height": 2399
  },
  {
-  "id": "cma-149112",
-  "file": "cma-149112.jpg",
-  "title": "Church Street El",
-  "artist": "Charles Sheeler",
-  "date": "1920",
+  "id": "cma-164630",
+  "file": "cma-164630.jpg",
+  "title": "Night Café",
+  "artist": "Louis Marcoussis",
+  "date": "c. 1923",
   "museum": "The Cleveland Museum of Art",
-  "url": "https://clevelandart.org/art/1977.43",
+  "url": "https://clevelandart.org/art/2006.139",
   "licence": "CC0 1.0",
   "tags": [
    "modern",
-   "city"
+   "still-life"
   ],
   "width": 2400,
-  "height": 2005
+  "height": 1905
  },
  {
   "id": "cma-142792",
@@ -276,20 +278,20 @@
   "height": 2048
  },
  {
-  "id": "cma-130307",
-  "file": "cma-130307.jpg",
-  "title": "Manana Islands",
-  "artist": "Frank Wilcox",
-  "date": "1925",
+  "id": "cma-142659",
+  "file": "cma-142659.jpg",
+  "title": "The Cliffs at Beg-ar-Fry, Saint-Jean-du-Doigt",
+  "artist": "Maxime Maufra",
+  "date": "1895",
   "museum": "The Cleveland Museum of Art",
-  "url": "https://clevelandart.org/art/1952.82",
+  "url": "https://clevelandart.org/art/1966.382",
   "licence": "CC0 1.0",
   "tags": [
-   "modern",
-   "sea"
+   "sea",
+   "summer"
   ],
   "width": 2400,
-  "height": 1785
+  "height": 1950
  },
  {
   "id": "cma-135185",

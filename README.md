@@ -7,7 +7,7 @@
 
 **Your home has a museum in it.** Wandbild hangs paintings, your photos and the children's drawings on a Samsung Frame or any screen with a browser, each when it fits. When someone watches TV or switches it off, Wandbild leaves it at that.
 
-![A Samsung Frame above a sideboard shows a painting of a snowy park beside the date, the weather, three appointments and the paper bin for tomorrow](docs/assets/img/room.webp)
+![A Samsung Frame above a sideboard shows a woodblock print of a village in the snow beside the date, the weather, three appointments and the paper bin for tomorrow](docs/assets/img/room.webp)
 
 <sub>A real TV in a real living room. The picture on it is drawn by Wandbild and was placed into the photo by script. The appointments are invented.</sub>
 
@@ -38,7 +38,7 @@ Open `http://<this computer>:9100` on your phone, choose a password, and select 
 - **Art** takes a hundred pictures at once from your phone. Say once who or what is on them. Keep private ones off the displays that guests see.
 - **Setup** connects displays and adds cards: calendar, weather, bins, birthdays, Home Assistant and more.
 
-There is no account and no cloud. Everything stays in one folder on your computer.
+You need no account and no cloud. Everything is in one folder on your computer, and Wandbild collects nothing about you. It goes online only for what you add yourself: the weather, a museum search, a calendar link, or an online service that suggests tags. That service is off until you connect one, and private pictures stay at home unless you allow it.
 
 ## It leaves your TV alone
 
@@ -69,7 +69,7 @@ Drop it into the `plugins` folder and it is in the app, with its form and its pr
 - [Write one of the most wanted plug-ins](https://github.com/Ulef1005/wandbild/issues/93), or [connect a Hisense CanvasTV](https://github.com/Ulef1005/wandbild/issues/53).
 - Start with a [good first issue](https://github.com/Ulef1005/wandbild/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), and read [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Wandbild is young and made by one person in their spare time. Security problems go through [SECURITY.md](SECURITY.md).
+Wandbild is young and made by one person in their spare time. It runs every day on a real wall, but details can still change between versions, so [make a backup](https://ulef1005.github.io/wandbild/docs/how-to/backup/) before an update. Bug reports and pull requests are welcome; this repository is the only place for both. Security problems go through [SECURITY.md](SECURITY.md).
 
 ## Licence
 
