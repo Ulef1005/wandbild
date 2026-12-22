@@ -187,7 +187,9 @@ def ask(pictures: list[int] | None = None) -> int:
     if saved["service"] is None:
         raise Wrong("Connect a service first.")
     private = saved["private"] or _stays(_open(saved["service"], saved["settings"]))
-    with db.connect() as c:
+    with _guard, db.connect() as c:
+        if _saved() != saved:
+            raise Wrong("The connection or a choice changed just now. Try again.")
         if pictures is None:
             pictures = [row["id"] for row in c.execute(f"SELECT id {_OLDER}")]
         asked = 0
@@ -273,7 +275,9 @@ def _look_at_next() -> bool:
     if each and spent() + each > saved["limit"]:
         return _wait(saved, kit.NeedsSetup(f"The limit of {saved['limit']:g} dollars for this month is reached. It goes on next month, or when you raise it."),
                      until_month_ends=True)
-    with db.connect() as c:
+    with _guard, db.connect() as c:
+        if _saved() != saved:  # changed just now: look again
+            return True
         row = c.execute(f"SELECT p.id, p.sha {_NEXT} ORDER BY COALESCE(s.tries, 0), COALESCE(s.at, p.added_at), p.id LIMIT 1", (saved["new"], private)).fetchone()
         if row is None:  # only private ones are left, and they stay here
             _forget_waiting(c)
@@ -324,9 +328,9 @@ def _keep(this, found: list[dict], asked: dict) -> None:
     """Unless a person stopped it, asked again or connected again while it looked."""
     picture = this["picture"]
     now = library.get(picture)
-    if now is None or _saved()["connection"] != asked["connection"]:
-        return
-    with db.connect() as c:
+    with _guard, db.connect() as c:
+        if now is None or _saved()["connection"] != asked["connection"]:
+            return
         row = c.execute("SELECT decided FROM suggestions WHERE picture=?", (picture,)).fetchone()
         without = {*now["tags"], *json.loads(row["decided"] if row else "[]")}
         left = [one for one in found if one["tag"] not in without]
