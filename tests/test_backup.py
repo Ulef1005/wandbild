@@ -169,10 +169,11 @@ def test_an_upload_in_the_smallest_pieces_is_whole(house):
         for start in range(0, len(data), 777):
             pipe.give(data[start:start + 777])
         pipe.give(None)
-    thread = threading.Thread(target=send)
+    thread = threading.Thread(target=send, daemon=True)
     thread.start()
     assert backup.check(pipe)["pictures"] == 2
-    thread.join()
+    thread.join(10)
+    assert not thread.is_alive()
 
 
 def test_old_sessions_and_removed_pictures_do_not_come_back(house):

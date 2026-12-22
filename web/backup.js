@@ -61,7 +61,8 @@ function Restore({ onClose }) {
       const { restarts } = await api('POST', '/restore/now', { id: found.id }, { 'X-Ticket': ticket.current });
       setState(restarts ? 'busy' : 'stopped');
       if (!restarts) return;
-      for (let tries = 0; tries < 60; tries += 1) {
+      const end = Date.now() + 180000;
+      while (Date.now() < end) {
         await wait(3000);
         try {
           const answer = await fetch('/api/v1/state', { signal: AbortSignal.timeout(8000) }); // the old one still knows this browser, the new one does not
