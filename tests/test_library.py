@@ -147,3 +147,8 @@ def test_a_new_tag_may_bring_its_topic(home):
 @pytest.mark.parametrize("size, tag", [((600, 400), "wide"), ((400, 600), "upright"), ((500, 510), "square")])
 def test_the_shape_of_a_picture_is_a_tag(home, size, tag):
     assert library.add(jpeg(size=size))["tags"] == [tag]
+
+
+def test_adult_is_a_tag_from_the_start_and_has_one_name(home):
+    assert {"name": "adult", "topic": "subject", "pictures": 0} in library.tags()
+    assert {library.tag_name(word) for word in ("Adult", "adults", "NSFW", "nudity")} == {"adult"}

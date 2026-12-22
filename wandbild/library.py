@@ -24,7 +24,7 @@ SHIPPED = {
     "weather": "sun clouds rain storm snow fog",
     "time": "morning evening night",
     "occasion": "birthday christmas easter halloween",
-    "subject": "abstract animals city flowers forest garden modern mountains people sea still-life sunset water",
+    "subject": "abstract adult animals city flowers forest garden modern mountains people sea still-life sunset water",
     "shape": "wide upright square",  # Wandbild sets it from the size of the picture
 }
 SAME = {  # what people and programs write, and the tag it means here
@@ -33,6 +33,7 @@ SAME = {  # what people and programs write, and the tag it means here
     "berge": "mountains", "mountain": "mountains", "weihnachten": "christmas", "xmas": "christmas",
     "ostern": "easter", "geburtstag": "birthday", "wald": "forest", "stadt": "city", "blumen": "flowers",
     "flower": "flowers", "animal": "animals", "tiere": "animals", "sonne": "sun", "sunny": "sun", "nebel": "fog",
+    "adults": "adult", "nsfw": "adult", "nude": "adult", "nudity": "adult",
 }
 TEXTS = {"title": 200, "artist": 200, "date": 60, "note": 1000, "credit": 200, "url": 500, "licence": 100}
 FLAGS = ("private", "never", "reviewed")
