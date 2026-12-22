@@ -174,6 +174,20 @@ def custom(**settings):
     return plan.put_custom_rule({"rule": "custom", "settings": settings})
 
 
+def test_a_rule_keeps_no_secret_and_works_without_its_sentence(home):
+    (plan.db.data_dir() / "rules").mkdir(exist_ok=True)
+    folder = plan.db.data_dir() / "rules"
+    folder.joinpath("a.py").write_text("from wandbild.kit import rule, secret\n"
+                                       "@rule('hidden', 'Hidden', settings=[secret('key', 'Key')])\ndef a(s, m, p): return p\n")
+    folder.joinpath("b.py").write_text("from wandbild.kit import rule\n"
+                                       "@rule('two', 'Two', about='Only two', describe=lambda s: s['x'])\n"
+                                       "def b(s, m, p): return [x for x in p if x['id'] == 2]\n")
+    assert set(plan.kit.add_ons("rule")) == {"custom", "two"} and "secret" in plan.kit.problems()[0]["error"]
+    plan.put_custom_rule({"rule": "two"})
+    assert (plan.custom_rules()[0]["sentence"], plan.custom_rules()[0]["error"]) == ("Only two", None)
+    assert limited([art(1), art(2, shown_at=5.0)]) == 2
+
+
 def limited(pictures, show="art", **more):
     moment = now(**more)
     moment.moment["show"] = show
@@ -223,10 +237,10 @@ def test_custom_rules_count_for_every_day_of_the_week_ahead(home, monkeypatch):
     assert any(row["picture"] % 2 for row in rows if row["show"] == "art_info")
 
 
-@pytest.mark.parametrize("settings", [{}, {"tags": []}, {"tags": "wide"}, {"tags": ["wide"], "show": "rest"}, {"tags": ["wide"], "x": 1}])
+@pytest.mark.parametrize("settings", [{}, {"tags": []}, {"tags": "wide"}, {"tags": ["wide"], "show": "rest"}, [], {"tags": ["wide"], "x": 1}])
 def test_a_custom_rule_that_cannot_work_is_refused(home, settings):
     with pytest.raises((plan.Wrong, plan.kit.NeedsSetup)):
-        custom(**settings)
+        plan.put_custom_rule({"rule": "custom", "settings": settings})
     assert plan.custom_rules() == []
 
 

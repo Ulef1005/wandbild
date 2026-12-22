@@ -112,7 +112,7 @@ def artist(settings, moment, pictures):
 - `describe` returns the sentence that people see, without a full stop.
 - A rule that fails or returns nothing is passed over.
 
-The form can also use `tags(key, label)`, which lets people choose from the tags of their pictures. The shipped example is `wandbild/rules/custom_rules.py`.
+The form can also use `tags(key, label)`, which lets people choose from the tags of their pictures. It can't use `secret`. The shipped example is `wandbild/rules/custom_rules.py`.
 
 ## Share it
 

@@ -280,13 +280,19 @@ def custom_rules() -> list[dict]:
         else:
             try:
                 settings = kit.checked(found.settings, saved["settings"])
-                words = str(found.describe(settings)) if found.describe else found.about
+                words = _sentence(found, settings)
             except kit.NeedsSetup as problem:
                 error = str(problem)
-            except Exception as problem:  # noqa: BLE001 - an add-on's mistake is its own
-                error = f"The rule made a mistake ({type(problem).__name__})."
         out.append(saved | {"name": found.name if found else saved["rule"], "sentence": words, "error": error})
     return out
+
+
+def _sentence(found: kit.AddOn, settings: dict) -> str:
+    try:
+        return str(found.describe(settings)) if found.describe else found.about
+    except Exception as error:  # noqa: BLE001 - the rule itself may still work
+        log.warning("rule %s has no sentence: %s", found.id, type(error).__name__)
+        return found.about
 
 
 def put_custom_rule(value: dict, number: int | None = None) -> int:
@@ -303,7 +309,7 @@ def put_custom_rule(value: dict, number: int | None = None) -> int:
                 raise Wrong("a rule is on or off")
             new = new | {"enabled": value["enabled"]}
         if old is None or "settings" in value:
-            found, settings = kit.add_ons("rule").get(new["rule"]), value.get("settings") or {}
+            found, settings = kit.add_ons("rule").get(new["rule"]), value.get("settings", {})
             if found is None:
                 raise Wrong("This kind of rule is not installed.")
             if not isinstance(settings, dict) or set(settings) - {item.key for item in found.settings}:

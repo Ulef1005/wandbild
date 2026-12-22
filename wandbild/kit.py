@@ -75,7 +75,7 @@ def day(key, label, *, help="", required=True) -> Setting:
 
 
 def tags(key, label, *, help="", required=True) -> Setting:
-    """Tags of the pictures, chosen from those that exist. The add-on gets a list of names."""
+    """Tags of the pictures, chosen from those that exist. For rules only, which get a list of names."""
     return Setting(key, label, "tags", help, (), required)
 
 
@@ -312,6 +312,10 @@ def _register(kind: str, number: str, name: str, about: str, settings, make, **m
     keys = [item.key for item in settings]
     if len(keys) != len(set(keys)):
         raise ValueError(f"{number}: two settings have the same key")
+    if kind == "rule" and any(item.type == "secret" for item in settings):
+        raise ValueError(f"{number}: a rule cannot have a secret setting")
+    if kind != "rule" and any(item.type == "tags" for item in settings):
+        raise ValueError(f"{number}: only a rule can ask for tags")
     if _loading is not None:
         _loading.append(AddOn(kind, number, name, about, tuple(settings), make, make.__code__.co_filename
                               if hasattr(make, "__code__") else "", **more))
