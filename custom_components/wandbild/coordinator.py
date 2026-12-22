@@ -33,9 +33,12 @@ class WandbildCoordinator(DataUpdateCoordinator[dict[int, dict]]):
             raise ConfigEntryAuthFailed(str(error)) from error
         except WandbildError as error:
             raise UpdateFailed(str(error)) from error
-        known = {self.identifier(number) for number in displays}
+        names = {self.identifier(number): display["name"] for number, display in displays.items()}
         registry = dr.async_get(self.hass)
         for device in dr.async_entries_for_config_entry(registry, self.config_entry.entry_id):
-            if not device.identifiers & known:  # removed in Wandbild
+            [name] = [names[item] for item in device.identifiers if item in names] or [None]
+            if name is None:  # removed in Wandbild
                 registry.async_remove_device(device.id)
+            elif name != device.name:
+                registry.async_update_device(device.id, name=name)
         return displays

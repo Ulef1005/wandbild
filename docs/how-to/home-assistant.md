@@ -30,7 +30,7 @@ Each display appears in Home Assistant by itself, with what it shows and why. Da
 A display that's in use stays as it is, whichever button an automation presses.
 
 !!! warning "Private pictures"
-    Everyone who can sign in to your Home Assistant can see what hangs on the wall there, private pictures too.
+    Everyone who can sign in to your Home Assistant can see what hangs on the wall there, private pictures too. They can also press the buttons.
 
 ## Go dark when everybody has left
 

@@ -82,6 +82,8 @@ async def test_each_button_does_its_one_thing(hass, wandbild, button, method, ca
     await added(hass)
     await hass.services.async_call("button", "press", {"entity_id": f"button.hall_{button}"}, blocking=True)
     assert wandbild.calls(method) == [call]
+    await later(hass, 5)
+    assert len(wandbild.calls("GET")) == 2, "the result shows at once"
 
 
 async def test_a_button_that_fails_says_so(hass, wandbild):
@@ -139,6 +141,13 @@ async def test_displays_come_and_go(hass, wandbild):
     assert hass.states.get("sensor.hall_status") is None
     names = [device.name for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)]
     assert names == ["Kitchen"]
+    wandbild.displays[0]["name"] = "Dining room"
+    wandbild.displays.append(copy.deepcopy(HALL))
+    wandbild.answer()
+    await later(hass, 93)
+    assert hass.states.get("sensor.hall_status").state == "showing", "a display that comes back is there again"
+    names = {device.name for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)}
+    assert names == {"Dining room", "Hall"}
 
 
 async def test_wandbild_is_away_and_comes_back(hass, wandbild):
@@ -153,9 +162,10 @@ async def test_wandbild_is_away_and_comes_back(hass, wandbild):
     assert hass.states.get("sensor.hall_status").state == "showing"
 
 
-async def test_another_server_is_not_taken_for_wandbild(hass, wandbild):
+@pytest.mark.parametrize("display", [{"id": 1}, HALL | {"now": ["showing"]}, HALL | {"id": "1"}, HALL | {"now": {"why": "so"}}, "Hall"])
+async def test_another_server_is_not_taken_for_wandbild(hass, wandbild, display):
     wandbild.mock.clear_requests()
-    wandbild.mock.get(f"{URL}/api/v1/today", json={"displays": [{"id": 1}]})
+    wandbild.mock.get(f"{URL}/api/v1/today", json={"displays": [display]})
     assert (await added(hass)).state is ConfigEntryState.SETUP_RETRY
 
 

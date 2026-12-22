@@ -51,6 +51,30 @@ def test_it_reads_the_displays_and_its_buttons_work(server):  # noqa: F811
     asyncio.run(talk())
 
 
+def test_the_key_follows_no_redirect():
+    from aiohttp import web
+    api, asked = part("api"), []
+
+    async def answer(request):
+        asked.append(request.path)
+        raise web.HTTPFound("/elsewhere")
+
+    async def talk():
+        site = web.Application()
+        site.router.add_get("/{path:.*}", answer)
+        runner = web.AppRunner(site)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        try:
+            async with aiohttp.ClientSession() as session:
+                with pytest.raises(api.WandbildError):
+                    await api.Wandbild(session, f"http://127.0.0.1:{runner.addresses[0][1]}", "key").displays()
+        finally:
+            await runner.cleanup()
+    asyncio.run(talk())
+    assert asked == ["/api/v1/today"]
+
+
 def test_it_knows_every_state_the_app_knows():
     words = (PLACE.parents[1] / "web" / "words.js").read_text()
     states = set(re.findall(r"case '(\w+)'", words[words.index("switch (now.state)"):]))

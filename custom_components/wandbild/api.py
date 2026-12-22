@@ -47,9 +47,12 @@ class Wandbild:
             if status != 200:
                 raise ValueError(status)
             found = {display["id"]: display for display in json.loads(data)["displays"]}
-            for display in found.values():
-                _ = display["name"], display["enabled"], display["needs"], display["now"], display["picture"], display["next"]
-        except (ValueError, KeyError, TypeError) as error:
+            for number, display in found.items():
+                parts = [display["now"], display["picture"], display["next"], (display["now"] or {}).get("why")]
+                if not (isinstance(number, int) and isinstance(display["name"], str) and all(isinstance(part, dict | None) for part in parts)):
+                    raise TypeError("a display looks different")
+                _ = display["enabled"], display["needs"]
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise WandbildError("this is not Wandbild, or another version of it") from error
         return found
 
