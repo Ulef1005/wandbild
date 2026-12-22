@@ -87,7 +87,7 @@ function Week() {
   const [displays] = useLoad('/displays');
   const [chosen, setChosen] = useState(null);
   const display = chosen || displays?.displays[0]?.id;
-  const [data, error, reload] = useLoad(display ? `/plan/week?display=${display}` : null);
+  const [data, error, reload] = useLoad(display ? `/plan/week?display=${display}` : null, 15000);
   if (displays && !displays.displays.length) return html`<${Empty} icon="today" title="No display yet"><p>Add one to see your week.</p><${Button} kind="main" onClick=${() => go('setup/displays/new')}>Add a display<//><//>`;
   if (!data) return html`<${Loading} error=${error} reload=${reload} />`;
   const mark = async day => {
@@ -100,9 +100,10 @@ function Week() {
     <p class="note">What will hang, as far as it is known now. Weather and birthdays can still change it.</p>
     ${data.days.map(day => html`<section class="weekday" key=${day.date}><header><h2>${dayName(day.date)}</h2><span>${day.name}</span>
       <label>Free day<${Switch} on=${day.day === 'free'} label=${`${dayName(day.date)} is a free day`} onChange=${() => attempt(() => mark(day))} /></label></header>
-      <div class="strip" tabindex="0" role="group" aria-label=${`Pictures of ${dayName(day.date)}`}>${day.moments.map(row => { const picture = data.pictures[row.picture]; return html`<figure key=${row.start} class=${picture ? '' : 'plain'}>
-        ${picture ? html`<img src=${image(picture)} alt=${picture.title || 'A picture of yours'} loading="lazy" />` : html`<div><${Icon} name=${row.show === 'rest' ? 'moon' : 'note'} /></div>`}
-        <figcaption><b>${time(row.start)}</b> ${row.name}${row.every > 0 && picture && html`<small>First picture, then new ${every(row.every)}</small>`}${row.why?.kind === 'rule' && html`<small>${why(row.why, row.name)}</small>`}</figcaption></figure>`; })}</div></section>`)}`;
+      <div class="strip" tabindex="0" role="group" aria-label=${`Pictures of ${dayName(day.date)}`}>${day.moments.map(row => { const picture = data.pictures[row.picture]; const members = row.pictures.map(id => data.pictures[id]).filter(Boolean); return html`<figure key=${row.start} class=${picture ? '' : 'plain'}>
+        ${members.length > 1 ? html`<div class="several" role="img" aria-label=${`A collage of ${members.length} pictures`}>${members.slice(0, 3).map(member => html`<img key=${member.id} src=${image(member)} alt="" loading="lazy" />`)}</div>`
+          : picture ? html`<img src=${image(picture)} alt=${picture.title || 'A picture of yours'} loading="lazy" />` : html`<div><${Icon} name=${row.show === 'rest' ? 'moon' : 'note'} /></div>`}
+        <figcaption><b>${time(row.start)}</b> ${row.name}${members.length > 1 && html`<small>Collage of ${members.length} pictures</small>`}${row.every > 0 && picture && html`<small>${members.length > 1 ? 'First collage' : 'First picture'}, then new ${every(row.every)}</small>`}${row.why?.kind === 'rule' && html`<small>${why(row.why, row.name)}</small>`}</figcaption></figure>`; })}</div></section>`)}`;
 }
 
 function Rules() {

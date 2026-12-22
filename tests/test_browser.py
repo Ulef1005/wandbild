@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg
-from wandbild import app, library, render, walls
+from wandbild import app, library, plan, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -222,3 +222,30 @@ def test_an_album_is_chosen_and_its_photos_arrive(home, server, phone):
         assert time.monotonic() < until, "the photos stay"
         time.sleep(.1)
     assert phone.wrong == []
+
+
+def test_this_week_shows_collages_and_follows_a_change_by_itself(server, phone):
+    phone.clock.install()
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("button", name="Add a display").wait_for()
+    walls.put({"kind": "web-screen", "name": "Kitchen"})
+    for n in range(1, 8):
+        library.add(jpeg((n * 30, 90, 90), size=(420, 600)), tags=["sea"], private=0)
+    for day in plan.DAYS:
+        plan.put_moment({"day": day, "start": "12:00", "name": "Gallery"})
+    phone.goto(f"{server}/#/day/week")
+    tomorrow = phone.locator(".weekday").nth(1).locator("figure", has_text="Gallery")
+    expect(tomorrow.locator("img")).to_have_count(1)
+    for moment in plan.moments():
+        if moment["name"] == "Gallery":
+            plan.put_moment({"show": "collage", "layout": "side-by-side"}, moment["id"])
+    phone.clock.fast_forward(16000)
+    expect(tomorrow).to_contain_text("Collage of 3 pictures")
+    expect(tomorrow.locator("img")).to_have_count(3)
+    phone.wait_for_function("[...document.querySelectorAll('.several img')].slice(0, 3).every(image => image.naturalWidth)")
+    if os.environ.get("SHOT"):
+        phone.screenshot(path=os.environ["SHOT"])
+    assert phone.evaluate(UNFIT) == [] and phone.wrong == []
