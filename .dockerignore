@@ -1,0 +1,15 @@
+# Only what runs goes into the image: everything is left out, and these come back.
+*
+!requirements.txt
+!run.py
+!wandbild
+!web
+!LICENSE
+!THIRD-PARTY.md
+**/__pycache__
+**/*.db
+**/*.db-*
+**/*.token
+**/*.key
+**/.env*
+**/.DS_Store

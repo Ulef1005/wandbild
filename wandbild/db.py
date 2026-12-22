@@ -76,8 +76,8 @@ def connect() -> Iterator[sqlite3.Connection]:
         connection.close()
 
 
-def migrate() -> None:
-    path = data_dir() / FILE
+def migrate(path: Path | None = None) -> None:
+    path = path or data_dir() / FILE
     connection = sqlite3.connect(path, timeout=15)
     try:
         os.chmod(path, 0o600)

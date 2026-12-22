@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg
-from wandbild import app, cards, db, library, plan, render, walls
+from wandbild import app, auth, cards, db, library, plan, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -61,6 +61,7 @@ def test_from_the_first_run_to_a_picture_on_the_wall(server, phone):
     phone.get_by_role("button", name="Open the gallery").click()
 
     phone.get_by_role("button", name="Add a display").click()
+    no_nights()
     phone.get_by_role("button", name="Web screen").click()
     phone.get_by_label("Where does it hang?").fill("Kitchen")
     phone.get_by_role("dialog").get_by_role("button", name="Add", exact=True).click()
@@ -360,3 +361,28 @@ def test_light_and_a_sensor_are_set_on_the_pages(server, phone):
         phone.get_by_role("button", name="Save").click()
     assert walls.get(number)["sensor"] == {"card": card, "dark": 5, "low": 1, "bright": 200, "high": 8}
     assert phone.wrong == []
+
+
+def test_a_backup_and_back(server, phone, home, tmp_path_factory):
+    auth.set_password("a-long-password")
+    library.add(jpeg(), "Sea.jpg")
+    phone.goto(server)
+    phone.get_by_label("Password").fill("a-long-password")
+    phone.get_by_role("button", name="Sign in").click()
+    expect(phone.get_by_role("heading", name="Today")).to_be_visible()
+    phone.goto(f"{server}/#/setup/home")
+    phone.get_by_text("Download a backup").click()
+    phone.get_by_label("Your password").fill("a-long-password")
+    with phone.expect_download() as got:
+        phone.get_by_role("button", name="Download", exact=True).click()
+    file = tmp_path_factory.mktemp("got") / got.value.suggested_filename
+    got.value.save_as(file)
+    phone.get_by_text("Restore a backup").click()
+    phone.get_by_label("Your password").fill("a-long-password")
+    phone.locator("input[type=file]").set_input_files(file)
+    expect(phone.get_by_text("has 1 picture.")).to_be_visible()
+    assert phone.evaluate(UNFIT) == []
+    phone.get_by_role("button", name="Restore", exact=True).click()
+    phone.get_by_role("alertdialog").get_by_role("button", name="Restore").click()
+    expect(phone.get_by_text("Start Wandbild again on its computer")).to_be_visible()  # this test's server has no run.py
+    assert (home / "restore/ready").exists() and phone.wrong == []

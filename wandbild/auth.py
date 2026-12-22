@@ -62,6 +62,15 @@ def set_password(password) -> None:
         c.execute("INSERT OR REPLACE INTO settings VALUES ('password',?)", (json.dumps(saved),))
 
 
+def is_saved_password(value: str) -> bool:
+    """Whether this text from a settings table is a password that somebody can sign in with."""
+    try:
+        salt, wanted = (base64.b64decode(part, validate=True) for part in json.loads(value).split("$"))
+    except (ValueError, AttributeError):
+        return False
+    return len(salt) == 16 and len(wanted) == 64
+
+
 def _right(password) -> bool:
     saved = db.setting("password")
     if not saved or not isinstance(password, str) or len(password) > 200:

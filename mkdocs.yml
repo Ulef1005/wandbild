@@ -61,6 +61,8 @@ nav:
           - how-to/cards.md
           - how-to/samsung-frame.md
           - how-to/web-screen.md
+          - how-to/docker.md
+          - how-to/backup.md
           - how-to/run-as-a-service.md
       - Concepts:
           - concepts/index.md

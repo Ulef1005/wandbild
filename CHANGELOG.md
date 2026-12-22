@@ -3,6 +3,8 @@
 ## Next version
 
 - **Darker and warmer in the evening.** A moment can set the brightness and the colour tone of a Samsung Frame, and a light sensor from Home Assistant can decide on the brightness instead. Afterwards the TV gets its own values back.
+- **Backup and restore in the app.** Setup, Your home saves your pictures, settings and keys as one file, and puts them back on this computer or a new one.
+- **Install with Docker.** One image for PCs and for a Raspberry Pi.
 
 ## 0.9.0, 22 December 2026
 
