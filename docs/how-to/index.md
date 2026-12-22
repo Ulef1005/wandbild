@@ -17,5 +17,6 @@ verified: 0.2
 
 - [Connect a Samsung Frame](samsung-frame.md)
 - [Use any screen with a browser](web-screen.md)
+- [Install Wandbild with Docker](docker.md)
 - [Back up and restore](backup.md)
 - [Run Wandbild all the time](run-as-a-service.md)

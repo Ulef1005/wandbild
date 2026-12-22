@@ -102,13 +102,14 @@ def _backup(path: Path) -> int:
         path = path / backup.name()
     part = path.with_name(f".{path.name}.part")
     try:
+        backup.ready()
         part.unlink(missing_ok=True)
         with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
             for data in backup.write():
                 file.write(data)
         os.link(part, path)  # never over a file that is there
-    except OSError as error:
-        print(f"The backup was not written: {error.strerror or error}")
+    except (backup.Wrong, OSError) as error:
+        print(f"The backup was not written: {getattr(error, 'strerror', None) or error}")
         return 1
     finally:
         part.unlink(missing_ok=True)
@@ -129,7 +130,7 @@ def _restore(path: Path) -> int:
         backup.forget()
         print("Nothing was changed.")
         return 1
-    backup.accept()
+    backup.accept(found["id"])
     backup.finish()
     print("Restored. Sign in with the password of that time.")
     return 0

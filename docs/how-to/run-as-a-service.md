@@ -5,7 +5,9 @@ verified: 0.2
 
 # Run Wandbild all the time
 
-This guide starts Wandbild with a Linux computer, puts it behind HTTPS, and keeps it safe and up to date.
+This guide is for an installation with Python and Git. With Docker, use [the Docker guide](docker.md) instead.
+
+The guide starts Wandbild with a Linux computer, puts it behind HTTPS, and keeps it safe and up to date.
 
 ## Start it with the computer
 
@@ -61,6 +63,14 @@ Do not open Wandbild to the internet. To reach it from outside, use a VPN.
 ## Back it up
 
 Download a backup in the app, or let the computer write one every night: [Back up and restore](backup.md).
+
+With Docker, stop the container and copy the volume to a new folder:
+
+```sh
+docker compose stop
+docker compose cp wandbild:/data ./wandbild-$(date +%F-%H%M%S)
+docker compose start
+```
 
 ## Update it
 

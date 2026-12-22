@@ -30,7 +30,9 @@ from datetime import datetime
 from pathlib import Path
 from queue import Empty, Full, Queue
 
-from . import __version__, db, kit
+from cryptography.fernet import Fernet
+
+from . import __version__, auth, db, kit
 
 log = logging.getLogger(__name__)
 LIST, FORMAT = "wandbild.json", 1
@@ -44,6 +46,7 @@ LASTS = 600  # seconds a ticket is good for
 BLOCK = 1 << 20
 _one = threading.Lock()  # one restore at a time
 _tickets: dict[str, float] = {}
+_checked = ""  # names the backup that was checked last, so a yes is for that one and no other
 restart: Callable[[], None] | None = None  # set by run.py: stop, and start again
 
 
@@ -55,7 +58,7 @@ class Wrong(Exception):
 
 def ticket() -> str:
     now = time.time()
-    for old in [name for name, until in _tickets.items() if until < now]:
+    for old in [name for name, until in list(_tickets.items()) if until < now]:
         _tickets.pop(old, None)
     name = secrets.token_urlsafe(32)
     _tickets[name] = now + LASTS
@@ -85,6 +88,12 @@ def _copy_of_database(to: Path) -> None:
         copy.commit()
         copy.execute("PRAGMA journal_mode=DELETE")
     os.chmod(to, 0o600)
+
+
+def ready() -> None:
+    """The copy of the database needs room for a moment. Raises Wrong before the file begins."""
+    if not room_for((db.data_dir() / db.FILE).stat().st_size):
+        raise Wrong("There is not enough room on the disk to make a backup.")
 
 
 def write() -> Iterator[bytes]:
@@ -215,11 +224,13 @@ def room_for(size: int) -> bool:
 
 def check(source) -> dict:
     """Unpack a backup beside what is there, and look at all of it. Raises Wrong and leaves nothing when it is not whole."""
+    global _checked
     if not _one.acquire(blocking=False):
         raise Wrong("Another backup is being checked. Wait until it is done.")
     try:
         if (_place() / "ready").exists():
             raise Wrong("A backup is waiting for a restart of Wandbild.")
+        _checked = ""
         forget()
         new = _place() / "new"
         new.mkdir(parents=True, mode=0o700)
@@ -236,7 +247,8 @@ def check(source) -> dict:
         except BaseException:
             forget()
             raise
-        return {"made": about["made"], "version": about["version"], "pictures": about["pictures"],
+        _checked = secrets.token_urlsafe(16)
+        return {"id": _checked, "made": about["made"], "version": about["version"], "pictures": about["pictures"],
                 "add_ons": sum(1 for name in about["files"] if ADD_ON.fullmatch(name))}
     finally:
         _one.release()
@@ -303,28 +315,43 @@ def _look_at(new: Path, about: dict) -> None:
         if c.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or c.execute("PRAGMA foreign_key_check").fetchone():
             raise Wrong("The database in this backup is damaged. Nothing was changed.")
         shas = [sha for sha, in c.execute("SELECT sha FROM pictures")]
-        if not c.execute("SELECT 1 FROM settings WHERE key='password'").fetchone():
-            raise Wrong("This backup has no password. Nothing was changed.")
+        password = c.execute("SELECT value FROM settings WHERE key='password'").fetchone()
+        if not password or not auth.is_saved_password(password[0]):
+            raise Wrong("This backup has no password that works. Nothing was changed.")
+        if c.execute("SELECT 1 FROM secrets").fetchone():
+            Fernet((new / KEY).read_bytes().strip())  # a missing or broken key would make every saved secret useless
     about["pictures"] = len(shas)
     for sha in shas:
         for end in ("", ".thumb"):
             if not PICTURE.fullmatch(f"pictures/{sha}{end}.jpg") or not (new / "pictures" / f"{sha}{end}.jpg").is_file():
                 raise Wrong("Pictures are missing in this backup. Nothing was changed.")
-    for picture in (new / "pictures").glob("*") if shas else ():
+    known = set(shas)
+    for picture in (new / "pictures").glob("*"):
+        if picture.name.split(".")[0] not in known:
+            picture.unlink()  # removed in the app while the backup was written, so it does not come back
+            continue
         with picture.open("rb") as file:
-            if file.read(3) != b"\xff\xd8\xff":
+            start = file.read(3)
+            file.seek(max(0, picture.stat().st_size - 2))
+            if start != b"\xff\xd8\xff" or file.read() != b"\xff\xd9":
                 raise Wrong("A picture in this backup is damaged. Nothing was changed.")
     db.migrate(path)  # a step that fails does so here, not after the change
+    with closing(sqlite3.connect(path)) as c:
+        c.execute("DELETE FROM sessions")  # everyone signs in again, whatever the file says
+        c.commit()
+        c.execute("PRAGMA journal_mode=DELETE")
 
 
 # --- the change ------------------------------------------------------------------------------------------------------
 
-def accept() -> None:
-    """A person said yes. The next start does it."""
+def accept(checked: str) -> None:
+    """A person said yes to the backup that `check` gave this id. The next start does it."""
     with _one:
-        if not (_place() / "new" / LIST).is_file():
+        if not checked or checked != _checked or not (_place() / "new" / LIST).is_file():
             raise Wrong("Choose the backup again.")
+        os.sync()  # all of it is on the disk before the mark that puts it to work
         (_place() / "ready").touch(mode=0o600)
+        os.sync()
 
 
 def _ours(folder: Path) -> list[Path]:
@@ -344,6 +371,7 @@ def finish() -> bool:
         before.mkdir(exist_ok=True, mode=0o700)
         for path in _ours(folder):
             path.rename(before / path.name)
+        os.sync()
         ready.rename(moving)
     if not moving.exists():
         forget()
@@ -355,6 +383,7 @@ def finish() -> bool:
         for path in (new / kind).glob("*.py"):
             (waiting / kind).mkdir(parents=True, exist_ok=True, mode=0o700)
             path.replace(waiting / kind / path.name)
+    os.sync()
     moving.unlink()
     shutil.rmtree(place, ignore_errors=True)
     log.info("a backup was restored; what was there before is in %s", before)

@@ -80,7 +80,7 @@ def test_everything_comes_back_in_an_empty_house(house, tmp_path_factory, monkey
     found = backup.check(io.BytesIO(data))
     assert (found["pictures"], found["add_ons"]) == (2, 1)
     assert {name: content for name, content in state(empty).items() if not name.startswith("restore/")} == before
-    backup.accept()
+    backup.accept(found["id"])
     assert backup.finish() is True
     db.migrate()
     assert {picture["title"] for picture in library.find()} == {"navy", "red"}
@@ -140,6 +140,11 @@ def test_no_wrong_file_changes_anything(house):
         "a trigger": listed(files | {db.FILE: altered("CREATE TRIGGER t AFTER INSERT ON sessions BEGIN DELETE FROM pictures; END")}),
         "a newer database": listed(files | {db.FILE: altered(f"PRAGMA user_version={len(db.STEPS) + 1}")}),
         "a foreign picture name": listed(files | {db.FILE: altered("UPDATE pictures SET sha='../../x' WHERE id=1")}),
+        "half a picture": listed(files | {picture: files[picture][:-40]}),
+        "a password nobody has": listed(files | {db.FILE: altered("UPDATE settings SET value='not-json' WHERE key='password'")}),
+        "an empty password": listed(files | {db.FILE: altered("UPDATE settings SET value='\"$\"' WHERE key='password'")}),
+        "no key": listed({name: data for name, data in files.items() if name != backup.KEY}),
+        "a broken key": listed(files | {backup.KEY: b"x"}),
         "no password": listed(files | {db.FILE: altered("DELETE FROM settings WHERE key='password'")}),
     }
     before = state(house)
@@ -149,14 +154,31 @@ def test_no_wrong_file_changes_anything(house):
             pytest.fail(f"{what} was accepted")
         assert state(house) == before, what
         with pytest.raises(backup.Wrong):
-            backup.accept()
+            backup.accept(backup._checked)
     assert backup.finish() is False
     assert backup.check(io.BytesIO(good))["pictures"] == 2
+
+
+def test_old_sessions_and_removed_pictures_do_not_come_back(house):
+    files = names(made())
+    path = house.parent / "with-session.db"
+    path.write_bytes(files[db.FILE])
+    with closing(sqlite3.connect(path)) as c:
+        marks = ",".join("9999999999" for _ in c.execute("PRAGMA table_info(sessions)"))
+        c.execute(f"INSERT INTO sessions VALUES ({marks})")
+        c.commit()
+    extra = f"pictures/{'a' * 64}.jpg"
+    backup.check(io.BytesIO(listed(files | {db.FILE: path.read_bytes(), extra: jpeg()})))
+    assert not (house / "restore/new" / extra).exists()
+    with closing(sqlite3.connect(house / "restore/new" / db.FILE)) as c:
+        assert c.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0
 
 
 def test_no_room_on_the_disk(house, monkeypatch):
     data = made()
     monkeypatch.setattr(backup, "room_for", lambda size: False)
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready()
     with pytest.raises(backup.Wrong, match="room"):
         backup.check(io.BytesIO(data))
     assert not (house / "restore").exists()
@@ -168,8 +190,7 @@ def test_a_power_cut_at_any_point_is_made_good(house, monkeypatch):
     rename, unlink = Path.rename, Path.unlink
     points = 0
     while True:
-        backup.check(io.BytesIO(data))
-        backup.accept()
+        backup.accept(backup.check(io.BytesIO(data))["id"])
         left = [points]
 
         def cut(real):
@@ -225,10 +246,13 @@ def test_the_way_through_the_app(app):  # noqa: F811
     refused = app.post("/api/v1/restore", content=answer.content[:5000], headers=ask)
     assert refused.status_code == 422 and "Nothing was changed" in refused.json()["error"]
     assert app.post("/api/v1/restore", content=jpeg(size=(4000, 3000)) * 200, headers=ask).status_code == 422
-    assert app.post("/api/v1/restore/now", headers=ask).status_code == 422, "nothing was checked"
-    assert app.post("/api/v1/restore", content=answer.content, headers=ask).json()["pictures"] == 1
-    assert app.post("/api/v1/restore/now").status_code == 403
-    assert app.post("/api/v1/restore/now", headers=ask).json() == {"restarts": False}
+    assert app.post("/api/v1/restore/now", json={"id": ""}, headers=ask).status_code == 422, "nothing was checked"
+    first = app.post("/api/v1/restore", content=answer.content, headers=ask).json()
+    second = app.post("/api/v1/restore", content=answer.content, headers=ask).json()
+    assert second["pictures"] == 1
+    assert app.post("/api/v1/restore/now", json=second).status_code == 403
+    assert app.post("/api/v1/restore/now", json=first, headers=ask).status_code == 422, "a yes is for one backup only"
+    assert app.post("/api/v1/restore/now", json=second, headers=ask).json() == {"restarts": False}
     app.cookies.clear()
     assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 401, "a ticket alone opens nothing"
 
@@ -264,8 +288,8 @@ def test_the_real_program_starts_again_with_the_backup(house):
             assert web.post("/session", json={"password": PASSWORD}).status_code == 200
             assert len(web.get("/pictures").json()["pictures"]) == 3
             ask = {"X-Ticket": web.post("/backup", json={"password": PASSWORD}).json()["ticket"]}
-            assert web.post("/restore", content=data, headers=ask).status_code == 200
-            assert web.post("/restore/now", headers=ask).json() == {"restarts": True}
+            found = web.post("/restore", content=data, headers=ask).json()
+            assert web.post("/restore/now", json=found, headers=ask).json() == {"restarts": True}
             until(lambda: web.get("/pictures").status_code == 401)  # everyone signs in again
             assert web.post("/session", json={"password": PASSWORD}).status_code == 200
             assert len(web.get("/pictures").json()["pictures"]) == 2

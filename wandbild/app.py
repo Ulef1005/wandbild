@@ -657,6 +657,9 @@ def remove_key():
 
 # --- backup ------------------------------------------------------------------------------------------------------
 
+TICKET = {"name": "X-Ticket", "in": "header", "required": True, "schema": {"type": "string"}}
+
+
 @api.post("/backup")
 def backup_ticket(request: Request, body: dict = Body()):
     """The password once more, for a ticket that is good for ten minutes: a backup holds every secret of the house."""
@@ -669,15 +672,17 @@ def _ticket(ticket: str) -> None:
         raise Refused(403, "Enter the password again.")
 
 
-@api.get("/backup")
+@api.get("/backup", response_class=StreamingResponse, responses={200: {"content": {"application/x-tar": {}}}})
 def download_backup(ticket: str = ""):
     """Everything in one tar file: pictures, settings, secrets and your own add-ons."""
     _ticket(ticket)
+    backup.ready()
     return StreamingResponse(backup.write(), media_type="application/x-tar",
                              headers={"Content-Disposition": f'attachment; filename="{backup.name()}"'})
 
 
-@api.post("/restore")
+@api.post("/restore", openapi_extra={
+    "parameters": [TICKET], "requestBody": {"required": True, "content": {"application/x-tar": {"schema": {"type": "string", "format": "binary"}}}}})
 async def check_backup(request: Request):
     """A backup as the request's body, the ticket in the header X-Ticket. It is checked, and nothing is changed yet."""
     _ticket(request.headers.get("x-ticket", ""))
@@ -701,11 +706,11 @@ async def check_backup(request: Request):
     return await work
 
 
-@api.post("/restore/now")
-def restore_now(request: Request):
-    """Put the checked backup in the place of what is here. Wandbild starts again for it."""
+@api.post("/restore/now", openapi_extra={"parameters": [TICKET]})
+def restore_now(request: Request, body: dict = Body()):
+    """Put the checked backup in the place of what is here: `id` is the one its check gave. Wandbild starts again for it."""
     _ticket(request.headers.get("x-ticket", ""))
-    backup.accept()
+    backup.accept(str(body.get("id") or ""))
     if backup.restart:
         threading.Timer(0.5, backup.restart).start()  # after this answer
     return {"restarts": bool(backup.restart)}

@@ -58,17 +58,20 @@ function Restore({ onClose }) {
   const restore = async () => {
     try {
       ticket.current = (await api('POST', '/backup', { password })).ticket; // the check of a large file can outlast the first one
-      const { restarts } = await api('POST', '/restore/now', undefined, { 'X-Ticket': ticket.current });
+      const { restarts } = await api('POST', '/restore/now', { id: found.id }, { 'X-Ticket': ticket.current });
       setState(restarts ? 'busy' : 'stopped');
       if (!restarts) return;
-      for (;;) {
+      for (let tries = 0; tries < 60; tries += 1) {
         await wait(3000);
-        try { if ((await fetch('/api/v1/state')).ok) break; } catch { /* still starting */ }
+        try {
+          const answer = await fetch('/api/v1/state'); // the old one still knows this browser, the new one does not
+          if (answer.ok && !(await answer.json()).signed_in) { location.reload(); return; }
+        } catch { /* still starting */ }
       }
-      location.reload();
+      setState('late');
     } catch (problem) { setError(problem.message); }
   };
-  if (state) return html`<${Sheet} title="Restore a backup" onClose=${onClose}><p role="status">${state === 'busy' ? 'Wandbild starts again with your backup. This page opens by itself.' : 'Start Wandbild again on its computer. It puts the backup in place while it starts.'}</p><//>`;
+  if (state) return html`<${Sheet} title="Restore a backup" onClose=${onClose}><p role="status">${state === 'busy' ? 'Wandbild starts again with your backup. This page opens by itself.' : state === 'late' ? 'Wandbild has not answered for three minutes. Look at its computer: the log says why, and what was there before is in the folder before-restore.' : 'Start Wandbild again on its computer. It puts the backup in place while it starts.'}</p><//>`;
   return html`<${Sheet} title="Restore a backup" onClose=${onClose}>
     ${error && html`<p class="alert" role="alert">${error}</p>`}
     ${found ? html`<p><strong>This backup is whole.</strong> It was made on ${day(found.made)} and has ${found.pictures} ${found.pictures === 1 ? 'picture' : 'pictures'}.</p>

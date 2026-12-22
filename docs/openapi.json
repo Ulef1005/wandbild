@@ -2162,9 +2162,7 @@
           "200": {
             "description": "Successful Response",
             "content": {
-              "application/json": {
-                "schema": {}
-              }
+              "application/x-tar": {}
             }
           },
           "422": {
@@ -2194,14 +2192,47 @@
               }
             }
           }
+        },
+        "parameters": [
+          {
+            "name": "X-Ticket",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-tar": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/restore/now": {
       "post": {
         "summary": "Restore Now",
-        "description": "Put the checked backup in the place of what is here. Wandbild starts again for it.",
+        "description": "Put the checked backup in the place of what is here: `id` is the one its check gave. Wandbild starts again for it.",
         "operationId": "restore_now_api_v1_restore_now_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2210,8 +2241,28 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Ticket",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     }
   },
