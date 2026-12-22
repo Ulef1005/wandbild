@@ -72,7 +72,8 @@ def _piece(picture: dict, look: dict, room: tuple[int, int], alone: bool, label:
     frame = look["frame"]
     edge = {"none": 0, "gilt": 46}.get(frame, 34)
     mat = round(HEIGHT * look["mat"] / 100)
-    source = f'<img src="{library.file_of(picture["sha"]).resolve().as_uri()}" alt="">'
+    cut = f' style="object-view-box:inset({look["trim"]}%)"' if look["trim"] else ""
+    source = f'<img src="{library.file_of(picture["sha"]).resolve().as_uri()}" alt=""{cut}>'
     focus = f'--focus:{picture["focus_x"]:.0%} {picture["focus_y"]:.0%}'
     hung = frame != "none" or mat or not alone
     space = 64 if hung and frame != "none" or not alone else 0

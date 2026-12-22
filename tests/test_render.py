@@ -1,4 +1,6 @@
 """What is really painted on the wall."""
+import io
+
 import pytest
 from PIL import Image
 
@@ -16,3 +18,18 @@ def test_without_a_mat_the_picture_touches_its_frame(home, mat, expected):
     frame = max(x for x, colour in enumerate(row) if sum(colour) < 100 and colour[2] < 60)
     inside = row[frame + 3]
     assert all(abs(a - b) < 12 for a, b in zip(inside, expected, strict=True)), inside
+
+
+@pytest.mark.parametrize("fit", ["fill", "whole"])
+def test_a_border_of_paper_is_cut_off(home, fit):
+    scan = Image.new("RGB", (1600, 900), "white")
+    scan.paste("navy", (16, 9, 1584, 891))  # one percent of paper on each side
+    file = io.BytesIO()
+    scan.save(file, "JPEG", quality=95)
+    picture = library.add(file.getvalue())
+
+    def left_edge(style):
+        page = render.page("art", picture, look.resolve({"fit": fit}, {}, look.checked(style)), [], kit.Home())
+        return Image.open(render.jpeg(page)).convert("L").getpixel((8, 1080))
+
+    assert left_edge({}) > 200 and left_edge({"trim": 2}) < 60

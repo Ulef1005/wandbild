@@ -130,7 +130,7 @@ def test_mat_zero_wins_over_a_house_mat():
     assert look.resolve({"mat": 6}, {}, look.checked({"mat": 0}))["mat"] == 0
 
 
-@pytest.mark.parametrize("wrong", [{"mat": 99}, {"mat": True}, {"wall": "red;}"}, {"frame": "neon"}, {"x": 1}, []])
+@pytest.mark.parametrize("wrong", [{"mat": 99}, {"trim": 11}, {"mat": True}, {"wall": "red;}"}, {"frame": "neon"}, {"x": 1}, []])
 def test_a_look_takes_only_what_can_be_drawn(wrong):
     with pytest.raises(look.Wrong):
         look.checked(wrong)

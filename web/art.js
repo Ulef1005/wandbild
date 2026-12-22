@@ -92,15 +92,17 @@ function Dates({ value, onChange }) {
 }
 
 const LOOKS = { fit: [['whole', 'Whole picture'], ['fill', 'Fill the screen']], frame: [['none', 'No frame'], ['black', 'Black'], ['oak', 'Oak'], ['gilt', 'Gilt']], label: [['off', 'No label'], ['on', 'Museum label']] };
-/** Fit, frame, mat and label. An empty value means: as set one level up. */
-export function LookForm({ look, base, onChange, house }) {
+const CUTS = [['', 'Nothing'], ...[1, 2, 3, 5, 8].map(size => [size, `${size} % on each side`])];
+/** Fit, frame, mat and label, and for one picture its edges. An empty value means: as set one level up. */
+export function LookForm({ look, base, onChange, house, edges }) {
   const put = (key, value) => { const next = { ...look }; if (value === '') delete next[key]; else next[key] = value; onChange(next); };
   const same = text => house ? [] : [['', `As usual (${text})`]];
   const pick = (key, name) => html`<${Select} label=${name} value=${look[key] ?? (house ? base[key] : '')} options=${[...same(LOOKS[key].find(([id]) => id === base[key])[1].toLowerCase()), ...LOOKS[key]]} onChange=${value => put(key, value)} />`;
   const mats = [[0, 'None'], [4, 'Narrow'], [8, 'Medium'], [12, 'Wide']];
   return html`<div class="form two">${pick('fit', 'Picture')}${pick('frame', 'Frame')}
     <${Select} label="Mat" value=${look.mat ?? (house ? base.mat : '')} options=${[...same(mats.find(([size]) => size === base.mat)?.[1].toLowerCase() || `${base.mat} %`), ...mats]} onChange=${value => put('mat', value === '' ? '' : Number(value))} />
-    ${pick('label', 'Label')}</div>`;
+    ${pick('label', 'Label')}
+    ${edges && html`<${Select} label="Cut off the edges" value=${look.trim || ''} options=${CUTS} onChange=${value => put('trim', value === '' ? '' : Number(value))} />`}</div>`;
 }
 
 function One({ picture, tags, reload, onClose }) {
@@ -123,7 +125,7 @@ function One({ picture, tags, reload, onClose }) {
     <${Group}><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${picture.private} onChange=${value => put({ private: value })} />
       <${SwitchRow} icon="off" title="Do not show" text="Keep it, but never hang it" on=${picture.never} onChange=${value => put({ never: value })} /><//>
     <${Dates} value=${picture} onChange=${put} />
-    ${settings && html`<details onToggle=${event => event.target.open && !preview && show(picture.look)}><summary>How it hangs</summary><${LookForm} look=${picture.look} base=${settings.look} onChange=${relook} /></details>`}
+    ${settings && html`<details onToggle=${event => event.target.open && !preview && show(picture.look)}><summary>How it hangs</summary><${LookForm} look=${picture.look} base=${settings.look} onChange=${relook} edges /></details>`}
     ${picture.licence && html`<p class="note">${picture.credit}, ${picture.licence}. ${picture.url && html`<a href=${picture.url} target="_blank" rel="noreferrer">About this work</a>`}</p>`}
     <${Button} kind="danger" onClick=${() => setAsking(true)}>Delete this picture<//>
     ${asking && html`<${Remove} ids=${[picture.id]} onGone=${async () => { onClose(); await reload(); }} onClose=${() => setAsking(false)} />`}<//>`;
