@@ -162,3 +162,9 @@ def test_the_week_begins_with_what_hangs_now(home, monkeypatch):
     rows = plan.week(display, datetime(2026, 7, 15, 12), facts={}, days=1)[0]["moments"]
     assert [(row["name"], row["picture"]) for row in rows][0] == ("Daytime", 5)
     assert rows[0]["why"] == {"kind": "by_hand"} and rows[1]["picture"] != 5
+
+
+@pytest.mark.parametrize("wrong", [{"from": "02-31", "to": "03-01", "tags": ["sea"]}, {"easter": None, "tags": ["sea"]}])
+def test_a_rule_with_an_impossible_date_is_refused(home, wrong):
+    with pytest.raises(plan.Wrong):
+        plan.put_rule(None, wrong)

@@ -1,5 +1,5 @@
 // Talking to the server. Every failure becomes an Error whose message can be shown to a person.
-import { useCallback, useEffect, useState } from '/vendor/htm-preact-3.1.1.module.js';
+import { useCallback, useEffect, useRef, useState } from '/vendor/htm-preact-3.1.1.module.js';
 
 export async function api(method, path, body) {
   let answer;
@@ -42,9 +42,12 @@ export function send(file, { tags, isPrivate }, onProgress) {
 /** Loads a path, again on every `reload()`, and every `every` ms while the page is visible. */
 export function useLoad(path, every = 0) {
   const [state, set] = useState({ data: null, error: null });
+  const last = useRef(0);
   const reload = useCallback(async () => {
     if (!path) return;
-    try { set({ data: await get(path), error: null }); } catch (error) { set(old => ({ data: old.data, error: error.message })); }
+    const mine = ++last.current; // a slow answer never replaces a newer one
+    const keep = next => { if (mine === last.current) set(next); };
+    try { const data = await get(path); keep({ data, error: null }); } catch (error) { keep(old => ({ data: old.data, error: error.message })); }
   }, [path]);
   useEffect(() => { set({ data: null, error: null }); reload(); }, [reload]);
   useEffect(() => {

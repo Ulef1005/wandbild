@@ -136,18 +136,20 @@ class Keeper:
         """One check: at most a wake and then a picture. Returns why it ended there, and the new memory."""
         with self.display.session():
             for _ in range(2):
-                decision = decide(self.display.read(), want, memory, self.clock())
+                reading = self.display.read()
+                decision = decide(reading, want, memory, self.clock())
                 memory = self._keep(memory, decision.memory)
                 if decision.do is Do.NOTHING:
                     return decision.why, memory
                 if decision.do is Do.SLEEP:
                     return self._sleep(want, memory)
                 if decision.do is Do.SHOW:
-                    return self._show(want, memory, picture)
+                    return self._show(want, memory, picture, reading)
                 self.display.screen_on()
-            decision = decide(self.display.read(), want, memory, self.clock())
+            reading = self.display.read()
+            decision = decide(reading, want, memory, self.clock())
             if decision.do is Do.SHOW:
-                return self._show(want, self._keep(memory, decision.memory), picture)
+                return self._show(want, self._keep(memory, decision.memory), picture, reading)
             return decision.why, self._keep(memory, decision.memory if decision.do is Do.NOTHING else memory)
 
     def _keep(self, old: Memory, new: Memory) -> Memory:
@@ -166,11 +168,17 @@ class Keeper:
                 return "sleep_failed", memory  # no claim: whoever turns it off later is a person
         return "resting", self._keep(memory, replace(memory, asleep=True, asleep_at=self.clock()))
 
-    def _show(self, want: Want, memory: Memory, picture: Callable[[], bytes]) -> tuple[str, Memory]:
+    def _show(self, want: Want, memory: Memory, picture: Callable[[], bytes], seen: Reading) -> tuple[str, Memory]:
+        def chosen_meanwhile(reading: Reading) -> bool:
+            return not want.by_hand and None not in (seen.content_id, reading.content_id) \
+                and reading.content_id != seen.content_id
+
         data = picture()
         before = self.display.read()  # rendering takes seconds; someone may have picked up the remote
         if before.state is not TvState.ART:
             return "in_use" if before.state is TvState.TV else "no_answer", memory
+        if chosen_meanwhile(before):
+            return "chosen_by_hand", self._keep(memory, replace(memory, yielded=want.moment))
         content = self.display.upload(data)
         if not content:
             raise TvError("the display took the picture but gave no id for it")
@@ -178,6 +186,9 @@ class Keeper:
         if after.state is not TvState.ART:
             self._drop(content)
             return "in_use" if after.state is TvState.TV else "no_answer", memory
+        if chosen_meanwhile(after):
+            self._drop(content)
+            return "chosen_by_hand", self._keep(memory, replace(memory, yielded=want.moment))
         self.display.select(content)
         old = memory.content
         memory = self._keep(memory, replace(memory, content=content, picture=want.picture, moment=want.moment,

@@ -53,6 +53,8 @@ async def _around(request: Request, call_next):
     if int(request.headers.get("content-length") or 0) > (intake.MAX_BYTES if request.url.path == "/api/v1/pictures"
                                                           else JSON_MOST):
         return JSONResponse({"error": "This is too large."}, 413)
+    if "transfer-encoding" in request.headers and request.url.path != "/api/v1/pictures":  # a body of unknown size
+        return JSONResponse({"error": "Say how long this is, with Content-Length."}, 411)
     response = await call_next(request)
     response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; object-src "
                                 "'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -109,17 +111,19 @@ def state(request: Request):
 @door.post("/setup")
 def first_password(request: Request, response: Response, body: dict = Body()):
     """The first password, once, and only from the home network."""
-    if auth.is_set():
-        raise Refused(409, "A password is already set. Sign in with it.")
     if not auth.from_home(request) or request.headers.get("x-wandbild") != "1":
         raise Refused(403, "Set Wandbild up from your home network.")
-    auth.set_password(body.get("password"))
-    db.put_setting("language", "de" if str(body.get("language")).startswith("de") else "en")
-    if body.get("paintings", True):
-        library.add_starter()
-    if not plan.moments():
-        plan.reset_moments()
-    _sign_in(request, response)
+    with auth.door:
+        if auth.is_set():
+            raise Refused(409, "A password is already set. Sign in with it.")
+        auth.check_new(body.get("password"))
+        db.put_setting("language", "de" if str(body.get("language")).startswith("de") else "en")
+        if body.get("paintings", True):
+            library.add_starter()
+        if not plan.moments():
+            plan.reset_moments()
+        auth.set_password(body["password"])  # last: when something above fails, the setup can be tried again
+        _sign_in(request, response)
     return _changed()
 
 
@@ -127,8 +131,9 @@ def first_password(request: Request, response: Response, body: dict = Body()):
 def sign_in(request: Request, response: Response, body: dict = Body()):
     if request.headers.get("x-wandbild") != "1":
         raise Refused(403, "This request did not come from the app.")
-    auth.check_password(request, body.get("password"))
-    _sign_in(request, response)
+    with auth.door:
+        auth.check_password(request, body.get("password"))
+        _sign_in(request, response)
     return {"ok": True}
 
 
@@ -188,7 +193,7 @@ def show_now(number: int, body: dict = Body()):
     if hours is not None and (isinstance(hours, bool) or not isinstance(hours, (int, float)) or not 0 < hours <= 24 * 60):
         raise walls.Wrong("Choose how long.")
     until = (datetime.now() + timedelta(hours=hours)).isoformat(timespec="seconds") if hours else None
-    if body.get("rest"):
+    if body.get("rest") is True:
         walls.hold(number, {"show": "rest", "picture": None, "until": until})
     else:
         picture = library.get(body.get("picture")) if isinstance(body.get("picture"), int) else None
@@ -209,7 +214,7 @@ def back_to_plan(number: int):
 def another(number: int):
     """Hang another picture for the rest of this moment."""
     display = walls.get(number)
-    walls.save(number, hold=None, now=(display["now"] or {}) | {"again": True, "seen": time.time()})
+    walls.save(number, hold=None, now=(display["now"] or {}) | {"again": time.time(), "seen": time.time()})
     return _changed()
 
 
@@ -294,6 +299,8 @@ def pair(number: int):
             log.warning("pairing display %s failed: %s", number, type(error).__name__)
             status.update(state="failed", error=str(error) if isinstance(error, (kit.DisplayError, walls.Wrong, kit.NeedsSetup))
                           else "The display did not answer.")
+        finally:
+            walls.forget_if_gone(number)
     threading.Thread(target=work, daemon=True, name=f"pair-{number}").start()
     return status
 
@@ -547,9 +554,10 @@ def change_settings(body: dict = Body()):
 
 @api.post("/password")
 def change_password(request: Request, response: Response, body: dict = Body()):
-    auth.check_password(request, body.get("old"))
-    auth.set_password(body.get("new"))
-    _sign_in(request, response)
+    with auth.door:
+        auth.check_password(request, body.get("old"))
+        auth.set_password(body.get("new"))
+        _sign_in(request, response)
     return {"ok": True}
 
 
@@ -584,7 +592,7 @@ def screen(token: str):
 def screen_now(token: str):
     now = _screen(token)["now"] or {}
     picture = now.get("drawn")
-    return {"show": "nothing" if now.get("state") == "resting" else "same" if not picture else "picture",
+    return {"show": "nothing" if now.get("state") == "resting" else "same" if not picture else "picture",  # null: being drawn
             "picture": picture if picture and render.file_of(picture) else None}
 
 

@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg
-from wandbild import app
+from wandbild import app, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -33,6 +33,7 @@ def server(home):
     thread = threading.Thread(target=running.run, daemon=True)
     thread.start()
     while not running.started:
+        assert thread.is_alive(), "the server did not start"
         time.sleep(.02)
     yield f"http://127.0.0.1:{port}"
     running.should_exit = True
@@ -87,7 +88,8 @@ def test_from_the_first_run_to_a_picture_on_the_wall(server, phone):
     screen.goto(screen_address)
     until = time.monotonic() + 60  # the screen asks every ten seconds, and a drawing takes a few more
     while not screen.evaluate("[...document.images].some(image => image.naturalWidth > 1000)"):
-        assert time.monotonic() < until, "the screen stays empty"
+        assert time.monotonic() < until, ("the screen stays empty", walls.every()[0]["now"], [path.name for path in render.folder().iterdir()],
+                                          screen.evaluate("[...document.images].map(image => [image.src, image.naturalWidth])"))
         time.sleep(.1)
     phone.goto(f"{server}/#/today")
     phone.get_by_role("button", name="Choose").click()

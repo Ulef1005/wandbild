@@ -380,6 +380,7 @@ def request(target: str | urllib.request.Request, *, label: str, timeout: float 
                                             public_only=public_only)
         except urllib.error.HTTPError as error:
             code = error.code
+            error.close()
             if code == 304 and kept:  # under _NoRedirect a 304 arrives as an error
                 return kept[1]
             if code in (401, 403):

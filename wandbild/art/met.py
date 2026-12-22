@@ -18,7 +18,7 @@ def met(words, home):
         except Exception:  # noqa: BLE001 - one missing record leaves the others
             return {}
     with ThreadPoolExecutor(8) as several:  # the search names only numbers; the museum allows 80 questions a second
-        records = list(several.map(ask, found))
+        records = list(several.map(ask, found[:24]))
     return [Work(str(item["objectID"]), item["title"], item.get("artistDisplayName") or "", item.get("objectDate") or "",
                  item["primaryImageSmall"], item["primaryImage"], item["objectURL"], "CC0 1.0",
                  "The Metropolitan Museum of Art")

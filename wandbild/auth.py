@@ -8,6 +8,7 @@ import base64
 import hashlib
 import hmac
 import ipaddress
+import json
 import os
 import secrets
 import threading
@@ -25,6 +26,7 @@ HOME = [ipaddress.ip_network(net) for net in (
     "100.64.0.0/10")]  # the last one is where private networks such as Tailscale live
 _failed: dict[str, list[float]] = {}
 _guard = threading.Lock()
+door = threading.Lock()  # held from checking a password to its new session, so a changed password lets nobody slip in
 
 
 class Refused(Exception):
@@ -45,14 +47,19 @@ def is_set() -> bool:
     return bool(db.setting("password"))
 
 
-def set_password(password) -> None:
-    """Every browser is signed out by a new password."""
+def check_new(password) -> None:
     if not isinstance(password, str) or not SHORTEST <= len(password) <= 200:
         raise Refused(422, f"Use at least {SHORTEST} characters.")
+
+
+def set_password(password) -> None:
+    """Every browser is signed out by a new password."""
+    check_new(password)
     salt = os.urandom(16)
-    db.put_setting("password", f"{base64.b64encode(salt).decode()}${base64.b64encode(_scrypt(password, salt)).decode()}")
-    with db.connect() as c:
+    saved = f"{base64.b64encode(salt).decode()}${base64.b64encode(_scrypt(password, salt)).decode()}"
+    with db.connect() as c:  # both or neither
         c.execute("DELETE FROM sessions")
+        c.execute("INSERT OR REPLACE INTO settings VALUES ('password',?)", (json.dumps(saved),))
 
 
 def _right(password) -> bool:

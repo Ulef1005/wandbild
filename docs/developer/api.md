@@ -15,7 +15,7 @@ In the app, open **Setup**, **Your home**, and create a **Key for programs**. Th
 curl -H "Authorization: Bearer $WANDBILD_KEY" http://127.0.0.1:9100/api/v1/today
 ```
 
-The key can do everything except change the password. Create a new one to end the old one.
+The key can do everything that you can do in the app. To change the password, a program also needs the old one. Create a new one to end the old one.
 
 ## Common calls
 
@@ -38,4 +38,4 @@ A display that's in use stays untouched, whatever a program asks for.
 
 [`openapi.json`](../openapi.json) describes every route. The command `python -m wandbild openapi` prints it for the version you run.
 
-Errors have a status code and one sentence for people in `detail`.
+Errors have a status code and one sentence for people in `error`.

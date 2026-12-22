@@ -157,3 +157,20 @@ def test_the_remote_picked_up_while_sending_stops_the_picture(call):
 
 def test_leave_alone_changes_nothing_on_a_display_that_is_on():
     assert Room().check(LEAVE) == ("left_alone", [])
+
+
+@pytest.mark.parametrize("step", ["drawing", "upload"])
+def test_a_picture_chosen_on_the_tv_while_ours_is_on_its_way_stays(step):
+    room = Room()
+    room.check(show())
+
+    def by_hand(*_):
+        room.tv.shown = "SAM-S1234567"
+        return b"jpeg"
+    if step == "upload":
+        upload = room.tv.upload
+        room.tv.upload = lambda data: (upload(data), by_hand())[0]
+    keeper = Keeper(room.tv, room._save, clock=lambda: room.now)
+    why, room.memory = keeper.check(show("d1 12:00", "b.jpg"), room.memory, by_hand if step == "drawing" else lambda: b"jpeg")
+    assert why == "chosen_by_hand" and room.tv.shown == "SAM-S1234567"
+    assert room.check(show("d1 12:00", "b.jpg")) == ("chosen_by_hand", [])

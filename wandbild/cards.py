@@ -21,6 +21,7 @@ SENTENCES = {
     web.TooLarge: "The answer was too large.",
 }
 _busy: set[int] = set()
+_edits: dict[int, int] = {}  # how often a card was changed, so an answer to its old settings is not kept
 _guard = threading.Lock()
 
 
@@ -83,6 +84,7 @@ def put(value: dict, number: int | None = None) -> int:
             c.execute("UPDATE cards SET name=?,settings=?,enabled=?,result_at=NULL,error=NULL WHERE id=?", (*row, number))
     for key, item in hidden.items():
         secrets.put(f"card.{number}.{key}", item)
+    _edits[number] = _edits.get(number, 0) + 1
     return number
 
 
@@ -140,12 +142,15 @@ def update(number: int) -> None:
             return
         _busy.add(number)
     try:
+        before = _edits.get(number, 0)
         card = get(number)
         try:
             got = run(_plugin(card["plugin"]), _values(card))
             change = ("result=?, result_at=?, error=NULL", (json.dumps(got.as_dict(), ensure_ascii=False) if got else None,))
         except (NeedsSetup, Wrong) as error:
             change = ("error=?, result_at=COALESCE(result_at, 0)", (str(error),))
+        if _edits.get(number, 0) != before:
+            return  # changed meanwhile: this answer belongs to the old settings, and the card is due again
         with db.connect() as c:
             values = (*change[1], time.time(), number) if "result=?" in change[0] else (*change[1], number)
             c.execute(f"UPDATE cards SET {change[0]} WHERE id=?", values)

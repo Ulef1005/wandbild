@@ -3,10 +3,12 @@ import os
 import shutil
 import socket
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 
+os.environ["APP_STATE"] = tempfile.mkdtemp(prefix="wandbild-tests-")  # before any test imports the app
 sys.path.insert(0, str(Path(__file__).parent))
 
 

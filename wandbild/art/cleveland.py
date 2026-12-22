@@ -11,9 +11,14 @@ def cleveland(words, home):
     return [Work(str(item["id"]), " ".join(item["title"].split()), artist(item), item.get("creation_date") or "",
                  item["images"]["web"]["url"], item["images"]["print"]["url"], item["url"], "CC0 1.0",
                  "The Cleveland Museum of Art")
-            for item in data["data"] if item.get("share_license_status") == "CC0" and (item.get("images") or {}).get("print")]
+            for item in data["data"] if item.get("share_license_status") == "CC0" and complete(item)]
+
+
+def complete(item) -> bool:
+    images = item.get("images") or {}
+    return bool(item.get("title") and item.get("url") and all((images.get(size) or {}).get("url") for size in ("web", "print")))
 
 
 def artist(item) -> str:
     makers = item.get("creators") or []
-    return makers[0]["description"].split(" (")[0] if makers else ""
+    return (makers[0].get("description") or "").split(" (")[0] if makers else ""

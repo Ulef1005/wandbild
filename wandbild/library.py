@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -35,7 +36,7 @@ SAME = {  # what people and programs write, and the tag it means here
 }
 TEXTS = {"title": 200, "artist": 200, "date": 60, "note": 1000, "credit": 200, "url": 500, "licence": 100}
 FLAGS = ("private", "never", "reviewed")
-MONTH_DAY = re.compile(r"(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
+MONTH_DAY = re.compile(r"(0[1-9]|1[0-2])-(0[1-9]|[12]\d)|(0[13-9]|1[0-2])-30|(0[13578]|1[02])-31")
 CAMERA_NAME = re.compile(r"(img|dsc[fn]?|dcim|pxl|mvimg|image|photo|foto|picture|scan|screenshot|whatsapp.*|signal.*)?"
                          r"[\s_.()\d-]*|[0-9a-f-]{16,}", re.I)
 
@@ -114,7 +115,7 @@ def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str |
     if known:
         return known | {"new": False}
     for path, content in ((file_of(got.sha), got.picture), (file_of(got.sha, thumb=True), got.thumb)):
-        part = path.with_suffix(".part")
+        part = path.with_name(f".{path.name}.{threading.get_ident()}.part")  # the same file may arrive twice at once
         part.write_bytes(content)
         os.chmod(part, 0o600)
         part.replace(path)

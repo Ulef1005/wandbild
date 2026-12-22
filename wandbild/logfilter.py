@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import re
 
-QUERY = re.compile(r"\?[^\s\"']*")
+QUERY = re.compile(r"\?[^\s\"']*|(?<=/screen/)[^/\s\"']+")
 
 
 class NoQuery(logging.Filter):

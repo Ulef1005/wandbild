@@ -151,3 +151,32 @@ def test_a_change_during_a_check_is_looked_at_right_after_it(monkeypatch):
     assert seen == [1, 1] and not runs._busy and not runs._missed
     runs._check(2)
     assert seen == [1, 1, 2]
+
+
+def test_what_a_person_asks_for_during_a_check_is_not_lost(tv, monkeypatch):
+    first = tv.check(NOON)
+    quick = render.jpeg
+
+    def asked_meanwhile(page):
+        now = walls.get(tv.number)["now"]
+        walls.save(tv.number, hold=None, now=now | {"again": 7.0, "seen": 99.0})  # "Another", and "Back to the plan"
+        return quick(page)
+    monkeypatch.setattr(render, "jpeg", asked_meanwhile)
+    held = next(p["id"] for p in library.find() if p["id"] != first["picture"])
+    walls.hold(tv.number, {"show": "art", "picture": held})
+    tv.check(NOON)
+    display = walls.get(tv.number)
+    assert display["hold"] is None and display["now"]["again"] == 7.0
+    monkeypatch.setattr(render, "jpeg", quick)
+    assert "again" not in tv.check(NOON)
+
+
+def test_a_display_that_cannot_be_switched_is_never_called_dark(tv, monkeypatch):
+    class Paper(kit.Display):
+        def status(self):
+            return kit.On()
+
+        def show(self, jpeg):
+            pass
+    monkeypatch.setattr(walls, "adapter", lambda display: Paper({}, 1, render.folder()))
+    assert tv.check(NIGHT)["state"] == "left_alone"

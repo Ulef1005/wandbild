@@ -48,6 +48,8 @@ def put(value: dict, number: int | None = None) -> int:
     given = value.get("settings") or {}
     if set(given) - set(types):
         raise Wrong("unknown setting")
+    if any(not isinstance(value.get(key, True), bool) for key in ("shows_private", "enabled")):
+        raise Wrong("shows_private and enabled are true or false")
     plain = old["settings"] | {key: item for key, item in given.items() if types[key] != "secret"}
     name = str(value.get("name") or old["name"] or kind.name).strip()[:40]
     if any(item["name"].casefold() == name.casefold() and item["id"] != number for item in every()):
@@ -77,6 +79,13 @@ def remove(number: int) -> None:
     get(number)
     with db.connect() as c:
         c.execute("DELETE FROM displays WHERE id=?", (number,))
+    forget_if_gone(number)
+
+
+def forget_if_gone(number: int) -> None:
+    """Also asked after a pairing: the display may have been removed while the TV waited for its Allow."""
+    if any(item["id"] == number for item in every()):
+        return
     secrets.forget(f"display.{number}.")
     for name in (f"tv-{number}.token", f"tv-{number}.ip.token"):
         (db.data_dir() / name).unlink(missing_ok=True)
@@ -87,6 +96,25 @@ def save(number: int, **values) -> None:
     with db.connect() as c:
         c.execute(f"UPDATE displays SET {','.join(f'{key}=?' for key in values)} WHERE id=?",
                   (*(json.dumps(item) if isinstance(item, dict) else item for item in values.values()), number))
+
+
+def put_now(number: int, now: dict, asked, **values) -> None:
+    """Save what a check found. A wish for another picture that came during the check (`again` is not `asked`) stays."""
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT now FROM displays WHERE id=?", (number,)).fetchone()
+        newer = json.loads(row["now"] or "{}") if row else {}
+        if newer.get("again") not in (None, asked):
+            now = now | {key: newer[key] for key in ("again", "seen") if key in newer}
+        columns = {"now": json.dumps(now)} | values
+        c.execute(f"UPDATE displays SET {','.join(f'{key}=?' for key in columns)} WHERE id=?", (*columns.values(), number))
+
+
+def hold_done(number: int, value: dict) -> None:
+    """The chosen picture hangs. Nothing happens when the hold was taken back or replaced in the meantime."""
+    with db.connect() as c:
+        c.execute("UPDATE displays SET hold=? WHERE id=? AND json_extract(hold,'$.asked')=?",
+                  (json.dumps(value | {"done": True}), number, value["asked"]))
 
 
 def memory(display: dict) -> Memory:

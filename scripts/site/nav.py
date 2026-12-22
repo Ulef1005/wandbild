@@ -30,7 +30,7 @@ def head(title, description, address, up, home=False):
            f'<link rel="apple-touch-icon" href="{up}site/icon-180.png">')
     if address is None:
         return out
-    root = address if home else address.split("/wandbild/")[0] + "/wandbild/"
+    root = address if home else address.removesuffix("/").rpartition("/")[0] + "/"  # every other page is one level below
     out += (f'<link rel="canonical" href="{address}"><meta property="og:type" content="website"><meta property="og:site_name" content="Wandbild">'
             f'<meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(description)}">'
             f'<meta property="og:url" content="{address}"><meta property="og:image" content="{root}site/social.jpg">'

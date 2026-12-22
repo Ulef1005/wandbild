@@ -221,6 +221,10 @@ class Display(Tv):
     an honest `status` is all it takes to leave people alone.
     """
 
+    @property
+    def can_sleep(self) -> bool:
+        return type(self).sleep is not Display.sleep
+
     def __init__(self, settings: dict, number: int, folder: Path):
         super().__init__(f"display:{number}")
         self.settings, self.number, self.folder = settings, number, folder

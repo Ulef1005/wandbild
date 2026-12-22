@@ -71,7 +71,17 @@ function Museum() {
   const [adding, setAdding] = useState({});
   if (!data) return html`<${Loading} error=${error} reload=${reload} />`;
   const source = museum || data.museums[0]?.id;
-  const search = async (words = text, id = source) => { if (!words.trim()) return; setBusy(true); setText(words); await attempt(async () => setWorks((await get(`/museums/${id}?q=${encodeURIComponent(words)}`)).works)); setBusy(false); };
+  const last = useRef(0);
+  const search = async (words = text, id = source) => {
+    if (!words.trim()) return;
+    const mine = ++last.current;
+    setBusy(true);
+    setText(words);
+    const got = await attempt(() => get(`/museums/${id}?q=${encodeURIComponent(words)}`));
+    if (mine !== last.current) return; // another museum or word was asked meanwhile
+    if (got) setWorks(got.works);
+    setBusy(false);
+  };
   const add = async work => {
     setAdding(old => ({ ...old, [work.id]: 'busy' }));
     const got = await attempt(() => api('POST', `/museums/${source}/${work.id}`));

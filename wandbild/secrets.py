@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -17,14 +18,15 @@ log = logging.getLogger(__name__)
 
 def _key(folder: Path) -> bytes:
     path = folder / "secrets.key"
-    try:
-        handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        return path.read_bytes().strip()
-    key = Fernet.generate_key()
-    with os.fdopen(handle, "wb") as file:
-        file.write(key)
-    return key
+    if not path.exists():
+        with tempfile.NamedTemporaryFile(dir=folder) as file:  # only its owner can read it
+            file.write(Fernet.generate_key())
+            file.flush()
+            try:
+                os.link(file.name, path)  # whole or not at all, and never over a key that is there
+            except FileExistsError:
+                pass
+    return path.read_bytes().strip()
 
 
 def put(name: str, value: str | None) -> None:

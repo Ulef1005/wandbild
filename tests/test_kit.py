@@ -193,3 +193,14 @@ def test_the_met_leaves_out_what_is_not_free(home):
             return {"objectID": 1, "title": "Waves", "isPublicDomain": url.endswith("/1"), "objectURL": "https://m/1",
                     "primaryImage": "https://m/large.jpg", "primaryImageSmall": "https://m/small.jpg"}
     assert [work.id for work in kit.add_ons("art")["met"].make("waves", Museum())] == ["1"]
+
+
+def test_an_answer_to_old_settings_is_not_kept(home, monkeypatch):
+    number = cards.put({"plugin": "birthdays", "name": "Family"})
+
+    def changed_meanwhile(add_on, values, home=None):
+        cards.put({"name": "Friends"}, number)
+        return kit.Card("Old", "1")
+    monkeypatch.setattr(cards, "run", changed_meanwhile)
+    cards.update(number)
+    assert cards.get(number)["result"] is None

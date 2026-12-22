@@ -1,7 +1,7 @@
 // Today: what hangs now, why, and what comes next. One display fills the wall; several hang side by side.
 import { html, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
-import { Button, Empty, Icon, Loading, Row, Sheet, go, say } from './ui.js';
+import { Button, Empty, Icon, Loading, Row, Sheet, attempt, go, say } from './ui.js';
 import { SHOWS, status, when, why } from './words.js';
 
 export function Today() {
@@ -23,7 +23,7 @@ function Wall({ display, reload }) {
   const { picture } = display;
   const dark = ['resting', 'going_to_sleep', 'off_by_hand', 'rest', 'in_use'].includes(now.state) || ['rest', 'leave'].includes(now.show) || !now.drawn;
   const act = (path, method, body, told) => async () => { await api(method, `/displays/${display.id}/${path}`, body); say(told); await reload(); };
-  const pick = async id => { setChoosing(false); await api('POST', `/displays/${display.id}/hold`, { picture: id }); say(`It hangs in a moment on ${display.name}.`); await reload(); };
+  const pick = id => { setChoosing(false); return attempt(act('hold', 'POST', { picture: id }, `It hangs in a moment on ${display.name}.`)); };
   return html`<article class="wall ${dark ? 'dark-now' : ''}" aria-label=${display.name}>
     <div class="scene"><div class="screen">${dark ? html`<span class="off"><${Icon} name=${now.state === 'in_use' ? 'display' : 'off'} />${state}</span>`
       : html`<img src=${`/api/v1/displays/${display.id}/wall.jpg?v=${now.drawn}`} alt=${picture ? `${picture.title || 'A picture'} on ${display.name}` : `Information on ${display.name}`} />`}</div></div>

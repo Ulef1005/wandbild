@@ -84,7 +84,8 @@ def check(number: int, clock=datetime.now) -> dict:
     kind = KINDS[now["show"]]
     page = draw(display, now, kit.Home(when)) if kind is Kind.SHOW else None
     now["drawn"] = page.id if page else None
-    walls.save(number, now=now)
+    asked = (display["now"] or {}).get("again")
+    walls.put_now(number, now, asked)
     hold = display["hold"] or {}
     if walls.pulls(display):
         state = "resting" if kind is Kind.REST else "left_alone" if kind is Kind.LEAVE else "showing"
@@ -92,15 +93,18 @@ def check(number: int, clock=datetime.now) -> dict:
             render.jpeg(page)
     else:
         by_hand = now["why"].get("kind") == "by_hand" and not hold.get("done") and time.time() - hold["asked"] < ASKED
+        adapter = walls.adapter(display)
+        if kind is Kind.REST and not getattr(adapter, "can_sleep", True):
+            kind = Kind.LEAVE  # it cannot be switched, so nothing is claimed about it
         want = Want(kind, now["key"], now["drawn"], by_hand)
-        keeper = Keeper(walls.adapter(display), lambda memory: walls.save(number, memory=memory.as_dict()))
+        keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
         state, _ = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
     if state == "showing" and now["picture"]:
         _seen(number, now, when)
         if hold and not hold.get("done") and now["key"] == f"hold {hold['asked']}":
-            walls.save(number, hold=hold | {"done": True})
+            walls.hold_done(number, hold)
     now["state"] = state
-    walls.save(number, now=now, checked_at=time.time())
+    walls.put_now(number, now, asked, checked_at=time.time())
     return now
 
 
@@ -142,7 +146,7 @@ class Engine:
         if again:
             for display in walls.every():
                 if display["now"]:
-                    walls.save(display["id"], now=display["now"] | {"again": True})
+                    walls.save(display["id"], now=display["now"] | {"again": time.time()})
         self._wake.set()
 
     def _displays(self) -> None:

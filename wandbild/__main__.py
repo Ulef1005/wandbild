@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import getpass
 import json
+import keyword
 import re
 import sys
 from pathlib import Path
@@ -50,7 +51,8 @@ class {klass}(Display):
 def _new(kind: str, name: str) -> int:
     from . import kit
     words = re.findall(r"[a-z0-9]+", name.lower())
-    if not words or not words[0][0].isalpha() or '"' in name:
+    if not words or not words[0][0].isalpha() or set('"\\{}\n') & set(name) or len("-".join(words)) not in range(2, 41) \
+            or keyword.iskeyword("_".join(words)):
         print("Give it a name that begins with a letter, for example \"Tide times\".")
         return 1
     folder = next(place for place, own in kit.folders() if own and place.name == kit.KINDS[kind])

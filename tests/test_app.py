@@ -99,6 +99,9 @@ def test_a_key_for_programs_and_a_new_password(app):
     assert app.post("/api/v1/password", json={"old": "a long one", "new": "another one"}, headers=head).status_code == 200
     with db.connect() as c:
         assert c.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+    app.cookies.clear()
+    assert app.post("/api/v1/session", json={"password": "a long one"}).status_code == 401
+    assert app.post("/api/v1/session", json={"password": "another one"}).status_code == 200
 
 
 def test_no_key_set_means_no_key_works(app):
@@ -129,6 +132,9 @@ def test_from_an_upload_to_a_web_screen(app):
     assert now["show"] == "picture" and app.get(f"{screen['screen']}/{now['picture']}.jpg").status_code == 200
     assert app.get(f"{screen['screen']}/{'0' * 32}.jpg").status_code == 404
     assert app.get("/screen/wrong/now").status_code == 404
+    other = render.folder() / f"{'a' * 32}.jpg"  # drawn for another display
+    other.write_bytes(b"private")
+    assert app.get(f"{screen['screen']}/{other.name}").status_code == 404
 
 
 def test_what_is_not_a_picture_is_refused_with_a_sentence(app):
@@ -214,3 +220,8 @@ def test_nothing_outside_the_web_folder_is_served(door, path):
 def test_the_page_sends_strict_headers(door):
     answer = door.get("/screen.js")
     assert "default-src 'self'" in answer.headers["content-security-policy"] and answer.headers["x-content-type-options"] == "nosniff"
+
+
+def test_a_body_of_unknown_size_is_refused_before_it_is_read(door):
+    answer = door.post("/api/v1/session", content=iter([b"{", b"}"]), headers={"X-Wandbild": "1"})
+    assert answer.status_code == 411

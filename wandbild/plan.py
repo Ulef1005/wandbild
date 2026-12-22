@@ -121,6 +121,8 @@ def put_moment(value: dict, number: int | None = None) -> int:
         raise Wrong("Give the moment a name of at most 40 characters.")
     if any(not isinstance(new[key], list) for key in ("tags", "cards")) or not isinstance(new["displays"], (list, type(None))):
         raise Wrong("tags, cards and displays are lists")
+    if any(isinstance(item, bool) or not isinstance(item, int) for key in ("cards", "displays") for item in new[key] or []):
+        raise Wrong("cards and displays are numbers")
     if any(m["id"] != number and (m["day"], m["start"]) == (new["day"], new["start"])
            and (not m["displays"] or not new["displays"] or set(m["displays"]) & set(new["displays"]))
            for m in moments()):
@@ -222,6 +224,8 @@ def put_rule(number: str | None, value: dict) -> str:
             raise Wrong("a fact is a word")
     elif "easter" in new:
         new = {key: new.get(key) for key in ("group", "easter", "tags")}
+        if not (isinstance(new["easter"], list) and len(new["easter"]) == 2 and all(type(day) is int for day in new["easter"])):
+            raise Wrong("easter is two numbers of days")
     else:
         new = {key: new.get(key) for key in ("group", "from", "to", "tags")}
         new["group"] = new["group"] or "dates"
