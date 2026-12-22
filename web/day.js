@@ -1,7 +1,7 @@
 // Day: the plan of a weekday and a free day, the week ahead, and what changes the pictures.
 import { html, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
-import { Button, Confirm, Empty, Field, Group, Icon, Loading, Row, Segmented, SettingsForm, Sheet, Switch, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
+import { Button, Confirm, Dial, Empty, Field, Group, Icon, Loading, Row, Segmented, SettingsForm, Sheet, Switch, SwitchRow, TagPicker, attempt, go, say } from './ui.js';
 import { RULES, SHOWS, dayName, label, list, ruleSentence, time, why } from './words.js';
 
 const every = minutes => minutes % 60 ? `every ${minutes} minutes` : minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`;
@@ -41,18 +41,20 @@ function Plan() {
     <${Group} note=${day === 'weekday' ? 'Monday to Friday, unless you mark a date as free in This week.' : 'Saturday and Sunday, holidays, and every date you mark as free.'}>
       ${rows.map(moment => html`<button type="button" class="row moment" key=${moment.id} onClick=${() => setEditing(moment)}><time>${moment.start}</time>
         <span class="row-text"><b>${moment.name}</b><small>${describe(moment, data.cards)}</small></span><${Icon} name="next" /></button>`)}
-      <${Row} icon="plus" title="Add a moment" onClick=${() => setEditing({ day, start: '', name: '', show: 'art', tags: [], cards: [], displays: null, before_weekday: false, every: 0, layout: '' })} /><//>
+      <${Row} icon="plus" title="Add a moment" onClick=${() => setEditing({ day, start: '', name: '', show: 'art', tags: [], cards: [], displays: null, before_weekday: false, every: 0, layout: '', light: {} })} /><//>
     <${Button} kind="text" onClick=${() => setAsking(true)}>Reset both days<//>
     ${editing && html`<${Moment} moment=${editing} tags=${pictures.tags} cards=${data.cards} layouts=${data.layouts} displays=${displays.displays} onSave=${save} onRemove=${remove} onClose=${() => setEditing(null)} />`}
     ${asking && html`<${Confirm} title="Reset both days?" text="Your own moments are removed and the suggested ones come back." verb="Reset" onYes=${async () => { await api('POST', '/plan/reset'); await reload(); }} onClose=${() => setAsking(false)} />`}`;
 }
+
+const lit = light => [light.brightness != null && `brightness ${light.brightness} of 10`, light.tone > 0 ? 'warmer' : light.tone < 0 && 'cooler'];
 
 function describe(moment, cards) {
   if (moment.show === 'rest' || moment.show === 'leave') return SHOWS[moment.show][1];
   const names = moment.cards.map(id => cards.find(card => card.id === id)?.name).filter(Boolean);
   const art = moment.show === 'info' ? '' : moment.tags.length ? `Art: ${list(moment.tags.map(tag => label(tag).toLowerCase()))}` : 'Any art that fits the season';
   const info = ['art', 'collage'].includes(moment.show) ? '' : names.length ? `with ${list(names)}` : 'no cards yet';
-  return [moment.show === 'collage' && 'Collage', art, moment.every > 0 && moment.show !== 'info' && `new ${every(moment.every)}`, info].filter(Boolean).join(', ');
+  return [moment.show === 'collage' && 'Collage', art, moment.every > 0 && moment.show !== 'info' && `new ${every(moment.every)}`, info, ...lit(moment.light)].filter(Boolean).join(', ');
 }
 
 function Moment({ moment, tags, cards, layouts, displays, onSave, onRemove, onClose }) {
@@ -62,6 +64,9 @@ function Moment({ moment, tags, cards, layouts, displays, onSave, onRemove, onCl
   const save = async () => { try { await onSave(value); } catch (problem) { setError(problem.message); } };
   const flip = (key, item, on) => change({ [key]: on ? [...value[key], item] : value[key].filter(old => old !== item) });
   const everywhere = !value.displays;
+  const own = Object.keys(value.light).length > 0;
+  const dims = !['rest', 'leave'].includes(value.show) && (own || displays.some(display => display.dims && (everywhere || value.displays.includes(display.id))));
+  const shine = (key, next) => { const { [key]: old, ...rest } = value.light; change({ light: next == null ? rest : { ...rest, [key]: next } }); };
   return html`<${Sheet} title=${moment.id ? moment.name : 'New moment'} onClose=${onClose} action=${html`<${Button} kind="text strong" disabled=${!value.start || !value.name.trim()} onClick=${save}>Save<//>`}>
     ${error && html`<p class="alert" role="alert">${error}</p>`}
     <div class="form two"><${Field} label="Name" maxlength="40" value=${value.name} onInput=${name => change({ name })} placeholder="Lunch" /><${Field} label="Starts at" type="time" value=${value.start} onInput=${start => change({ start })} /></div>
@@ -73,9 +78,12 @@ function Moment({ moment, tags, cards, layouts, displays, onSave, onRemove, onCl
       ${[['', 'Wandbild chooses', 'The layout that suits the pictures best'], ...layouts.map(item => [item.id, item.name, item.about])].map(([id, name, text]) => html`<label class="row" key=${id}><span class="row-text"><b>${name}</b><small>${text}</small></span><input type="radio" class="radio" name="layout" checked=${value.layout === id} onChange=${() => change({ layout: id })} /></label>`)}<//>`}
     ${ART.includes(value.show) && html`<section class="group"><div class="group-head"><h2>Which pictures</h2></div><p class="note">${value.show === 'collage' ? 'Each collage takes one of these tags, another one each time. Choose nothing, and Wandbild finds a subject.' : 'Choose nothing for any picture that fits the season.'}</p>
       <${TagPicker} tags=${tags} value=${value.tags} topics=${['time', 'subject', 'people', 'weather', 'season', 'shape']} onToggle=${(name, on) => flip('tags', name, on)} /></section>`}
-    <details open=${moment.every > 0}><summary>More</summary>
+    <details open=${moment.every > 0 || Object.keys(moment.light).length > 0}><summary>More</summary>
       ${ART.includes(value.show) && html`<div class="form"><${Field} label="Minutes until the next picture" type="number" inputmode="numeric" min="5" max="1440" step="1" value=${value.every || ''} placeholder="Empty: one picture for the whole moment"
         help="At least 5. A Samsung Frame can go dark for a few seconds about a minute after each new picture." onInput=${minutes => change({ every: Number(minutes) })} /></div>`}
+      ${dims && html`<${Group} title="Light" note=${`The display gets its own values back in the next moment that changes nothing here. ${displays.some(display => display.sensor) ? 'Where a display has a light sensor, the sensor decides on the brightness.' : ''}`}>
+        <${Dial} title="Brightness" off="As it is" value=${value.light.brightness} start=${3} min="0" max="10" onChange=${next => shine('brightness', next)} />
+        <${Dial} title="Colour tone" off="As it is" value=${value.light.tone} start=${2} min="-5" max="5" ends=${['Cooler', 'Warmer']} onChange=${next => shine('tone', next)} /><//>`}
       <${Group}>
       <${SwitchRow} title="Only before a weekday" text="For example an earlier night before school" on=${value.before_weekday} onChange=${before_weekday => change({ before_weekday })} />
       ${displays.length > 1 && html`<${SwitchRow} title="On every display" on=${everywhere} onChange=${on => change({ displays: on ? null : displays.map(display => display.id) })} />`}

@@ -56,6 +56,7 @@ When in doubt, return `Unknown`. A network error counts as `Unknown`, so you don
 | --- | --- |
 | `wake(self)` and `sleep(self)` | The display can be switched. Leave both out when it can't. |
 | `pair=function` in `@display` | The display asks for permission on its own screen. Wandbild calls `function(settings, number, folder, step)`; call `step(1)`, `step(2)` to report progress. |
+| `light(self)` and `set_light(self, key, value)` | The display's brightness can be set. `light` returns `{"brightness": 0 to 10, "tone": -5 to 5}`, where 5 is the warmest; leave out what the display doesn't have. `set_light` gets one of the two keys and its new value. |
 | `pulls=True` in `@display` | The display fetches the picture itself, like a web screen. |
 | `drops = (50, 120)` | The display goes dark by itself after a new picture. The numbers are seconds: Wandbild switches it back on in that time. |
 | `self.folder` | You need to keep a file, such as a pairing token. Include `self.number` in its name. |

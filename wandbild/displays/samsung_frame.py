@@ -34,6 +34,9 @@ PORT = 8002
 NAME = "Wandbild"
 TIMEOUT = 15  # seconds for a read, a select, a delete or a power call
 UPLOAD_TIMEOUT = 90  # seconds for an upload of a 4K JPEG
+# The TV's own names, and which way its number goes. Its ranges, 0 to 10 and -5 to 5, were read on the 2022 model;
+# that a set value has the effect meant here is not yet confirmed on a real TV (issue 538).
+LIGHT = {"brightness": ("brightness", 1), "tone": ("color_temperature", 1)}
 OWN = "MY_F"  # the art store's prefix of pictures uploaded over the art channel
 STATES = {"standby": TvState.OFF, "art": TvState.ART, "tv": TvState.TV}
 
@@ -156,6 +159,24 @@ class SamsungFrame(Tv):
     def _screen_off(self) -> None:
         _, ip = self._connected()
         self._run(ip.async_call("power_off"), self.timeout)
+
+
+    def _light(self) -> dict:
+        art, _ = self._connected()
+        found = self._run(art.get_artmode_settings(), self.timeout)
+        values = {item.get("item"): item.get("value") for item in found if isinstance(item, dict)} if isinstance(found, list) else {}
+        out = {}
+        for key, (name, sign) in LIGHT.items():
+            try:
+                out[key] = int(values[name]) * sign
+            except (KeyError, TypeError, ValueError):  # a model without this setting
+                continue
+        return out
+
+    def _set_light(self, key: str, value: int) -> None:
+        art, _ = self._connected()
+        send = art.set_brightness if key == "brightness" else art.set_color_temperature
+        self._run(send(str(value * LIGHT[key][1])), self.timeout)
 
 
 PAIR_WAIT = 120  # seconds for a person to press Allow on the art channel's prompt

@@ -156,10 +156,10 @@ def health():
 
 def _public(display: dict, kinds: dict[str, kit.AddOn]) -> dict:
     kind = kinds.get(display["kind"])
-    out = {key: display[key] for key in ("id", "name", "kind", "settings", "secrets", "look", "shows_private", "enabled",
+    out = {key: display[key] for key in ("id", "name", "kind", "settings", "secrets", "look", "shows_private", "enabled", "sensor",
                                          "hold", "now", "checked_at")}
     out |= {"kind_name": kind.name if kind else display["kind"], "icon": kind.icon if kind else "display",
-            "pulls": bool(kind and kind.pulls), "pairs": bool(kind and kind.pair), "needs": None}
+            "pulls": bool(kind and kind.pulls), "dims": bool(kind and kind.public()["dims"]), "pairs": bool(kind and kind.pair), "needs": None}
     if kind is None:
         out["needs"] = "missing"
     elif kind.pair and kind.id == "samsung-frame" and not walls.adapter(display).paired():

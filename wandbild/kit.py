@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from . import db, web
-from .tv import Reading, Tv, TvError, TvState
+from .tv import Reading, Tv, TvError, TvState, implements
 
 __all__ = ["Card", "Item", "Work", "Album", "Photo", "Albums", "NotThere", "Display", "On", "Off", "InUse", "Unknown", "DisplayError", "NeedsSetup", "plugin",
            "display", "art_source", "album_source", "rule", "layout", "text", "secret", "number", "choice", "toggle", "day", "tags", "Home"]
@@ -166,7 +166,7 @@ class AddOn:
     def public(self) -> dict:
         return {"kind": self.kind, "id": self.id, "name": self.name, "about": self.about, "icon": self.icon,
                 "settings": [asdict(item) for item in self.settings], "pairs": self.pair is not None,
-                "pulls": self.pulls, "own": self.own, "file": Path(self.file).name}
+                "pulls": self.pulls, "dims": self.kind == "display" and implements(self.make, "light"), "own": self.own, "file": Path(self.file).name}
 
 
 class Home:
@@ -257,6 +257,19 @@ class Display(Tv):
 
     def sleep(self) -> None:
         """Leave it out when the display cannot be switched."""
+
+    def __init_subclass__(cls, **more):
+        super().__init_subclass__(**more)
+        if cls.light is not Display.light and cls.set_light is not Display.set_light:
+            cls._light, cls._set_light = lambda self: self.light(), lambda self, key, value: self.set_light(key, value)
+
+    def light(self) -> dict:
+        """{"brightness": 0 to 10, "tone": -5 cool to 5 warm}. Leave it out when the display has neither."""
+        raise NotImplementedError
+
+    def set_light(self, key: str, value: int) -> None:
+        """Set the `brightness` or the `tone`. Leave it out together with `light`."""
+        raise NotImplementedError
 
     def _read(self) -> Reading:
         try:

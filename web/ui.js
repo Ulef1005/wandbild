@@ -95,6 +95,10 @@ export const Switch = ({ on, onChange, label: text, disabled }) => html`<input t
 export const SwitchRow = ({ title, text, on, onChange, icon }) => html`<label class="row">${icon && html`<span class="row-icon"><${Icon} name=${icon} /></span>`}
   <span class="row-text"><b>${title}</b>${text && html`<small>${text}</small>`}</span><${Switch} on=${on} onChange=${onChange} label=${title} /></label>`;
 
+/** A value that is left as it is until someone turns it on; then a slider. */
+export const Dial = ({ title, off, value, start, min, max, ends, onChange }) => html`<div class="dial"><${SwitchRow} title=${title} text=${value == null ? off : ends ? '' : `${value} of ${max}`} on=${value != null} onChange=${on => onChange(on ? start : null)} />
+  ${value != null && html`<div class="slide"><input type="range" min=${min} max=${max} step="1" value=${value} aria-label=${`${title}, from ${ends ? ends.join(' to ') : `${min} to ${max}`}`} onInput=${event => onChange(Number(event.target.value))} />${ends && html`<div aria-hidden="true"><small>${ends[0]}</small><small>${ends[1]}</small></div>`}</div>`}</div>`;
+
 export const Segmented = ({ options, value, onChange, label: name }) => html`<div class="segmented" role="radiogroup" aria-label=${name}>
   ${options.map(([key, text]) => html`<label key=${key}><input type="radio" name=${name} checked=${value === key} onChange=${() => onChange(key)} /><span>${text}</span></label>`)}</div>`;
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Next version
+
+- **Darker and warmer in the evening.** A moment can set the brightness and the colour tone of a Samsung Frame, and a light sensor from Home Assistant can decide on the brightness instead. Afterwards the TV gets its own values back.
+
 ## 0.9.0, 22 December 2026
 
 - **Art stays quick with thousands of pictures.** Only the pictures near the visible part are built, and a change no longer loads the whole collection again. Choosing a picture for a display works the same way.

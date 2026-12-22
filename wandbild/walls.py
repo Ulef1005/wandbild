@@ -5,7 +5,7 @@ import json
 import secrets as tokens
 import time
 
-from . import db, kit, look, secrets
+from . import db, kit, light, look, secrets
 from .keeper import Memory
 from .tv import Tv
 
@@ -24,7 +24,7 @@ def _kind(number: str) -> kit.AddOn:
 def every() -> list[dict]:
     with db.connect() as c:
         rows = c.execute("SELECT * FROM displays ORDER BY id").fetchall()
-    return [dict(row) | {key: json.loads(row[key]) if row[key] else None for key in ("settings", "look", "memory", "hold", "now")}
+    return [dict(row) | {key: json.loads(row[key]) if row[key] else None for key in ("settings", "look", "memory", "hold", "now", "sensor")}
             | {"shows_private": bool(row["shows_private"]), "enabled": bool(row["enabled"]),
                "secrets": sorted(secrets.names(f"display.{row['id']}."))} for row in rows]
 
@@ -42,7 +42,7 @@ def by_token(token: str) -> dict | None:
 
 def put(value: dict, number: int | None = None) -> int:
     old = get(number) if number is not None else {"kind": value.get("kind"), "name": "", "settings": {}, "look": {},
-                                                  "shows_private": True, "enabled": True, "token": None}
+                                                  "shows_private": True, "enabled": True, "token": None, "sensor": None}
     kind = _kind(old["kind"])
     types = {item.key: item.type for item in kind.settings}
     given = value.get("settings") or {}
@@ -58,7 +58,11 @@ def put(value: dict, number: int | None = None) -> int:
         kit.checked([item for item in kind.settings if item.type != "secret"], plain)
     except kit.NeedsSetup as error:
         raise Wrong(str(error)) from None
-    row = {"name": name, "settings": json.dumps(plain), "look": json.dumps(look.checked(value.get("look", old["look"]))),
+    try:
+        sensor = light.checked_sensor(value.get("sensor", old["sensor"]))
+    except ValueError as error:
+        raise Wrong(str(error)) from None
+    row = {"name": name, "sensor": json.dumps(sensor) if sensor else None, "settings": json.dumps(plain), "look": json.dumps(look.checked(value.get("look", old["look"]))),
            "shows_private": int(bool(value.get("shows_private", old["shows_private"]))),
            "enabled": int(bool(value.get("enabled", old["enabled"])))}
     with db.connect() as c:
