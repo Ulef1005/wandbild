@@ -1,4 +1,5 @@
 """A backup holds everything, a restore brings it back, and no wrong file changes anything."""
+import hashlib
 import io
 import json
 import os
@@ -8,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 from contextlib import closing
 from pathlib import Path
@@ -58,7 +60,7 @@ def built(files: dict[str, bytes], kind=tarfile.REGTYPE) -> bytes:
 
 def listed(files: dict[str, bytes], **more) -> bytes:
     """The files with a list that fits them, as somebody would make who changes a backup by hand."""
-    about = json.loads(files.pop(backup.LIST)) | {"files": {name: len(data) for name, data in files.items()}} | more
+    about = json.loads(files.pop(backup.LIST)) | {"files": {name: [len(data), hashlib.sha256(data).hexdigest()] for name, data in files.items()}} | more
     return built(files | {backup.LIST: json.dumps(about).encode()})
 
 
@@ -140,6 +142,7 @@ def test_no_wrong_file_changes_anything(house):
         "a trigger": listed(files | {db.FILE: altered("CREATE TRIGGER t AFTER INSERT ON sessions BEGIN DELETE FROM pictures; END")}),
         "a newer database": listed(files | {db.FILE: altered(f"PRAGMA user_version={len(db.STEPS) + 1}")}),
         "a foreign picture name": listed(files | {db.FILE: altered("UPDATE pictures SET sha='../../x' WHERE id=1")}),
+        "one wrong byte": good.replace(files[picture], files[picture][:200] + bytes([files[picture][200] ^ 1]) + files[picture][201:]),
         "half a picture": listed(files | {picture: files[picture][:-40]}),
         "a password nobody has": listed(files | {db.FILE: altered("UPDATE settings SET value='not-json' WHERE key='password'")}),
         "an empty password": listed(files | {db.FILE: altered("UPDATE settings SET value='\"$\"' WHERE key='password'")}),
@@ -157,6 +160,19 @@ def test_no_wrong_file_changes_anything(house):
             backup.accept(backup._checked)
     assert backup.finish() is False
     assert backup.check(io.BytesIO(good))["pictures"] == 2
+
+
+def test_an_upload_in_the_smallest_pieces_is_whole(house):
+    pipe, data = backup.Pipe(), made()
+
+    def send():
+        for start in range(0, len(data), 777):
+            pipe.give(data[start:start + 777])
+        pipe.give(None)
+    thread = threading.Thread(target=send)
+    thread.start()
+    assert backup.check(pipe)["pictures"] == 2
+    thread.join()
 
 
 def test_old_sessions_and_removed_pictures_do_not_come_back(house):

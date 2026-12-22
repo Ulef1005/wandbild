@@ -64,7 +64,7 @@ function Restore({ onClose }) {
       for (let tries = 0; tries < 60; tries += 1) {
         await wait(3000);
         try {
-          const answer = await fetch('/api/v1/state'); // the old one still knows this browser, the new one does not
+          const answer = await fetch('/api/v1/state', { signal: AbortSignal.timeout(8000) }); // the old one still knows this browser, the new one does not
           if (answer.ok && !(await answer.json()).signed_in) { location.reload(); return; }
         } catch { /* still starting */ }
       }

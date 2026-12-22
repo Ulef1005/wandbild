@@ -17,6 +17,7 @@ import json
 import keyword
 import os
 import re
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -108,7 +109,7 @@ def _backup(path: Path) -> int:
             for data in backup.write():
                 file.write(data)
         os.link(part, path)  # never over a file that is there
-    except (backup.Wrong, OSError) as error:
+    except (backup.Wrong, OSError, sqlite3.Error) as error:
         print(f"The backup was not written: {getattr(error, 'strerror', None) or error}")
         return 1
     finally:

@@ -12,6 +12,7 @@ Add-ons are programs, so a restore never puts them to work: they wait in `restor
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import logging
@@ -103,7 +104,6 @@ def write() -> Iterator[bytes]:
     def head(name: str, size: int) -> bytes:
         info = tarfile.TarInfo(name)
         info.size, info.mode, info.mtime = size, 0o600, int(time.time())
-        listed[name] = size
         return info.tobuf(tarfile.PAX_FORMAT)
 
     def file(path: Path, name: str) -> Iterator[bytes]:
@@ -114,7 +114,9 @@ def write() -> Iterator[bytes]:
         with source:
             left = os.fstat(source.fileno()).st_size
             yield head(name, left)
-            yield from _padded(source, left)
+            sums = hashlib.sha256()
+            yield from _padded(source, left, sums)
+            listed[name] = [left, sums.hexdigest()]
 
     def picture(sha: str) -> Iterator[bytes]:
         for end in ("", ".thumb"):
@@ -150,13 +152,15 @@ def write() -> Iterator[bytes]:
     yield b"\0" * 1024  # the end of a tar
 
 
-def _padded(source, size: int) -> Iterator[bytes]:
+def _padded(source, size: int, sums=None) -> Iterator[bytes]:
     left = size
     while left:
         data = source.read(min(BLOCK, left))
         if not data:
             raise OSError("a file became shorter while it was read")
         left -= len(data)
+        if sums:
+            sums.update(data)
         yield data
     if size % 512:
         yield b"\0" * (512 - size % 512)
@@ -276,10 +280,13 @@ def _unpack(source, new: Path) -> dict:
             path.parent.mkdir(exist_ok=True, mode=0o700)
             data = tar.extractfile(item)
             with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
-                shutil.copyfileobj(data, out, BLOCK)
+                sums = hashlib.sha256()
+                while part := data.read(BLOCK):
+                    sums.update(part)
+                    out.write(part)
             if path.stat().st_size != item.size:
                 raise Wrong("The file breaks off in the middle. Nothing was changed.")
-            found[item.name] = item.size
+            found[item.name] = [item.size, sums.hexdigest()]
     if LIST not in found:
         raise Wrong("The file breaks off before its end. Download the backup again. Nothing was changed.")
     about = json.loads((new / LIST).read_text(encoding="utf-8"))
@@ -289,7 +296,7 @@ def _unpack(source, new: Path) -> dict:
         raise Wrong(f"This backup was made by a newer Wandbild ({str(about['version'])[:20]}). Update Wandbild first. Nothing was changed.")
     del found[LIST]
     if about["files"] != found or db.FILE not in found:
-        raise Wrong("The backup is not complete. Nothing was changed.")
+        raise Wrong("The backup is not complete, or it was damaged. Nothing was changed.")
     for key in ("made", "version"):
         about[key] = str(about[key])[:40]
     return about
@@ -318,7 +325,7 @@ def _look_at(new: Path, about: dict) -> None:
         password = c.execute("SELECT value FROM settings WHERE key='password'").fetchone()
         if not password or not auth.is_saved_password(password[0]):
             raise Wrong("This backup has no password that works. Nothing was changed.")
-        if c.execute("SELECT 1 FROM secrets").fetchone():
+        if (new / KEY).exists() or c.execute("SELECT 1 FROM secrets").fetchone():
             Fernet((new / KEY).read_bytes().strip())  # a missing or broken key would make every saved secret useless
     about["pictures"] = len(shas)
     for sha in shas:
@@ -368,11 +375,13 @@ def finish() -> bool:
         if not (place / "started").exists():  # the one before that goes only now, when another takes its place
             shutil.rmtree(before, ignore_errors=True)
             (place / "started").touch(mode=0o600)
+            os.sync()  # each mark is on the disk before anything that relies on it
         before.mkdir(exist_ok=True, mode=0o700)
         for path in _ours(folder):
             path.rename(before / path.name)
         os.sync()
         ready.rename(moving)
+        os.sync()
     if not moving.exists():
         forget()
         return False
