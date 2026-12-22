@@ -8,7 +8,7 @@ import pytest
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
-from pictures import jpeg
+from pictures import jpeg, no_nights
 from wandbild import app, auth, cards, db, library, plan, render, walls
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
