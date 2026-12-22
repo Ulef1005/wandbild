@@ -22,6 +22,7 @@ Wandbild is one Python process with a SQLite file. Once a minute, and after ever
 | `kit.py` | Everything an add-on needs, and the loader for add-ons |
 | `plan.py` | Moments, special dates, rules, and the choice of a picture |
 | `library.py` | Pictures and their tags |
+| `albums.py` | Keeps the photos of chosen albums up to date |
 | `intake.py` | Reads an uploaded file in a separate process with limits |
 | `keeper.py`, `tv.py` | When a display may be touched, and sessions with it |
 | `walls.py`, `cards.py`, `look.py` | Stored displays, cards, and looks |

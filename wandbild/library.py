@@ -118,10 +118,12 @@ def shape(width: int, height: int) -> str:
 
 # --- pictures ----------------------------------------------------------------------------------------------------
 
-def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str | None = None, tags=(), side=(), **facts) -> dict:
+def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str | None = None, tags=(), side=(),
+        photo: bool = False, **facts) -> dict:
     """Keep a picture. `new` is False when the same file is already here; nothing is changed then.
 
     `facts` (title, artist, private, ...) come from the caller and win over what the file says about itself.
+    A `photo` gets its season from the day it was taken, like an upload.
     """
     got = intake.take(data)
     known = by_sha(got.sha)
@@ -135,8 +137,8 @@ def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str |
     title = got.title or title_from(name)
     values = {"title": title, "artist": got.artist, "taken": got.taken, "date": (got.taken or "")[:4]} | facts
     found = [*tags, *got.keywords, shape(got.width, got.height)]
-    if got.taken and origin == "upload":
-        found.append(season(date.fromisoformat(got.taken), db.setting("southern", False)))
+    if values["taken"] and (photo or origin == "upload"):
+        found.append(season(date.fromisoformat(values["taken"]), db.setting("southern", False)))
     values |= {"sha": got.sha, "origin": origin, "origin_id": origin_id, "width": got.width, "height": got.height,
                "colour": got.colour, "added_at": time.time()}
     with db.connect() as c:

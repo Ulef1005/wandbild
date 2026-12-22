@@ -114,10 +114,10 @@ def _facts(source) -> dict:
         keywords += [_text(word) for word in raw.decode("utf-16-le", "ignore").split(";")]
     when = _text(exif.get_ifd(0x8769).get(0x9003) or exif.get(0x0132))[:10].replace(":", "-")
     return {"title": _text(iptc.get((2, 5)) or exif.get(0x010E)), "artist": _text(iptc.get((2, 80)) or exif.get(0x013B)),
-            "taken": _date(when), "keywords": list(dict.fromkeys(word for word in keywords if word))[:40]}
+            "taken": day(when), "keywords": list(dict.fromkeys(word for word in keywords if word))[:40]}
 
 
-def _date(text: str) -> str | None:
+def day(text: str) -> str | None:
     from datetime import date
     try:
         found = date.fromisoformat(text)

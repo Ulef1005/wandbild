@@ -8,7 +8,7 @@
 
 Put the file into the `plugins` folder of the data directory (or this package's) and it appears in Setup, with a form
 made from its settings. A display goes into `displays`, a place to find art into `art`, a rule for the pictures into
-`rules`; all work the same way.
+`rules`, a place with photo albums into `albums_from`; all work the same way.
 """
 from __future__ import annotations
 
@@ -22,13 +22,13 @@ import threading
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from . import db, web
 from .tv import Reading, Tv, TvError, TvState
 
-__all__ = ["Card", "Item", "Work", "Display", "On", "Off", "InUse", "Unknown", "DisplayError", "NeedsSetup", "plugin",
-           "display", "art_source", "rule", "text", "secret", "number", "choice", "toggle", "day", "tags", "Home"]
+__all__ = ["Card", "Item", "Work", "Album", "Photo", "Albums", "NotThere", "Display", "On", "Off", "InUse", "Unknown", "DisplayError", "NeedsSetup", "plugin",
+           "display", "art_source", "album_source", "rule", "text", "secret", "number", "choice", "toggle", "day", "tags", "Home"]
 
 log = logging.getLogger(__name__)
 
@@ -198,12 +198,12 @@ class Home:
                           "Jänner Februar März April Mai Juni Juli August September Oktober November Dezember").split()
         return self.say(f"{day.day} {months[day.month - 1]}", f"{day.day}. {months[day.month - 1]}")
 
-    def get(self, url: str, headers: dict | None = None, *, limit: int = 5_000_000) -> bytes:
+    def get(self, url: str, headers: dict | None = None, *, limit: int = 5_000_000, timeout: float = 10) -> bytes:
         """Fetch an address: at most 10 seconds a try, two more tries, no redirects, a limited size."""
         if url.startswith("webcal://"):
             url = "https://" + url.removeprefix("webcal://")
         return web.request(url, label="The address", headers={"User-Agent": "Wandbild"} | (headers or {}),
-                           limit=limit, keep=False)
+                           limit=limit, timeout=timeout, keep=False)
 
     def picture(self, url: str, *, limit: int = 5_000_000) -> bytes:
         """Fetch a museum's public picture. It may have moved to another address of the same museum."""
@@ -296,9 +296,49 @@ class Work:
     credit: str
 
 
+# --- places with photo albums --------------------------------------------------------------------------------------
+
+NotThere = web.HTTPFailed  # what `home.get` raises when an address answers, but not with what was asked for
+
+
+@dataclass(frozen=True)
+class Album:
+    id: str
+    name: str
+    count: int = 0
+
+
+@dataclass(frozen=True)
+class Photo:
+    id: str
+    name: str = ""  # the file's name
+    taken: str = ""  # YYYY-MM-DD
+    more: dict = field(default_factory=dict)  # whatever `picture` needs to know
+
+
+class Albums:
+    """A place with photo albums, in three steps. Wandbild does the rest: people choose albums, their photos are copied
+    and hang, new ones follow by themselves, and one that leaves its album leaves the wall.
+    """
+
+    def __init__(self, settings: dict, home: Home):
+        self.settings, self.home = settings, home
+
+    def albums(self) -> list[Album]:
+        raise NotImplementedError
+
+    def photos(self, album: Album) -> Iterable[Photo]:
+        """The album's photos, the newest first; no videos and nothing from a bin or an archive."""
+        raise NotImplementedError
+
+    def picture(self, photo: Photo) -> bytes:
+        """The photo as JPEG, PNG or WebP, as large as possible."""
+        raise NotImplementedError
+
+
 # --- registering and finding add-ons -----------------------------------------------------------------------------
 
-KINDS = {"plugin": "plugins", "display": "displays", "art": "art", "rule": "rules"}
+KINDS = {"plugin": "plugins", "display": "displays", "art": "art", "rule": "rules", "albums": "albums_from"}
 _ID = re.compile(r"[a-z][a-z0-9_-]{1,39}")
 _EVERY = {"m": 60, "h": 3600, "d": 86400}
 _lock = threading.RLock()
@@ -350,6 +390,13 @@ def art_source(number: str, name: str, *, about: str = ""):
     return add
 
 
+def album_source(number: str, name: str, *, about: str = "", settings=(), icon: str = "people"):
+    def add(make):
+        _register("albums", number, name, about, settings, make, icon=icon)
+        return make
+    return add
+
+
 def rule(number: str, name: str, *, about: str = "", settings=(), describe: Callable | None = None):
     """A rule for the pictures: `(settings, moment, pictures)` returns those that may hang in this moment.
 
@@ -371,7 +418,7 @@ def _load(path: Path, own: bool) -> tuple[list[AddOn], str | None]:
         sys.modules[name] = module
         spec.loader.exec_module(module)
         if not _loading:
-            return [], "The file has no @plugin, @display, @art_source or @rule."
+            return [], "The file has no @plugin, @display, @art_source, @album_source or @rule."
         return [AddOn(**{**{key: getattr(item, key) for key in AddOn.__dataclass_fields__}, "file": str(path), "own": own})
                 for item in _loading], None
     except Exception as error:  # noqa: BLE001 - one broken add-on never stops the app

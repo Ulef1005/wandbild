@@ -1,6 +1,7 @@
 // Setup: displays, cards, how pictures hang, and the few settings of the house.
 import { html, useEffect, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, get, useLoad } from './api.js';
+import { Albums } from './albums.js';
 import { LookForm } from './art.js';
 import { Button, Confirm, Field, Group, Icon, Loading, Row, Segmented, Select, SettingsForm, Sheet, SwitchRow, attempt, go, say } from './ui.js';
 import { status } from './words.js';
@@ -8,6 +9,7 @@ import { status } from './words.js';
 export function Setup({ path }) {
   if (path[0] === 'displays') return html`<${Displays} open=${path[1]} />`;
   if (path[0] === 'cards') return html`<${Cards} />`;
+  if (path[0] === 'albums') return html`<${Albums} open=${path[1]} />`;
   if (path[0] === 'look') return html`<${House} />`;
   if (path[0] === 'home') return html`<${Home} />`;
   return html`<${Start} />`;
@@ -23,6 +25,7 @@ function Start() {
   return html`<header class="top"><h1>Setup</h1></header>
     <${Group}><${Row} icon="display" title="Displays" text=${names(displays?.displays) || 'Add your first one'} onClick=${() => go('setup/displays')} />
       <${Row} icon="puzzle" title="Cards" text=${names(cards?.cards) || 'Weather, calendar, birthdays and more'} onClick=${() => go('setup/cards')} />
+      <${Row} icon="people" title="Photo albums" text="Show albums from Immich" onClick=${() => go('setup/albums')} />
       <${Row} icon="frame" title="How pictures hang" text="Frame, mat and label" onClick=${() => go('setup/look')} /><//>
     <${Group}><${Row} icon="house" title="Your home" text="Language, holidays, password and access" onClick=${() => go('setup/home')} /><//>
     <${Group}><${Row} icon="globe" title="Help and guides" onClick=${() => open('https://ulef1005.github.io/wandbild/', '_blank', 'noreferrer')} /><//>

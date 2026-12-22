@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import __version__, auth, cards, db, engine, icons, intake, kit, library, logfilter, look, plan, render, walls, web
+from . import __version__, albums, auth, cards, db, engine, icons, intake, kit, library, logfilter, look, plan, render, walls, web
 from .auth import Refused
 
 log = logging.getLogger("wandbild.access")
@@ -71,7 +71,7 @@ def _error(status: int, text: str) -> JSONResponse:
     return JSONResponse({"error": text}, status)
 
 
-for kind in (library.Wrong, look.Wrong, plan.Wrong, cards.Wrong, walls.Wrong, kit.NeedsSetup, intake.Refused):
+for kind in (library.Wrong, look.Wrong, plan.Wrong, cards.Wrong, albums.Wrong, walls.Wrong, kit.NeedsSetup, intake.Refused):
     app.add_exception_handler(kind, lambda request, error: _error(422, str(error)))
 app.add_exception_handler(Refused, lambda request, error: _error(error.status, str(error)))
 app.add_exception_handler(render.Failed, lambda request, error: _error(503, str(error)))
@@ -408,6 +408,46 @@ def add_work(source: str, number: str):
                         artist=work.artist, date=work.date, credit=work.credit, url=work.url, licence=work.licence, private=0)
     _changed()
     return added
+
+
+# --- photo albums ------------------------------------------------------------------------------------------------
+
+@api.get("/albums")
+def album_sources():
+    """The places with albums, and which of them are connected."""
+    return {"sources": albums.sources()}
+
+
+@api.get("/albums/{source}")
+def album_list(source: str):
+    return {"albums": albums.offered(source)}
+
+
+@api.put("/albums/{source}")
+def connect_albums(source: str, body: dict = Body()):
+    """Connect, or change the connection. It is tried first; a secret that is left out keeps its value."""
+    albums.connect(source, body.get("settings") or {})
+    return {"albums": albums.offered(source)}
+
+
+@api.put("/albums/{source}/chosen")
+def choose_albums(source: str, body: dict = Body()):
+    """The albums whose photos hang. Photos of an album that is left out leave Wandbild."""
+    albums.choose(source, body.get("albums"))
+    return {"ok": True}
+
+
+@api.post("/albums/{source}/look")
+def look_at_albums(source: str):
+    """Look for new photos now, and try those again that could not be read."""
+    albums.look(source)
+    return {"ok": True}
+
+
+@api.delete("/albums/{source}")
+def disconnect_albums(source: str):
+    albums.disconnect(source)
+    return {"ok": True}
 
 
 # --- the plan ----------------------------------------------------------------------------------------------------

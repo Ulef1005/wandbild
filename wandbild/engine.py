@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import cards, db, kit, library, look, plan, render, walls, web
+from . import albums, cards, db, kit, library, look, plan, render, walls, web
 from .keeper import Keeper, Kind, Want
 from .tv import TvError
 
@@ -145,7 +145,7 @@ class Engine:
     def start(self) -> None:
         if self._stop.is_set():  # stopped before
             self._fresh()
-        for work, name in ((self._displays, "displays"), (self._cards, "cards")):
+        for work, name in ((self._displays, "displays"), (self._cards, "cards"), (self._albums, "albums")):
             thread = threading.Thread(target=work, name=name, daemon=True)
             thread.start()
             self._threads.append(thread)
@@ -243,6 +243,15 @@ class Engine:
             if cards.facts() != before:
                 self._wake.set()
             self._stop.wait(20)
+
+    def _albums(self) -> None:
+        """On its own thread: the first photos of a large album take a while."""
+        while not self._stop.is_set():
+            try:
+                albums.update_due(self._stop)
+            except Exception:  # noqa: BLE001
+                log.exception("updating the albums failed")
+            self._stop.wait(5)
 
 
 def holidays() -> None:
