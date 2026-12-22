@@ -38,6 +38,11 @@ A custom rule leaves pictures out. For example, only landscape pictures hang whe
 
 You can add as many as you like, and turn each one on or off. Together they all apply. A rule that would leave no picture is passed over, so the wall never stays empty. This also means that a **Never these pictures** rule lets its pictures hang when there are no others. To keep a picture off the wall for good, turn on **Do not show** for the picture in **Art**. A picture you hang by hand isn't affected.
 
+### Keep adult pictures off the wall
+
+1. Give the pictures the tag **Adult** in **Art**.
+2. Add a custom rule with **Never these pictures** and the tag **Adult**.
+
 ## Which rule wins
 
 Custom rules leave out pictures before anything else is chosen. Then occasions come first, then the weather, then your own dates. When a rule has no fitting picture, the next one gets its turn. Within a day, each picture hangs for a rule only once, so the wall still changes.

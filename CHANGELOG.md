@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2, 22 December 2026
+
+- **A tag for adult pictures.** Adult is now one of the tags that come with Wandbild. A custom rule that never uses pictures tagged Adult keeps them off the wall.
+
 ## 0.3.1, 22 December 2026
 
 - **The Frame stays on after quick changes too.** When two pictures followed each other within a minute, the TV went dark and Wandbild took it for switched off by hand. (#539)
