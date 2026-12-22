@@ -466,8 +466,9 @@ def the_plan():
 
 @api.get("/plan/week")
 def week(display: int, days: int = 7):
-    return {"days": plan.week(walls.get(display), datetime.now(), facts=cards.facts(), days=min(max(days, 1), 14)),
-            "pictures": {picture["id"]: picture for picture in library.find()}}
+    ahead = plan.week(walls.get(display), datetime.now(), facts=cards.facts(), days=min(max(days, 1), 14))
+    hang = {number for day in ahead for row in day["moments"] for number in [row["picture"], *row["pictures"]]}
+    return {"days": ahead, "pictures": {picture["id"]: picture for picture in library.find() if picture["id"] in hang}}
 
 
 @api.post("/plan/moments")

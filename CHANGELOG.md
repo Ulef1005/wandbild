@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1, 22 December 2026
+
+- **This week stays up to date.** An open page follows a changed plan and the picture that hangs, within 15 seconds.
+- **This week shows collages.** Before, it showed only the first picture of a collage.
+
 ## 0.7.0, 22 December 2026
 
 - **Collages.** A moment can hang several pictures at once, so upright posters fill a wide screen. The pictures share a subject, such as cats or the sea, and a style. Open a moment under Day and choose **Collage**. (#541)

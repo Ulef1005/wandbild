@@ -60,7 +60,7 @@ One picture hangs for the whole moment. To see more of them, open the moment, se
 
 Weekends are free days. For public holidays, open **Setup**, then **Your home**, and enter a calendar link under **Holidays**.
 
-For a single date, select **This week** and turn on **Free day** beside it. The same page shows what hangs on each of the next days.
+For a single date, select **This week** and turn on **Free day** beside it. The same page shows what hangs on each of the next days, and it follows your changes by itself.
 
 ![The next days with the pictures planned for each moment, and a Free day switch beside each date.](../assets/img/week-desktop-light.webp#only-light)
 ![The next days with the pictures planned for each moment, and a Free day switch beside each date.](../assets/img/week-desktop-dark.webp#only-dark)

@@ -205,3 +205,13 @@ def test_a_broken_layout_is_left_out(home, capsys):
     assert len(wrong) == 1 and "bad" in wrong[0] and "rectangle" in wrong[0]
     with pytest.raises(plan.Wrong):
         moment(layout="bad")
+
+
+def test_the_week_names_every_picture_of_a_collage_that_hangs_and_of_the_next(home):
+    numbers = [add(n, "sea") for n in range(1, 8)]
+    moment(layout="side-by-side")
+    display = {"id": 1, "shows_private": False, "now": {"picture": numbers[0], "pictures": [*numbers[:3], 999], "why": {"kind": "moment"}}}
+    days = plan.week(display, datetime(2026, 7, 15, 13), facts={}, days=2)
+    today, tomorrow = (next(row for row in day["moments"] if row["name"] == "Gallery") for day in days)
+    assert today["pictures"] == numbers[:3]  # one that was removed since is left out
+    assert len(tomorrow["pictures"]) == 3 and tomorrow["picture"] in tomorrow["pictures"]

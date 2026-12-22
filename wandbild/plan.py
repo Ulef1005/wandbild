@@ -463,7 +463,9 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
                 continue
             choice, hangs = Choice(None), display.get("now") or {}
             if now.start <= first and hangs.get("picture") in shown:
-                choice = Choice(next(p for p in pictures if p["id"] == hangs["picture"]), hangs.get("why"))
+                by_id = {p["id"]: p for p in pictures}
+                choice = Choice(by_id[hangs["picture"]], hangs.get("why"),
+                                pictures=[by_id[n] for n in hangs.get("pictures") or [] if n in by_id])
             elif now.moment["show"] in ART:
                 choice = choose(now, display, pictures, facts=facts if not ahead else {}, every_rule=every_rule,
                                 south=south, shown=shown, limits=custom)
@@ -471,7 +473,8 @@ def week(display: dict, first: datetime, *, facts: dict, days: int = 7) -> list[
                     shown[picture["id"]] = now.start.timestamp()
             rows.append({"moment": now.moment["id"], "name": now.moment["name"], "show": now.moment["show"], "every": now.moment["every"],
                          "start": now.start.isoformat(), "end": now.end.isoformat(), "why": choice.why,
-                         "picture": choice.picture["id"] if choice.picture else None})
+                         "picture": choice.picture["id"] if choice.picture else None,
+                         "pictures": [picture["id"] for picture in choice.pictures or []]})  # of a collage
         out.append({"date": day.isoformat(), "day": day_of(day, special),
                     "name": special.get(day.isoformat(), {}).get("name", ""), "moments": rows})
     return out

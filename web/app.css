@@ -216,7 +216,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .weekday h2 { font: 500 1.35rem/1.2 var(--title); } .weekday header > span { color: var(--soft); flex: 1; }
 .weekday label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: .9375rem; }
 .strip { display: flex; gap: 10px; overflow-x: auto; margin: 0 -18px; padding: 0 18px 4px; scrollbar-width: none; }
-.strip figure { flex: 0 0 132px; } .strip img, .strip div { width: 100%; height: 84px; object-fit: cover; background: var(--press); } .strip div { display: grid; place-items: center; background: var(--floor); color: var(--soft); }
+.strip figure { flex: 0 0 132px; } .strip img, .strip div { width: 100%; height: 84px; object-fit: cover; background: var(--press); } .strip div { display: grid; place-items: center; background: var(--floor); color: var(--soft); } .strip .several { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; } .strip .several img { min-width: 0; }
 .strip figcaption { font-size: .875rem; line-height: 1.35; padding-top: 6px; } .strip small { display: block; color: var(--soft); font-size: .8125rem; }
 
 /* cards */
