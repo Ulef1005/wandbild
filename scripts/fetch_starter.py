@@ -2,7 +2,8 @@
 
     python scripts/fetch_starter.py
 
-Each work is taken only when the museum's own record says CC0. The pictures are scaled to 2400 px on the long side.
+Each work is taken only when the museum's own record says CC0. That covers the United States; in Europe a work can stay
+protected for 70 years after its artist's death, so an artist who died in the last 70 years is refused, too. The pictures are scaled to 2400 px on the long side.
 `collection.json` beside them keeps the title, artist, date, museum, link and licence of each one, and its tags.
 """
 import io
@@ -10,6 +11,7 @@ import json
 import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 
 from PIL import Image
@@ -23,16 +25,16 @@ LONG_SIDE = 2400
 WORKS = {
     141639: "evening sunset forest summer", 137224: "city sun", 143602: "forest water", 95270: "evening sunset",
     122351: "night city", 138359: "still-life", 167560: "evening sunset autumn", 141168: "mountains clouds",
-    134072: "autumn forest", 169767: "autumn water", 93015: "winter snow city", 131996: "winter snow",
-    95272: "spring garden sun", 173480: "spring flowers", 143278: "modern abstract", 149112: "modern city",
-    142792: "modern people", 130307: "modern sea", 135185: "mountains summer", 125249: "autumn city people",
+    134072: "autumn forest", 169767: "autumn water", 152495: "winter snow night", 141995: "winter snow people city",
+    95272: "spring garden sun", 173480: "spring flowers", 143278: "modern abstract", 164630: "modern still-life",
+    142792: "modern people", 142659: "sea summer", 135185: "mountains summer", 125249: "autumn city people",
     84371: "clouds sunset sea", 126086: "rain", 106088: "storm sea", 92480: "clouds sea summer",
     111654: "sun mountains summer", 118800: "storm mountains", 162089: "summer sea sun people",
     121356: "christmas people winter", 130982: "christmas", 150968: "storm forest night",
 }
 
 # Cleveland id -> how much of the photo to cut away (left, top, right, bottom, in percent): the canvas edge, not the painting
-EDGES = {93015: (1, 2, 1, 2), 143278: (4, 3.5, 4.6, 6.4), 138359: (2, 2, 2, 2), 141639: (.6, .6, .6, .6)}
+EDGES = {152495: (4, 6, 4, 6), 141995: (5, 13, 5, 17), 164630: (1, 1, 1, 1), 143278: (4, 3.5, 4.6, 6.4), 138359: (2, 2, 2, 2), 141639: (.6, .6, .6, .6)}
 
 
 def get(url: str) -> bytes:
@@ -45,6 +47,11 @@ def fetch(number: int, tags: str) -> dict | str:
     record = json.loads(get(f"{API}{number}"))["data"]
     if record.get("share_license_status") != "CC0":
         return f"{number}: licence is {record.get('share_license_status')!r}"
+    makers = record.get("creators") or []
+    late = [maker["description"] for maker in makers if str(maker.get("death_year") or "").isdigit()
+            and int(maker["death_year"]) + 70 >= date.today().year]
+    if late:
+        return f"{number}: may still be protected in Europe: {late[0]}"
     picture = Image.open(io.BytesIO(get(record["images"]["print"]["url"]))).convert("RGB")
     left, top, right, bottom = EDGES.get(number, (0, 0, 0, 0))
     wide, high = picture.size
@@ -53,8 +60,7 @@ def fetch(number: int, tags: str) -> dict | str:
     picture.thumbnail((LONG_SIDE, LONG_SIDE), Image.Resampling.LANCZOS)
     name = f"cma-{number}.jpg"
     picture.save(OUT / name, quality=82, optimize=True, progressive=True)
-    makers = record.get("creators") or []
-    return {"id": f"cma-{number}", "file": name, "title": " ".join(record["title"].split()),
+    return {"id": f"cma-{number}", "file": name, "title": " ".join(record["title"].split()).split(" (number ")[0],
             "artist": makers[0]["description"].split(" (")[0] if makers else "",
             "date": record.get("creation_date") or "", "museum": "The Cleveland Museum of Art",
             "url": record["url"], "licence": "CC0 1.0", "tags": tags.split(),

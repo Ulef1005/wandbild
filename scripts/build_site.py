@@ -40,9 +40,9 @@ PAGES = {  # page -> its title, its description, its entry in the bar
     "privacy": ("Privacy on this website", "This website sets no cookies and has no analytics.", None),
     "404": ("Page not found on Wandbild", "There is no page at this address.", None)}
 PICTURES = {  # name in home.html -> file, what it shows, how wide it is on a large and on a small page
-    "room": ("room", "A Samsung Frame TV above a walnut sideboard. It shows a painting of a snowy park with skaters beside the date, the "
+    "room": ("room", "A Samsung Frame TV above a walnut sideboard. It shows a woodblock print of a village in the snow beside the date, the "
              "weather, three appointments and the paper bin for tomorrow.", "100vw"),
-    "wall-morning": ("wall-morning", "A snowy park with skaters, beside Thursday, minus two degrees, three appointments and the bins.",
+    "wall-morning": ("wall-morning", "A woodblock print of a village in the snow, beside Thursday, minus two degrees, three appointments and the bins.",
                      "(max-width: 860px) 92vw, 940px"),
     "wall-day": ("wall-day", "A pink house among trees by the sea, in a gilt frame with a small label.", "(max-width: 860px) 92vw, 940px"),
     "wall-evening": ("wall-evening", "A burning red evening sky above a dark lake, filling the whole screen.", "(max-width: 860px) 92vw, 940px"),

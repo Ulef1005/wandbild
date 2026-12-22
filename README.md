@@ -7,7 +7,7 @@
 
 **Your home has a museum in it.** Wandbild hangs paintings, your photos and the children's drawings on a Samsung Frame or any screen with a browser, each when it fits. When someone watches TV or switches it off, Wandbild leaves it at that.
 
-![A Samsung Frame above a sideboard shows a painting of a snowy park beside the date, the weather, three appointments and the paper bin for tomorrow](docs/assets/img/room.webp)
+![A Samsung Frame above a sideboard shows a woodblock print of a village in the snow beside the date, the weather, three appointments and the paper bin for tomorrow](docs/assets/img/room.webp)
 
 <sub>A real TV in a real living room. The picture on it is drawn by Wandbild and was placed into the photo by script. The appointments are invented.</sub>
 
