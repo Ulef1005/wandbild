@@ -19,7 +19,7 @@ def bar(up, current=None, tag="header"):
 
 
 def footer(up):
-    links = "".join(_link(up, *item) for item in (*LINKS, ("Changelog", "changelog/"), ("Impressum", "impressum/"), ("Privacy", "privacy/")))
+    links = "".join(_link(up, *item) for item in (*LINKS, ("Changelog", "changelog/"), ("For AI assistants", "llms.txt"), ("Impressum", "impressum/"), ("Privacy", "privacy/")))
     return f'<footer>{links}<p>Free and open source under the MIT licence.</p></footer>'
 
 
@@ -27,7 +27,8 @@ def head(title, description, address, up, home=False):
     """The tags search engines and link previews read. `address` is the full address; None keeps a page out of both."""
     out = (f'<title>{escape(title)}</title><meta name="description" content="{escape(description)}">'
            f'<link rel="icon" href="{up}site/mark.svg" type="image/svg+xml">'
-           f'<link rel="apple-touch-icon" href="{up}site/icon-180.png">')
+           f'<link rel="apple-touch-icon" href="{up}site/icon-180.png">'
+           f'<link rel="alternate" type="text/markdown" title="For AI assistants" href="{up}llms.txt">')
     if address is None:
         return out
     root = address if home else address.removesuffix("/").rpartition("/")[0] + "/"  # every other page is one level below

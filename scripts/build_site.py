@@ -4,11 +4,12 @@
 
 The colours come from web/app.css, the pictures from docs/assets/img/ (scripts/screenshots.py takes them). Each picture is
 written in two sizes as AVIF and WebP. Every link and picture of the finished site is checked; a broken one stops the
-build. SITE_URL is the address the site will have, https://ulef1005.github.io/wandbild/ by default.
+build. llms.txt and llms-full.txt tell an assistant what Wandbild is, with every page of the docs. SITE_URL is the address the site will have, https://ulef1005.github.io/wandbild/ by default.
 """
 import argparse
 import functools
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -158,6 +159,41 @@ def moved(out: Path) -> None:
                         encoding="utf-8")
 
 
+def _doc_pages(entries: list, section: str = "") -> list[tuple[str, str]]:
+    """The pages in the menu of the docs, each with the section it is in."""
+    found = []
+    for entry in entries:
+        for name, value in entry.items() if isinstance(entry, dict) else [("", entry)]:
+            found += _doc_pages(value, name) if isinstance(value, list) else [(section, value)]
+    return found
+
+
+def for_assistants(out: Path) -> None:
+    """llms.txt has the facts and a link to every page of the docs; llms-full.txt also has their text."""
+    def address(page: str) -> str:
+        return SITE_URL + "docs/" + re.sub(r"(^|/)index$", r"\1", page.removesuffix(".md")).rstrip("/") + ("" if page == "index.md" else "/")
+
+    def absolute(page: str, text: str) -> str:
+        def link(match: re.Match) -> str:
+            path, hash_, part = match[2].partition("#")
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(page), path)) if path else page
+            return f"[{match[1]}]({address(target)}{hash_}{part})" if target.endswith(".md") else match[0]
+        return re.sub(r"(?<!!)\[([^\]]+)\]\((?!https?:)([^)\s]+)\)", link, text)
+
+    menu, full, last = "", "", None
+    for section, page in _doc_pages(yaml.safe_load((ROOT / "mkdocs.yml").read_text(encoding="utf-8"))["nav"]):
+        text = re.sub(r"\A---\n.*?\n---\n", "", (ROOT / "docs" / page).read_text(encoding="utf-8"), flags=re.S).strip()
+        title = re.search(r"^# (.+)$", text, re.M)[1]
+        menu += f"\n## {section or 'Docs'}\n\n" if section != last else ""
+        menu += f"- [{title}]({address(page)})\n"
+        full += f"\n---\n\nSource: {address(page)}\n\n{absolute(page, re.sub(r'^!\[.*$', '', text, flags=re.M))}\n"
+        last = section
+    version = re.search(r'__version__ = "([^"]+)"', (ROOT / "wandbild/__init__.py").read_text(encoding="utf-8"))[1]
+    facts = (ROOT / "scripts/site/llms.md").read_text(encoding="utf-8").replace("{version}", version).replace("{site}", SITE_URL).replace("{pages}", menu.strip())
+    (out / "llms.txt").write_text(facts, encoding="utf-8")
+    (out / "llms-full.txt").write_text(facts + full, encoding="utf-8")
+
+
 def for_search_engines(out: Path) -> None:
     gone = {out / old if old.endswith(".html") else out / old / "index.html" for old in MOVED}
     pages = sorted(path for path in out.rglob("*.html") if path.name != "404.html" and path not in gone)
@@ -165,13 +201,19 @@ def for_search_engines(out: Path) -> None:
     (out / "docs/sitemap.xml").unlink(missing_ok=True)
     (out / "docs/sitemap.xml.gz").unlink(missing_ok=True)
     (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}</urlset>\n')
-    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n")
+    (out / "robots.txt").write_text(f"# For AI assistants: {SITE_URL}llms.txt\nUser-agent: *\nAllow: /\nSitemap: {SITE_URL}sitemap.xml\n")
 
 
 def broken(out: Path) -> list[str]:
     """Every link and picture that leads to nothing on this site, and everything a page would load from another one."""
     base, found = urlsplit(SITE_URL).path, []
     ids: dict[Path, set[str]] = {}
+    for name in ("llms.txt", "llms-full.txt"):
+        for link in sorted(set(re.findall(re.escape(SITE_URL) + r"[^\s)>\]]*", (out / name).read_text(encoding="utf-8")))):
+            path, _, part = link.removeprefix(SITE_URL).partition("#")
+            place = out / path / "index.html" if not path or path.endswith("/") else out / path
+            if not place.is_file() or part and f'id="{part}"' not in place.read_text(encoding="utf-8"):
+                found.append(f"{name}: {link}")
     for page in sorted(out.rglob("*.html")):
         html = page.read_text(encoding="utf-8")
         name = page.relative_to(out)
@@ -211,6 +253,7 @@ def main() -> None:
     own_pages(out)
     docs(out)
     moved(out)
+    for_assistants(out)
     for_search_engines(out)
     if wrong := broken(out):
         raise SiteError("These lead to nothing:\n" + "\n".join(wrong))

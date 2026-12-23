@@ -9,12 +9,12 @@ Wandbild picks each picture for a reason, and **Today** always names it. The ord
 
 ## The order
 
-The first step that has a fitting picture wins.
+First, your custom rules leave out the pictures that may not hang in this moment. A rule that would leave nothing is passed over. Then the first step that has a fitting picture wins.
 
 1. **Your own choice.** A picture you chose under **Today** hangs until you return to the plan.
 2. **A special day.** A picture whose own dates cover today, when they span two weeks or less.
 3. **A rule.** Occasions come before the weather, and the weather before your own dates.
-4. **The moment.** Pictures with one of the tags that the moment asks for.
+4. **The moment.** Pictures with one of the tags that the moment asks for. A tag that is only in the background of a picture doesn't count here, nor for a rule.
 5. **The time of year.** Everything that does not belong to another season.
 
 Christmas pictures wait for Christmas, and winter pictures for winter, unless a rule or a moment names them.
@@ -23,9 +23,13 @@ Christmas pictures wait for Christmas, and winter pictures for winter, unless a 
 
 The picture that was not seen for the longest time hangs next. You see your whole collection before anything repeats.
 
+## How a collage is chosen
+
+A collage starts with one tag, and all its pictures share it. During an occasion, it is the tag of the occasion. Otherwise it is one of the moment's tags, or a subject from the first picture. When too few pictures share the tag, one picture hangs alone.
+
 ## How long it stays
 
-A picture stays for its moment. When the next moment begins, Wandbild chooses again. **Another** hangs a different picture for the rest of the current moment.
+A picture stays for its moment, or for the minutes that you set in the moment. Then Wandbild chooses again. **Another** hangs a different picture for the rest of the current moment.
 
 ## What never hangs
 
