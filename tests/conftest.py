@@ -14,15 +14,17 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 def _only_here(connect):
     """No test reaches the network: not a museum, not a weather service, not a TV at home."""
-    def guarded(sock, address):
+    def guarded(sock, *given):
+        address = given[-1]
         if sock.family != socket.AF_UNIX and address[0] != "localhost" and not ipaddress.ip_address(address[0]).is_loopback:
             raise OSError(f"tests may not connect to {address[0]}")
-        return connect(sock, address)
+        return connect(sock, *given)
     return guarded
 
 
 socket.socket.connect = _only_here(socket.socket.connect)
 socket.socket.connect_ex = _only_here(socket.socket.connect_ex)
+socket.socket.sendto = _only_here(socket.socket.sendto)
 
 
 def pytest_configure():

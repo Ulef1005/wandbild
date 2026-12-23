@@ -18,6 +18,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from itertools import islice
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -278,6 +279,37 @@ def new_display(body: dict = Body()):
     number = walls.put(body)
     _changed()
     return _public(walls.get(number), kit.add_ons("display"))
+
+
+_finding = threading.Lock()
+
+
+@api.post("/displays/find")
+def find_displays(body: dict = Body()):
+    """Look for displays of a kind in the home network. It takes a few seconds, adds nothing and changes no device."""
+    kind = kit.add_ons("display").get(str(body.get("kind")))
+    if kind is None or kind.find is None:
+        raise walls.Wrong("This kind of display can't be searched for.")
+    if not _finding.acquire(timeout=10):
+        raise walls.Wrong("A search is already running. Try again in a moment.")
+    try:
+        home = kit.Home()
+        home.inside = True
+        fields = {item.key for item in kind.settings if item.type != "secret"}
+        here = [display for display in walls.every() if display["kind"] == kind.id]
+        found = []
+        for item in islice(kind.find(home), 8):
+            settings = {key: value for key, value in item.settings.items() if key in fields}
+            if not all(isinstance(value, (str, int, float)) and len(str(value)) <= 4000 for value in settings.values()):
+                continue
+            same = next((display["name"] for display in here if settings and settings.items() <= display["settings"].items()), None)
+            found.append({"name": str(item.name)[:80], "about": str(item.about)[:120], "settings": settings, "display": same})
+        return {"found": found}
+    except Exception as error:  # noqa: BLE001 - an add-on's search; the address can still be typed
+        log.warning("searching for %s failed: %s", kind.id, type(error).__name__)
+        return {"found": []}
+    finally:
+        _finding.release()
 
 
 @api.patch("/displays/{number}")

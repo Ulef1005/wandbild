@@ -503,6 +503,32 @@ def test_works_from_several_museums_are_added_together(server, phone, monkeypatc
     phone.get_by_role("button", name="2 of 3").click()
     phone.get_by_label("Quiet Museum").uncheck()
     phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    expect(phone.get_by_text("No answer from Quiet")).to_have_count(0)  # until then the search before is on the page
     phone.get_by_text("Nothing free to use among the first works.").wait_for()  # the first page is empty, the next one is not
     phone.get_by_role("button", name="Show more").click()
     expect(phone.locator(".work")).to_have_count(1)
+
+
+def test_a_tv_in_the_network_is_picked_from_a_list(server, phone, monkeypatch):
+    answers = [[], ["192.168.1.21"]]
+    monkeypatch.setattr(kit.Home, "nearby", lambda self, *kinds: answers.pop(0))
+    monkeypatch.setattr(kit.Home, "get", lambda self, url, **more: b'{"device": {"name": "[TV] Hall", "modelName": "QE55LS03B", "FrameTVSupport": "true"}}')
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("button", name="Add a display").click()
+    phone.get_by_role("button", name="Samsung The Frame").click()
+    expect(phone.get_by_text("Nothing answered.")).to_be_visible()
+    expect(phone.get_by_label("Address")).to_be_editable()  # the plain way is always there
+    phone.get_by_role("button", name="Search again").click()
+    phone.get_by_role("button", name="[TV] Hall").click()
+    expect(phone.get_by_label("Address")).to_have_value("192.168.1.21")
+    expect(phone.get_by_role("button", name="[TV] Hall")).to_contain_text("Selected")
+    assert phone.evaluate(UNFIT) == [] and walls.every() == []
+    if os.environ.get("SHOTS"):
+        phone.screenshot(path=f"{os.environ['SHOTS']}/find.png")
+    phone.get_by_label("Where does it hang?").fill("Hall")
+    phone.get_by_role("dialog").get_by_role("button", name="Add", exact=True).click()
+    expect(phone.get_by_role("heading", name="Connect the TV")).to_be_visible()
+    assert [item["settings"]["address"] for item in walls.every()] == ["192.168.1.21"]

@@ -56,10 +56,32 @@ When in doubt, return `Unknown`. A network error counts as `Unknown`, so you don
 | --- | --- |
 | `wake(self)` and `sleep(self)` | The display can be switched. Leave both out when it can't. |
 | `pair=function` in `@display` | The display asks for permission on its own screen. Wandbild calls `function(settings, number, folder, step)`; call `step(1)`, `step(2)` to report progress. |
+| `find=function` in `@display` | The display can be found in the home network. Wandbild calls `function(home)` when someone adds a display of this kind, and lists what it returns. |
 | `light(self)` and `set_light(self, key, value)` | The display's brightness can be set. `light` returns `{"brightness": 0 to 10, "tone": -5 to 5}`, where 5 is the warmest; leave out what the display doesn't have. `set_light` gets one of the two keys and its new value. |
 | `pulls=True` in `@display` | The display fetches the picture itself, like a web screen. |
 | `drops = (50, 120)` | The display goes dark by itself after a new picture. The numbers are seconds: Wandbild switches it back on in that time. |
 | `self.folder` | You need to keep a file, such as a pairing token. Include `self.number` in its name. |
+
+### Find the display in the network
+
+`find` returns a `Found` for each device: its name, a line about it, and the settings that reach it. Someone picks one, and Wandbild fills in the form.
+
+```python
+import json
+
+from wandbild.kit import Found
+
+
+def find(home):
+    found = []
+    for address in home.nearby("urn:example-com:device:PictureFrame:1"):
+        about = json.loads(home.get(f"http://{address}:8080/about", timeout=3, tries=1))
+        if about.get("type") == "picture-frame":
+            found.append(Found(about["name"], "A picture frame", {"address": address}))
+    return found
+```
+
+`home.nearby` asks for one or more SSDP device types and returns addresses. Any device in the network can answer, so the example reads the device's own description before it believes the answer. The function must only look: don't pair, and don't change a device. When it fails or finds nothing, people type the address.
 
 `show` gets a JPEG with 3840 × 2160 pixels. Make it smaller if your display needs that; Pillow is installed.
 
