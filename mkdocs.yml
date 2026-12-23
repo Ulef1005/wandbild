@@ -52,13 +52,22 @@ nav:
       - Tutorials:
           - tutorials/index.md
           - tutorials/first-wall.md
+          - tutorials/morning-wall.md
+          - tutorials/family-pictures.md
+          - tutorials/evening-gallery.md
       - How-to guides:
           - how-to/index.md
           - how-to/your-pictures.md
           - how-to/photo-albums.md
           - how-to/suggested-tags.md
+          - how-to/private-pictures.md
+          - how-to/frames-and-mats.md
+          - how-to/choose-by-hand.md
           - how-to/plan-the-day.md
+          - how-to/collages.md
+          - how-to/brightness.md
           - how-to/rules.md
+          - how-to/custom-rules.md
           - how-to/cards.md
           - how-to/samsung-frame.md
           - how-to/web-screen.md
@@ -67,6 +76,8 @@ nav:
           - how-to/backup.md
           - how-to/run-as-a-service.md
           - how-to/upgrade.md
+          - how-to/your-home.md
+          - how-to/troubleshooting.md
       - Concepts:
           - concepts/index.md
           - concepts/how-wandbild-chooses.md

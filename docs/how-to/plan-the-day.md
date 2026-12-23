@@ -27,26 +27,7 @@ A day is a short list of moments. Each moment says what the wall shows until the
 
 Under **Which pictures**, choose tags such as Evening or Mia. Without a tag, any picture that fits the time of year can hang.
 
-## Hang several pictures at once
-
-Upright pictures leave much of a wide screen empty. A collage fills it with several of them.
-
-1. Open the moment and choose **Collage**.
-2. Under **Layout**, keep **Wandbild chooses** or select a layout.
-
-| Layout | What it shows |
-| --- | --- |
-| Three side by side | Three upright pictures, nothing cut off |
-| One large | A large picture, five small ones, and the date |
-| Mixed grid | Seven pictures of different shapes and the date |
-
-All pictures of a collage share one tag:
-
-1. During an occasion such as Christmas, it is the tag of the occasion.
-2. Otherwise it is one of the tags you chose for the moment, another one each time. With Skiing and Sea, one collage shows skiing and a later one the sea, never both.
-3. Without a tag, Wandbild takes a subject such as Cats from the first picture.
-
-Pictures in the same style, such as Photo or Painting, come together when there are enough of them. A tag that is only in the background doesn't count, and your custom rules apply to each picture. When too few pictures share the tag, one picture hangs.
+Two choices have their own page: [Hang several pictures at once](collages.md) and [Make the display darker in the evening](brightness.md).
 
 ## Change the picture more often
 
@@ -56,29 +37,6 @@ One picture hangs for the whole moment. To see more of them, open the moment, se
 - A display that you switched off stays off, and a picture that you chose with the remote stays until the next moment.
 - A picture for a special day, such as a birthday, stays all day when it is the only one.
 - A Samsung Frame can go dark for a few seconds about a minute after each new picture. Wandbild switches it on again.
-
-## Make the picture darker in the evening
-
-A Samsung Frame can be darker and warmer in some moments, so that it looks like a painting and not like a screen.
-
-1. Open the moment and select **More**.
-2. Under **Light**, turn on **Brightness** or **Colour tone**, and move the slider.
-
-- A moment that changes nothing here leaves the display as it is. When it follows one that did, the display gets its own values back.
-- When you change the brightness on the TV itself, your value stays until the next moment.
-- While the TV is in use or off, nothing is sent.
-
-These commands are not yet confirmed on a real TV. If something looks wrong on yours, [report it](https://github.com/Ulef1005/wandbild/issues/538).
-
-### Let a light sensor decide
-
-A frame around the TV can cover its own light sensor. With Home Assistant, any light sensor in the room can do its work:
-
-1. In **Setup**, **Cards**, add a **Home Assistant** card with the entity of your sensor, such as `sensor.living_room_illuminance`.
-2. In **Setup**, **Displays**, select the display and open **Brightness from a light sensor**.
-3. Turn on **Use a sensor**, choose the card, and enter what is dark and what is bright in your room.
-
-The sensor then decides on the brightness instead of the moments, about once a minute. The colour tone still comes from the moment. While the sensor gives no value, the last brightness stays.
 
 ## Add or remove a moment
 
@@ -97,3 +55,8 @@ For a single date, select **This week** and turn on **Free day** beside it. The 
 ## Start again
 
 Select **Reset both days** to return to the days that Wandbild ships with. Your pictures, cards, and rules stay.
+
+## What next
+
+- [Let the weather and the calendar choose](rules.md) replaces a picture when it snows or on a birthday.
+- [Choose a picture yourself](choose-by-hand.md) hangs one picture right now.
