@@ -196,16 +196,18 @@ class Keeper:
         return new
 
     def _sleep(self, want: Want, memory: Memory) -> tuple[str, Memory]:
-        # `rested` is saved before the command: a crash in between must not lead to a second one
+        # all of it is saved before the command: a crash in between must neither lead to a second one nor make a display
+        # that did go dark look as if a person had turned it off
         failed = memory.unslept if memory.rested == want.moment else 0
-        memory = self._keep(memory, replace(memory, rested=want.moment, unslept=0, hung=(), seen_on=0.0))
+        memory = self._keep(memory, replace(memory, rested=want.moment, unslept=0, hung=(), seen_on=0.0,
+                                            asleep=True, asleep_at=self.clock()))
         try:
             self.display.screen_off()
         except TvError as error:
             log.warning("sleep failed: %s", error)
             if self.display.read().state is not TvState.OFF:
                 # no claim: whoever turns it off later is a person
-                return "sleep_failed", self._keep(memory, replace(memory, unslept=failed + 1))
+                return "sleep_failed", self._keep(memory, replace(memory, unslept=failed + 1, asleep=False))
         return "resting", self._keep(memory, replace(memory, asleep=True, asleep_at=self.clock()))
 
     def _show(self, want: Want, memory: Memory, picture: Callable[[], bytes], seen: Reading) -> tuple[str, Memory]:

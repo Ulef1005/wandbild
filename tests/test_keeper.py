@@ -100,6 +100,27 @@ def test_a_failed_sleep_command_is_sent_again():
     assert room.check(show("d2 07:00"))[1][0] == "screen_on"
 
 
+def test_a_stop_right_after_the_sleep_command_leaves_a_display_that_wakes_again():
+    room = Room()
+    room.check(show())
+    before = len(room.saves)
+    room.check(REST)
+    room.memory = room.saves[before]  # what was saved before the command: the app was killed just after it
+    assert room.check(REST) == ("resting", [])
+    assert room.check(show("d2 07:00"))[1][0] == "screen_on"
+
+
+def test_a_stop_right_before_the_sleep_command_leaves_later_steps_to_the_person():
+    room = Room()
+    before = len(room.saves)
+    room.check(REST)
+    room.memory, room.tv.state = room.saves[before], TvState.ART
+    room.now += 600
+    assert room.check(REST) == ("turned_on_by_hand", [])
+    room.tv.state = TvState.OFF
+    assert room.check(show("d2 07:00")) == ("off_by_hand", [])
+
+
 def test_a_sleep_command_that_always_fails_ends_after_a_few_tries():
     room = Room()
     room.tv.fail = {"screen_off"}

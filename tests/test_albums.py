@@ -358,3 +358,12 @@ def test_an_address_and_its_key_are_saved_together(connected, monkeypatch):
     with pytest.raises(OSError):
         albums.connect("immich", {"address": connected.address, "key": "another"})
     assert secrets.get("albums.immich.key") == before
+
+
+def test_an_album_that_is_too_large_to_look_through_loses_nothing(connected, monkeypatch):
+    albums.choose("immich", [LAKE])
+    albums.update("immich")
+    monkeypatch.setattr(albums, "LISTED", 1)
+    albums.look("immich")
+    albums.update("immich")
+    assert here() == {"1", "2"} and "too large" in state()["error"]

@@ -452,7 +452,7 @@ def search(source: str, q: str, page: int = Query(0, ge=0, le=100)):
             _works.move_to_end((source, work.id))
         while len(_works) > 2000:
             _works.popitem(last=False)
-    return {"more": home.more, "works": [{"id": work.id, "source": source, "museum": work.credit, "licence": work.licence, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
+    return {"more": home.more and page < 100, "works": [{"id": work.id, "source": source, "museum": work.credit, "licence": work.licence, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
                        "thumb": f"/api/v1/museums/{source}/{work.id}.jpg", "here": work.id in here} for work in works]}
 
 

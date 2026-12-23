@@ -209,6 +209,8 @@ def _update(source: str, current) -> None:
                     found = _ask(lambda: list(islice(place.photos(there[album["id"]]), LISTED)))
                 except kit.NotThere:
                     raise kit.NeedsSetup("The photos of an album could not be read. Check the key and the version.") from None
+                if len(found) == LISTED:  # what comes after them is unknown, and must not look as if it had left the album
+                    raise kit.NeedsSetup(f"The album {album['name']} is too large. Choose a smaller one.")
             else:  # deleted, or no longer shared: a person decides, not a wrong key
                 lost.append(album["name"])
                 found = [kit.Photo(key) for key, photo in photos.items() if album["id"] in photo["albums"]]
