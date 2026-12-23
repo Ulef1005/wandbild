@@ -15,12 +15,13 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Body, Depends, FastAPI, Request
+from fastapi import APIRouter, Body, Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
@@ -385,36 +386,60 @@ def picture_file(sha: str, size: str):
 
 @api.get("/museums")
 def museums():
-    return {"museums": [source.public() for source in kit.add_ons("art").values()]}
+    off = db.setting("museums_off", [])
+    return {"museums": [{"id": f"{source.id}:{museum.id}", "source": source.id, "from": source.name, "name": museum.name, "country": museum.country,
+                         "on": f"{source.id}:{museum.id}" not in off}
+                        for source in kit.add_ons("art").values() for museum in source.museums]}
+
+
+@api.put("/museums")
+def choose_museums(body: dict = Body()):
+    """The museums a search leaves out, as a list of ids in `off`."""
+    known = {museum["id"] for museum in museums()["museums"]}
+    off = body.get("off")
+    if not isinstance(off, list) or not all(isinstance(number, str) and number in known for number in off):
+        raise HTTPException(422, "This museum is not installed.")
+    db.put_setting("museums_off", sorted(set(off)))
+    return museums()
 
 
 @api.get("/museums/{source}")
-def search(source: str, q: str):
+def search(source: str, q: str, page: int = Query(0, ge=0, le=100)):
+    """One page of works. `more` says whether there is another one."""
     found = kit.add_ons("art").get(source)
     if found is None:
         raise HTTPException(404, "This museum is not installed.")
-    works = found.make(q[:100], kit.Home())
+    off = db.setting("museums_off", [])
+    home = kit.Search(page, [museum.id for museum in found.museums if f"{source}:{museum.id}" not in off])
+    works = found.make(q[:100], home) if home.museums and q.strip() else []
     with db.connect() as c:
         here = {row["origin_id"] for row in c.execute("SELECT origin_id FROM pictures WHERE origin=?", (source,))}
-    for work in works:
-        _works[(source, work.id)] = work
-        _works.move_to_end((source, work.id))
-    while len(_works) > 2000:
-        _works.popitem(last=False)
-    return {"works": [{"id": work.id, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
+    with _found:
+        for work in works:
+            _works[(source, work.id)] = work
+            _works.move_to_end((source, work.id))
+        while len(_works) > 2000:
+            _works.popitem(last=False)
+    return {"more": home.more, "works": [{"id": work.id, "source": source, "museum": work.credit, "licence": work.licence, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
                        "thumb": f"/api/v1/museums/{source}/{work.id}.jpg", "here": work.id in here} for work in works]}
 
 
+_found = threading.Lock()  # several museums are searched at the same time
+_thumbs = ThreadPoolExecutor(2, "thumbs")  # a page has many: they wait here, and not where every other request is answered
+
+
 def _work(source: str, number: str) -> kit.Work:
-    if (source, number) not in _works:
+    work = _works.get((source, number))
+    if work is None:
         raise HTTPException(404, "Search again.")
-    return _works[(source, number)]
+    return work
 
 
 @api.get("/museums/{source}/{number}.jpg")
-def museum_thumb(source: str, number: str):
+async def museum_thumb(source: str, number: str):
     """The museum's small picture, fetched by the server, so that the museum does not see who looks."""
-    data = kit.Home().picture(_work(source, number).thumb)
+    work = _work(source, number)
+    data = await asyncio.get_running_loop().run_in_executor(_thumbs, lambda: kit.Home().picture(work.thumb))
     if intake.kind_of(data) != "JPEG":
         raise HTTPException(404, "There is no picture.")
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})

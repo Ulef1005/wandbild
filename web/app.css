@@ -115,6 +115,7 @@ main.today { background: radial-gradient(ellipse 560px 520px at 50% 170px, var(-
 button.row:active, .rule > button:active { background: var(--press); }
 .row > .icon:last-child { width: 18px; color: var(--soft); }
 .row-icon { color: var(--tint); display: grid; }
+a.row { color: inherit; text-decoration: none; }
 .row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row-text b { display: block; font-weight: 500; }
 .row-text small { display: block; color: var(--soft); font-size: .875rem; line-height: 1.35; }
@@ -217,9 +218,12 @@ details[open] > summary::after { transform: rotate(225deg); }
 .sending { display: grid; gap: 16px; padding: 30px 0; }
 progress { width: 100%; height: 8px; appearance: none; border: 0; background: var(--line); accent-color: var(--main); }
 progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-progress-value { background: var(--main); transition: width .2s; } progress::-moz-progress-bar { background: var(--main); }
-.works { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 14px; }
-.works figure { display: grid; grid-template-rows: 150px 1fr auto; gap: 8px; min-width: 0; } .works img { width: 100%; height: 150px; object-fit: contain; object-position: left bottom; }
-.works b { display: block; font: italic 500 1.0625rem/1.2 var(--title); } .works span { font-size: .875rem; } .works figcaption > span { color: var(--soft); }
+.works { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.work { position: relative; display: grid; grid-template-rows: 150px 1fr; gap: 8px; min-width: 0; padding: 8px; text-align: left; } .work img { width: 100%; height: 150px; object-fit: contain; object-position: left bottom; }
+.work.on { outline: 3px solid var(--main); background: var(--paper); } .work:disabled { opacity: .6; }
+.work b { display: block; font: italic 500 1.0625rem/1.2 var(--title); overflow-wrap: anywhere; } .work span span, .work small { display: block; font-size: .875rem; color: var(--soft); }
+.work i { position: absolute; top: 8px; right: 8px; display: grid; padding: 3px; border-radius: 50%; background: var(--main); color: var(--on-main); } .work i .icon { width: 18px; height: 18px; }
+.bar.inside { position: sticky; left: 0; right: 0; bottom: 8px; min-width: 0; }
 
 /* the week */
 .weekday { display: grid; gap: 10px; } .weekday header { display: flex; align-items: center; gap: 10px; }

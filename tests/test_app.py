@@ -181,7 +181,7 @@ def test_a_museum_work_is_added_only_from_a_search(app, monkeypatch):
     work = kit.Work("7", "Waves", "Hokusai", "1831", "https://m/t.jpg", "https://m/i.jpg", "https://m/7", "CC0 1.0", "Museum")
     source = kit.add_ons("art")["cleveland"]
     monkeypatch.setattr(kit, "add_ons", lambda kind: {"cleveland": type("S", (), {"make": staticmethod(lambda q, h: [work]),
-                                                                                "public": source.public})()})
+                                                                                "museums": source.museums})()})
     monkeypatch.setattr(web, "request", lambda *a, **k: jpeg("teal"))
     module._works.clear()
     assert app.post("/api/v1/museums/cleveland/7").status_code == 404
@@ -190,6 +190,27 @@ def test_a_museum_work_is_added_only_from_a_search(app, monkeypatch):
     added = app.post("/api/v1/museums/cleveland/7").json()
     assert (added["title"], added["private"], added["licence"]) == ("Waves", False, "CC0 1.0")
     assert app.get("/api/v1/museums/cleveland?q=waves").json()["works"][0]["here"] is True
+
+
+def test_a_search_asks_only_the_museums_that_are_on(app, monkeypatch):
+    asked = []
+
+    def make(words, home):
+        asked.append((words, home.page, home.museums))
+        home.more = True
+        return []
+    source = type("S", (), {"id": "europe", "name": "Europe", "make": staticmethod(make),
+                            "museums": (kit.Museum("Q1", "One", "Austria"), kit.Museum("Q2", "Two", "Italy"))})()
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"europe": source})
+    assert [museum["on"] for museum in app.get("/api/v1/museums").json()["museums"]] == [True, True]
+    assert app.put("/api/v1/museums", json={"off": ["europe:Q1"]}).json()["museums"][0]["on"] is False
+    assert app.get("/api/v1/museums/europe?q=sea&page=2").json() == {"more": True, "works": []}
+    assert asked == [("sea", 2, ("Q2",))]
+    app.put("/api/v1/museums", json={"off": ["europe:Q1", "europe:Q2"]})
+    assert app.get("/api/v1/museums/europe?q=sea").json()["more"] is False and len(asked) == 1
+    for wrong in ({"off": ["europe:Q9"]}, {"off": "europe:Q1"}, {"off": [["europe:Q1"]]}, {}):
+        assert app.put("/api/v1/museums", json=wrong).status_code == 422
+    assert app.get("/api/v1/museums/europe?q=sea&page=-1").status_code == 422
 
 
 def test_plan_and_settings_are_checked(app):

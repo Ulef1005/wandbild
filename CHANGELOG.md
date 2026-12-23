@@ -2,6 +2,8 @@
 
 ## Next version
 
+- **Search 29 museums at once.** 27 museums in Europe are new, among them the Belvedere, the Louvre, the Prado and the Rijksmuseum. Tap several works and add them together, turn museums on and off, and load more results.
+- **Links to free pictures elsewhere,** such as Unsplash, whose rules don't let a program collect them.
 - **Suggested tags.** A model on your own computer or Claude looks at your pictures and suggests tags. It is off until you connect a service, you accept each tag, private pictures stay at home, and it stops at a monthly limit.
 - **Home Assistant.** An integration shows each display with its picture, its state, and the reason, and has buttons for another picture, back to the plan, and go dark.
 - **Darker and warmer in the evening.** A moment can set the brightness and the colour tone of a Samsung Frame, and a light sensor from Home Assistant can decide on the brightness instead. Afterwards the TV gets its own values back.
