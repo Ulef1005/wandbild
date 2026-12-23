@@ -58,7 +58,24 @@ function NewDisplay({ kinds, onClose, onDone }) {
   if (!kind) return html`<${Sheet} title="Add a display" onClose=${onClose}><${Group}>${kinds.map(item => html`<${Row} key=${item.id} icon=${item.icon} title=${item.name} text=${item.about} onClick=${() => setKind(item)} />`)}<//>
     <p class="note">Another kind? <a href="https://ulef1005.github.io/wandbild/docs/developer/displays/" target="_blank" rel="noreferrer">One file adds it.</a></p><//>`;
   return html`<${Sheet} title=${kind.name} onClose=${onClose} action=${html`<${Button} kind="text strong" disabled=${!name.trim()} onClick=${save}>Add<//>`}>${error && html`<p class="alert" role="alert">${error}</p>`}
-    <div class="form"><${Field} label="Where does it hang?" value=${name} onInput=${setName} placeholder="Living room" maxlength="40" /></div><${SettingsForm} fields=${kind.settings} values=${settings} onChange=${setSettings} /><//>`;
+    <div class="form"><${Field} label="Where does it hang?" value=${name} onInput=${setName} placeholder="Living room" maxlength="40" /></div>
+    ${kind.finds && html`<${Nearby} kind=${kind} settings=${settings} onPick=${setSettings} />`}<${SettingsForm} fields=${kind.settings} values=${settings} onChange=${setSettings} /><//>`;
+}
+
+/** The devices of this kind that answer in the home network. Picking one fills in the form and does nothing else. */
+function Nearby({ kind, settings, onPick }) {
+  const [found, setFound] = useState(null);
+  const look = async () => {
+    setFound(null);
+    try { setFound((await api('POST', '/displays/find', { kind: kind.id })).found); } catch { setFound([]); }
+  };
+  useEffect(() => { look(); }, []);
+  const picked = item => Object.entries(item.settings).every(([key, value]) => settings[key] === value);
+  const nothing = found && !found.length && 'Nothing answered. Turn the display on and search again, or fill in the form below. From a Docker container the search often finds nothing.';
+  return html`<${Group} title="In your home network" note=${nothing} action=${found && html`<${Button} kind="text" onClick=${look}>Search again<//>`}>
+    ${!found && html`<div class="row" role="status"><span class="spinner" /><span class="row-text">Looking for it…</span></div>`}
+    ${found?.map(item => html`<${Row} key=${JSON.stringify(item.settings)} icon=${kind.icon} title=${item.name} text=${item.display ? `${item.about}. Already here as ${item.display}` : item.about}
+      value=${picked(item) ? 'Selected' : ''} onClick=${() => onPick({ ...settings, ...item.settings })} />`)}<//>`;
 }
 
 function Display({ display, kind, reload, onClose }) {

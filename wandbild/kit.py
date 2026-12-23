@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from . import __version__, db, web
+from . import __version__, db, nearby, web
 from .tv import Reading, Tv, TvError, TvState, implements
 
 __all__ = ["Card", "Item", "Work", "Album", "Photo", "Albums", "NotThere", "Display", "On", "Off", "InUse", "Unknown", "DisplayError", "NeedsSetup", "plugin",
@@ -164,11 +164,20 @@ class AddOn:
     whole: bool = False
     own: bool = False  # from the data folder and not shipped with the app
     museums: tuple = ()  # of an art source
+    find: Callable | None = None  # of a display: looks for devices in the home network
 
     def public(self) -> dict:
         return {"kind": self.kind, "id": self.id, "name": self.name, "about": self.about, "icon": self.icon,
-                "settings": [asdict(item) for item in self.settings], "pairs": self.pair is not None,
+                "settings": [asdict(item) for item in self.settings], "pairs": self.pair is not None, "finds": self.find is not None,
                 "pulls": self.pulls, "dims": self.kind == "display" and not self.pulls and implements(self.make, "light"), "own": self.own, "file": Path(self.file).name}
+
+
+@dataclass(frozen=True)
+class Found:
+    """A device that a display's `find` saw: its own name, a line about it, and the settings that reach it."""
+    name: str
+    about: str
+    settings: dict
 
 
 # Wikimedia and others ask programs for a name and a place to read about them.
@@ -206,12 +215,16 @@ class Home:
                           "Jänner Februar März April Mai Juni Juli August September Oktober November Dezember").split()
         return self.say(f"{day.day} {months[day.month - 1]}", f"{day.day}. {months[day.month - 1]}")
 
-    def get(self, url: str, headers: dict | None = None, *, limit: int = 5_000_000, timeout: float = 10) -> bytes:
-        """Fetch an address: at most 10 seconds a try, two more tries, no redirects, a limited size."""
+    def get(self, url: str, headers: dict | None = None, *, limit: int = 5_000_000, timeout: float = 10, tries: int = 3) -> bytes:
+        """Fetch an address: at most 10 seconds a try, three tries, no redirects, a limited size."""
         if url.startswith("webcal://"):
             url = "https://" + url.removeprefix("webcal://")
         return web.request(url, label="The address", headers={"User-Agent": AGENT} | (headers or {}),
-                           limit=limit, timeout=timeout, keep=False, home_only=self.inside)
+                           limit=limit, timeout=timeout, keep=False, home_only=self.inside, retries=tries - 1)
+
+    def nearby(self, *kinds: str) -> list[str]:
+        """The addresses of devices in the home network that answer to one of these SSDP kinds. It takes 3 seconds."""
+        return nearby.addresses(*kinds)
 
     def post(self, url: str, body: dict, headers: dict | None = None, *, limit: int = 5_000_000, timeout: float = 60) -> dict:
         """Send data and read the answer, both as JSON. It is sent once and never repeated."""
@@ -470,10 +483,11 @@ def plugin(number: str, name: str, *, about: str = "", settings=(), every: str =
 
 
 def display(number: str, name: str, *, about: str = "", settings=(), pair: Callable | None = None, pulls: bool = False,
-            icon: str = "display"):
-    """`pair(settings, number, folder, step)` connects a display that asks for permission on its own screen."""
+            icon: str = "display", find: Callable[[Home], Iterable[Found]] | None = None):
+    """`pair(settings, number, folder, step)` connects a display that asks for permission on its own screen.
+    `find(home)` returns the devices of this kind in the home network as `Found`. It only looks and changes nothing."""
     def add(make):
-        _register("display", number, name, about, settings, make, pair=pair, pulls=pulls, icon=icon)
+        _register("display", number, name, about, settings, make, pair=pair, pulls=pulls, icon=icon, find=find)
         return make
     return add
 
