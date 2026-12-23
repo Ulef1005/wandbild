@@ -27,6 +27,7 @@ Nothing is sent yet.
 ## Let it look
 
 - Turn on **Look at new pictures** to get suggestions for everything you add from now on.
+- Select **Stop looking** to end it. That also turns off **Look at new pictures**.
 - Select **Look at older pictures** for those that were never looked at. Wandbild shows the highest price first.
 - Under **Art**, select some pictures, then **Describe**, then **Suggest tags**.
 

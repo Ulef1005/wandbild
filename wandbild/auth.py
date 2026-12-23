@@ -96,7 +96,9 @@ def _near(host: str) -> bool:
 
 
 def from_home(request: Request) -> bool:
-    return _near(address(request))
+    """Every address on the way must be near: with two proxies in a row, the last one a proxy added is only the other proxy."""
+    passed = [host.strip() for line in request.headers.getlist("x-forwarded-for") for host in line.split(",")]
+    return all(map(_near, [request.client.host if request.client else "", *passed]))
 
 
 def check_password(request: Request, password) -> None:

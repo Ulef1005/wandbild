@@ -4,7 +4,7 @@ import json
 import pytest
 
 from fake_tv import FakeTv
-from wandbild.keeper import SLEEP_GRACE, WAKE_TRIES, Keeper, Kind, Memory, Want
+from wandbild.keeper import SLEEP_GRACE, SLEEP_TRIES, WAKE_TRIES, Keeper, Kind, Memory, Want
 from wandbild.tv import TvState
 
 TOUCHING = {"upload", "select", "delete", "screen_on", "screen_off"}
@@ -91,11 +91,52 @@ def test_a_display_that_goes_dark_slowly_keeps_our_claim():
     assert room.check(show("d2 07:00"))[1][0] == "screen_on"
 
 
-def test_a_failed_sleep_command_makes_no_claim_and_is_not_repeated():
+def test_a_failed_sleep_command_is_sent_again():
     room = Room()
     room.tv.fail = {"screen_off"}
-    assert room.check(REST)[0] == "sleep_failed"
+    assert room.check(REST) == ("sleep_failed", ["screen_off"])
     room.tv.fail = set()
+    assert room.check(REST) == ("resting", ["screen_off"])
+    assert room.check(show("d2 07:00"))[1][0] == "screen_on"
+
+
+def test_a_stop_right_after_the_sleep_command_leaves_a_display_that_wakes_again():
+    room = Room()
+    room.check(show())
+    before = len(room.saves)
+    room.check(REST)
+    room.memory = room.saves[before]  # what was saved before the command: the app was killed just after it
+    assert room.check(REST) == ("resting", [])
+    assert room.check(show("d2 07:00"))[1][0] == "screen_on"
+
+
+def test_a_stop_right_before_the_sleep_command_leaves_later_steps_to_the_person():
+    room = Room()
+    before = len(room.saves)
+    room.check(REST)
+    room.memory, room.tv.state = room.saves[before], TvState.ART
+    room.now += 600
+    assert room.check(REST) == ("turned_on_by_hand", [])
+    room.tv.state = TvState.OFF
+    assert room.check(show("d2 07:00")) == ("off_by_hand", [])
+
+
+def test_a_sleep_command_that_always_fails_ends_after_a_few_tries():
+    room = Room()
+    room.tv.fail = {"screen_off"}
+    assert [room.check(REST) for _ in range(5)] == [("sleep_failed", ["screen_off"])] * SLEEP_TRIES + [("sleep_failed", [])] * 2
+    assert room.check(Want(Kind.REST, "d2 22:00")) == ("sleep_failed", ["screen_off"]), "the next rest begins anew"
+
+
+@pytest.mark.parametrize("state", [TvState.OFF, TvState.TV])
+def test_after_a_failed_sleep_command_a_person_still_comes_first(state):
+    room = Room()
+    room.tv.fail = {"screen_off"}
+    room.check(REST)
+    room.tv.fail = set()
+    room.tv.state = state  # it went dark late, or someone watches
+    assert room.check(REST)[1] == []
+    room.tv.state = TvState.ART
     assert room.check(REST) == ("turned_on_by_hand", [])
     room.tv.state = TvState.OFF
     assert room.check(show("d2 07:00")) == ("off_by_hand", [])

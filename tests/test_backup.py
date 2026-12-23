@@ -99,6 +99,23 @@ def test_everything_comes_back_in_an_empty_house(house, tmp_path_factory, monkey
     assert backup.finish() is False
 
 
+def test_a_second_restore_keeps_the_add_on_that_waits(house):
+    def restore() -> None:
+        backup.accept(backup.check(io.BytesIO(made()))["id"])
+        assert backup.finish() is True
+        db.migrate()
+
+    waiting = house / "restored-add-ons/plugins"
+    restore()
+    first = (waiting / "mine.py").read_bytes()
+    restore()
+    assert [path.name for path in waiting.iterdir()] == ["mine.py"], "the same file waits only once"
+    (waiting / "mine.py").write_bytes(first + b"# changed by hand\n")
+    restore()
+    assert (waiting / "mine.py").read_bytes() == first + b"# changed by hand\n"
+    assert (waiting / "mine_2.py").read_bytes() == first
+
+
 def test_a_backup_while_pictures_come_and_go(house):
     gone = library.find()[0]
     parts = backup.write()

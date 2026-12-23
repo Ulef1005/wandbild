@@ -433,3 +433,12 @@ def test_a_deleted_picture_takes_its_suggestions_along(ollama):
     ask()
     library.remove([picture])
     assert waiting() == {} and suggest.decide([{"picture": picture, "tags": ["snow"]}]) == []
+
+
+def test_stop_also_ends_looking_at_new_pictures(claude):
+    add("red"), add("blue"), add("teal")
+    suggest.choose({"new": True})
+    claude.meanwhile = suggest.stop
+    suggest.look_due()
+    suggest.look_due()
+    assert len(claude.looked) == 1 and suggest.overview()["new"] is False and suggest.overview()["older"] == 3

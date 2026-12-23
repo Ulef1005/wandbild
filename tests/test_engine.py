@@ -1,4 +1,5 @@
 """The whole way from the plan to a display, with a fake display and a fake drawing."""
+import sqlite3
 import time
 from datetime import datetime
 
@@ -280,3 +281,23 @@ def test_a_custom_rule_changes_what_hangs(tv, colour):
     plan.put_custom_rule({"rule": "custom", "settings": {"show": "art", "use": "only", "tags": [colour]}})
     engine.Engine().nudge(again=True)
     assert colour in library.get(tv.check(NOON.replace(minute=5))["picture"])["tags"]
+
+
+def test_the_cards_go_on_after_a_failed_look_and_no_change_is_lost(tv, monkeypatch):
+    running, updates = engine.Engine(), []
+    answers = iter([sqlite3.OperationalError("database is locked"), {}, sqlite3.OperationalError("database is locked"), {"rain": True}])
+
+    def facts():
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def wait(seconds):
+        if running._wake.is_set() or len(updates) > 5:
+            running._stop.set()
+    monkeypatch.setattr(engine.cards, "facts", facts)
+    monkeypatch.setattr(engine.cards, "update_due", lambda: updates.append(1))
+    monkeypatch.setattr(running._stop, "wait", wait)
+    running._cards()
+    assert running._wake.is_set() and len(updates) == 2

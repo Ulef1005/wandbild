@@ -19,7 +19,7 @@ This guide starts Wandbild on a home server or a NAS with one Compose file. The 
 
 4. Open `http://<your server>:9100` and choose a password. Do this right away: until then, everyone in your network could.
 
-Next, [connect your Samsung Frame](samsung-frame.md). Wandbild calls the TV, so the container needs no special network. It must only reach the TV's address.
+Next, [connect your Samsung Frame](samsung-frame.md). Wandbild calls the TV, so the container needs no special network. It must only reach the TV's address. The search for TVs often finds nothing from a container, so [enter the address yourself](samsung-frame.md#enter-the-address-yourself).
 
 ## Where your pictures are
 

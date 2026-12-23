@@ -87,10 +87,19 @@ Pictures that Wandbild already has are skipped, so you can run the command again
 ## Find paintings in a museum
 
 1. Select **Art**, **Add**, and then **From a museum**.
-2. Choose a museum and search for one English word, such as `winter`.
-3. Select a painting to add it.
+2. Search for an artist or one word, such as `Klimt` or `winter`. All museums are searched at once.
+3. Tap the works you like, and then select **Add**.
+4. Select **Show more** for the next works.
 
-Wandbild offers only works that the museum itself marks as free to use.
+To leave a museum out, open **Museums** and turn it off. Wandbild remembers your choice.
+
+The search covers the Met in New York, the Cleveland Museum of Art, and 27 museums in Europe, such as the Belvedere, the Louvre, the Prado, and the Rijksmuseum. The European works come from Wikimedia Commons.
+
+Wandbild offers only works whose record says public domain or CC0. For the European museums it also leaves out pictures that are too small for a 4K screen. Works painted before 1850 are always offered. A newer work is offered only when its artist is known and died more than 70 years ago.
+
+## Use pictures from other places
+
+Some places offer free pictures, but their rules don't let a program collect them, for example Unsplash. **Find pictures elsewhere**, at the end of **Your own**, links to them. Download what you like, and then add it like your own pictures. Check there what the pictures may be used for.
 
 ## Take a picture off the wall
 

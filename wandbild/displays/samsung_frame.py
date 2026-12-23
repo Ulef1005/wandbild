@@ -15,16 +15,22 @@ ends. Every library call has a timeout, and every failure becomes a TvError; a r
   Switched on again it stays on, so `drops` tells the keeper when such a standby is not a person's.
 - Only our own uploads ("MY_F" ids) are ever deleted; any other id is refused here as well.
 
+`find` asks the network for Samsung TVs and reads each one's public description over plain HTTP. It opens no channel to
+the TV, because that would make the TV ask for pairing.
+
 Pairing needs a person at the TV, which shows normal TV: they press Allow twice. The tokens are readable by the app's
 user only and never printed.
 """
 import asyncio
 import fcntl
+import json
 import logging
 import os
+import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from wandbild.kit import display, text
+from wandbild.kit import Found, display, text
 from wandbild.tv import Reading, Tv, TvError, TvState
 
 log = logging.getLogger(__name__)
@@ -45,8 +51,28 @@ def pair(settings: dict, number: int, folder: Path, step=None) -> None:
     connect(SamsungFrame(settings, number, folder), on_step=step)
 
 
+def find(home) -> list[Found]:
+    """The Samsung TVs that are on, the Frames first."""
+    addresses = home.nearby("urn:samsung.com:device:RemoteControlReceiver:1", "urn:samsung.com:service:MainTVAgent2:1")
+
+    def look(address):
+        try:
+            device = json.loads(home.get(f"http://{address}:8001/api/v2/", limit=65_536, timeout=3, tries=1))["device"]
+            frame = str(device.get("FrameTVSupport")).lower() == "true"
+            model = device["modelName"]
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("no model")
+            return not frame, Found(str(device.get("name") or "Samsung TV"),
+                                    f"The Frame, {model}" if frame else f"{model}. It may have no Art Mode", {"address": address})
+        except Exception as error:  # noqa: BLE001 - something else that answered, or a TV that just went off
+            log.info("a device that answered the search has no description: %s", type(error).__name__)
+            return None
+    with ThreadPoolExecutor(8) as pool:
+        return [tv for _, tv in sorted(filter(None, pool.map(look, addresses)), key=lambda item: item[0])]
+
+
 @display("samsung-frame", "Samsung The Frame", about="The TV that hangs like a picture. Tested with the 2022 model",
-         icon="frame", pair=pair,
+         icon="frame", pair=pair, find=find,
          settings=[text("address", "Address", help="On the TV: Settings, General, Network, Network status, IP settings")])
 class SamsungFrame(Tv):
     drops = (50, 120)
@@ -95,7 +121,7 @@ class SamsungFrame(Tv):
             if art is not None:
                 loop.run_until_complete(asyncio.wait_for(art.close(), self.timeout))
         except Exception as error:  # noqa: BLE001 - a library or socket error on close
-            raise TvError(f"close: {type(error).__name__}: {error}") from error
+            raise TvError(f"close: {self._plain(error)}") from None
         finally:
             try:  # IP control runs its calls in the loop's thread pool; end it with the session
                 loop.run_until_complete(loop.shutdown_default_executor(timeout=self.timeout))
@@ -113,7 +139,20 @@ class SamsungFrame(Tv):
         except asyncio.TimeoutError:
             raise TvError(f"no answer within {timeout} s") from None
         except Exception as error:  # noqa: BLE001 - any library, socket or protocol error
-            raise TvError(f"{type(error).__name__}: {error}") from error
+            raise TvError(self._plain(error)) from None
+
+    def _plain(self, error: Exception) -> str:
+        """The error for the log and the app. The library's text can hold the address of the connection or the TV's
+        answer, and with them a token."""
+        said = f"{type(error).__name__}: {error}"
+        for path in (self.token, self.ip_token):
+            try:
+                token = path.read_text(encoding="utf-8").strip()
+            except (OSError, ValueError):
+                continue
+            if token:
+                said = said.replace(token, "…")
+        return re.sub(r"(token\W{1,40})[\w.~+/=-]+", r"\1…", said, flags=re.IGNORECASE)[:300]
 
     def _connected(self):
         if self._art is None or self._ip is None:

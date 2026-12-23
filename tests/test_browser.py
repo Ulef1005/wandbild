@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg, no_nights
-from wandbild import app, auth, cards, db, library, plan, render, walls
+from wandbild import app, auth, cards, db, kit, library, plan, render, walls, web
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -436,3 +436,99 @@ def test_a_backup_and_back(server, phone, home, tmp_path_factory):
     phone.get_by_role("alertdialog").get_by_role("button", name="Restore").click()
     expect(phone.get_by_text("Start Wandbild again on its computer")).to_be_visible()  # this test's server has no run.py
     assert (home / "restore/ready").exists() and phone.wrong == []
+
+
+def test_works_from_several_museums_are_added_together(server, phone, monkeypatch):
+    def source(number, name, *museums):
+        def make(words, home):
+            if number == "quiet":
+                raise web.Offline("x")
+            home.more = home.page == 0
+            if number == "late" and home.page == 0:
+                return []
+            return [kit.Work(f"{home.page}{i}", f"{words} {home.page}{i}", "A Painter", "1700", "https://m/t.jpg", f"https://m/{number}{home.page}{i}.jpg",
+                             "https://m/1", "Public domain", museums[0].name) for i in range(3 if number == "one" else 1)]
+        return type("S", (), {"id": number, "name": name, "make": staticmethod(make), "museums": museums})()
+    sources = {"one": source("one", "One", kit.Museum("one", "Museum One", "Austria")),
+               "late": source("late", "Late", kit.Museum("late", "Late Museum", "Austria")),
+               "quiet": source("quiet", "Quiet", kit.Museum("quiet", "Quiet Museum", "Italy"))}
+    every = kit.add_ons
+    monkeypatch.setattr(kit, "add_ons", lambda kind: sources if kind == "art" else every(kind))
+    colours = iter(("teal", "navy", "olive", "maroon"))
+    monkeypatch.setattr(kit.Home, "picture", lambda self, url, limit=0: jpeg("grey") if url.endswith("t.jpg") else jpeg(next(colours)))
+    auth.set_password("a-long-password")
+    phone.goto(server)
+    phone.get_by_label("Password").fill("a-long-password")
+    phone.keyboard.press("Enter")
+    phone.goto(f"{server}/#/art")
+    phone.get_by_role("button", name="Add", exact=True).first.click()
+    phone.get_by_role("radio", name="From a museum").check()
+    phone.get_by_label("Search the museums").fill("Sea")
+    phone.keyboard.press("Enter")
+    phone.get_by_text("No answer from Quiet").wait_for()
+    phone.get_by_role("button", name="Show more").click()
+    expect(phone.locator(".work")).to_have_count(7)
+    phone.locator(".work", has_text="Sea 00").click()
+    phone.locator(".work", has_text="Late Museum").click()
+    phone.get_by_text("2 chosen").wait_for()
+    assert phone.evaluate(UNFIT) == []
+    if os.environ.get("SHOTS"):
+        phone.screenshot(path=os.environ["SHOTS"] + "/found.png")
+    phone.locator(".bar").get_by_role("button", name="Add", exact=True).click()
+    phone.get_by_text("2 pictures added.").wait_for()
+    expect(phone.get_by_text("Already here")).to_have_count(2)
+    assert sorted(item["title"] for item in library.find()) == ["Sea 00", "Sea 10"]
+    assert sorted(item["credit"] for item in library.find()) == ["Late Museum", "Museum One"]
+    phone.get_by_role("button", name="Museums").click()
+    phone.get_by_label("Quiet Museum").uncheck()
+    assert phone.evaluate(UNFIT) == []
+    if os.environ.get("SHOTS"):
+        phone.screenshot(path=os.environ["SHOTS"] + "/museums.png")
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    phone.get_by_role("button", name="2 of 3").wait_for()
+    assert db.setting("museums_off") == ["quiet:quiet"]
+    phone.get_by_role("button", name="2 of 3").click()
+    phone.get_by_label("Museum One").uncheck()
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    phone.get_by_role("button", name="1 of 3").click()
+    held = []
+    phone.route("**/api/v1/museums", lambda route: held.append(route) if route.request.method == "PUT" and not held else route.continue_())
+    phone.get_by_label("Quiet Museum").check()
+    phone.get_by_label("Late Museum").uncheck()  # while the first change is still on its way
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    phone.get_by_label("Late Museum").check()
+    held[0].fulfill(status=500, body="{}")  # a change that fails must not take back the newer ones
+    phone.get_by_role("button", name="2 of 3").wait_for()
+    assert db.setting("museums_off") == ["one:one"]
+    phone.get_by_role("button", name="2 of 3").click()
+    phone.get_by_label("Quiet Museum").uncheck()
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    expect(phone.get_by_text("No answer from Quiet")).to_have_count(0)  # until then the search before is on the page
+    phone.get_by_text("Nothing free to use among the first works.").wait_for()  # the first page is empty, the next one is not
+    phone.get_by_role("button", name="Show more").click()
+    expect(phone.locator(".work")).to_have_count(1)
+
+
+def test_a_tv_in_the_network_is_picked_from_a_list(server, phone, monkeypatch):
+    answers = [[], ["192.168.1.21"]]
+    monkeypatch.setattr(kit.Home, "nearby", lambda self, *kinds: answers.pop(0))
+    monkeypatch.setattr(kit.Home, "get", lambda self, url, **more: b'{"device": {"name": "[TV] Hall", "modelName": "QE55LS03B", "FrameTVSupport": "true"}}')
+    phone.goto(server)
+    phone.get_by_label("Choose a password").fill("a-long-password")
+    phone.get_by_label("Start with 30 paintings").uncheck()
+    phone.get_by_role("button", name="Open the gallery").click()
+    phone.get_by_role("button", name="Add a display").click()
+    phone.get_by_role("button", name="Samsung The Frame").click()
+    expect(phone.get_by_text("Nothing answered.")).to_be_visible()
+    expect(phone.get_by_label("Address")).to_be_editable()  # the plain way is always there
+    phone.get_by_role("button", name="Search again").click()
+    phone.get_by_role("button", name="[TV] Hall").click()
+    expect(phone.get_by_label("Address")).to_have_value("192.168.1.21")
+    expect(phone.get_by_role("button", name="[TV] Hall")).to_contain_text("Selected")
+    assert phone.evaluate(UNFIT) == [] and walls.every() == []
+    if os.environ.get("SHOTS"):
+        phone.screenshot(path=f"{os.environ['SHOTS']}/find.png")
+    phone.get_by_label("Where does it hang?").fill("Hall")
+    phone.get_by_role("dialog").get_by_role("button", name="Add", exact=True).click()
+    expect(phone.get_by_role("heading", name="Connect the TV")).to_be_visible()
+    assert [item["settings"]["address"] for item in walls.every()] == ["192.168.1.21"]

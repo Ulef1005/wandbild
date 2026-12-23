@@ -19,7 +19,8 @@ from . import cards, db, intake, kit, library, secrets, web
 
 log = logging.getLogger(__name__)
 EVERY, AGAIN = 3600, 600  # seconds between two updates, and after one that failed
-MOST = 1000  # photos of one album, the newest
+MOST = 1000  # photos copied from one album, the newest; one that is here stays while it is in the album
+LISTED = 100_000  # photos of one album that are looked through
 GIVE_UP = 5  # photos in a row that could not be fetched
 FREE = 2_000_000_000  # bytes that stay free on the disk
 _guard = threading.Lock()
@@ -117,12 +118,10 @@ def connect(source: str, values: dict) -> None:
         raise Wrong("unknown setting")
     given = {key: value for key, value in values.items() if types[key] != "secret" or value}
     _list(_open(source, _values(source) | given))
-    for key, value in given.items():
-        if types[key] == "secret":
-            secrets.put(f"albums.{source}.{key}", value)
     old = _saved(source) or {"settings": {}, "chosen": []}
-    plain = {key: value for key, value in given.items() if types[key] != "secret"}
-    _change(source, old | {"settings": old["settings"] | plain})
+    keys = {key: value for key, value in given.items() if types[key] == "secret"}
+    plain = {key: value for key, value in given.items() if key not in keys}
+    _change(source, old | {"settings": old["settings"] | plain}, keys=keys)
 
 
 def choose(source: str, wanted) -> None:
@@ -148,10 +147,12 @@ def disconnect(source: str) -> None:
     _change(source, None)
 
 
-def _change(source: str, saved: dict | None, again: bool = False) -> None:
-    with _guard:
+def _change(source: str, saved: dict | None, again: bool = False, keys: dict | None = None) -> None:
+    with _guard, db.connect() as c:  # an address and its key belong together: both or none
         _changes[source] = _changes.get(source, 0) + 1
-        db.put_settings({f"albums.{source}": saved, f"albums.{source}.state": {"again": again}})  # no `at`: it is due now
+        for key, value in (keys or {}).items():
+            secrets.put(f"albums.{source}.{key}", value, c)
+        db.put_settings({f"albums.{source}": saved, f"albums.{source}.state": {"again": again}}, c)  # no `at`: it is due now
 
 
 # --- keeping up --------------------------------------------------------------------------------------------------
@@ -205,19 +206,22 @@ def _update(source: str, current) -> None:
             names[album["id"]] = album["name"]
             if album["id"] in there:
                 try:
-                    found = _ask(lambda: list(islice(place.photos(there[album["id"]]), MOST)))
+                    found = _ask(lambda: list(islice(place.photos(there[album["id"]]), LISTED)))
                 except kit.NotThere:
                     raise kit.NeedsSetup("The photos of an album could not be read. Check the key and the version.") from None
+                if len(found) == LISTED:  # what comes after them is unknown, and must not look as if it had left the album
+                    raise kit.NeedsSetup(f"The album {album['name']} is too large. Choose a smaller one.")
             else:  # deleted, or no longer shared: a person decides, not a wrong key
                 lost.append(album["name"])
                 found = [kit.Photo(key) for key, photo in photos.items() if album["id"] in photo["albums"]]
-            for photo in found:
+            for photo in [photo for index, photo in enumerate(found) if index < MOST or photo.id in photos]:
                 wanted.setdefault(photo.id, (photo, []))[1].append(album["id"])
-            if not current():
-                return
     if db.setting(f"albums.{source}.state", {}).get("again"):
         photos = {key: photo for key, photo in photos.items() if "refused" not in photo}
-    _leave(source, photos, wanted)
+    with _guard:  # an album chosen just now must not lose the photos that are here already
+        if not current():
+            return
+        _leave(source, photos, wanted)
     for key, photo in photos.items():
         _retag(photo, wanted[key][1], names, photos)
     _keep(source, photos)

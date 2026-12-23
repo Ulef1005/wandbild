@@ -15,12 +15,14 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from itertools import islice
 from pathlib import Path
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Body, Depends, FastAPI, Request
+from fastapi import APIRouter, Body, Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
@@ -279,6 +281,37 @@ def new_display(body: dict = Body()):
     return _public(walls.get(number), kit.add_ons("display"))
 
 
+_finding = threading.Lock()
+
+
+@api.post("/displays/find")
+def find_displays(body: dict = Body()):
+    """Look for displays of a kind in the home network. It takes a few seconds, adds nothing and changes no device."""
+    kind = kit.add_ons("display").get(str(body.get("kind")))
+    if kind is None or kind.find is None:
+        raise walls.Wrong("This kind of display can't be searched for.")
+    if not _finding.acquire(timeout=10):
+        raise walls.Wrong("A search is already running. Try again in a moment.")
+    try:
+        home = kit.Home()
+        home.inside = True
+        fields = {item.key for item in kind.settings if item.type != "secret"}
+        here = [display for display in walls.every() if display["kind"] == kind.id]
+        found = []
+        for item in islice(kind.find(home), 8):
+            settings = {key: value for key, value in item.settings.items() if key in fields}
+            if not all(isinstance(value, (str, int, float)) and len(str(value)) <= 4000 for value in settings.values()):
+                continue
+            same = next((display["name"] for display in here if settings and settings.items() <= display["settings"].items()), None)
+            found.append({"name": str(item.name)[:80], "about": str(item.about)[:120], "settings": settings, "display": same})
+        return {"found": found}
+    except Exception as error:  # noqa: BLE001 - an add-on's search; the address can still be typed
+        log.warning("searching for %s failed: %s", kind.id, type(error).__name__)
+        return {"found": []}
+    finally:
+        _finding.release()
+
+
 @api.patch("/displays/{number}")
 def change_display(number: int, body: dict = Body()):
     walls.put(body, number)
@@ -385,36 +418,60 @@ def picture_file(sha: str, size: str):
 
 @api.get("/museums")
 def museums():
-    return {"museums": [source.public() for source in kit.add_ons("art").values()]}
+    off = db.setting("museums_off", [])
+    return {"museums": [{"id": f"{source.id}:{museum.id}", "source": source.id, "from": source.name, "name": museum.name, "country": museum.country,
+                         "on": f"{source.id}:{museum.id}" not in off}
+                        for source in kit.add_ons("art").values() for museum in source.museums]}
+
+
+@api.put("/museums")
+def choose_museums(body: dict = Body()):
+    """The museums a search leaves out, as a list of ids in `off`."""
+    known = {museum["id"] for museum in museums()["museums"]}
+    off = body.get("off")
+    if not isinstance(off, list) or not all(isinstance(number, str) and number in known for number in off):
+        raise HTTPException(422, "This museum is not installed.")
+    db.put_setting("museums_off", sorted(set(off)))
+    return museums()
 
 
 @api.get("/museums/{source}")
-def search(source: str, q: str):
+def search(source: str, q: str, page: int = Query(0, ge=0, le=100)):
+    """One page of works. `more` says whether there is another one."""
     found = kit.add_ons("art").get(source)
     if found is None:
         raise HTTPException(404, "This museum is not installed.")
-    works = found.make(q[:100], kit.Home())
+    off = db.setting("museums_off", [])
+    home = kit.Search(page, [museum.id for museum in found.museums if f"{source}:{museum.id}" not in off])
+    works = found.make(q[:100], home) if home.museums and q.strip() else []
     with db.connect() as c:
         here = {row["origin_id"] for row in c.execute("SELECT origin_id FROM pictures WHERE origin=?", (source,))}
-    for work in works:
-        _works[(source, work.id)] = work
-        _works.move_to_end((source, work.id))
-    while len(_works) > 2000:
-        _works.popitem(last=False)
-    return {"works": [{"id": work.id, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
+    with _found:
+        for work in works:
+            _works[(source, work.id)] = work
+            _works.move_to_end((source, work.id))
+        while len(_works) > 2000:
+            _works.popitem(last=False)
+    return {"more": home.more and page < 100, "works": [{"id": work.id, "source": source, "museum": work.credit, "licence": work.licence, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
                        "thumb": f"/api/v1/museums/{source}/{work.id}.jpg", "here": work.id in here} for work in works]}
 
 
+_found = threading.Lock()  # several museums are searched at the same time
+_thumbs = ThreadPoolExecutor(2, "thumbs")  # a page has many: they wait here, and not where every other request is answered
+
+
 def _work(source: str, number: str) -> kit.Work:
-    if (source, number) not in _works:
+    work = _works.get((source, number))
+    if work is None:
         raise HTTPException(404, "Search again.")
-    return _works[(source, number)]
+    return work
 
 
 @api.get("/museums/{source}/{number}.jpg")
-def museum_thumb(source: str, number: str):
+async def museum_thumb(source: str, number: str):
     """The museum's small picture, fetched by the server, so that the museum does not see who looks."""
-    data = kit.Home().picture(_work(source, number).thumb)
+    work = _work(source, number)
+    data = await asyncio.get_running_loop().run_in_executor(_thumbs, lambda: kit.Home().picture(work.thumb))
     if intake.kind_of(data) != "JPEG":
         raise HTTPException(404, "There is no picture.")
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
@@ -649,11 +706,11 @@ def change_card(number: int, body: dict = Body()):
 
 @api.delete("/cards/{number}")
 def remove_card(number: int):
-    cards.remove(number)
     for moment in plan.moments():
         if number in moment["cards"]:
             plan.put_moment({"cards": [card for card in moment["cards"] if card != number]}, moment["id"])
     walls.forget_card(number)
+    cards.remove(number)  # last: when the app stops in between, no moment names a card that is gone
     return _changed()
 
 
