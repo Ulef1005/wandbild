@@ -261,16 +261,16 @@ class Engine:
     def _cards(self) -> None:
         day = None
         while not self._stop.is_set():
-            before = cards.facts()
             try:
+                before = cards.facts()
                 cards.update_due()
                 if day != datetime.now().date():
                     holidays()
                     day = datetime.now().date()
+                if cards.facts() != before:
+                    self._wake.set()
             except Exception:  # noqa: BLE001
                 log.exception("updating the cards failed")
-            if cards.facts() != before:
-                self._wake.set()
             self._stop.wait(20)
 
     def _albums(self) -> None:

@@ -355,3 +355,17 @@ def test_the_memory_stays_the_same_after_json():
     room = Room()
     room.check(evening())
     assert type(room.memory).from_dict(json.loads(json.dumps(room.memory.as_dict()))) == room.memory
+
+
+def test_an_error_of_the_frame_never_tells_a_token(tmp_path):
+    (tmp_path / "tv-1.token").write_text("48151623")
+    tv = SamsungFrame({"address": "192.0.2.10"}, 1, tmp_path)
+
+    async def fails():
+        raise OSError("wss://192.0.2.10:8002/api?name=V2FuZA==&token=48151623 gave {'token': 'fresh-42', 'event': 'x'}")
+    with tv.session():
+        with pytest.raises(TvError) as caught:
+            tv._run(fails(), 1)
+    assert "48151623" not in str(caught.value) and "fresh-42" not in str(caught.value)
+    assert "OSError" in str(caught.value) and "'event': 'x'" in str(caught.value)
+    assert caught.value.__suppress_context__, "a logged traceback shows the first error too"
