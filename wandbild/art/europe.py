@@ -127,7 +127,7 @@ def pictures(home, names: list[str]) -> dict[str, tuple[str, str, str, str]]:
         for _ in range(2):  # a tidied name, then a renamed file
             title = moved.get(title, title)
         info = pages.get(title)
-        licence = {key: value["value"] for key, value in info["extmetadata"].items()} if info else {}
+        licence = {key: value["value"] for key, value in (info.get("extmetadata") or {}).items()} if info else {}
         if licence.get("License") not in ("pd", "cc0") or info["mime"] != "image/jpeg" or max(info["width"], info["height"]) < SMALLEST:
             continue
         small = info["thumburl"]

@@ -38,7 +38,7 @@ Wandbild also adds the season in which the photo was taken.
 ## Good to know
 
 - Wandbild leaves out videos, and photos in the archive, the locked folder, or the trash.
-- It copies the newest 1,000 photos of each album. In a shared album, that includes the photos of other people.
+- It copies the newest 1,000 photos of each album. Photos that are already here stay while they are in the album. In a shared album, that includes the photos of other people.
 - iPhone photos in HEIC format come as the JPEG that Immich makes. For the full size, turn on full-size images in the image settings of Immich.
 - When you delete a photo in Wandbild, it doesn't come back, and it stays in Immich.
 - When you delete a whole album in Immich, its photos stay in Wandbild until you change your choice.

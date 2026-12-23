@@ -202,8 +202,12 @@ def ask(pictures: list[int] | None = None) -> int:
 
 
 def stop() -> None:
-    """Forget what is still to be looked at."""
-    with db.connect() as c:
+    """Forget what is still to be looked at. New pictures are no longer looked at by themselves: the same ones would come
+    again at once, and may cost money."""
+    with _guard, db.connect() as c:
+        saved = _saved()
+        if saved["new"]:
+            db.put_settings({"suggest": saved | {"new": False}}, c)
         _forget_waiting(c)
 
 

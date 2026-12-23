@@ -82,8 +82,8 @@ def put(value: dict, number: int | None = None) -> int:
                                (*row, add_on.id)).lastrowid
         else:
             c.execute("UPDATE cards SET name=?,settings=?,enabled=?,result_at=NULL,error=NULL WHERE id=?", (*row, number))
-    for key, item in hidden.items():
-        secrets.put(f"card.{number}.{key}", item)
+        for key, item in hidden.items():
+            secrets.put(f"card.{number}.{key}", item, c)
     _edits[number] = _edits.get(number, 0) + 1
     return number
 
@@ -91,7 +91,7 @@ def put(value: dict, number: int | None = None) -> int:
 def remove(number: int) -> None:
     with db.connect() as c:
         c.execute("DELETE FROM cards WHERE id=?", (number,))
-    secrets.forget(f"card.{number}.")
+        secrets.forget(f"card.{number}.", c)
 
 
 def run(add_on: kit.AddOn, values: dict, home: Home | None = None) -> Card | None:

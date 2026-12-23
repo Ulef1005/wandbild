@@ -209,6 +209,8 @@ def test_a_search_asks_only_the_museums_that_are_on(app, monkeypatch):
     assert app.put("/api/v1/museums", json={"off": ["europe:Q1"]}).json()["museums"][0]["on"] is False
     assert app.get("/api/v1/museums/europe?q=sea&page=2").json() == {"more": True, "works": []}
     assert asked == [("sea", 2, ("Q2",))]
+    assert app.get("/api/v1/museums/europe?q=sea&page=100").json()["more"] is False, "there is no page after the last one"
+    del asked[1:]
     app.put("/api/v1/museums", json={"off": ["europe:Q1", "europe:Q2"]})
     assert app.get("/api/v1/museums/europe?q=sea").json()["more"] is False and len(asked) == 1
     for wrong in ({"off": ["europe:Q9"]}, {"off": "europe:Q1"}, {"off": [["europe:Q1"]]}, {}):

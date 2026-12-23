@@ -73,6 +73,14 @@ def test_a_work_that_may_be_protected_in_europe_is_left_out(home, by, made, free
     assert bool(ask(Net({"Q1": painting("a.jpg", by=by, made=made)}, [file("a.jpg")]))) is free
 
 
+def test_a_file_without_any_facts_leaves_the_others(home):
+    works = {number: painting(f"{number}.jpg", made=time(1700)) for number in ("Q1", "Q2", "Q3")}
+    files = [file(f"{number}.jpg") for number in works]
+    del files[0]["imageinfo"][0]["extmetadata"]
+    files[1]["imageinfo"][0]["extmetadata"] = None
+    assert [work.id for work in ask(Net(works, files))] == ["Q3"]
+
+
 def test_a_renamed_file_is_found(home):
     net = Net({"Q1": painting("a_b.jpg", made=time(1700))}, [file("New.jpg")], moved={
         "normalized": [{"from": "File:a_b.jpg", "to": "File:A b.jpg"}], "redirects": [{"from": "File:A b.jpg", "to": "File:New.jpg"}]})

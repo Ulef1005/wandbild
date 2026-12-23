@@ -57,7 +57,7 @@ function Chosen({ data, service, choose, reload }) {
   return html`<${Group} title=${service.name} note=${outside ? `${leaves} is sent to ${service.name}, over the internet.` : `${leaves} is sent to the model in your home. Nothing leaves the house.`}>
       <${Row} icon="tag" title=${summary(data)} alert=${Boolean(data.error)} />
       ${data.open.length > 0 && html`<${Row} icon="check" title=${`${many(data.open.length, 'picture')} with suggestions`} text="Accept them or leave them out" onClick=${() => go('art/tags')} />`}
-      ${data.waiting > 0 && html`<${Row} icon="off" title="Stop looking" onClick=${() => attempt(async () => { await api('POST', '/suggestions/stop'); await reload(); })} />`}<//>
+      ${data.waiting > 0 && html`<${Row} icon="off" title="Stop looking" text=${data.new ? 'Also turns off new pictures' : null} onClick=${() => attempt(async () => { await api('POST', '/suggestions/stop'); await reload(); })} />`}<//>
     <${Group}>
       <${SwitchRow} icon="plus" title="Look at new pictures" text="As soon as they are added" on=${data.new} onChange=${on => choose({ new: on })} />
       ${outside && html`<${SwitchRow} icon="lock" title="Send private pictures, too" text=${data.private ? `Your private photos are sent to ${service.name}` : 'Off: they stay at home and get no suggestions'} on=${data.private} onChange=${on => on ? setAsking('private') : choose({ private: false })} />`}
