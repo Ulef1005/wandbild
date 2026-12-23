@@ -22,10 +22,16 @@ def _key(folder: Path) -> bytes:
         with tempfile.NamedTemporaryFile(dir=folder) as file:  # only its owner can read it
             file.write(Fernet.generate_key())
             file.flush()
+            os.fsync(file.fileno())
             try:
                 os.link(file.name, path)  # whole or not at all, and never over a key that is there
             except FileExistsError:
                 pass
+        place = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(place)  # the key is on the disk before anything that only it can open
+        finally:
+            os.close(place)
     return path.read_bytes().strip()
 
 
