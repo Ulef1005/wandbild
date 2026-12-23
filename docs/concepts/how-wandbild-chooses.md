@@ -9,7 +9,7 @@ Wandbild picks each picture for a reason, and **Today** always names it. The ord
 
 ## The order
 
-First, your custom rules leave out the pictures that may not hang in this moment. A rule that would leave nothing is passed over. Then the first step that has a fitting picture wins.
+The first step that has a fitting picture wins. Your custom rules count from step 2 on: they leave out the pictures that may not hang in this moment. A rule that would leave nothing is passed over.
 
 1. **Your own choice.** A picture you chose under **Today** hangs until you return to the plan.
 2. **A special day.** A picture whose own dates cover today, when they span two weeks or less.

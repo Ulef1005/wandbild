@@ -177,12 +177,13 @@ def for_assistants(out: Path) -> None:
         def link(match: re.Match) -> str:
             path, hash_, part = match[2].partition("#")
             target = posixpath.normpath(posixpath.join(posixpath.dirname(page), path)) if path else page
-            return f"[{match[1]}]({address(target)}{hash_}{part})" if target.endswith(".md") else match[0]
+            return f"[{match[1]}]({address(target) if target.endswith('.md') else f'{SITE_URL}docs/{target}'}{hash_}{part})"
         return re.sub(r"(?<!!)\[([^\]]+)\]\((?!https?:)([^)\s]+)\)", link, text)
 
     menu, full, last = "", "", None
     for section, page in _doc_pages(yaml.safe_load((ROOT / "mkdocs.yml").read_text(encoding="utf-8"))["nav"]):
         text = re.sub(r"\A---\n.*?\n---\n", "", (ROOT / "docs" / page).read_text(encoding="utf-8"), flags=re.S).strip()
+        text = re.sub(r"^::: (\w+)\.(\w+)$", r"The source is [\1/\2.py](https://github.com/Ulef1005/wandbild/blob/main/\1/\2.py).", text, flags=re.M)
         title = re.search(r"^# (.+)$", text, re.M)[1]
         menu += f"\n## {section or 'Docs'}\n\n" if section != last else ""
         menu += f"- [{title}]({address(page)})\n"
@@ -209,10 +210,12 @@ def broken(out: Path) -> list[str]:
     base, found = urlsplit(SITE_URL).path, []
     ids: dict[Path, set[str]] = {}
     for name in ("llms.txt", "llms-full.txt"):
+        # These files are read on their own, so a link that needs a page around it leads to nothing.
+        found += [f"{name}: {link}" for link in re.findall(r"\]\((?!https?:)([^)]*)\)", (out / name).read_text(encoding="utf-8"))]
         for link in sorted(set(re.findall(re.escape(SITE_URL) + r"[^\s)>\]]*", (out / name).read_text(encoding="utf-8")))):
             path, _, part = link.removeprefix(SITE_URL).partition("#")
             place = out / path / "index.html" if not path or path.endswith("/") else out / path
-            if not place.is_file() or part and f'id="{part}"' not in place.read_text(encoding="utf-8"):
+            if not place.resolve().is_relative_to(out) or not place.is_file() or part and f'id="{part}"' not in place.read_text(encoding="utf-8"):
                 found.append(f"{name}: {link}")
     for page in sorted(out.rglob("*.html")):
         html = page.read_text(encoding="utf-8")
