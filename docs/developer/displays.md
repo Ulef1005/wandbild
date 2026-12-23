@@ -67,15 +67,21 @@ When in doubt, return `Unknown`. A network error counts as `Unknown`, so you don
 `find` returns a `Found` for each device: its name, a line about it, and the settings that reach it. Someone picks one, and Wandbild fills in the form.
 
 ```python
+import json
+
 from wandbild.kit import Found
 
 
 def find(home):
-    return [Found("Hallway frame", "A picture frame", {"address": address})
-            for address in home.nearby("urn:example-com:device:PictureFrame:1")]
+    found = []
+    for address in home.nearby("urn:example-com:device:PictureFrame:1"):
+        about = json.loads(home.get(f"http://{address}:8080/about", timeout=3, tries=1))
+        if about.get("type") == "picture-frame":
+            found.append(Found(about["name"], "A picture frame", {"address": address}))
+    return found
 ```
 
-`home.nearby` asks for one or more SSDP device types and returns addresses. Any device in the network can answer, so read a description with `home.get` before you believe it. The function must only look: don't pair, and don't change a device. When it fails or finds nothing, people type the address.
+`home.nearby` asks for one or more SSDP device types and returns addresses. Any device in the network can answer, so the example reads the device's own description before it believes the answer. The function must only look: don't pair, and don't change a device. When it fails or finds nothing, people type the address.
 
 `show` gets a JPEG with 3840 × 2160 pixels. Make it smaller if your display needs that; Pillow is installed.
 

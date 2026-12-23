@@ -58,7 +58,9 @@ def find(home) -> list[Found]:
         try:
             device = json.loads(home.get(f"http://{address}:8001/api/v2/", limit=65_536, timeout=3, tries=1))["device"]
             frame = str(device.get("FrameTVSupport")).lower() == "true"
-            model = str(device["modelName"])
+            model = device["modelName"]
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("no model")
             return not frame, Found(str(device.get("name") or "Samsung TV"),
                                     f"The Frame, {model}" if frame else f"{model}. It may have no Art Mode", {"address": address})
         except Exception as error:  # noqa: BLE001 - something else that answered, or a TV that just went off

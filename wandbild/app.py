@@ -18,6 +18,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from itertools import islice
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -297,8 +298,10 @@ def find_displays(body: dict = Body()):
         fields = {item.key for item in kind.settings if item.type != "secret"}
         here = [display for display in walls.every() if display["kind"] == kind.id]
         found = []
-        for item in list(kind.find(home))[:8]:
-            settings = {key: str(value)[:200] for key, value in item.settings.items() if key in fields}
+        for item in islice(kind.find(home), 8):
+            settings = {key: value for key, value in item.settings.items() if key in fields}
+            if not all(isinstance(value, (str, int, float)) and len(str(value)) <= 4000 for value in settings.values()):
+                continue
             same = next((display["name"] for display in here if settings and settings.items() <= display["settings"].items()), None)
             found.append({"name": str(item.name)[:80], "about": str(item.about)[:120], "settings": settings, "display": same})
         return {"found": found}

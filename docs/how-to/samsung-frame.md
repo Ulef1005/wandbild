@@ -32,7 +32,7 @@ The search finds only TVs that are on and in the same part of your network. From
 1. On the TV, open **Settings**, **General**, **Network**, **Network status**, and then **IP settings**. The address looks like `192.0.2.10`.
 2. In Wandbild, enter it under **Address**, then select **Add**.
 
-The search only asks which TVs are there. It connects to none of them and changes nothing.
+The search asks which TVs are there, and reads the name and model of each one that answers. It pairs with none of them and changes nothing.
 
 ## What Wandbild does to the TV
 

@@ -1,5 +1,8 @@
 """Finding displays in the home network, with invented answers. No test asks the real network."""
 import json
+import socket
+from dataclasses import replace
+from itertools import count
 
 import pytest
 from test_app import app, door  # noqa: F401 - fixtures
@@ -99,7 +102,9 @@ def tvs(monkeypatch):
 
 def test_setup_lists_the_tvs_and_adds_nothing(app, tvs):
     tvs |= {"192.168.1.20": tv("Kitchen", "UE43TU7000", "false"), "192.168.1.21": tv(), "192.168.1.22": web.Offline("gone"),
-            "192.168.1.23": b"<html>", "192.168.1.24": b"[]", "192.168.1.25": b'{"device": {"name": "A speaker"}}'}
+            "192.168.1.23": b"<html>", "192.168.1.24": b"[]", "192.168.1.25": b'{"device": {"name": "A speaker"}}',
+            "192.168.1.26": b'{"device": {"name": "No model", "modelName": null, "FrameTVSupport": "true"}}',
+            "192.168.1.27": b'{"device": {"name": "Empty model", "modelName": "", "FrameTVSupport": "true"}}'}
     find = lambda: app.post("/api/v1/displays/find", json={"kind": "samsung-frame"}).json()["found"]  # noqa: E731
     assert find() == [
         {"name": "[TV] Hall", "about": "The Frame, QE55LS03B", "settings": {"address": "192.168.1.21"}, "display": None},
@@ -127,4 +132,19 @@ def test_only_someone_signed_in_can_search(door):
 
 
 def test_the_guard_of_the_tests_holds():
-    assert nearby.addresses(TV, seconds=0.1) == []  # conftest.py lets no packet out
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock, pytest.raises(OSError, match="tests may not connect"):
+        sock.sendto(b"", ("239.255.255.250", 1900))
+    assert nearby.addresses(TV, seconds=0.1) == []
+
+
+def test_a_find_that_never_ends_is_cut_off_and_keeps_its_types(app, monkeypatch):
+    def find(home):
+        yield kit.Found("Broken", "", {"address": ["a", "list"]})
+        for number in count(1):
+            yield kit.Found(f"Frame {number}", "", {"address": "http://frame.example/" + "x" * 300, "port": number, "on": True, "key": "secret", "other": 1})
+    kind = replace(kit.add_ons("display")["samsung-frame"], find=find,
+                   settings=[kit.text("address", "Address"), kit.text("port", "Port"), kit.text("on", "On"), kit.secret("key", "Key")])
+    monkeypatch.setattr(kit, "add_ons", lambda role: {"samsung-frame": kind})
+    found = app.post("/api/v1/displays/find", json={"kind": "samsung-frame"}).json()["found"]
+    assert [item["name"] for item in found] == [f"Frame {number}" for number in range(1, 8)]
+    assert found[0]["settings"] == {"address": "http://frame.example/" + "x" * 300, "port": 1, "on": True}
