@@ -490,6 +490,19 @@ def test_works_from_several_museums_are_added_together(server, phone, monkeypatc
     phone.get_by_role("button", name="2 of 3").click()
     phone.get_by_label("Museum One").uncheck()
     phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    phone.get_by_role("button", name="1 of 3").click()
+    held = []
+    phone.route("**/api/v1/museums", lambda route: held.append(route) if route.request.method == "PUT" and not held else route.continue_())
+    phone.get_by_label("Quiet Museum").check()
+    phone.get_by_label("Late Museum").uncheck()  # while the first change is still on its way
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    phone.get_by_label("Late Museum").check()
+    held[0].fulfill(status=500, body="{}")  # a change that fails must not take back the newer ones
+    phone.get_by_role("button", name="2 of 3").wait_for()
+    assert db.setting("museums_off") == ["one:one"]
+    phone.get_by_role("button", name="2 of 3").click()
+    phone.get_by_label("Quiet Museum").uncheck()
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
     phone.get_by_text("Nothing free to use among the first works.").wait_for()  # the first page is empty, the next one is not
     phone.get_by_role("button", name="Show more").click()
     expect(phone.locator(".work")).to_have_count(1)
