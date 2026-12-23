@@ -136,10 +136,19 @@ function Museum() {
 
 function Museums({ museums, onClose }) {
   const [off, setOff] = useState(museums.filter(museum => !museum.on).map(museum => museum.id));
-  const saving = useRef(Promise.resolve());
+  const saving = useRef(null);
   const kept = useRef(off); // what the server has
-  // One after the other, so that the last choice is the one that stays.
-  const save = list => { setOff(list); saving.current = saving.current.then(async () => { if (await attempt(() => api('PUT', '/museums', { off: list }))) kept.current = list; else setOff(kept.current); }); };
+  const wanted = useRef(off); // what the person chose last
+  // One after the other until the last choice is saved. A failure takes back only a choice that no newer one replaced.
+  const settle = async () => {
+    while (wanted.current !== kept.current) {
+      const list = wanted.current;
+      if (await attempt(() => api('PUT', '/museums', { off: list }))) kept.current = list;
+      else if (wanted.current === list) { wanted.current = kept.current; setOff(kept.current); }
+    }
+    saving.current = null;
+  };
+  const save = list => { wanted.current = list; setOff(list); saving.current ||= settle(); };
   const countries = [...new Set(museums.map(museum => museum.country))].sort();
   const before = museums.filter(museum => !museum.on).map(museum => museum.id);
   const close = async () => { await saving.current; const now = kept.current; onClose(now.length !== before.length || now.some(id => !before.includes(id)) ? now : null); }; // only a change asks again
