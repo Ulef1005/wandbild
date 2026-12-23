@@ -184,15 +184,20 @@ def test_a_museum_picture_moves_only_inside_its_own_site(monkeypatch, there, fol
 
 
 def test_the_met_leaves_out_what_is_not_free(home):
-    class Museum:
-        def json(self, url):
+    class Museum(kit.Search):
+        def json(self, url, headers=None):
             if "search" in url:
-                return {"objectIDs": [1, 2, 3]}
+                self.url = url
+                return {"objectIDs": [1, 2, 3], "total": 30}
             if url.endswith("/3"):
                 raise web.Offline("x")
             return {"objectID": 1, "title": "Waves", "isPublicDomain": url.endswith("/1"), "objectURL": "https://m/1",
                     "primaryImage": "https://m/large.jpg", "primaryImageSmall": "https://m/small.jpg"}
-    assert [work.id for work in kit.add_ons("art")["met"].make("waves", Museum())] == ["1"]
+    asked = Museum(page=0)
+    assert [work.id for work in kit.add_ons("art")["met"].make("waves", asked)] == ["1"] and asked.more
+    last = Museum(page=1)
+    kit.add_ons("art")["met"].make("waves", last)
+    assert not last.more and "offset=24" in last.url
 
 
 def test_an_answer_to_old_settings_is_not_kept(home, monkeypatch):

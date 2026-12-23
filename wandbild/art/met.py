@@ -7,10 +7,11 @@ from wandbild.kit import Work, art_source
 API = "https://collectionapi.metmuseum.org/public/collection/"
 
 
-@art_source("met", "The Met, New York", about="From ancient Egypt to Van Gogh, free to use")
+@art_source("met", "The Met, New York", about="From ancient Egypt to Van Gogh, free to use", country="United States")
 def met(words, home):
-    found = home.json(API + "v1.1/search?" + urllib.parse.urlencode(
-        {"q": words, "hasImages": "true", "medium": "Paintings", "limit": 24}))["objectIDs"] or []
+    answer = home.json(API + "v1.1/search?" + urllib.parse.urlencode(
+        {"q": words, "hasImages": "true", "medium": "Paintings", "limit": 24, "offset": 24 * home.page}))
+    found, home.more = answer["objectIDs"] or [], answer["total"] > 24 * (home.page + 1)
 
     def ask(number):
         try:
