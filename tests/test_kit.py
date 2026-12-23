@@ -230,3 +230,15 @@ def test_a_plug_in_display_that_loses_its_connection_is_put_to_sleep_again(tmp_p
         state, memory = keeper.check(rest, memory, bytes)
         assert state == "sleep_failed"
     assert len(asked) == 2
+
+
+def test_a_card_and_its_key_are_saved_together(home, monkeypatch):
+    kit.scan()
+    (home / "plugins" / "hello.py").write_text(HELLO)
+
+    def fails(*_):
+        raise OSError("the disk is full")
+    monkeypatch.setattr(secrets, "put", fails)
+    with pytest.raises(OSError):
+        cards.put({"plugin": "hello", "settings": {"name": "A", "key": "s3cret-value"}})
+    assert cards.every() == []

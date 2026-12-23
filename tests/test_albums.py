@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from pictures import jpeg
-from wandbild import albums, db, kit, library, web
+from wandbild import albums, db, kit, library, secrets, web
 
 KEY = "an-invented-key"
 LAKE, PARTY = "00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000a2"
@@ -315,3 +315,46 @@ def test_a_change_during_an_update_counts(connected, monkeypatch):
     albums.choose("immich", [LAKE])
     albums.update("immich")
     assert here() == {"2", "3"} and [album["name"] for album in state()["chosen"]] == ["Birthday"]
+
+
+def test_a_photo_stays_while_it_is_in_a_very_long_album(connected, monkeypatch):
+    monkeypatch.setattr(albums, "MOST", 2)
+    albums.choose("immich", [LAKE])
+    albums.update("immich")
+    library.change([of(1)["id"]], {"add_tags": ["sea"]})
+    connected.photos[LAKE] = [connected.photo(8), connected.photo(9), *connected.photos[LAKE]]
+    albums.look("immich")
+    albums.update("immich")
+    assert {"1", "2"} <= here() and "sea" in of(1)["tags"] and len(here()) <= 4
+    connected.photos[LAKE] = connected.photos[LAKE][:2]
+    albums.look("immich")
+    albums.update("immich")
+    assert here() == {"8", "9"}
+
+
+def test_an_album_chosen_at_the_last_moment_keeps_its_photos(connected, monkeypatch):
+    albums.choose("immich", [LAKE, PARTY])
+    albums.update("immich")
+    library.change([of(3)["id"]], {"add_tags": ["sea"]})
+    albums.choose("immich", [LAKE])
+    setting, chosen = db.setting, []
+
+    def read(key, *default):  # the last thing an update reads before it removes photos
+        if key.endswith(".state") and not chosen:
+            chosen.append(1)
+            albums.choose("immich", [LAKE, PARTY])
+        return setting(key, *default)
+    monkeypatch.setattr(db, "setting", read)
+    albums.update("immich")
+    assert chosen and here() == {"1", "2", "3"} and "sea" in of(3)["tags"]
+
+
+def test_an_address_and_its_key_are_saved_together(connected, monkeypatch):
+    def fails(*_):
+        raise OSError("the disk is full")
+    monkeypatch.setattr(db, "put_settings", fails)
+    before = secrets.get("albums.immich.key")
+    monkeypatch.setattr(albums, "_list", lambda place: [])
+    with pytest.raises(OSError):
+        albums.connect("immich", {"address": connected.address, "key": "another"})
+    assert secrets.get("albums.immich.key") == before

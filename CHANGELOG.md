@@ -12,6 +12,7 @@
 - **Install with Docker.** One image for PCs and for a Raspberry Pi.
 - **A TV that misses the command to go dark is asked again,** three times at most, so it no longer stays on all night.
 - **All code was reviewed as a whole.** The first password can no longer be set from outside through two proxies, errors no longer show a TV's token, and one database error no longer stops the cards.
+- **Long photo albums keep their photos.** In an album with more than 1,000 photos, a new one no longer pushes an old one and its tags out of Wandbild.
 - **Four of the 30 paintings are new.** They replace pictures by artists who died less than 70 years ago, which may still be protected in Europe.
 
 ## 0.9.0, 22 December 2026
