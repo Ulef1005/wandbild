@@ -70,6 +70,9 @@ def test_setup_works_once_and_only_from_home(home, monkeypatch):
         assert far.post("/api/v1/setup", json=body).status_code == 403
     with TestClient(module.app, client=("127.0.0.1", 1), headers=ASK) as near:
         assert near.post("/api/v1/setup", json=body, headers={"X-Forwarded-For": "203.0.113.7"}).status_code == 403
+        for way in ("203.0.113.7, 192.168.1.2", "203.0.113.7, 10.0.0.1, 192.168.1.2"):  # two proxies in a row
+            assert near.post("/api/v1/setup", json=body, headers={"X-Forwarded-For": way}).status_code == 403
+        assert near.post("/api/v1/setup", json={"password": "short"}, headers={"X-Forwarded-For": "192.168.1.9, 192.168.1.2"}).status_code == 422
         assert near.post("/api/v1/setup", json={"password": "short"}).status_code == 422
         assert near.post("/api/v1/setup", json=body).status_code == 200
         assert near.post("/api/v1/setup", json=body).status_code == 409

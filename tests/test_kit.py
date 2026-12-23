@@ -209,3 +209,24 @@ def test_an_answer_to_old_settings_is_not_kept(home, monkeypatch):
     monkeypatch.setattr(cards, "run", changed_meanwhile)
     cards.update(number)
     assert cards.get(number)["result"] is None
+
+
+def test_a_plug_in_display_that_loses_its_connection_is_put_to_sleep_again(tmp_path):
+    asked = []
+
+    class Lamp(kit.Display):
+        def status(self):
+            return kit.On()
+
+        def show(self, jpeg):
+            pass
+
+        def sleep(self):
+            asked.append(1)
+            raise ConnectionResetError("gone")
+    rest, memory = Want(Kind.REST, "d1 22:00"), Memory()
+    for _ in range(2):
+        keeper = Keeper(Lamp({}, 1, tmp_path), lambda new: None)
+        state, memory = keeper.check(rest, memory, bytes)
+        assert state == "sleep_failed"
+    assert len(asked) == 2

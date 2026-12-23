@@ -26,6 +26,7 @@ import fcntl
 import json
 import logging
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -120,7 +121,7 @@ class SamsungFrame(Tv):
             if art is not None:
                 loop.run_until_complete(asyncio.wait_for(art.close(), self.timeout))
         except Exception as error:  # noqa: BLE001 - a library or socket error on close
-            raise TvError(f"close: {type(error).__name__}: {error}") from error
+            raise TvError(f"close: {self._plain(error)}") from None
         finally:
             try:  # IP control runs its calls in the loop's thread pool; end it with the session
                 loop.run_until_complete(loop.shutdown_default_executor(timeout=self.timeout))
@@ -138,7 +139,20 @@ class SamsungFrame(Tv):
         except asyncio.TimeoutError:
             raise TvError(f"no answer within {timeout} s") from None
         except Exception as error:  # noqa: BLE001 - any library, socket or protocol error
-            raise TvError(f"{type(error).__name__}: {error}") from error
+            raise TvError(self._plain(error)) from None
+
+    def _plain(self, error: Exception) -> str:
+        """The error for the log and the app. The library's text can hold the address of the connection or the TV's
+        answer, and with them a token."""
+        said = f"{type(error).__name__}: {error}"
+        for path in (self.token, self.ip_token):
+            try:
+                token = path.read_text(encoding="utf-8").strip()
+            except (OSError, ValueError):
+                continue
+            if token:
+                said = said.replace(token, "…")
+        return re.sub(r"(token\W{1,40})[\w.~+/=-]+", r"\1…", said, flags=re.IGNORECASE)[:300]
 
     def _connected(self):
         if self._art is None or self._ip is None:

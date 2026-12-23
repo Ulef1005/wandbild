@@ -706,11 +706,11 @@ def change_card(number: int, body: dict = Body()):
 
 @api.delete("/cards/{number}")
 def remove_card(number: int):
-    cards.remove(number)
     for moment in plan.moments():
         if number in moment["cards"]:
             plan.put_moment({"cards": [card for card in moment["cards"] if card != number]}, moment["id"])
     walls.forget_card(number)
+    cards.remove(number)  # last: when the app stops in between, no moment names a card that is gone
     return _changed()
 
 

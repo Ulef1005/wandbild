@@ -10,7 +10,8 @@ and tested as one piece; `Keeper` carries it out on a display inside one session
 - Some displays go dark by themselves a little after a new picture (`Tv.drops`). Dark in that short time, and seen on
   just before it, it counts as asleep and not as switched off: it is woken, once for each picture. When pictures follow
   each other quickly the display may count from any of them, so each one keeps its own time. Anything else was a person.
-- Asleep once per moment: someone who turns the display back on during a rest keeps it on.
+- Asleep once per moment: someone who turns the display back on during a rest keeps it on. Only a command that failed is
+  sent again, a few times, and only while the display was not seen dark or in use since.
 - Another picture chosen by hand stays until the next moment begins.
 - Brightness and colour tone are touched only while our picture hangs; `light.py` says when.
 """
@@ -29,6 +30,7 @@ log = logging.getLogger(__name__)
 
 SLEEP_GRACE = 90  # seconds a display may take to go dark before "still on" means that someone wants it on
 WAKE_TRIES = 3  # per moment
+SLEEP_TRIES = 3  # per moment, when the command failed
 SEEN_BEFORE = 20  # seconds before `Tv.drops` begins from which "still on" is evidence that nobody switched it off
 
 
@@ -55,6 +57,7 @@ class Memory:
     asleep: bool = False  # we put it to sleep and nobody has touched it since
     asleep_at: float = 0.0
     rested: str | None = None  # the moment for which the sleep command was sent
+    unslept: int = 0  # how often that command failed, while the display stayed on
     content: str | None = None  # the display's id of our last confirmed picture
     picture: str | None = None  # the rendered file behind it
     moment: str | None = None  # the moment it was shown in
@@ -111,6 +114,8 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
                 return Decision(Do.WAKE, memory, "waking")
     if state is TvState.UNKNOWN:
         return Decision(Do.NOTHING, memory, "no_answer")
+    if state is not TvState.ART:  # it worked late, or someone was there: a person who turns it on now is left alone
+        memory = replace(memory, unslept=0)
     if state is TvState.TV:  # our picture is forgotten too: afterwards the display starts fresh, not "chosen by hand"
         return Decision(Do.NOTHING, replace(memory, asleep=False, content=None, picture=None), "in_use")
     if state is TvState.OFF:
@@ -123,8 +128,8 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
     if want.kind is Kind.LEAVE:
         return Decision(Do.NOTHING, memory, "left_alone")
     if want.kind is Kind.REST:
-        if memory.rested == want.moment:
-            return Decision(Do.NOTHING, memory, "turned_on_by_hand")
+        if memory.rested == want.moment and not 0 < memory.unslept < SLEEP_TRIES:
+            return Decision(Do.NOTHING, memory, "sleep_failed" if memory.unslept else "turned_on_by_hand")
         return Decision(Do.SLEEP, memory, "rest")
     return _on(reading, want, memory)
 
@@ -192,13 +197,15 @@ class Keeper:
 
     def _sleep(self, want: Want, memory: Memory) -> tuple[str, Memory]:
         # `rested` is saved before the command: a crash in between must not lead to a second one
-        memory = self._keep(memory, replace(memory, rested=want.moment, hung=(), seen_on=0.0))
+        failed = memory.unslept if memory.rested == want.moment else 0
+        memory = self._keep(memory, replace(memory, rested=want.moment, unslept=0, hung=(), seen_on=0.0))
         try:
             self.display.screen_off()
         except TvError as error:
             log.warning("sleep failed: %s", error)
             if self.display.read().state is not TvState.OFF:
-                return "sleep_failed", memory  # no claim: whoever turns it off later is a person
+                # no claim: whoever turns it off later is a person
+                return "sleep_failed", self._keep(memory, replace(memory, unslept=failed + 1))
         return "resting", self._keep(memory, replace(memory, asleep=True, asleep_at=self.clock()))
 
     def _show(self, want: Want, memory: Memory, picture: Callable[[], bytes], seen: Reading) -> tuple[str, Memory]:

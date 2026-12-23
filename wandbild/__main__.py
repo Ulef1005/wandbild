@@ -55,7 +55,7 @@ class {klass}(Display):
 def _new(kind: str, name: str) -> int:
     from . import kit
     words = re.findall(r"[a-z0-9]+", name.lower())
-    if not words or not words[0][0].isalpha() or set('"\\{}\n') & set(name) or len("-".join(words)) not in range(2, 41) \
+    if not words or not words[0][0].isalpha() or not name.isprintable() or set('"\\{}') & set(name) or len("-".join(words)) not in range(2, 41) \
             or keyword.iskeyword("_".join(words)):
         print("Give it a name that begins with a letter, for example \"Tide times\".")
         return 1

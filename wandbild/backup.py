@@ -391,7 +391,11 @@ def finish() -> bool:
     for kind in kit.KINDS.values():
         for path in (new / kind).glob("*.py"):
             (waiting / kind).mkdir(parents=True, exist_ok=True, mode=0o700)
-            path.replace(waiting / kind / path.name)
+            to, number = waiting / kind / path.name, 1
+            while to.exists() and to.read_bytes() != path.read_bytes():  # one from an earlier restore stays as it is
+                number += 1
+                to = waiting / kind / f"{path.stem[:70]}_{number}.py"  # short enough for the next backup
+            path.replace(to)
     os.sync()
     moving.unlink()
     shutil.rmtree(place, ignore_errors=True)

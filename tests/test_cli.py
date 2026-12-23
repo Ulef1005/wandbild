@@ -16,6 +16,7 @@ def test_a_new_plugin_and_a_new_display_work_as_written(home, capsys):
     assert (home / "hall-panel.jpg").exists()
     assert main(["new-plugin", "Tide times"]) == 1, "an existing file is never overwritten"
     assert main(["new-plugin", "42"]) == 1
+    assert main(["new-plugin", "Two\rlines"]) == 1, "a line break of any kind would break the file"
     assert main(["check"]) == 0
     (home / "plugins" / "broken.py").write_text("x = ")
     assert main(["check"]) == 1
