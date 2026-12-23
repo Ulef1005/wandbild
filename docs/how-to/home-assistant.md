@@ -9,7 +9,7 @@ Each display appears in Home Assistant by itself, with what it shows and why. Da
 
 ## Add it
 
-1. In Wandbild, open **Setup**, **Your home**, and create a **Key for programs**. All your programs share this one key, and a new key ends the old one.
+1. In Wandbild, open **Setup**, **Your home**, and create a **Key for programs** with **Make a key**. All your programs share this one key, and a new key ends the old one.
 2. Copy the folder `custom_components/wandbild` from [this repository](https://github.com/Ulef1005/wandbild) into the folder `custom_components` beside your Home Assistant `configuration.yaml`. With [HACS](https://hacs.xyz/), add the repository as a custom repository of the type **Integration** instead.
 3. Restart Home Assistant.
 4. Open **Settings**, **Devices & services**, **Add integration**, and choose **Wandbild**.

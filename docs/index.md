@@ -13,8 +13,9 @@ Wandbild turns a TV or any other screen into a small art museum. It hangs painti
 ## Start here
 
 1. [Hang your first wall](tutorials/first-wall.md). It takes about 10 minutes.
-2. [Add your own pictures](how-to/your-pictures.md).
-3. [Plan the day](how-to/plan-the-day.md).
+2. [Hang your family's pictures at the right time](tutorials/family-pictures.md).
+3. [Put your morning beside a painting](tutorials/morning-wall.md).
+4. [Turn your evening into a gallery](tutorials/evening-gallery.md).
 
 ## Find something
 
@@ -24,5 +25,6 @@ Wandbild turns a TV or any other screen into a small art museum. It hangs painti
 | Use a tablet or an old laptop | [Use any screen with a browser](how-to/web-screen.md) |
 | Show the weather or appointments | [Add cards](how-to/cards.md) |
 | Know why a picture hangs | [How Wandbild chooses](concepts/how-wandbild-chooses.md) |
+| Know why nothing hangs | [Find out why nothing hangs](how-to/troubleshooting.md) |
 | Write a plug-in | [Write a plug-in](developer/plugins.md) |
 | Connect another display | [Add a display](developer/displays.md) |
