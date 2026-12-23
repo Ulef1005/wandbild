@@ -1,6 +1,8 @@
 # Changelog
 
-## Next version
+## 0.10.0, 23 December 2026
+
+The first release. Not tried on the real thing yet: connecting a Samsung Frame to Wandbild in a container, the brightness and colour tone on a TV, the integration in a running Home Assistant, and the services that suggest tags. The backup file is not encrypted; the guide shows how to encrypt it. The search for TVs often finds nothing from a container; type the address there.
 
 - **Search 29 museums at once.** 27 museums in Europe are new, among them the Belvedere, the Louvre, the Prado and the Rijksmuseum. Tap several works and add them together, turn museums on and off, and load more results.
 - **Setup finds your TV.** When you add a Samsung Frame, Wandbild lists the TVs that answer in your home network. You can still type the address.
@@ -10,8 +12,9 @@
 - **Darker and warmer in the evening.** A moment can set the brightness and the colour tone of a Samsung Frame, and a light sensor from Home Assistant can decide on the brightness instead. Afterwards the TV gets its own values back.
 - **Backup and restore in the app.** Setup, Your home saves your pictures, settings and keys as one file, and puts them back on this computer or a new one.
 - **Install with Docker.** One image for PCs and for a Raspberry Pi.
+- **New tutorials and guides,** and a [short summary for AI assistants](https://ulef1005.github.io/wandbild/llms.txt).
 - **A TV that misses the command to go dark is asked again,** three times at most, so it no longer stays on all night.
-- **All code was reviewed as a whole.** The first password can no longer be set from outside through two proxies, errors no longer show a TV's token, and one database error no longer stops the cards.
+- **All code was reviewed as a whole.** The first password can no longer be set from outside through two proxies, errors no longer show a TV's token, and a display that Wandbild put to sleep wakes again even if the app was stopped at that moment.
 - **Long photo albums keep their photos.** In an album with more than 1,000 photos, a new one no longer pushes an old one and its tags out of Wandbild.
 - **Four of the 30 paintings are new.** They replace pictures by artists who died less than 70 years ago, which may still be protected in Europe.
 

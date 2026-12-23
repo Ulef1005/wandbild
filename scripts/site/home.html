@@ -33,7 +33,7 @@
     <ul>
       <li><b>They hang at the right time.</b> Birthday pictures on birthdays, snow when it snows, the sea in July.</li>
       <li><b>Private stays private.</b> Turn family pictures off for the displays that guests see. The place where a photo was taken is thrown away.</li>
-      <li><b>There is art from the start.</b> Thirty paintings come with the app, and 29 museums can be searched for more.</li>
+      <li><b>There is art from the start.</b> Thirty paintings come with the app, and 29 museums from Amsterdam to Vienna can be searched for more.</li>
     </ul>
     <p><a href="{up}docs/how-to/your-pictures/">Add your own pictures</a></p>
   </div>
@@ -88,10 +88,9 @@ def tides(settings, home):
 <section class="room hall last" aria-labelledby="start">
   <h2 id="start">Free, open, and at home on your own computer</h2>
   <p class="lead">Wandbild runs on a small computer in your home. You need no account and no cloud, and your pictures stay with you unless you connect an online service that suggests tags.</p>
-  <pre tabindex="0"><code>git clone https://github.com/Ulef1005/wandbild.git && cd wandbild
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m playwright install chromium
-APP_HOST=0.0.0.0 .venv/bin/python -m wandbild</code></pre>
+  <pre tabindex="0"><code>curl -O https://raw.githubusercontent.com/Ulef1005/wandbild/main/compose.yaml
+docker compose up -d</code></pre>
+  <p class="small">With Docker, on a PC, a NAS or a Raspberry Pi. It also <a href="https://github.com/Ulef1005/wandbild#try-it">runs without Docker</a>.</p>
   <p class="go"><a class="button" href="{up}docs/tutorials/first-wall/">Read the first steps</a></p>
   <p class="small">Tested with the Samsung Frame of 2022 and with any screen that has a browser. Wandbild is not affiliated with Samsung.</p>
 </section>

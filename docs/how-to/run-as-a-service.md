@@ -7,7 +7,7 @@ verified: 0.2
 
 This guide is for an installation with Python and Git. With Docker, use [the Docker guide](docker.md) instead.
 
-The guide starts Wandbild with a Linux computer, puts it behind HTTPS, and keeps it safe and up to date.
+Wandbild then starts together with your Linux computer. The guide also covers HTTPS, backups, and updates.
 
 ## Start it with the computer
 
@@ -57,6 +57,8 @@ wandbild.example.org {
     reverse_proxy 127.0.0.1:9100
 }
 ```
+
+If the proxy keeps a log of addresses, treat that log as private. The address of a backup download holds a ticket that opens the backup for ten minutes.
 
 Do not open Wandbild to the internet. To reach it from outside, use a VPN.
 

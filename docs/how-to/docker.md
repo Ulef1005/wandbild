@@ -1,15 +1,11 @@
 ---
 audience: user
-verified: 0.9
+verified: 0.10
 ---
 
 # Install Wandbild with Docker
 
 This guide starts Wandbild on a home server or a NAS with one Compose file. The image has everything in it, also the browser that draws the pictures. It runs on 64-bit Intel, AMD, and ARM computers, such as a Raspberry Pi 4 or 5.
-
-!!! note
-
-    The image is published with the first release, which is not out yet. Until then, put the file into a copy of the repository and run `docker build -t ghcr.io/ulef1005/wandbild .` first.
 
 ## Start it
 

@@ -9,7 +9,9 @@ At the end of this tutorial, a painting hangs on a screen in your home and chang
 
 ## Install Wandbild
 
-You need Python 3.13 or later and Git.
+With Docker, follow [Install Wandbild with Docker](../how-to/docker.md#start-it) and go on with [Open the gallery](#open-the-gallery).
+
+Without Docker, you need Python 3.13 or later and Git.
 
 ```sh
 git clone https://github.com/Ulef1005/wandbild.git

@@ -15,7 +15,14 @@
 
 ## Try it
 
-You need Python 3.13 or later and Git.
+With Docker, on a PC, a NAS or a Raspberry Pi:
+
+```sh
+curl -O https://raw.githubusercontent.com/Ulef1005/wandbild/main/compose.yaml
+docker compose up -d
+```
+
+Without Docker, you need Python 3.13 or later and Git:
 
 ```sh
 git clone https://github.com/Ulef1005/wandbild.git && cd wandbild
@@ -24,7 +31,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 APP_HOST=0.0.0.0 .venv/bin/python -m wandbild
 ```
 
-Open `http://<this computer>:9100` on your phone, choose a password, and select **Open the gallery**. Thirty paintings come with it. On Linux, add `--with-deps` to the third line.
+Open `http://<this computer>:9100` on your phone, choose a password, and select **Open the gallery**. Thirty paintings come with it. For Python on Linux, add `--with-deps` to the third line.
 
 ## What it does
 
@@ -35,8 +42,8 @@ Open `http://<this computer>:9100` on your phone, choose a password, and select 
 
 - **Today** shows what hangs now, says why, and lets you choose something else.
 - **Day** is a short plan: morning, daytime, evening, night, for a weekday and a free day. Rules hang snow when it snows and birthday pictures on birthdays.
-- **Art** takes a hundred pictures at once from your phone. Say once who or what is on them. Keep private ones off the displays that guests see.
-- **Setup** connects displays and adds cards: calendar, weather, bins, birthdays, Home Assistant and more.
+- **Art** takes a hundred pictures at once from your phone. Say once who or what is on them. Keep private ones off the displays that guests see. Search 29 museums for more, or choose albums from Immich.
+- **Setup** finds a Samsung Frame in your home network, connects displays, and adds cards: calendar, weather, bins, birthdays, Home Assistant and more.
 
 You need no account and no cloud. Everything is in one folder on your computer, and Wandbild collects nothing about you. It goes online only for what you add yourself: the weather, a museum search, a calendar link, or an online service that suggests tags. That service is off until you connect one, and private pictures stay at home unless you allow it.
 
