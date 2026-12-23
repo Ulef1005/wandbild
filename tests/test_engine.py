@@ -283,16 +283,21 @@ def test_a_custom_rule_changes_what_hangs(tv, colour):
     assert colour in library.get(tv.check(NOON.replace(minute=5))["picture"])["tags"]
 
 
-def test_the_cards_go_on_after_a_failed_look_at_them(tv, monkeypatch):
-    running, looks = engine.Engine(), []
+def test_the_cards_go_on_after_a_failed_look_and_no_change_is_lost(tv, monkeypatch):
+    running, updates = engine.Engine(), []
+    answers = iter([sqlite3.OperationalError("database is locked"), {}, sqlite3.OperationalError("database is locked"), {"rain": True}])
 
     def facts():
-        looks.append(1)
-        if len(looks) == 1:
-            raise sqlite3.OperationalError("database is locked")
-        running._stop.set()
-        return {}
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def wait(seconds):
+        if running._wake.is_set() or len(updates) > 5:
+            running._stop.set()
     monkeypatch.setattr(engine.cards, "facts", facts)
-    monkeypatch.setattr(running._stop, "wait", lambda seconds: None)
+    monkeypatch.setattr(engine.cards, "update_due", lambda: updates.append(1))
+    monkeypatch.setattr(running._stop, "wait", wait)
     running._cards()
-    assert len(looks) > 1
+    assert running._wake.is_set() and len(updates) == 2

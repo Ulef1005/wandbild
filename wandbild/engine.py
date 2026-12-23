@@ -259,15 +259,16 @@ class Engine:
             pass  # removed in the meantime
 
     def _cards(self) -> None:
-        day = None
+        day = before = None
         while not self._stop.is_set():
             try:
-                before = cards.facts()
+                before = cards.facts() if before is None else before
                 cards.update_due()
                 if day != datetime.now().date():
                     holidays()
                     day = datetime.now().date()
-                if cards.facts() != before:
+                if (now := cards.facts()) != before:
+                    before = now  # only now: after a failure the change is still seen in the next round
                     self._wake.set()
             except Exception:  # noqa: BLE001
                 log.exception("updating the cards failed")

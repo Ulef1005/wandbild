@@ -323,7 +323,10 @@ class Display(Tv):
         self.wake()
 
     def _screen_off(self) -> None:
-        self.sleep()
+        try:
+            self.sleep()
+        except (OSError, web.FetchError) as error:  # the keeper tries again
+            raise TvError(f"sleep: {type(error).__name__}") from error
 
 
 # --- places to find art ------------------------------------------------------------------------------------------

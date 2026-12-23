@@ -127,7 +127,7 @@ class SamsungFrame(Tv):
                 continue
             if token:
                 said = said.replace(token, "…")
-        return re.sub(r"(token\W{1,6})[\w.~+/=-]+", r"\1…", said, flags=re.IGNORECASE)[:300]
+        return re.sub(r"(token\W{1,40})[\w.~+/=-]+", r"\1…", said, flags=re.IGNORECASE)[:300]
 
     def _connected(self):
         if self._art is None or self._ip is None:
