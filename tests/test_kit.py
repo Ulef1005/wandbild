@@ -184,10 +184,10 @@ def test_a_museum_picture_moves_only_inside_its_own_site(monkeypatch, there, fol
 
 
 def test_the_met_leaves_out_what_is_not_free(home):
-    class Museum:
-        def json(self, url):
+    class Museum(kit.Search):
+        def json(self, url, headers=None):
             if "search" in url:
-                return {"objectIDs": [1, 2, 3]}
+                return {"objectIDs": [1, 2, 3], "total": 30}
             if url.endswith("/3"):
                 raise web.Offline("x")
             return {"objectID": 1, "title": "Waves", "isPublicDomain": url.endswith("/1"), "objectURL": "https://m/1",

@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from pictures import jpeg, no_nights
-from wandbild import app, auth, cards, db, library, plan, render, walls
+from wandbild import app, auth, cards, db, kit, library, plan, render, walls, web
 
 expect.set_options(timeout=20_000)  # a drawing takes a few seconds, more on a busy machine
 PLACES = ("today", "day/plan", "day/week", "day/rules", "art", "art/new", "setup", "setup/displays", "setup/cards",
@@ -436,3 +436,50 @@ def test_a_backup_and_back(server, phone, home, tmp_path_factory):
     phone.get_by_role("alertdialog").get_by_role("button", name="Restore").click()
     expect(phone.get_by_text("Start Wandbild again on its computer")).to_be_visible()  # this test's server has no run.py
     assert (home / "restore/ready").exists() and phone.wrong == []
+
+
+def test_works_from_several_museums_are_added_together(server, phone, monkeypatch):
+    def source(number, name, *museums):
+        def make(words, home):
+            if number == "quiet":
+                raise web.Offline("x")
+            home.more = home.page == 0
+            return [kit.Work(f"{home.page}{i}", f"{words} {home.page}{i}", "A Painter", "1700", "https://m/t.jpg", f"https://m/{number}{home.page}{i}.jpg",
+                             "https://m/1", "Public domain", museums[0].name) for i in range(3)]
+        return type("S", (), {"id": number, "name": name, "make": staticmethod(make), "museums": museums})()
+    sources = {"one": source("one", "One", kit.Museum("one", "Museum One", "Austria")),
+               "quiet": source("quiet", "Quiet", kit.Museum("quiet", "Quiet Museum", "Italy"))}
+    every = kit.add_ons
+    monkeypatch.setattr(kit, "add_ons", lambda kind: sources if kind == "art" else every(kind))
+    colours = iter(("teal", "navy", "olive", "maroon"))
+    monkeypatch.setattr(kit.Home, "picture", lambda self, url, limit=0: jpeg("grey") if url.endswith("t.jpg") else jpeg(next(colours)))
+    auth.set_password("a-long-password")
+    phone.goto(server)
+    phone.get_by_label("Password").fill("a-long-password")
+    phone.keyboard.press("Enter")
+    phone.goto(f"{server}/#/art")
+    phone.get_by_role("button", name="Add", exact=True).first.click()
+    phone.get_by_role("radio", name="From a museum").check()
+    phone.get_by_label("Search the museums").fill("Sea")
+    phone.keyboard.press("Enter")
+    phone.get_by_text("No answer from Quiet").wait_for()
+    phone.get_by_role("button", name="Show more").click()
+    expect(phone.locator(".work")).to_have_count(6)
+    phone.locator(".work", has_text="Sea 00").click()
+    phone.locator(".work", has_text="Sea 11").click()
+    phone.get_by_text("2 chosen").wait_for()
+    assert phone.evaluate(UNFIT) == []
+    if os.environ.get("SHOTS"):
+        phone.screenshot(path=os.environ["SHOTS"] + "/found.png")
+    phone.locator(".bar").get_by_role("button", name="Add", exact=True).click()
+    phone.get_by_text("2 pictures added.").wait_for()
+    expect(phone.get_by_text("Already here")).to_have_count(2)
+    assert sorted(item["title"] for item in library.find()) == ["Sea 00", "Sea 11"]
+    phone.get_by_role("button", name="Museums").click()
+    phone.get_by_label("Quiet Museum").uncheck()
+    assert phone.evaluate(UNFIT) == []
+    if os.environ.get("SHOTS"):
+        phone.screenshot(path=os.environ["SHOTS"] + "/museums.png")
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    phone.get_by_role("button", name="1 of 2").wait_for()
+    assert db.setting("museums_off") == ["quiet:quiet"]

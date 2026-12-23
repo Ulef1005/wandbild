@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from . import db, web
+from . import __version__, db, web
 from .tv import Reading, Tv, TvError, TvState, implements
 
 __all__ = ["Card", "Item", "Work", "Album", "Photo", "Albums", "NotThere", "Display", "On", "Off", "InUse", "Unknown", "DisplayError", "NeedsSetup", "plugin",
@@ -163,11 +163,16 @@ class AddOn:
     describe: Callable | None = None
     whole: bool = False
     own: bool = False  # from the data folder and not shipped with the app
+    museums: tuple = ()  # of an art source
 
     def public(self) -> dict:
         return {"kind": self.kind, "id": self.id, "name": self.name, "about": self.about, "icon": self.icon,
                 "settings": [asdict(item) for item in self.settings], "pairs": self.pair is not None,
                 "pulls": self.pulls, "dims": self.kind == "display" and not self.pulls and implements(self.make, "light"), "own": self.own, "file": Path(self.file).name}
+
+
+# Wikimedia and others ask programs for a name and a place to read about them.
+AGENT = f"Wandbild/{__version__} (+https://github.com/Ulef1005/wandbild)"
 
 
 class Home:
@@ -205,24 +210,42 @@ class Home:
         """Fetch an address: at most 10 seconds a try, two more tries, no redirects, a limited size."""
         if url.startswith("webcal://"):
             url = "https://" + url.removeprefix("webcal://")
-        return web.request(url, label="The address", headers={"User-Agent": "Wandbild"} | (headers or {}),
+        return web.request(url, label="The address", headers={"User-Agent": AGENT} | (headers or {}),
                            limit=limit, timeout=timeout, keep=False, home_only=self.inside)
 
     def post(self, url: str, body: dict, headers: dict | None = None, *, limit: int = 5_000_000, timeout: float = 60) -> dict:
         """Send data and read the answer, both as JSON. It is sent once and never repeated."""
         return json.loads(web.request(url, label="The address", method="POST", data=json.dumps(body).encode(), limit=limit, timeout=timeout,
                                       home_only=self.inside,
-                                      headers={"User-Agent": "Wandbild", "Content-Type": "application/json"} | (headers or {})))
+                                      headers={"User-Agent": AGENT, "Content-Type": "application/json"} | (headers or {})))
 
     def picture(self, url: str, *, limit: int = 5_000_000) -> bytes:
         """Fetch a museum's public picture. It may have moved to another address of the same museum."""
-        return web.picture(url, label="The museum", limit=limit, headers={"User-Agent": "Wandbild"})
+        return web.picture(url, label="The museum", limit=limit, headers={"User-Agent": AGENT})
 
     def json(self, url: str, headers: dict | None = None):
         try:
             return json.loads(self.get(url, headers))
         except ValueError:
             raise NeedsSetup("The address did not answer with data that can be read.") from None
+
+
+@dataclass(frozen=True)
+class Museum:
+    id: str
+    name: str
+    country: str = ""
+
+
+class Search(Home):
+    """What an art source gets: `page` counts from 0, `museums` has the ids of the museums that are switched on.
+
+    A source that has another page of works sets `more` to True. It is then asked again with the next `page`.
+    """
+
+    def __init__(self, page: int = 0, museums=(), **home):
+        super().__init__(**home)
+        self.page, self.museums, self.more = page, tuple(museums), False
 
 
 # --- displays ----------------------------------------------------------------------------------------------------
@@ -452,9 +475,11 @@ def display(number: str, name: str, *, about: str = "", settings=(), pair: Calla
     return add
 
 
-def art_source(number: str, name: str, *, about: str = ""):
+def art_source(number: str, name: str, *, about: str = "", country: str = "", museums=()):
+    """A function `(words, home)` that returns works; `home` is a `Search`. `museums`: when one source covers several."""
     def add(make):
-        _register("art", number, name, about, (), make, icon="museum")
+        _register("art", number, name, about, (), make, icon="museum",
+                  museums=tuple(museums) or (Museum(number, name, country),))
         return make
     return add
 
