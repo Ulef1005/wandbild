@@ -10,19 +10,29 @@ Wandbild sends pictures to the Art Mode of a Samsung Frame over your home networ
 ## Before you start
 
 - The TV and the computer that runs Wandbild are in the same home network.
-- You know the TV's address. On the TV, open **Settings**, **General**, **Network**, **Network status**, and then **IP settings**.
+- The TV is on.
 - In your router, give the TV a fixed address. Otherwise the connection can break later.
 
 ## Connect
 
 1. In Wandbild, select **Setup**, **Displays**, and then **Add**.
-2. Select **Samsung The Frame**, name it, and enter the address.
-3. Turn the TV on so that it shows normal TV, not Art Mode.
-4. Select **Start**.
-5. On the TV, press **Allow** when it asks. It asks twice.
-6. Put the TV into Art Mode.
+2. Select **Samsung The Frame** and enter where it hangs.
+3. Under **In your home network**, select your TV, then select **Add**. If it isn't in the list, [enter its address](#enter-the-address-yourself).
+4. Turn the TV on so that it shows normal TV, not Art Mode.
+5. Select **Start**.
+6. On the TV, press **Allow** when it asks. It asks twice.
+7. Put the TV into Art Mode.
 
 The first picture appears within a few minutes.
+
+## Enter the address yourself
+
+The search finds only TVs that are on and in the same part of your network. From a Docker container it often finds nothing.
+
+1. On the TV, open **Settings**, **General**, **Network**, **Network status**, and then **IP settings**. The address looks like `192.0.2.10`.
+2. In Wandbild, enter it under **Address**, then select **Add**.
+
+The search only asks which TVs are there. It connects to none of them and changes nothing.
 
 ## What Wandbild does to the TV
 

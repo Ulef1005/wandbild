@@ -557,6 +557,45 @@
         }
       }
     },
+    "/api/v1/displays/find": {
+      "post": {
+        "summary": "Find Displays",
+        "description": "Look for displays of a kind in the home network. It takes a few seconds, adds nothing and changes no device.",
+        "operationId": "find_displays_api_v1_displays_find_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/displays/{number}": {
       "patch": {
         "summary": "Change Display",
