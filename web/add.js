@@ -108,15 +108,17 @@ function Museum() {
   const further = Object.entries(found?.pages || {}).filter(([, page]) => page !== null);
   const add = async () => {
     const list = chosen;
-    const added = [];
+    const [added, known] = [[], []];
     for (const [index, work] of list.entries()) {
       setAdding({ done: index, total: list.length });
-      if (await attempt(() => api('POST', `/museums/${key(work)}`))) added.push(key(work));
+      const got = await attempt(() => api('POST', `/museums/${key(work)}`));
+      if (got) (got.new ? added : known).push(key(work));
     }
     setAdding(null);
-    setWorks(old => old.map(work => added.includes(key(work)) ? { ...work, here: true } : work));
-    setChosen(list.filter(work => !added.includes(key(work))));
-    if (added.length) say(`${added.length} ${added.length === 1 ? 'picture' : 'pictures'} added.`);
+    const here = [...added, ...known];
+    setWorks(old => old.map(work => here.includes(key(work)) ? { ...work, here: true } : work));
+    setChosen(old => old.filter(work => !here.includes(key(work)))); // other words may have been searched meanwhile
+    if (here.length) say([added.length && `${added.length} ${added.length === 1 ? 'picture' : 'pictures'} added.`, known.length && `${known.length} already here.`].filter(Boolean).join(' '));
   };
   const toggle = work => setChosen(old => old.some(item => key(item) === key(work)) ? old.filter(item => key(item) !== key(work)) : [...old, work]);
 
@@ -126,18 +128,21 @@ function Museum() {
     ${works.length > 0 && html`<div class="works">${works.map(work => { const picked = chosen.some(item => key(item) === key(work)); return html`<button type="button" class="work ${picked ? 'on' : ''}" key=${key(work)} aria-pressed=${picked} disabled=${work.here || Boolean(adding)} onClick=${() => toggle(work)}>
       <img src=${work.thumb} alt="" loading="lazy" /><span><b>${work.title}</b><span>${[work.artist, work.date].filter(Boolean).join(', ')}</span><small>${work.here ? 'Already here' : `${work.museum}, ${work.licence}`}</small></span>${(picked || work.here) && html`<i><${Icon} name="check" /></i>`}</button>`; })}</div>`}
     ${silent.length > 0 && html`<p class="alert" role="alert">No answer from ${silent.map(named).join(', ')}. Try again in a minute.</p>`}
-    ${busy.length > 0 ? html`<p class="note" role="status"><span class="spinner" /> Asking the museums…</p>` : found && !works.length && !silent.length ? html`<p class="note">Nothing found. Try one word, such as an artist or a season.</p>`
-      : further.length > 0 && html`<${Button} onClick=${() => ask(found.words, Object.fromEntries(further))}>Show more<//>`}
+    ${busy.length > 0 ? html`<p class="note" role="status"><span class="spinner" /> Asking the museums…</p>` : found && !works.length && !silent.length && !further.length ? html`<p class="note">Nothing found. Try one word, such as an artist or a season.</p>`
+      : further.length > 0 && html`${!works.length && html`<p class="note">Nothing free to use among the first works.</p>`}<${Button} onClick=${() => ask(found.words, Object.fromEntries(further))}>Show more<//>`}
     ${chosen.length > 0 && html`<div class="bar inside" role="toolbar" aria-label="Chosen works"><span role="status">${adding ? `Adding ${adding.done + 1} of ${adding.total}` : `${chosen.length} chosen`}</span>${!adding && html`<${Button} onClick=${() => setChosen([])}>Clear<//>`}<${Button} kind="main" icon="plus" busy=${Boolean(adding)} onClick=${add}>Add<//></div>`}
     ${choosing && html`<${Museums} museums=${data.museums} onClose=${async off => { setChoosing(false); await reload(); if (found && off) search(found.words, data.museums.filter(museum => !off.includes(museum.id))); }} />`}`;
 }
 
 function Museums({ museums, onClose }) {
   const [off, setOff] = useState(museums.filter(museum => !museum.on).map(museum => museum.id));
-  const save = async list => { const old = off; setOff(list); if (!await attempt(() => api('PUT', '/museums', { off: list }))) setOff(old); };
+  const saving = useRef(Promise.resolve());
+  const kept = useRef(off); // what the server has
+  // One after the other, so that the last choice is the one that stays.
+  const save = list => { setOff(list); saving.current = saving.current.then(async () => { if (await attempt(() => api('PUT', '/museums', { off: list }))) kept.current = list; else setOff(kept.current); }); };
   const countries = [...new Set(museums.map(museum => museum.country))].sort();
   const before = museums.filter(museum => !museum.on).map(museum => museum.id);
-  const close = () => onClose(off.length !== before.length || off.some(id => !before.includes(id)) ? off : null); // only a change asks again
+  const close = async () => { await saving.current; const now = kept.current; onClose(now.length !== before.length || now.some(id => !before.includes(id)) ? now : null); }; // only a change asks again
   return html`<${Sheet} title="Museums" onClose=${close}>
     <${Button} onClick=${() => save(off.length ? [] : museums.map(museum => museum.id))}>${off.length ? 'Turn all on' : 'Turn all off'}<//>
     ${countries.map(country => html`<${Group} key=${country} title=${country || 'Other'}>${museums.filter(museum => museum.country === country).map(museum => html`<${SwitchRow} key=${museum.id} title=${museum.name} on=${!off.includes(museum.id)} onChange=${yes => save(yes ? off.filter(id => id !== museum.id) : [...off, museum.id])} />`)}<//>`)}<//>`;

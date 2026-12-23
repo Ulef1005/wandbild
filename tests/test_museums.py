@@ -85,10 +85,12 @@ def test_only_museums_that_are_on_are_asked_and_signs_do_nothing(home):
     search = net.asked[0]
     assert search["srsearch"] == "sea haswbstatement P31 Q5 haswbstatement:P31=Q3305213 haswbstatement:P18 haswbstatement:P195=Q160112"
     assert search["sroffset"] == "48"
+    ask(both := Net({}, []))
+    assert both.asked[0]["srsearch"].endswith(" haswbstatement:P195=Q303139|P195=Q160112")  # Wikidata's way to say "or"
     assert ask(Net({}, [], museums=())) == [] and ask(quiet := Net({}, []), "-:!") == [] and quiet.asked == []
 
 
 def test_every_museum_is_listed_once():
     europe = kit.add_ons("art")["europe"].museums
-    assert len({museum.id for museum in europe}) == len({museum.name for museum in europe}) == len(europe) > 20
+    assert len({museum.id for museum in europe}) == len({museum.name for museum in europe}) == len(europe) == 27
     assert all(museum.country for source in kit.add_ons("art").values() for museum in source.museums)

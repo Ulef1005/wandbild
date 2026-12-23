@@ -15,6 +15,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -413,30 +414,32 @@ def search(source: str, q: str, page: int = Query(0, ge=0, le=100)):
     works = found.make(q[:100], home) if home.museums and q.strip() else []
     with db.connect() as c:
         here = {row["origin_id"] for row in c.execute("SELECT origin_id FROM pictures WHERE origin=?", (source,))}
-    for work in works:
-        _works[(source, work.id)] = work
-        _works.move_to_end((source, work.id))
-    while len(_works) > 2000:
-        _works.popitem(last=False)
+    with _found:
+        for work in works:
+            _works[(source, work.id)] = work
+            _works.move_to_end((source, work.id))
+        while len(_works) > 2000:
+            _works.popitem(last=False)
     return {"more": home.more, "works": [{"id": work.id, "source": source, "museum": work.credit, "licence": work.licence, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
                        "thumb": f"/api/v1/museums/{source}/{work.id}.jpg", "here": work.id in here} for work in works]}
 
 
-_thumbs = threading.BoundedSemaphore(2)  # a page has many: polite to the museums, and the app stays free for others
+_found = threading.Lock()  # several museums are searched at the same time
+_thumbs = ThreadPoolExecutor(2, "thumbs")  # a page has many: they wait here, and not where every other request is answered
 
 
 def _work(source: str, number: str) -> kit.Work:
-    if (source, number) not in _works:
+    work = _works.get((source, number))
+    if work is None:
         raise HTTPException(404, "Search again.")
-    return _works[(source, number)]
+    return work
 
 
 @api.get("/museums/{source}/{number}.jpg")
-def museum_thumb(source: str, number: str):
+async def museum_thumb(source: str, number: str):
     """The museum's small picture, fetched by the server, so that the museum does not see who looks."""
     work = _work(source, number)
-    with _thumbs:
-        data = kit.Home().picture(work.thumb)
+    data = await asyncio.get_running_loop().run_in_executor(_thumbs, lambda: kit.Home().picture(work.thumb))
     if intake.kind_of(data) != "JPEG":
         raise HTTPException(404, "There is no picture.")
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})

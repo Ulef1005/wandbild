@@ -444,10 +444,13 @@ def test_works_from_several_museums_are_added_together(server, phone, monkeypatc
             if number == "quiet":
                 raise web.Offline("x")
             home.more = home.page == 0
+            if number == "late" and home.page == 0:
+                return []
             return [kit.Work(f"{home.page}{i}", f"{words} {home.page}{i}", "A Painter", "1700", "https://m/t.jpg", f"https://m/{number}{home.page}{i}.jpg",
-                             "https://m/1", "Public domain", museums[0].name) for i in range(3)]
+                             "https://m/1", "Public domain", museums[0].name) for i in range(3 if number == "one" else 1)]
         return type("S", (), {"id": number, "name": name, "make": staticmethod(make), "museums": museums})()
     sources = {"one": source("one", "One", kit.Museum("one", "Museum One", "Austria")),
+               "late": source("late", "Late", kit.Museum("late", "Late Museum", "Austria")),
                "quiet": source("quiet", "Quiet", kit.Museum("quiet", "Quiet Museum", "Italy"))}
     every = kit.add_ons
     monkeypatch.setattr(kit, "add_ons", lambda kind: sources if kind == "art" else every(kind))
@@ -464,9 +467,9 @@ def test_works_from_several_museums_are_added_together(server, phone, monkeypatc
     phone.keyboard.press("Enter")
     phone.get_by_text("No answer from Quiet").wait_for()
     phone.get_by_role("button", name="Show more").click()
-    expect(phone.locator(".work")).to_have_count(6)
+    expect(phone.locator(".work")).to_have_count(7)
     phone.locator(".work", has_text="Sea 00").click()
-    phone.locator(".work", has_text="Sea 11").click()
+    phone.locator(".work", has_text="Late Museum").click()
     phone.get_by_text("2 chosen").wait_for()
     assert phone.evaluate(UNFIT) == []
     if os.environ.get("SHOTS"):
@@ -474,12 +477,19 @@ def test_works_from_several_museums_are_added_together(server, phone, monkeypatc
     phone.locator(".bar").get_by_role("button", name="Add", exact=True).click()
     phone.get_by_text("2 pictures added.").wait_for()
     expect(phone.get_by_text("Already here")).to_have_count(2)
-    assert sorted(item["title"] for item in library.find()) == ["Sea 00", "Sea 11"]
+    assert sorted(item["title"] for item in library.find()) == ["Sea 00", "Sea 10"]
+    assert sorted(item["credit"] for item in library.find()) == ["Late Museum", "Museum One"]
     phone.get_by_role("button", name="Museums").click()
     phone.get_by_label("Quiet Museum").uncheck()
     assert phone.evaluate(UNFIT) == []
     if os.environ.get("SHOTS"):
         phone.screenshot(path=os.environ["SHOTS"] + "/museums.png")
     phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
-    phone.get_by_role("button", name="1 of 2").wait_for()
+    phone.get_by_role("button", name="2 of 3").wait_for()
     assert db.setting("museums_off") == ["quiet:quiet"]
+    phone.get_by_role("button", name="2 of 3").click()
+    phone.get_by_label("Museum One").uncheck()
+    phone.get_by_role("dialog", name="Museums").get_by_role("button", name="Close").click()
+    phone.get_by_text("Nothing free to use among the first works.").wait_for()  # the first page is empty, the next one is not
+    phone.get_by_role("button", name="Show more").click()
+    expect(phone.locator(".work")).to_have_count(1)
