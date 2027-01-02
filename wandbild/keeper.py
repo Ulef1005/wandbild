@@ -111,7 +111,7 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
             if want.kind is Kind.REST:
                 return Decision(Do.NOTHING, replace(memory, rested=want.moment), "resting")
             if want.kind is Kind.LEAVE:
-                return Decision(Do.WAKE, memory, "waking") if can_wake else Decision(Do.NOTHING, memory, "resting")
+                return Decision(Do.WAKE, memory, "waking") if can_wake else Decision(Do.NOTHING, memory, "cannot_wake")
     if state is TvState.UNKNOWN:
         return Decision(Do.NOTHING, memory, "no_answer")
     if state is not TvState.ART:  # it worked late, or someone was there: a person who turns it on now is left alone

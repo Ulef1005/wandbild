@@ -98,9 +98,10 @@ def _copy_of_database(to: Path) -> None:
 def ready(destination: Path | None = None) -> None:
     """The database copy needs room; a backup written to `destination` also needs room there, with every picture."""
     folder = db.data_dir()
-    need = (folder / db.FILE).stat().st_size
-    enough = room_for(need)  # the copy is made in the data folder, wherever the backup goes
+    database = (folder / db.FILE).stat().st_size
+    enough = room_for(database)  # the copy is made in the data folder, wherever the backup goes
     if enough and destination is not None:
+        need = database
         for path in (folder / "pictures").glob("*"):
             try:
                 if path.is_file():
@@ -108,6 +109,8 @@ def ready(destination: Path | None = None) -> None:
             except FileNotFoundError:
                 pass
         where = destination if destination.is_dir() else destination.parent
+        if os.stat(folder).st_dev == os.stat(where).st_dev:
+            need += database
         enough = shutil.disk_usage(where).free - need > FREE
     if not enough:
         raise Wrong("There is not enough room on the disk to make a backup.")
@@ -354,7 +357,9 @@ def _look_at(new: Path, about: dict) -> None:
             picture.unlink()  # removed in the app while the backup was written, so it does not come back
     try:
         intake.check_folder(new / "pictures")
-    except intake.Refused:
+    except intake.Refused as error:
+        if "took too long" in str(error):
+            raise Wrong(f"{error} Nothing was changed.") from None
         raise Wrong("A picture in this backup is damaged. Nothing was changed.") from None
     db.migrate(path)  # a step that fails does so here, not after the change
     with closing(sqlite3.connect(path)) as c:

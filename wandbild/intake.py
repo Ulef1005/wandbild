@@ -26,7 +26,10 @@ CHECK_MAX_BYTES = 100 << 20
 MAX_PIXELS = {"JPEG": 120_000_000, "PNG": 50_000_000, "WEBP": 50_000_000, "HEIF": 50_000_000}
 LONG_SIDE, THUMB = 3840, 640
 TIMEOUT = 60
-CHECK_TIMEOUT = 900  # for all pictures of a backup together
+CHECK_TIMEOUT_BASE = 60  # headroom for starting the child and decoding a few large pictures
+CHECK_TIMEOUT_PER_FILE = 5  # extra seconds per file in the backup
+_TOO_LONG = "The picture took too long to read."
+_CHECK_TOO_LONG = "The backup took too long to check."
 AT_ONCE = 2  # decoding is heavy: a small server stays usable during a large upload
 _slots = BoundedSemaphore(AT_ONCE)
 
@@ -70,7 +73,7 @@ def _run(args: list[str], data: bytes | None = None, timeout: float = TIMEOUT) -
         try:
             out, err = child.communicate(data, timeout=timeout)
         except subprocess.TimeoutExpired:
-            raise Refused("The picture took too long to read.") from None
+            raise Refused(_TOO_LONG) from None
         finally:
             if child.poll() is None:
                 os.killpg(child.pid, signal.SIGKILL)
@@ -96,7 +99,13 @@ def take(data: bytes) -> Taken:
 
 def check_folder(folder: Path) -> None:
     """Verify in one isolated child that every file in `folder` is a whole JPEG within the pixel limit."""
-    _run(["--check", str(folder.resolve())], timeout=CHECK_TIMEOUT)
+    count = sum(1 for path in folder.glob("*") if path.is_file())
+    try:
+        _run(["--check", str(folder.resolve())], timeout=CHECK_TIMEOUT_BASE + count * CHECK_TIMEOUT_PER_FILE)
+    except Refused as error:
+        if str(error) == _TOO_LONG:
+            raise Refused(_CHECK_TOO_LONG) from None
+        raise
 
 
 # --- the child ---------------------------------------------------------------------------------------------------
@@ -172,8 +181,9 @@ def _check_main(folder: Path) -> None:
         try:
             with path.open("rb") as file:
                 data = file.read(CHECK_MAX_BYTES + 1)
-            # the decoder may accept a picture without its end, so both markers are asked for too
-            if len(data) > CHECK_MAX_BYTES or kind_of(data) != "JPEG" or not data.endswith(b"\xff\xd9"):
+            # the decoder may accept a picture without its end, so both markers are asked for too;
+            # trailing zero bytes after EOI are valid padding
+            if len(data) > CHECK_MAX_BYTES or kind_of(data) != "JPEG" or not data.rstrip(b"\x00").endswith(b"\xff\xd9"):
                 _refuse("The picture is damaged.")
             with Image.open(io.BytesIO(data), formats=["JPEG"]) as image:
                 if image.format != "JPEG":
