@@ -43,7 +43,10 @@ def by_token(token: str) -> dict | None:
 
 def _right_type(kind: str, item) -> bool:
     if kind == "number":
-        return not isinstance(item, bool) and isinstance(item, (int, float)) and math.isfinite(item)
+        try:
+            return not isinstance(item, bool) and isinstance(item, (int, float)) and math.isfinite(item)
+        except OverflowError:  # an int too large for a float
+            return False
     if kind == "toggle":
         return isinstance(item, bool)
     if kind == "tags":
@@ -55,7 +58,8 @@ def put(value: dict, number: int | None = None) -> int:
     old = get(number) if number is not None else {"kind": value.get("kind"), "name": "", "settings": {}, "look": {},
                                                   "shows_private": True, "enabled": True, "token": None, "sensor": None}
     kind = _kind(old["kind"])
-    types = {item.key: item.type for item in kind.settings}
+    known = {item.key: item for item in kind.settings}
+    types = {key: item.type for key, item in known.items()}
     given = value.get("settings")
     if given is None:
         given = {}
@@ -64,6 +68,8 @@ def put(value: dict, number: int | None = None) -> int:
     if set(given) - set(types):
         raise Wrong("unknown setting")
     for key, item in given.items():
+        if item is None and known[key].required:
+            raise Wrong(f"{known[key].label} is required.")
         if item is not None and not _right_type(types[key], item):
             raise Wrong(f"Setting {key!r} has the wrong type.")
     if any(not isinstance(value.get(key, True), bool) for key in ("shows_private", "enabled")):

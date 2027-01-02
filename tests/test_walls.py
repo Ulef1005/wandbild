@@ -22,7 +22,7 @@ def _stub_kind(monkeypatch):
     return stub
 
 
-@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan"), True])
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan"), True, pytest.param(10**400, id="huge-int")])
 def test_put_rejects_non_finite_or_bool_number_setting(home, monkeypatch, bad):
     _stub_kind(monkeypatch)
     with pytest.raises(walls.Wrong, match="wrong type"):
@@ -33,6 +33,14 @@ def test_put_saves_finite_number_setting(home, monkeypatch):
     _stub_kind(monkeypatch)
     number = walls.put({"kind": "stub", "name": "Hall", "settings": {"size": 2.5}})
     assert walls.get(number)["settings"]["size"] == 2.5
+
+
+def test_put_rejects_null_for_required_setting(home, monkeypatch):
+    _stub_kind(monkeypatch)
+    number = walls.put({"kind": "stub", "name": "Hall", "settings": {"size": 5}})
+    with pytest.raises(walls.Wrong, match="Size is required"):
+        walls.put({"settings": {"size": None}}, number)
+    assert walls.get(number)["settings"]["size"] == 5
 
 
 def test_secret_put_failure_rolls_back_display_row(home, monkeypatch):
