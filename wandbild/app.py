@@ -35,6 +35,7 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 JSON_MOST = 2_000_000
 runner = engine.Engine()
 _pairing: dict[int, dict] = {}
+_pairing_lock = threading.Lock()
 _works: OrderedDict[tuple[str, str], kit.Work] = OrderedDict()  # what was found last: only these can be added
 
 
@@ -71,7 +72,7 @@ async def _around(request: Request, call_next):
     if request.url.path.startswith(("/api", "/screen")):
         response.headers.setdefault("Cache-Control", "no-store")
     if request.method not in ("GET", "HEAD"):
-        log.info("%s %s %s", request.method, re.sub(r"^/screen/[^/]+", "/screen/…", request.url.path), response.status_code)
+        log.info("%s %s %s", request.method, logfilter.safe(re.sub(r"^/screen/[^/]+", "/screen/…", request.url.path)), response.status_code)
     return response
 
 
@@ -329,9 +330,10 @@ def remove_display(number: int):
 def pair(number: int):
     """Ask the display for permission. Someone allows it on its own screen; GET the same address for the progress."""
     display = walls.get(number)
-    if _pairing.get(number, {}).get("state") == "running":
-        return _pairing[number]
-    status = _pairing[number] = {"state": "running", "step": 0, "error": None}
+    with _pairing_lock:
+        if _pairing.get(number, {}).get("state") == "running":
+            return dict(_pairing[number])
+        status = _pairing[number] = {"state": "running", "step": 0, "error": None}
 
     def work():
         try:
@@ -345,12 +347,14 @@ def pair(number: int):
         finally:
             walls.forget_if_gone(number)
     threading.Thread(target=work, daemon=True, name=f"pair-{number}").start()
-    return status
+    return dict(status)
 
 
 @api.get("/displays/{number}/pair")
 def pairing(number: int):
-    return _pairing.get(number, {"state": "none", "step": 0, "error": None})
+    with _pairing_lock:
+        status = _pairing.get(number)
+    return dict(status) if status else {"state": "none", "step": 0, "error": None}
 
 
 # --- pictures ----------------------------------------------------------------------------------------------------
@@ -461,7 +465,8 @@ _thumbs = ThreadPoolExecutor(2, "thumbs")  # a page has many: they wait here, an
 
 
 def _work(source: str, number: str) -> kit.Work:
-    work = _works.get((source, number))
+    with _found:
+        work = _works.get((source, number))
     if work is None:
         raise HTTPException(404, "Search again.")
     return work
@@ -768,13 +773,13 @@ TICKET = {"name": "X-Ticket", "in": "header", "required": True, "schema": {"type
 
 @api.post("/backup")
 def backup_ticket(request: Request, body: dict = Body()):
-    """The password once more, for a ticket that is good for ten minutes: a backup holds every secret of the house."""
+    """The password once more, for a ticket that is good for one download within ten minutes: a backup holds every secret of the house."""
     auth.check_password(request, body.get("password"))
     return {"ticket": backup.ticket()}
 
 
-def _ticket(ticket: str) -> None:
-    if not backup.valid(ticket):
+def _ticket(ticket: str, once: bool = False) -> None:
+    if not (backup.use(ticket) if once else backup.valid(ticket)):
         raise Refused(403, "Enter the password again.")
 
 
@@ -783,6 +788,7 @@ def download_backup(ticket: str = ""):
     """Everything in one tar file: pictures, settings, secrets and your own add-ons."""
     _ticket(ticket)
     backup.ready()
+    _ticket(ticket, once=True)
     return StreamingResponse(backup.write(), media_type="application/x-tar",
                              headers={"Content-Disposition": f'attachment; filename="{backup.name()}"'})
 

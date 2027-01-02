@@ -4,8 +4,9 @@ import json
 import pytest
 
 from fake_tv import FakeTv
-from wandbild.keeper import SLEEP_GRACE, SLEEP_TRIES, WAKE_TRIES, Keeper, Kind, Memory, Want
-from wandbild.tv import TvState
+from wandbild import kit
+from wandbild.keeper import SLEEP_GRACE, SLEEP_TRIES, WAKE_TRIES, Do, Keeper, Kind, Memory, Want, decide
+from wandbild.tv import Reading, TvState
 
 TOUCHING = {"upload", "select", "delete", "screen_on", "screen_off"}
 
@@ -162,6 +163,29 @@ def test_a_display_that_does_not_wake_is_asked_a_few_times_only():
     room.tv.wake_into = TvState.OFF
     calls = [call for _ in range(6) for call in room.check(show("d2 07:00"))[1]]
     assert calls == ["screen_on"] * WAKE_TRIES
+
+
+def test_a_display_without_wake_is_not_reported_as_waking(tmp_path):
+    class NoWake(kit.Display):
+        def status(self):
+            return kit.Off
+
+        def show(self, jpeg):
+            pass
+
+    class WithWake(NoWake):
+        def wake(self):
+            pass
+
+    display = NoWake({}, 1, tmp_path)
+    assert display.can_wake is False and WithWake({}, 2, tmp_path).can_wake is True
+    memory, saves = Memory(), []
+    for _ in range(4):
+        why, memory = Keeper(display, saves.append).check(show(by_hand=True), memory, lambda: b"jpeg")
+        assert why == "cannot_wake"
+    assert memory.wakes == 0 and memory.woken is None and saves == []
+    dropped = decide(Reading(TvState.OFF), LEAVE, Memory(hung=(1000.0,), seen_on=1048.0), 1066.0, drops=(50, 120), can_wake=False)
+    assert dropped.do is Do.NOTHING and dropped.why == "cannot_wake"
 
 
 def test_the_same_picture_is_sent_once_and_the_old_one_is_removed():

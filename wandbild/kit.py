@@ -284,6 +284,10 @@ class Display(Tv):
     def can_sleep(self) -> bool:
         return type(self).sleep is not Display.sleep
 
+    @property
+    def can_wake(self) -> bool:
+        return type(self).wake is not Display.wake
+
     def __init__(self, settings: dict, number: int, folder: Path):
         super().__init__(f"display:{number}")
         self.settings, self.number, self.folder = settings, number, folder

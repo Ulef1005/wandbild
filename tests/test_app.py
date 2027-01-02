@@ -1,5 +1,7 @@
 """The API: the door, the way of a picture from an upload to a web screen, and what each address refuses."""
+import threading
 import time
+from collections import OrderedDict
 from datetime import datetime
 
 import pytest
@@ -218,6 +220,55 @@ def test_a_search_asks_only_the_museums_that_are_on(app, monkeypatch):
     assert app.get("/api/v1/museums/europe?q=sea&page=-1").status_code == 422
 
 
+def test_concurrent_museum_searches_and_reads(app, monkeypatch):
+    def make(words, home):
+        start = home.page * 50
+        return [kit.Work(str(i), "Title", "Artist", "1900", "https://m/t.jpg", "https://m/i.jpg", "https://m/u", "CC0", "Museum")
+                for i in range(start, start + 50)]
+    source = type("S", (), {"id": "europe", "name": "Europe", "make": staticmethod(make),
+                            "museums": (kit.Museum("Q1", "One", "Austria"),)})()
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"europe": source})
+    unlocked, reads, errors = [], [], []
+
+    class Watched(OrderedDict):
+        def get(self, key, default=None):
+            reads.append(key)
+            if not module._found.locked():
+                unlocked.append(key)
+            return super().get(key, default)
+    monkeypatch.setattr(module, "_works", Watched())
+    # Alone, no writer can hold the lock: a read in _work() without it is always seen here.
+    with pytest.raises(module.HTTPException):
+        module._work("europe", "0")
+    assert reads and unlocked == []
+
+    def writer(offset):
+        try:
+            for page in range(50):
+                module.search("europe", "sea", page=(offset + page) % 100)
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    def reader():
+        try:
+            for i in range(500):
+                try:
+                    module._work("europe", str(i % 2500))
+                except module.HTTPException as error:
+                    assert error.status_code == 404
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=writer, args=(0,)), threading.Thread(target=writer, args=(50,)),
+               threading.Thread(target=reader), threading.Thread(target=reader)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+        assert not thread.is_alive()
+    assert errors == [] and unlocked == []
+
+
 def test_plan_and_settings_are_checked(app):
     assert app.post("/api/v1/plan/moments", json={"start": "25:00", "name": "x"}).status_code == 422
     assert app.patch("/api/v1/settings", json={"language": "fr"}).status_code == 422
@@ -238,6 +289,54 @@ def test_pairing_tells_what_happens(app, monkeypatch):
             break
         time.sleep(0.01)
     assert status == {"state": "failed", "step": 2, "error": "Not allowed."}
+
+
+def test_two_pairing_requests_at_once_start_one_pairing(app, monkeypatch):
+    display = app.post("/api/v1/displays", json={"kind": "samsung-frame", "name": "TV", "settings": {"address": "192.0.2.1"}}).json()
+    started, release, count_lock = threading.Event(), threading.Event(), threading.Lock()
+    calls, workers = 0, []
+
+    def fake_pair(target, step):
+        nonlocal calls
+        with count_lock:
+            calls += 1
+            workers.append(threading.current_thread())
+        started.set()
+        release.wait(5)
+    monkeypatch.setattr(walls, "pair", fake_pair)
+    held = []
+
+    class Watched(dict):
+        def get(self, key, default=None):
+            held.append(module._pairing_lock.locked())
+            return super().get(key, default)
+    # Two requests may or may not overlap, so the count of pairings alone proves nothing. Without _pairing_lock nobody
+    # holds it while the state is read, and `held` records False however the threads happen to run.
+    monkeypatch.setattr(module, "_pairing", Watched())
+    barrier, results = threading.Barrier(2), []
+
+    def send():
+        barrier.wait(5)
+        results.append(module.pair(display["id"]))
+    threads = [threading.Thread(target=send) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    try:
+        for thread in threads:
+            thread.join(5)
+            assert not thread.is_alive()
+        assert started.wait(5)
+    finally:
+        release.set()
+    with count_lock:
+        spawned = list(workers)
+    for worker in spawned:
+        worker.join(5)
+        assert not worker.is_alive()
+    assert calls == 1
+    assert held == [True, True]
+    assert len(results) == 2 and all(result["state"] == "running" for result in results)
+    assert app.get(f"/api/v1/displays/{display['id']}/pair").json()["state"] == "done"
 
 
 @pytest.mark.parametrize("path", ["/../run.py", "/..%2frun.py", "/%2e%2e/wandbild/db.py", "/.env", "/api/v1/nothing"])

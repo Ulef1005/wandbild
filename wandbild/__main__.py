@@ -17,9 +17,13 @@ import json
 import keyword
 import os
 import re
+import secrets
 import sqlite3
 import sys
+import time
 from pathlib import Path
+
+STALE_PART = 24 * 60 * 60  # seconds before an abandoned .part file may be removed
 
 PLUGIN = '''"""{name}: say here in one sentence what it shows."""
 from wandbild.kit import Card, plugin, text
@@ -97,15 +101,35 @@ def _check() -> int:
     return min(wrong, 1)
 
 
+def _remove_stale_parts(path: Path) -> None:
+    cutoff = time.time() - STALE_PART
+    pattern = re.compile(rf"\.{re.escape(path.name)}(?:\.\d+\.[0-9a-f]+)?\.part")
+    try:
+        entries = list(path.parent.iterdir())
+    except OSError:
+        return
+    for old in entries:
+        if not pattern.fullmatch(old.name):
+            continue
+        try:
+            if not old.is_symlink() and old.is_file() and old.stat().st_mtime < cutoff:
+                old.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def _backup(path: Path) -> int:
     from . import backup
     if path.is_dir():
         path = path / backup.name()
-    part = path.with_name(f".{path.name}.part")
+    part = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(8)}.part")
+    created = False
     try:
-        backup.ready()
-        part.unlink(missing_ok=True)
-        with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+        _remove_stale_parts(path)  # old ones left by a broken run would take the room that is looked for
+        backup.ready(path)
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        created = True
+        with open(fd, "wb") as file:
             for data in backup.write():
                 file.write(data)
         os.link(part, path)  # never over a file that is there
@@ -113,7 +137,8 @@ def _backup(path: Path) -> int:
         print(f"The backup was not written: {getattr(error, 'strerror', None) or error}")
         return 1
     finally:
-        part.unlink(missing_ok=True)
+        if created:
+            part.unlink(missing_ok=True)
     print(f"Written: {path}\nIt holds your pictures, passwords and keys. Keep it safe.")
     return 0
 

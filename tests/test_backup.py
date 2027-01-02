@@ -13,14 +13,16 @@ import threading
 import time
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
+from PIL import Image
 
 from pictures import jpeg
 from test_app import app, door  # noqa: F401 - fixtures
-from wandbild import auth, backup, db, library, secrets
-from wandbild.__main__ import main
+from wandbild import auth, backup, db, intake, library, secrets
+from wandbild.__main__ import _backup, main
 
 PASSWORD = "a long one"
 
@@ -208,6 +210,105 @@ def test_old_sessions_and_removed_pictures_do_not_come_back(house):
         assert c.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0
 
 
+def _corrupt_jpeg(raw: bytes) -> bytes:
+    """Corrupt the first DHT bit-count table so headers open as JPEG while a full decode fails."""
+    pos = 2
+    while pos + 4 <= len(raw) and raw[pos:pos + 2] != b"\xff\xc4":
+        pos += 2 + int.from_bytes(raw[pos + 2:pos + 4], "big")
+    assert raw[pos:pos + 2] == b"\xff\xc4"
+    return raw[:pos + 5] + b"\xff" * 16 + raw[pos + 21:]
+
+
+def test_a_picture_with_a_corrupt_middle_is_refused(house):
+    files = names(made())
+    picture = next(name for name in files if backup.PICTURE.fullmatch(name) and not name.endswith(".thumb.jpg"))
+    raw = files[picture]
+    corrupt = _corrupt_jpeg(raw)
+    assert corrupt.startswith(b"\xff\xd8\xff") and corrupt.endswith(b"\xff\xd9") and len(corrupt) == len(raw)
+    with Image.open(io.BytesIO(corrupt)) as image:
+        assert image.format == "JPEG"
+        with pytest.raises(OSError):
+            image.load()
+    before = state(house)
+    with pytest.raises(backup.Wrong, match="damaged"):
+        backup.check(io.BytesIO(listed(files | {picture: corrupt})))
+    assert state(house) == before
+    with pytest.raises(backup.Wrong, match="damaged"):
+        backup.check(io.BytesIO(listed(files | {picture: raw[:-2]})))  # without its end marker
+
+
+def test_damaged_picture_in_child_is_refused(house, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("set")
+    (folder / "a.jpg").write_bytes(jpeg())
+    intake.check_folder(folder)
+    for bad in (_corrupt_jpeg(jpeg()), jpeg()[:-2], b"<html>"):
+        (folder / "b.jpg").write_bytes(bad)
+        with pytest.raises(intake.Refused, match="damaged"):
+            intake.check_folder(folder)
+
+
+def test_jpeg_with_trailing_zero_bytes_is_accepted(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("padded")
+    (folder / "padded.jpg").write_bytes(jpeg() + b"\x00" * 16)
+    intake.check_folder(folder)
+    (folder / "truncated.jpg").write_bytes(jpeg()[:-2])
+    with pytest.raises(intake.Refused, match="damaged"):
+        intake.check_folder(folder)
+
+
+def test_check_folder_timeout_grows_with_pictures(tmp_path_factory, monkeypatch):
+    one = tmp_path_factory.mktemp("one")
+    (one / "0.jpg").write_bytes(jpeg())
+    many = tmp_path_factory.mktemp("many")
+    for i in range(10):
+        (many / f"{i}.jpg").write_bytes(jpeg())
+    timeouts = []
+
+    def fake_run(args, data=None, timeout=intake.TIMEOUT):
+        timeouts.append(timeout)
+        return b""
+
+    monkeypatch.setattr(intake, "_run", fake_run)
+    intake.check_folder(one)
+    intake.check_folder(many)
+    assert len(timeouts) == 2 and timeouts[1] > timeouts[0]
+
+
+def test_check_folder_timeout_says_too_long_not_damaged(house, tmp_path_factory, monkeypatch):
+    data = made()
+    folder = tmp_path_factory.mktemp("slow")
+    (folder / "a.jpg").write_bytes(jpeg())
+
+    class SlowChild:
+        pid = 123
+
+        def communicate(self, data=None, timeout=None):
+            raise subprocess.TimeoutExpired(cmd="wandbild.intake", timeout=timeout)
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(intake.subprocess, "Popen", lambda *args, **kwargs: SlowChild())
+    with pytest.raises(intake.Refused, match="too long") as caught:
+        intake.check_folder(folder)
+    assert "backup" in str(caught.value).lower() and "damaged" not in str(caught.value).lower()
+    with pytest.raises(backup.Wrong, match="too long") as wrong:
+        backup.check(io.BytesIO(data))
+    assert "damaged" not in str(wrong.value).lower() and "Nothing was changed" in str(wrong.value)
+
+
+def test_all_pictures_are_checked_by_one_child(house, monkeypatch):
+    data = made()
+    real, checked = intake.check_folder, []
+
+    def counting(folder):
+        checked.append(folder)
+        real(folder)
+    monkeypatch.setattr(intake, "check_folder", counting)
+    assert backup.check(io.BytesIO(data))["pictures"] == 2
+    assert checked == [house / "restore/new/pictures"]
+
+
 def test_no_room_on_the_disk(house, monkeypatch):
     data = made()
     monkeypatch.setattr(backup, "room_for", lambda size: False)
@@ -216,6 +317,135 @@ def test_no_room_on_the_disk(house, monkeypatch):
     with pytest.raises(backup.Wrong, match="room"):
         backup.check(io.BytesIO(data))
     assert not (house / "restore").exists()
+
+
+def test_ready_checks_only_database_for_download_and_pictures_at_destination(house, tmp_path_factory, monkeypatch):
+    database_size = (house / db.FILE).stat().st_size
+    pictures_size = sum(path.stat().st_size for path in (house / "pictures").glob("*") if path.is_file())
+    assert pictures_size > 0
+    destination = tmp_path_factory.mktemp("backups") / "out.tar"
+    checked = []
+
+    def fake_disk_usage(where):
+        checked.append(Path(where))
+        return SimpleNamespace(free=backup.FREE + database_size + 1)
+    monkeypatch.setattr(backup.shutil, "disk_usage", fake_disk_usage)
+    backup.ready()
+    assert checked == [house]
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready(destination)
+    assert checked == [house, house, destination.parent]
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready(destination.parent)
+    assert checked == [house, house, destination.parent, house, destination.parent]
+
+
+def test_ready_for_a_download_needs_room_for_the_database_only(house, monkeypatch):
+    database_size = (house / db.FILE).stat().st_size
+    free = [backup.FREE + database_size + 1]
+    monkeypatch.setattr(backup.shutil, "disk_usage", lambda where: SimpleNamespace(free=free[0]))
+    backup.ready()
+    free[0] -= 1
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready()
+
+
+def test_ready_counts_database_twice_on_one_filesystem(house, tmp_path_factory, monkeypatch):
+    database_size = (house / db.FILE).stat().st_size
+    pictures_size = sum(path.stat().st_size for path in (house / "pictures").glob("*") if path.is_file())
+    assert database_size > 1 and pictures_size > 0
+    destination = tmp_path_factory.mktemp("backups") / "out.tar"
+    free = backup.FREE + pictures_size + database_size + database_size // 2
+    monkeypatch.setattr(backup.shutil, "disk_usage", lambda where: SimpleNamespace(free=free))
+    real_stat = os.stat
+    devices = [1, 1]
+
+    def fake_stat(path, *args, **kwargs):
+        info = real_stat(path, *args, **kwargs)
+        if isinstance(path, (str, os.PathLike)):
+            p = Path(path)
+            if p == house:
+                return SimpleNamespace(st_dev=devices[0], st_size=info.st_size, st_mode=info.st_mode)
+            if p == destination.parent:
+                return SimpleNamespace(st_dev=devices[1], st_size=info.st_size, st_mode=info.st_mode)
+        return info
+
+    monkeypatch.setattr(backup.os, "stat", fake_stat)
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready(destination)
+    devices[:] = [1, 2]
+    backup.ready(destination)
+
+
+def test_the_command_line_says_when_the_destination_is_full(house, tmp_path_factory, monkeypatch, capsys):
+    place = tmp_path_factory.mktemp("backups")
+    part = place / f".{backup.name()}.part"
+    part.write_bytes(b"left by a broken run")
+    old = time.time() - 2 * 24 * 60 * 60
+    os.utime(part, (old, old))
+    stale = []
+
+    def fake_disk_usage(where):
+        if Path(where) != place:
+            return SimpleNamespace(free=1 << 60)
+        stale.append(part.exists())
+        return SimpleNamespace(free=0)
+    monkeypatch.setattr(backup.shutil, "disk_usage", fake_disk_usage)
+    assert main(["backup", str(place)]) == 1
+    assert "The backup was not written" in capsys.readouterr().out
+    assert stale == [False], "the stale part is gone before the room is looked at"
+    assert list(place.iterdir()) == []
+
+
+def test_cli_backup_keeps_fresh_foreign_part_and_isolates_concurrent_runs(house, tmp_path_factory, monkeypatch):
+    place = tmp_path_factory.mktemp("backups")
+    target = place / backup.name()
+    foreign_legacy = place / f".{target.name}.part"
+    foreign_unique = place / f".{target.name}.999999.deadbeef.part"
+    foreign_legacy.write_bytes(b"fresh legacy")
+    foreign_unique.write_bytes(b"fresh unique")
+    monkeypatch.setattr(backup.shutil, "disk_usage", lambda where: SimpleNamespace(free=1 << 60))
+
+    started, release = threading.Event(), threading.Event()
+    local = threading.local()
+
+    def fake_write():
+        if getattr(local, "first", False):
+            yield b"partial-from-first"
+            started.set()
+            assert release.wait(10)
+            yield b"-rest"
+        else:
+            yield b"whole-from-second"
+
+    monkeypatch.setattr(backup, "write", fake_write)
+    results = []
+
+    def first_run():
+        local.first = True
+        results.append(_backup(target))
+
+    thread = threading.Thread(target=first_run)
+    thread.start()
+    try:
+        assert started.wait(10)
+        parts_before = {path for path in place.iterdir() if path.name.endswith(".part")
+                        and path not in (foreign_legacy, foreign_unique)}
+        assert len(parts_before) == 1
+        first_part = next(iter(parts_before))
+        assert _backup(target) == 0
+        assert target.read_bytes() == b"whole-from-second"
+        assert first_part.exists(), "a second run must not delete the first run's partial file"
+        assert foreign_legacy.read_bytes() == b"fresh legacy"
+        assert foreign_unique.read_bytes() == b"fresh unique"
+    finally:
+        release.set()
+        thread.join(10)
+    assert not thread.is_alive()
+    assert results == [1]
+    assert target.read_bytes() == b"whole-from-second"
+    assert not first_part.exists(), "a failed run removes its own partial file"
+    assert foreign_legacy.exists() and foreign_unique.exists()
 
 
 def test_a_power_cut_at_any_point_is_made_good(house, monkeypatch):
@@ -275,8 +505,9 @@ def test_the_way_through_the_app(app):  # noqa: F811
     ticket = app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]
     answer = app.get(f"/api/v1/backup?ticket={ticket}")
     assert answer.status_code == 200 and "attachment" in answer.headers["content-disposition"]
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 403
     assert app.post("/api/v1/restore", content=answer.content).status_code == 403
-    ask = {"X-Ticket": ticket}
+    ask = {"X-Ticket": app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]}
     refused = app.post("/api/v1/restore", content=answer.content[:5000], headers=ask)
     assert refused.status_code == 422 and "Nothing was changed" in refused.json()["error"]
     assert app.post("/api/v1/restore", content=jpeg(size=(4000, 3000)) * 200, headers=ask).status_code == 422
@@ -287,8 +518,21 @@ def test_the_way_through_the_app(app):  # noqa: F811
     assert app.post("/api/v1/restore/now", json=second).status_code == 403
     assert app.post("/api/v1/restore/now", json=first, headers=ask).status_code == 422, "a yes is for one backup only"
     assert app.post("/api/v1/restore/now", json=second, headers=ask).json() == {"restarts": False}
+    fresh = app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]
+    signed_in = app.get(f"/api/v1/backup?ticket={fresh}")
+    assert signed_in.status_code == 200 and "attachment" in signed_in.headers["content-disposition"]
     app.cookies.clear()
-    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 401, "a ticket alone opens nothing"
+    assert app.get(f"/api/v1/backup?ticket={fresh}").status_code == 401, "a ticket alone opens nothing"
+    assert app.post(f"/api/v1/restore?ticket={fresh}", content=answer.content).status_code == 401
+
+
+def test_a_failed_room_check_keeps_the_download_ticket(app, monkeypatch):  # noqa: F811
+    ticket = app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]
+    monkeypatch.setattr(backup, "room_for", lambda size: False)
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 422
+    monkeypatch.setattr(backup, "room_for", lambda size: True)
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 200
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 403
 
 
 def test_a_ticket_ends(home, monkeypatch):

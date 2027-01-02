@@ -22,9 +22,14 @@ from pathlib import Path
 from threading import BoundedSemaphore
 
 MAX_BYTES = 60 * 1024 * 1024
+CHECK_MAX_BYTES = 100 << 20
 MAX_PIXELS = {"JPEG": 120_000_000, "PNG": 50_000_000, "WEBP": 50_000_000, "HEIF": 50_000_000}
 LONG_SIDE, THUMB = 3840, 640
 TIMEOUT = 60
+CHECK_TIMEOUT_BASE = 60  # headroom for starting the child and decoding a few large pictures
+CHECK_TIMEOUT_PER_FILE = 5  # extra seconds per file in the backup
+_TOO_LONG = "The picture took too long to read."
+_CHECK_TOO_LONG = "The backup took too long to check."
 AT_ONCE = 2  # decoding is heavy: a small server stays usable during a large upload
 _slots = BoundedSemaphore(AT_ONCE)
 
@@ -59,21 +64,16 @@ def kind_of(data: bytes) -> str | None:
     return None
 
 
-def take(data: bytes) -> Taken:
-    if not data:
-        raise Refused("The file is empty.")
-    if len(data) > MAX_BYTES:
-        raise Refused("The file is larger than 60 MB.")
-    if kind_of(data) is None:
-        raise Refused("Only JPEG, PNG and WebP pictures can be added.")
-    with _slots, tempfile.TemporaryDirectory(prefix="wandbild-") as folder:
-        child = subprocess.Popen([sys.executable, "-m", "wandbild.intake", folder], stdin=subprocess.PIPE,
+def _run(args: list[str], data: bytes | None = None, timeout: float = TIMEOUT) -> bytes:
+    with _slots:
+        child = subprocess.Popen([sys.executable, "-m", "wandbild.intake", *args],
+                                 stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
                                  cwd=Path(__file__).resolve().parent.parent)
         try:
-            out, err = child.communicate(data, timeout=TIMEOUT)
+            out, err = child.communicate(data, timeout=timeout)
         except subprocess.TimeoutExpired:
-            raise Refused("The picture took too long to read.") from None
+            raise Refused(_TOO_LONG) from None
         finally:
             if child.poll() is None:
                 os.killpg(child.pid, signal.SIGKILL)
@@ -81,8 +81,31 @@ def take(data: bytes) -> Taken:
         if child.returncode:
             text = err.decode("utf-8", "replace").strip().splitlines()
             raise Refused(text[-1][7:] if text and text[-1].startswith("REFUSED") else "The picture cannot be read.")
+        return out
+
+
+def take(data: bytes) -> Taken:
+    if not data:
+        raise Refused("The file is empty.")
+    if len(data) > MAX_BYTES:
+        raise Refused("The file is larger than 60 MB.")
+    if kind_of(data) is None:
+        raise Refused("Only JPEG, PNG and WebP pictures can be added.")
+    with tempfile.TemporaryDirectory(prefix="wandbild-") as folder:
+        out = _run([folder], data)
         return Taken(sha=hashlib.sha256(data).hexdigest(), picture=(Path(folder) / "picture.jpg").read_bytes(),
                      thumb=(Path(folder) / "thumb.jpg").read_bytes(), **json.loads(out))
+
+
+def check_folder(folder: Path) -> None:
+    """Verify in one isolated child that every file in `folder` is a whole JPEG within the pixel limit."""
+    count = sum(1 for path in folder.glob("*") if path.is_file())
+    try:
+        _run(["--check", str(folder.resolve())], timeout=CHECK_TIMEOUT_BASE + count * CHECK_TIMEOUT_PER_FILE)
+    except Refused as error:
+        if str(error) == _TOO_LONG:
+            raise Refused(_CHECK_TOO_LONG) from None
+        raise
 
 
 # --- the child ---------------------------------------------------------------------------------------------------
@@ -138,13 +161,43 @@ def _refuse(text: str):
     raise SystemExit(3)
 
 
-def main(folder: str) -> None:
+def _limit_child() -> None:
     try:
         import resource
         resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
     except (ImportError, ValueError, OSError):
         pass  # not every system has the limit; the time limit still holds
     os.umask(0o077)
+
+
+def _check_main(folder: Path) -> None:
+    _limit_child()
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS["JPEG"]
+    warnings.simplefilter("error", Image.DecompressionBombWarning)
+    for path in sorted(folder.glob("*")):
+        if not path.is_file():
+            continue
+        try:
+            with path.open("rb") as file:
+                data = file.read(CHECK_MAX_BYTES + 1)
+            # the decoder may accept a picture without its end, so both markers are asked for too;
+            # trailing zero bytes after EOI are valid padding
+            if len(data) > CHECK_MAX_BYTES or kind_of(data) != "JPEG" or not data.rstrip(b"\x00").endswith(b"\xff\xd9"):
+                _refuse("The picture is damaged.")
+            with Image.open(io.BytesIO(data), formats=["JPEG"]) as image:
+                if image.format != "JPEG":
+                    _refuse("The picture is damaged.")
+                image.load()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+            _refuse("The picture is damaged.")
+
+
+def main(folder: str, *more: str) -> None:
+    if folder == "--check":
+        _check_main(Path(more[0]))
+        return
+    _limit_child()
     from PIL import Image, ImageOps
     data = sys.stdin.buffer.read(MAX_BYTES + 1)
     kind = kind_of(data)
@@ -179,4 +232,4 @@ def main(folder: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])
