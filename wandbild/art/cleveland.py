@@ -22,9 +22,10 @@ def complete(item) -> bool:
 
 def pixels(image: dict) -> int:
     try:
-        return max(int(image.get("width") or 0), int(image.get("height") or 0))
-    except (TypeError, ValueError):
+        width, height = int(image["width"]), int(image["height"])
+    except (KeyError, TypeError, ValueError, OverflowError):
         return 0
+    return max(width, height) if width > 0 and height > 0 else 0
 
 
 def artist(item) -> str:

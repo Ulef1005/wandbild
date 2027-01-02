@@ -109,7 +109,8 @@ function Museum() {
   };
   const further = Object.entries(found?.pages || {}).filter(([, page]) => page !== null);
   const add = async () => {
-    const list = chosen;
+    const list = hideSmall ? chosen.filter(work => work.small !== true) : chosen;
+    if (!list.length) return;
     const [added, known] = [[], []];
     for (const [index, work] of list.entries()) {
       setAdding({ done: index, total: list.length });
@@ -126,10 +127,10 @@ function Museum() {
 
   return html`<form class="find" onSubmit=${event => { event.preventDefault(); search(text); }}><label class="search"><${Icon} name="search" /><input type="search" placeholder="Monet, winter, ships…" aria-label="Search the museums" value=${text} onInput=${event => setText(event.target.value)} /></label></form>
     <${Group}><${Row} icon="museum" title="Museums" value=${on.length === data.museums.length ? `All ${on.length}` : `${on.length} of ${data.museums.length}`} onClick=${() => setChoosing(true)} />
-      <${SwitchRow} title="Hide works under 4K" on=${hideSmall} onChange=${setHideSmall} /><//>
+      <${SwitchRow} title="Hide works under 4K" on=${hideSmall} onChange=${yes => { setHideSmall(yes); if (yes) setChosen(old => old.filter(work => work.small !== true)); }} /><//>
     ${!on.length ? html`<p class="note">Turn on a museum first.</p>` : !found && html`<div class="chips">${['Monet', 'Winter', 'Flowers', 'Sea', 'Japan', 'Klimt'].map(word => html`<button type="button" class="chip" key=${word} onClick=${() => search(word)}>${word}</button>`)}</div><p class="note">Only works that are free to use.</p>`}
     ${shown.length > 0 && html`<div class="works">${shown.map(work => { const picked = chosen.some(item => key(item) === key(work)); return html`<button type="button" class="work ${picked ? 'on' : ''}" key=${key(work)} aria-pressed=${picked} disabled=${work.here || Boolean(adding)} onClick=${() => toggle(work)}>
-      <img src=${work.thumb} alt="" loading="lazy" /><span><b>${work.title}</b><span>${[work.artist, work.date].filter(Boolean).join(', ')}</span><small>${work.here ? 'Already here' : [work.museum, work.licence, work.small === true && 'Under 4K'].filter(Boolean).join(', ')}</small></span>${(picked || work.here) && html`<i><${Icon} name="check" /></i>`}</button>`; })}</div>`}
+      <img src=${work.thumb} alt="" loading="lazy" /><span><b>${work.title}</b><span>${[work.artist, work.date].filter(Boolean).join(', ')}</span><small>${[...(work.here ? ['Already here'] : [work.museum, work.licence]), work.small === true && 'Under 4K'].filter(Boolean).join(', ')}</small></span>${(picked || work.here) && html`<i><${Icon} name="check" /></i>`}</button>`; })}</div>`}
     ${silent.length > 0 && html`<p class="alert" role="alert">No answer from ${silent.map(named).join(', ')}. Try again in a minute.</p>`}
     ${busy.length > 0 ? html`<p class="note" role="status"><span class="spinner" /> Asking the museums…</p>` : found && !shown.length && !silent.length && !further.length ? html`<p class="note">${works.length ? 'Nothing 4K or larger found.' : 'Nothing found. Try one word, such as an artist or a season.'}</p>`
       : further.length > 0 && html`${!shown.length && html`<p class="note">${works.length ? 'Nothing 4K or larger among these works.' : 'Nothing free to use among the first works.'}</p>`}<${Button} onClick=${() => ask(found.words, Object.fromEntries(further))}>Show more<//>`}

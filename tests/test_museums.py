@@ -169,6 +169,58 @@ def test_all_54_museums_use_four_sequential_calls(home):
     assert net.asked[0]["srsearch"].endswith(" haswbstatement:" + "|".join(f"P195={number}" for number in all_ids))
 
 
+def test_4k_boundary_for_commons_and_cleveland(home, monkeypatch):
+    net = Net({"Q1": painting("edge3839.jpg", made=time(1700)), "Q2": painting("edge3840.jpg", made=time(1700))},
+              [file("edge3839.jpg", wide=3839, high=2000), file("edge3840.jpg", wide=2000, high=3840)])
+    commons = ask(net)
+    assert [(work.id, work.pixels) for work in commons] == [("Q1", 3839), ("Q2", 3840)]
+
+    class ClevelandNet(kit.Search):
+        def json(self, url, headers=None):
+            return {"info": {"total": 6}, "data": [
+                {"id": 1, "title": "Just under", "share_license_status": "CC0", "url": "https://c.example/1",
+                 "images": {"web": {"url": "https://c.example/1w.jpg"},
+                            "print": {"url": "https://c.example/1p.jpg", "width": "3839", "height": "2000"}}},
+                {"id": 2, "title": "Exact", "share_license_status": "CC0", "url": "https://c.example/2",
+                 "images": {"web": {"url": "https://c.example/2w.jpg"},
+                            "print": {"url": "https://c.example/2p.jpg", "width": "2000", "height": "3840"}}},
+                {"id": 3, "title": "No height", "share_license_status": "CC0", "url": "https://c.example/3",
+                 "images": {"web": {"url": "https://c.example/3w.jpg"},
+                            "print": {"url": "https://c.example/3p.jpg", "width": "5000"}}},
+                {"id": 4, "title": "Infinite", "share_license_status": "CC0", "url": "https://c.example/4",
+                 "images": {"web": {"url": "https://c.example/4w.jpg"},
+                            "print": {"url": "https://c.example/4p.jpg", "width": float("inf"), "height": "2000"}}},
+                {"id": 5, "title": "Bad", "share_license_status": "CC0", "url": "https://c.example/5",
+                 "images": {"web": {"url": "https://c.example/5w.jpg"},
+                            "print": {"url": "https://c.example/5p.jpg", "width": "bad", "height": "2000"}}},
+                {"id": 6, "title": "Zero height", "share_license_status": "CC0", "url": "https://c.example/6",
+                 "images": {"web": {"url": "https://c.example/6w.jpg"},
+                            "print": {"url": "https://c.example/6p.jpg", "width": "5000", "height": "0"}}},
+            ]}
+
+    cleveland = kit.add_ons("art")["cleveland"].make("sea", ClevelandNet())
+    assert [(work.id, work.pixels) for work in cleveland] == [
+        ("1", 3839), ("2", 3840), ("3", 0), ("4", 0), ("5", 0), ("6", 0)]
+
+    def fake(source_id, works):
+        return type("S", (), {"id": source_id, "name": source_id,
+                              "make": staticmethod(lambda q, h: works),
+                              "museums": (kit.Museum(source_id, source_id, "Austria"),)})()
+
+    monkeypatch.setenv("APP_NO_ENGINE", "1")
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"museums": fake("museums", commons),
+                                                      "cleveland": fake("cleveland", cleveland)})
+    auth._failed.clear()
+    with TestClient(app_module.app, client=("192.168.1.5", 5000), headers={"X-Wandbild": "1"}) as client:
+        assert client.post("/api/v1/setup", json={"password": "a long one", "paintings": False}).status_code == 200
+        got_commons = client.get("/api/v1/museums/museums?q=sea").json()["works"]
+        got_cleveland = client.get("/api/v1/museums/cleveland?q=sea").json()["works"]
+    assert [(item["id"], item["pixels"], item["small"]) for item in got_commons] == [
+        ("Q1", 3839, True), ("Q2", 3840, False)]
+    assert [(item["id"], item["pixels"], item["small"]) for item in got_cleveland[:2]] == [
+        ("1", 3839, True), ("2", 3840, False)]
+
+
 def test_migration_renames_europe_to_museums(tmp_path):
     path = tmp_path / "gallery.db"
     connection = sqlite3.connect(path)
