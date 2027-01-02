@@ -1,4 +1,7 @@
-"""A clean joke or a curious fact for children, kept locally without a network."""
+"""A clean joke or a curious fact for children, kept locally without a network.
+
+The jokes and facts are written for this app; they are not taken from any other source.
+"""
 from wandbild.kit import Card, plugin
 
 JOKES = (

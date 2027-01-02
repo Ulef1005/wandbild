@@ -54,6 +54,24 @@ def test_german_wall_gives_german_text(home):
     assert fact_card.text in [de for _, de in jokes.FACTS]
 
 
+def test_wall_language_matches_joke_and_fact_sets(home):
+    add_on = kit.add_ons("plugin")["jokes"]
+    english_texts = {en for en, _ in jokes.JOKES + jokes.FACTS}
+    german_texts = {de for _, de in jokes.JOKES + jokes.FACTS}
+    assert english_texts.isdisjoint(german_texts)
+
+    span = 2 * max(len(jokes.JOKES), len(jokes.FACTS))
+    start = datetime(2026, 6, 10, 12)
+    for offset in range(span):
+        day = start + timedelta(days=offset)
+        en_card = cards.run(add_on, {}, kit.Home(day, "en"))
+        de_card = cards.run(add_on, {}, kit.Home(day, "de"))
+        assert en_card.text in english_texts
+        assert en_card.text not in german_texts
+        assert de_card.text in german_texts
+        assert de_card.text not in english_texts
+
+
 def test_sample_draws(home):
     sample = cards.sample("jokes")
     assert sample["title"] and sample["text"]

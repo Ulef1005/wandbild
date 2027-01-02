@@ -40,17 +40,78 @@ def test_uses_wall_language_and_padded_date_url(home, monkeypatch, language, hos
     assert "CC BY-SA 4.0" in card.items[0].note
 
 
-def test_long_text_is_shortened_at_word_boundary(home, monkeypatch):
-    long_text = "word " * 50
-    fake, _ = _fake_home(monkeypatch, datetime(2026, 5, 12, 9), "en",
-                         {"events": [{"year": 1999, "text": long_text, "pages": []}]})
+def test_malformed_events_are_skipped(home, monkeypatch):
+    events = [
+        "not a dict",
+        None,
+        {"year": 1900},
+        {"year": 1901, "text": ""},
+        {"year": 1902, "text": "   "},
+        {"year": 1903, "text": 42},
+        {"text": "Missing year."},
+        {"year": None, "text": "Null year."},
+        {"year": True, "text": "Bool year."},
+        {"year": 1969, "text": "Only valid event.", "pages": []},
+    ]
+    fake, _ = _fake_home(monkeypatch, datetime(2026, 4, 15, 10), "en", {"events": events})
     add_on = kit.add_ons("plugin")["this_day"]
 
     card = cards.run(add_on, {}, fake)
 
-    assert card.items[0].text.endswith("…")
-    assert len(card.items[0].text) <= 140
-    assert not card.items[0].text.endswith(" …")
+    assert len(card.items) == 1
+    assert card.items[0].when == "1969"
+    assert card.items[0].text == "Only valid event."
+
+
+def test_only_malformed_events_returns_none(home, monkeypatch):
+    events = ["not a dict", {"year": 1900}, {"text": "No year."}]
+    fake, _ = _fake_home(monkeypatch, datetime(2026, 4, 15, 10), "en", {"events": events})
+    add_on = kit.add_ons("plugin")["this_day"]
+
+    assert cards.run(add_on, {}, fake) is None
+
+
+def test_credit_names_first_page_title(home, monkeypatch):
+    events = [{
+        "year": 1954,
+        "text": "An invented event happened.",
+        "pages": [{"title": "Paper_kite"}, {"title": "Other_page"}],
+    }]
+    fake, _ = _fake_home(monkeypatch, datetime(2026, 5, 12, 9), "en", {"events": events})
+    add_on = kit.add_ons("plugin")["this_day"]
+
+    card = cards.run(add_on, {}, fake)
+
+    assert card.items[0].note == "Wikipedia: Paper_kite, CC BY-SA 4.0"
+
+
+def test_long_text_is_shortened_at_word_boundary(home, monkeypatch):
+    long_text = ("word " * 50).strip()
+    fake, _ = _fake_home(monkeypatch, datetime(2026, 5, 12, 9), "en",
+                         {"events": [{"year": 1999, "text": long_text, "pages": [{"title": "Sample"}]}]})
+    add_on = kit.add_ons("plugin")["this_day"]
+
+    card = cards.run(add_on, {}, fake)
+    shown = card.items[0].text
+    stem = shown.removesuffix("…")
+
+    assert shown.endswith("…")
+    assert len(shown) <= 140
+    assert not shown.endswith(" …")
+    assert long_text.startswith(stem)
+    assert long_text[len(stem)] == " "
+    assert card.items[0].note == "Wikipedia: Sample, CC BY-SA 4.0, shortened"
+
+
+def test_short_text_has_no_shortened_in_credit(home, monkeypatch):
+    fake, _ = _fake_home(monkeypatch, datetime(2026, 5, 12, 9), "en",
+                         {"events": [{"year": 1999, "text": "Short invented event.", "pages": []}]})
+    add_on = kit.add_ons("plugin")["this_day"]
+
+    card = cards.run(add_on, {}, fake)
+
+    assert card.items[0].note == "Wikipedia, CC BY-SA 4.0"
+    assert "shortened" not in card.items[0].note
 
 
 def test_empty_feed_returns_none(home, monkeypatch):
