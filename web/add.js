@@ -9,10 +9,10 @@ const AT_ONCE = 3;
 export function Add({ tags, onDone, onClose }) {
   const [from, setFrom] = useState('own');
   return html`<${Sheet} title="Add pictures" onClose=${onClose} wide><${Segmented} label="From" options=${[['own', 'Your own'], ['museum', 'From a museum']]} value=${from} onChange=${setFrom} />
-    ${from === 'own' ? html`<${Own} tags=${tags} onDone=${onDone} />` : html`<${Museum} />`}<//>`;
+    ${from === 'own' ? html`<${Own} tags=${tags} onDone=${onDone} onClose=${onClose} />` : html`<${Museum} />`}<//>`;
 }
 
-function Own({ tags, onDone }) {
+function Own({ tags, onDone, onClose }) {
   const [isPrivate, setPrivate] = useState(true);
   const [chosen, setChosen] = useState([]);
   const [own, setOwn] = useState([]);
@@ -45,7 +45,7 @@ function Own({ tags, onDone }) {
     await Promise.all(Array.from({ length: AT_ONCE }, lane));
     say([`${result.ids.length} ${result.ids.length === 1 ? 'picture' : 'pictures'} added.`, result.known && `${result.known} already here.`].filter(Boolean).join(' '));
     if (result.refused.length) setState({ total, done: total, part: 0, refused: result.refused, ended: true, ids: result.ids });
-    else { setState(null); await onDone(result.ids); }
+    else { setState(null); await onDone(result.ids); if (!result.ids.length && result.known) onClose(); }
   }
 
   if (state) return html`<div class="sending"><h2>${state.ended ? `${state.refused.length} not added` : `Picture ${Math.min(state.done + 1, state.total)} of ${state.total}`}</h2>

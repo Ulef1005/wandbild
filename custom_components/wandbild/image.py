@@ -48,6 +48,6 @@ class WandbildImage(WandbildEntity, ImageEntity):
             except WandbildError:
                 return None
             if shown != self._shown:  # it changed while the picture was on its way
-                return data
+                return None
             self._bytes = data
         return self._bytes

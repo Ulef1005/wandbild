@@ -43,7 +43,7 @@ run() {
 }
 
 echo "== 1. labels from $LABELS"
-python3 - "$LABELS" <<'PY' | while IFS=$'\t' read -r name color description; do
+label_rows="$(python3 - "$LABELS" <<'PY'
 import json, sys
 for row in json.load(open(sys.argv[1])):
     for key in ("name", "color", "description"):
@@ -52,9 +52,18 @@ for row in json.load(open(sys.argv[1])):
             raise SystemExit(f"labels.json: bad {key} in {row}")
     print(row["name"], row["color"], row["description"], sep="\t")
 PY
-  run gh label create "$name" --repo "$REPO" --color "$color" --description "$description" --force >/dev/null \
-    && echo "   $name"
-done
+)"
+label_failed=0
+while IFS=$'\t' read -r name color description; do
+  [[ -n "$name" ]] || continue
+  if run gh label create "$name" --repo "$REPO" --color "$color" --description "$description" --force >/dev/null; then
+    echo "   $name"
+  else
+    echo "   failed to create label: $name" >&2
+    label_failed=1
+  fi
+done <<< "$label_rows"
+[[ $label_failed -eq 0 ]] || exit 1
 
 echo "== 2. issues on; head branches deleted on merge; Dependabot alerts and automated security fixes on"
 run gh repo edit "$REPO" --enable-issues --delete-branch-on-merge >/dev/null

@@ -218,6 +218,11 @@ def test_a_silent_sensor_keeps_the_last_brightness_and_before_that_the_moment_de
     assert light.wanted({}, None, None, {}) == {}
 
 
+def test_sane_rounds_fractional_readings_to_whole_numbers():
+    got = light.sane({"brightness": 5.5})
+    assert got == {"brightness": 6} and type(got["brightness"]) is int
+
+
 @pytest.mark.parametrize("value", [{"brightness": 11}, {"brightness": -1}, {"tone": 6}, {"tone": "2"}, {"brightness": True}, {"glow": 1}, [], None])
 def test_a_wrong_light_is_refused(home, value):
     with pytest.raises(plan.Wrong):

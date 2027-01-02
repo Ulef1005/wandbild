@@ -114,6 +114,22 @@ def test_removing_a_picture_removes_its_files(home):
     assert library.find() == [] and not list(library.folder().iterdir())
 
 
+def test_clean_orphans_removes_only_unknown_picture_and_part_files(home):
+    kept = library.add(jpeg())
+    folder = library.folder()
+    orphan_sha = "0" * 64
+    orphan = folder / f"{orphan_sha}.jpg"
+    orphan_thumb = folder / f"{orphan_sha}.thumb.jpg"
+    part = folder / f".{kept['sha']}.jpg.123.part"
+    other = folder / "notes.txt"
+    for path in (orphan, orphan_thumb, part, other):
+        path.write_bytes(b"data")
+    library.clean_orphans()
+    assert not orphan.exists() and not orphan_thumb.exists() and not part.exists()
+    assert library.file_of(kept["sha"]).exists() and library.file_of(kept["sha"], thumb=True).exists()
+    assert other.exists()
+
+
 def test_starter_works_are_added_once_and_stay_removed(home, monkeypatch, tmp_path):
     starter = tmp_path / "starter"
     starter.mkdir()

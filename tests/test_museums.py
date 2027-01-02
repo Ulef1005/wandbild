@@ -102,3 +102,34 @@ def test_every_museum_is_listed_once():
     europe = kit.add_ons("art")["europe"].museums
     assert len({museum.id for museum in europe}) == len({museum.name for museum in europe}) == len(europe) == 27
     assert all(museum.country for source in kit.add_ons("art").values() for museum in source.museums)
+
+
+def met_object(number):
+    return {"objectID": number, "title": "Waves", "artistDisplayName": "An Old Master", "objectDate": "1890",
+            "primaryImageSmall": f"https://met.example/{number}-small.jpg", "primaryImage": f"https://met.example/{number}.jpg",
+            "objectURL": f"https://met.example/art/{number}", "isPublicDomain": True}
+
+
+class MetNet(kit.Search):
+    def __init__(self, ids, objects):
+        super().__init__(0, (), now=datetime(2026, 12, 23), language="en")
+        self.ids, self.objects = ids, objects
+
+    def json(self, url, headers=None):
+        if "/search?" in url:
+            return {"objectIDs": self.ids, "total": len(self.ids)}
+        item = self.objects[int(url.rsplit("/", 1)[-1])]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def test_met_raises_when_every_object_request_fails(home):
+    net = MetNet([1, 2], {1: OSError("met down"), 2: OSError("met down")})
+    with pytest.raises(OSError, match="met down"):
+        kit.add_ons("art")["met"].make("sea", net)
+
+
+def test_met_returns_other_works_when_some_object_requests_fail(home):
+    net = MetNet([1, 2], {1: OSError("gone"), 2: met_object(2)})
+    assert [work.id for work in kit.add_ons("art")["met"].make("sea", net)] == ["2"]

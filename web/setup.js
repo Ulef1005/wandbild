@@ -1,5 +1,5 @@
 // Setup: displays, cards, how pictures hang, and the few settings of the house.
-import { html, useEffect, useState } from '/vendor/htm-preact-3.1.1.module.js';
+import { html, useEffect, useRef, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, get, useLoad } from './api.js';
 import { Albums } from './albums.js';
 import { LookForm } from './art.js';
@@ -124,8 +124,18 @@ function Pair({ display, reload }) {
   const running = state?.state === 'running';
   useEffect(() => {
     if (!running) return undefined;
-    const timer = setInterval(() => attempt(async () => { const next = await get(`/displays/${display.id}/pair`); setState(next); if (next.state === 'done') { say('Connected.'); reload(); } }), 1000);
-    return () => clearInterval(timer);
+    let active = true;
+    let asked = 0;
+    let seen = 0;
+    const timer = setInterval(() => attempt(async () => {
+      const mine = ++asked;
+      const next = await get(`/displays/${display.id}/pair`);
+      if (!active || mine < seen) return;
+      seen = mine;
+      setState(next);
+      if (next.state === 'done') { active = false; say('Connected.'); reload(); }
+    }), 1000);
+    return () => { active = false; clearInterval(timer); };
   }, [running]);
   return html`<div class="pair"><h2>Connect the TV</h2><ol><li>Turn the TV on, so that it shows normal TV.</li><li class=${running && state.step < 2 ? 'now' : ''}>Press Start here, then <b>Allow</b> on the TV.</li><li class=${running && state.step === 2 ? 'now' : ''}>Press <b>Allow</b> a second time, for the art.</li></ol>
     ${state?.state === 'failed' && html`<p class="alert" role="alert">${state.error}</p>`}<${Button} kind="main" busy=${running} onClick=${async () => setState(await api('POST', `/displays/${display.id}/pair`))}>${running ? 'Waiting for the TV' : 'Start'}<//></div>`;
@@ -190,12 +200,25 @@ function House() {
   const [settings, error, reload] = useLoad('/settings');
   const [preview, setPreview] = useState(null);
   const [look, setLook] = useState(null);
+  const latest = useRef(0);
   const sample = settings?.sample;
-  const draw = value => sample && attempt(async () => { setPreview(old => ({ ...old, busy: true })); setPreview({ image: (await api('POST', '/preview', { picture: sample, house: value, look: {} })).image }); });
+  const draw = async value => {
+    if (!sample) return;
+    const mine = ++latest.current;
+    setPreview(old => ({ ...old, busy: true, error: null }));
+    try {
+      const got = await api('POST', '/preview', { picture: sample, house: value, look: {} });
+      if (mine === latest.current) setPreview({ image: got.image });
+    } catch (problem) {
+      if (mine !== latest.current) return;
+      setPreview(old => ({ ...old, busy: false, error: problem.message }));
+      await attempt(() => Promise.reject(problem));
+    }
+  };
   useEffect(() => { if (settings && sample && !preview) { setLook(settings.look); draw(settings.look); } }, [settings, sample]);
   if (!settings || !look) return html`<${Loading} error=${error} reload=${reload} />`;
   const put = value => { setLook(value); return attempt(async () => { await api('PATCH', '/settings', { look: value }); await draw(value); }); };
-  return html`<${Head} title="How pictures hang" /><div class="exhibit ${preview?.busy ? 'busy' : ''}">${preview?.image ? html`<img src=${preview.image} alt="Example of a picture on the wall" />` : html`<${Loading} />`}</div>
+  return html`<${Head} title="How pictures hang" /><div class="exhibit ${preview?.busy ? 'busy' : ''}">${preview?.image ? html`<img src=${preview.image} alt="Example of a picture on the wall" />` : html`<${Loading} error=${preview?.error} reload=${() => draw(look)} />`}</div>
     <${LookForm} look=${look} base=${settings.look_default} house onChange=${put} /><p class="note">For every picture. A display or a picture can differ.</p>
     ${JSON.stringify(look) !== JSON.stringify(settings.look_default) && html`<${Button} kind="text" onClick=${() => put(settings.look_default)}>Reset to default<//>`}`;
 }

@@ -6,12 +6,15 @@ so it refuses one that is already set up.
 """
 from __future__ import annotations
 
+import hashlib
 import http.cookiejar
 import json
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 PASSWORD = "only-for-this-test"
 WAIT = 120  # seconds for the start, and again for the first picture
@@ -69,17 +72,28 @@ def main(base: str, again: bool) -> None:
     if [display["name"] for display in shown] != ["Smoke test"]:
         sys.exit("smoke: the display is not there")
     screen = shown[0]["screen"]
+    state_file = Path(tempfile.gettempdir()) / f"wandbild-smoke-{hashlib.sha256(browser.base.encode()).hexdigest()[:12]}.json"
+    saved = None
+    chosen = None
     if not again:  # a night in the plan would show nothing, so a picture is chosen by hand
         number = shown[0]["id"]
-        picture = browser.json("/api/v1/pictures")["pictures"][0]["id"]
-        browser.json(f"/api/v1/displays/{number}/hold", {"picture": picture})
+        chosen = browser.json("/api/v1/pictures")["pictures"][0]["id"]
+        browser.json(f"/api/v1/displays/{number}/hold", {"picture": chosen})
+    elif state_file.exists():
+        saved = json.loads(state_file.read_text(encoding="utf-8"))
+        if saved["picture"] not in {entry["id"] for entry in browser.json("/api/v1/pictures")["pictures"]}:
+            sys.exit(f"smoke: the chosen picture {saved['picture']} is gone")
     drawn = until("a drawn picture", lambda: browser.json(f"{screen}/now").get("picture"))
+    if again and saved and drawn != saved["drawn"]:
+        sys.exit(f"smoke: after a restart the picture changed from {saved['drawn']} to {drawn}")
     picture = browser.raw(f"{screen}/{drawn}.jpg")
     if len(picture) < 200_000:  # one plain colour is far smaller than a painting
         sys.exit(f"smoke: the picture has only {len(picture)} bytes")
     found = size(picture)
     if found != (3840, 2160):
         sys.exit(f"smoke: the picture is {found}, expected 3840 x 2160")
+    if not again:
+        state_file.write_text(json.dumps({"picture": chosen, "drawn": drawn}), encoding="utf-8")
     print(f"smoke: {'after a restart ' if again else ''}a picture of {found[0]} x {found[1]} hangs")
 
 
