@@ -509,6 +509,67 @@ def test_works_from_several_museums_are_added_together(server, phone, monkeypatc
     expect(phone.locator(".work")).to_have_count(1)
 
 
+def test_museum_hide_under_4k_drops_chosen_works(server, phone, monkeypatch):
+    def make(words, home):
+        home.more = False
+        return [
+            kit.Work("small", "Small Study", "A Painter", "1700", "https://m/t.jpg", "https://m/small.jpg",
+                     "https://m/1", "Public domain", "Museum One", pixels=2000),
+            kit.Work("large", "Large View", "A Painter", "1700", "https://m/t.jpg", "https://m/large.jpg",
+                     "https://m/2", "Public domain", "Museum One", pixels=5000),
+            kit.Work("already", "Saved Small", "A Painter", "1700", "https://m/t.jpg", "https://m/already.jpg",
+                     "https://m/3", "Public domain", "Museum One", pixels=2500),
+        ]
+
+    source = type("S", (), {"id": "one", "name": "One", "make": staticmethod(make),
+                            "museums": (kit.Museum("one", "Museum One", "Austria"),)})()
+    every = kit.add_ons
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"one": source} if kind == "art" else every(kind))
+    colours = iter(("teal", "navy", "olive"))
+    monkeypatch.setattr(kit.Home, "picture", lambda self, url, limit=0: jpeg("grey") if url.endswith("t.jpg") else jpeg(next(colours)))
+    auth.set_password("a-long-password")
+    phone.goto(server)
+    phone.get_by_label("Password").fill("a-long-password")
+    phone.keyboard.press("Enter")
+    phone.goto(f"{server}/#/art")
+    phone.get_by_role("button", name="Add", exact=True).first.click()
+    phone.get_by_role("radio", name="From a museum").check()
+    phone.get_by_label("Search the museums").fill("Sea")
+    phone.keyboard.press("Enter")
+    expect(phone.locator(".work")).to_have_count(3)
+
+    small_work = phone.locator(".work", has_text="Small Study")
+    large_work = phone.locator(".work", has_text="Large View")
+    saved_work = phone.locator(".work", has_text="Saved Small")
+    expect(small_work).to_contain_text("Under 4K")
+    expect(large_work).not_to_contain_text("Under 4K")
+    expect(saved_work).to_contain_text("Under 4K")
+
+    saved_work.click()
+    bar = phone.get_by_role("toolbar", name="Chosen works")
+    expect(bar).to_contain_text("1 chosen")
+    bar.get_by_role("button", name="Add", exact=True).click()
+    phone.get_by_text("1 picture added.").wait_for()
+    expect(saved_work).to_contain_text("Already here")
+    expect(saved_work).to_contain_text("Under 4K")
+
+    small_work.click()
+    large_work.click()
+    expect(bar).to_contain_text("2 chosen")
+
+    phone.get_by_role("switch", name="Hide works under 4K").check()
+    expect(phone.locator(".work")).to_have_count(1)
+    expect(large_work).to_be_visible()
+    expect(small_work).to_have_count(0)
+    expect(saved_work).to_have_count(0)
+    expect(bar).to_contain_text("1 chosen")
+
+    bar.get_by_role("button", name="Add", exact=True).click()
+    expect(large_work).to_contain_text("Already here")
+    expect(bar).to_have_count(0)
+    assert sorted(item["title"] for item in library.find()) == ["Large View", "Saved Small"]
+
+
 def test_a_tv_in_the_network_is_picked_from_a_list(server, phone, monkeypatch):
     answers = [[], ["192.168.1.21"]]
     monkeypatch.setattr(kit.Home, "nearby", lambda self, *kinds: answers.pop(0))

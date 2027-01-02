@@ -344,6 +344,9 @@ class Display(Tv):
 
 # --- places to find art ------------------------------------------------------------------------------------------
 
+FOUR_K = 3840  # long side of a 4K screen: a picture under it is marked small
+
+
 @dataclass(frozen=True)
 class Work:
     id: str
@@ -355,6 +358,7 @@ class Work:
     url: str  # the work's page
     licence: str
     credit: str
+    pixels: int = 0  # long side of the large picture; 0 when the museum's record does not say
 
 
 # --- services that suggest tags ------------------------------------------------------------------------------------
