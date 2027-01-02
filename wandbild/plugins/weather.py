@@ -16,7 +16,7 @@ KINDS = {  # WMO weather codes -> (the fact a rule reacts to, English, German)
 
 
 @plugin("weather", "Weather", about="Today and the next days, from Open-Meteo", icon="sun", every="30m",
-        settings=[text("place", "Town", help="For example Vienna, or Salem, Oregon"),
+        settings=[text("place", "Town", help="For example Vienna, or Salem, Oregon. Weather data by Open-Meteo.com"),
                   choice("unit", "Temperature", [("celsius", "Celsius"), ("fahrenheit", "Fahrenheit")])],
         sample={"card": Card("Vienna", "4", "°", "Snow", [Item("Snow", "Tomorrow", "−1° to 3°"),
                              Item("Overcast", "Thu", "0° to 5°")], "snow", {"weather": "snow"})})
