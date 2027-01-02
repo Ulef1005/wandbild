@@ -202,9 +202,8 @@ function House() {
   const [look, setLook] = useState(null);
   const latest = useRef(0);
   const sample = settings?.sample;
-  const draw = async value => {
-    if (!sample) return;
-    const mine = ++latest.current;
+  const draw = async (value, mine = ++latest.current) => {
+    if (!sample || mine !== latest.current) return;
     setPreview(old => ({ ...old, busy: true, error: null }));
     try {
       const got = await api('POST', '/preview', { picture: sample, house: value, look: {} });
@@ -217,7 +216,7 @@ function House() {
   };
   useEffect(() => { if (settings && sample && !preview) { setLook(settings.look); draw(settings.look); } }, [settings, sample]);
   if (!settings || !look) return html`<${Loading} error=${error} reload=${reload} />`;
-  const put = value => { setLook(value); return attempt(async () => { await api('PATCH', '/settings', { look: value }); await draw(value); }); };
+  const put = value => { setLook(value); const mine = ++latest.current; return attempt(async () => { await api('PATCH', '/settings', { look: value }); await draw(value, mine); }); };
   return html`<${Head} title="How pictures hang" /><div class="exhibit ${preview?.busy ? 'busy' : ''}">${preview?.image ? html`<img src=${preview.image} alt="Example of a picture on the wall" />` : html`<${Loading} error=${preview?.error} reload=${() => draw(look)} />`}</div>
     <${LookForm} look=${look} base=${settings.look_default} house onChange=${put} /><p class="note">For every picture. A display or a picture can differ.</p>
     ${JSON.stringify(look) !== JSON.stringify(settings.look_default) && html`<${Button} kind="text" onClick=${() => put(settings.look_default)}>Reset to default<//>`}`;

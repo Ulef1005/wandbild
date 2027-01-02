@@ -128,8 +128,8 @@ function One({ picture, tags, onChanged, onGone, onClose }) {
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
   const put = values => attempt(async () => onChanged(await change([picture.id], { ...values, reviewed: true })));
-  const show = async look => {
-    const mine = ++latest.current;
+  const show = async (look, mine = ++latest.current) => {
+    if (mine !== latest.current) return;
     setBusy(true);
     try {
       const got = await api('POST', '/preview', { picture: picture.id, look });
@@ -140,7 +140,7 @@ function One({ picture, tags, onChanged, onGone, onClose }) {
       await attempt(() => Promise.reject(problem));
     }
   };
-  const relook = async look => { await put({ look }); await show(look); };
+  const relook = async look => { const mine = ++latest.current; await put({ look }); await show(look, mine); };
   const text = (key, name) => html`<${Field} label=${name} value=${facts[key]} onInput=${value => setFacts({ ...facts, [key]: value })} onChange=${() => facts[key] !== picture[key] && put({ [key]: facts[key] })} />`;
   const hang = display => async () => { await api('POST', `/displays/${display.id}/hold`, { picture: picture.id }); say(`It hangs in a moment on ${display.name}.`); onClose(); go('today'); };
   return html`<${Sheet} title=${picture.title || 'Picture'} onClose=${onClose} wide>

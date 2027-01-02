@@ -55,7 +55,11 @@ PY
 )"
 label_failed=0
 while IFS=$'\t' read -r name color description; do
-  [[ -n "$name" ]] || continue
+  if [[ -z "$name" ]]; then
+    echo "   failed to create label: empty name" >&2
+    label_failed=1
+    continue
+  fi
   if run gh label create "$name" --repo "$REPO" --color "$color" --description "$description" --force >/dev/null; then
     echo "   $name"
   else
@@ -63,7 +67,6 @@ while IFS=$'\t' read -r name color description; do
     label_failed=1
   fi
 done <<< "$label_rows"
-[[ $label_failed -eq 0 ]] || exit 1
 
 echo "== 2. issues on; head branches deleted on merge; Dependabot alerts and automated security fixes on"
 run gh repo edit "$REPO" --enable-issues --delete-branch-on-merge >/dev/null
@@ -94,3 +97,5 @@ cat <<EOF
      maintainer pushes straight)
    - Settings → Pages: source "GitHub Actions" once pages.yml is in place (docs/workflows/README.md)
 EOF
+
+[[ $label_failed -eq 0 ]] || exit 1

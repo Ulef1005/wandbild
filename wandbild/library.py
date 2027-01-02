@@ -40,6 +40,7 @@ FLAGS = ("private", "never", "reviewed")
 MONTH_DAY = re.compile(r"(0[1-9]|1[0-2])-(0[1-9]|[12]\d)|(0[13-9]|1[0-2])-30|(0[13578]|1[02])-31")
 CAMERA_NAME = re.compile(r"(img|dsc[fn]?|dcim|pxl|mvimg|image|photo|foto|picture|scan|screenshot|whatsapp.*|signal.*)?"
                          r"[\s_.()\d-]*|[0-9a-f-]{16,}", re.I)
+PART_MAX_AGE = 3600
 _save_guard = threading.Lock()
 
 
@@ -77,9 +78,14 @@ def seed_tags() -> None:
 
 def clean_orphans() -> None:
     """Remove half-written parts left after a stop; picture files without a database entry are kept."""
+    cutoff = time.time() - PART_MAX_AGE
     for path in folder().iterdir():
         if path.is_file() and path.name.endswith(".part"):
-            path.unlink(missing_ok=True)
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink(missing_ok=True)
+            except FileNotFoundError:
+                pass
 
 
 def tags() -> list[dict]:
@@ -311,13 +317,14 @@ def in_dates(picture: dict, day: date) -> bool:
 
 
 def remove(pictures: list[int]) -> None:
-    with db.connect() as c:
-        shas = [row["sha"] for number in pictures
-                for row in c.execute("SELECT sha FROM pictures WHERE id=?", (number,))]
-        c.executemany("DELETE FROM pictures WHERE id=?", [(number,) for number in pictures])
-    for sha in shas:
-        file_of(sha).unlink(missing_ok=True)
-        file_of(sha, thumb=True).unlink(missing_ok=True)
+    with _save_guard:
+        with db.connect() as c:
+            shas = [row["sha"] for number in pictures
+                    for row in c.execute("SELECT sha FROM pictures WHERE id=?", (number,))]
+            c.executemany("DELETE FROM pictures WHERE id=?", [(number,) for number in pictures])
+        for sha in shas:
+            file_of(sha).unlink(missing_ok=True)
+            file_of(sha, thumb=True).unlink(missing_ok=True)
 
 
 def add_folder(place: Path, *, private: bool = True) -> tuple[int, int, list[str]]:

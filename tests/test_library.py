@@ -1,5 +1,7 @@
 """Bring your own pictures: what the file knows is filled in, the rest is quick to add, and nothing private leaks."""
 import io
+import os
+import time
 from datetime import date
 
 import pytest
@@ -124,11 +126,35 @@ def test_clean_orphans_removes_only_unknown_picture_and_part_files(home):
     other = folder / "notes.txt"
     for path in (orphan, orphan_thumb, part, other):
         path.write_bytes(b"data")
+    old = time.time() - 3700
+    os.utime(part, (old, old))
     library.clean_orphans()
     assert orphan.exists() and orphan_thumb.exists()
     assert not part.exists()
     assert library.file_of(kept["sha"]).exists() and library.file_of(kept["sha"], thumb=True).exists()
     assert other.exists()
+
+
+def test_clean_orphans_removes_only_stale_part_files(home):
+    folder = library.folder()
+    stale = folder / ".stale.jpg.123.part"
+    fresh = folder / ".fresh.jpg.456.part"
+    stale.write_bytes(b"data")
+    fresh.write_bytes(b"data")
+    old = time.time() - 3700
+    os.utime(stale, (old, old))
+    library.clean_orphans()
+    assert not stale.exists()
+    assert fresh.exists()
+
+
+def test_removing_a_picture_whose_row_is_gone(home):
+    got = library.add(jpeg())
+    with db.connect() as c:
+        c.execute("DELETE FROM pictures WHERE id=?", (got["id"],))
+    library.remove([got["id"]])
+    assert library.find() == []
+    assert library.file_of(got["sha"]).exists()
 
 
 def test_a_picture_without_a_database_row_survives_a_start(home):

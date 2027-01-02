@@ -133,3 +133,20 @@ def test_met_raises_when_every_object_request_fails(home):
 def test_met_returns_other_works_when_some_object_requests_fail(home):
     net = MetNet([1, 2], {1: OSError("gone"), 2: met_object(2)})
     assert [work.id for work in kit.add_ons("art")["met"].make("sea", net)] == ["2"]
+
+
+def test_met_raises_when_every_object_answer_is_empty(home):
+    net = MetNet([1, 2], {1: None, 2: {}})
+    with pytest.raises(OSError):
+        kit.add_ons("art")["met"].make("sea", net)
+
+
+def test_met_raises_error_when_other_object_answers_are_empty(home):
+    net = MetNet([1, 2], {1: None, 2: OSError("met down")})
+    with pytest.raises(OSError, match="met down"):
+        kit.add_ons("art")["met"].make("sea", net)
+
+
+def test_met_returns_other_works_when_some_object_answers_are_empty(home):
+    net = MetNet([1, 2, 3], {1: None, 2: {}, 3: met_object(3)})
+    assert [work.id for work in kit.add_ons("art")["met"].make("sea", net)] == ["3"]

@@ -71,12 +71,12 @@ def _split(add_on: kit.AddOn, values: dict) -> tuple[dict, dict]:
 
 def put(value: dict, number: int | None = None) -> int:
     """Save a new card or change one. A secret that is left out keeps its value; an empty one is removed."""
-    old = get(number) if number is not None else {"plugin": value.get("plugin"), "settings": {}, "enabled": True, "name": ""}
-    add_on = _plugin(old["plugin"])
-    plain, hidden = _split(add_on, value.get("settings") or {})
-    name = str(value.get("name") or old["name"] or add_on.name).strip()[:60]
-    row = (name, json.dumps(old["settings"] | plain, ensure_ascii=False), int(bool(value.get("enabled", old["enabled"]))))
     with _guard:
+        old = get(number) if number is not None else {"plugin": value.get("plugin"), "settings": {}, "enabled": True, "name": ""}
+        add_on = _plugin(old["plugin"])
+        plain, hidden = _split(add_on, value.get("settings") or {})
+        name = str(value.get("name") or old["name"] or add_on.name).strip()[:60]
+        row = (name, json.dumps(old["settings"] | plain, ensure_ascii=False), int(bool(value.get("enabled", old["enabled"]))))
         with db.connect() as c:
             if number is None:
                 number = c.execute("INSERT INTO cards (name,settings,enabled,plugin) VALUES (?,?,?,?)",

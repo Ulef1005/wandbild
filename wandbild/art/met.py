@@ -21,9 +21,9 @@ def met(words, home):
     with ThreadPoolExecutor(8) as several:  # the search names only numbers; the museum allows 80 questions a second
         answers = list(several.map(ask, found[:24]))
     errors = [error for _, error in answers if error is not None]
-    if answers and len(errors) == len(answers):
-        raise errors[0]
     records = [item for item, error in answers if error is None and item]
+    if answers and not records:
+        raise errors[0] if errors else OSError("no answer from The Met")
     return [Work(str(item["objectID"]), item["title"], item.get("artistDisplayName") or "", item.get("objectDate") or "",
                  item["primaryImageSmall"], item["primaryImage"], item["objectURL"], "CC0 1.0",
                  "The Metropolitan Museum of Art")

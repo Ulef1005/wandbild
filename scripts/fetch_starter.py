@@ -93,8 +93,14 @@ def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     collection = [entry for entry, _ in results]
     stage = Path(tempfile.mkdtemp(dir=OUT.parent, prefix=".starter-"))
-    backup = stage.with_name(f"{stage.name}-old")
+    backup = OUT.parent / (OUT.name + ".old")
+    swapped = False
     try:
+        if backup.exists():
+            if OUT.exists():
+                shutil.rmtree(backup)
+            else:
+                backup.rename(OUT)
         if OUT.exists():
             for kept in OUT.iterdir():
                 if kept.name != "collection.json" and not (kept.name.startswith("cma-") and kept.suffix == ".jpg"):
@@ -111,10 +117,11 @@ def main() -> int:
             if backup.exists() and not OUT.exists():
                 backup.rename(OUT)
             raise
+        swapped = True
     finally:
         if stage.exists():
             shutil.rmtree(stage)
-        if backup.exists():
+        if swapped and backup.exists():
             shutil.rmtree(backup)
     print(f"{len(collection)} works saved")
     return 0

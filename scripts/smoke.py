@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import http.cookiejar
 import json
+import os
 import sys
 import tempfile
 import time
@@ -72,15 +73,25 @@ def main(base: str, again: bool) -> None:
     if [display["name"] for display in shown] != ["Smoke test"]:
         sys.exit("smoke: the display is not there")
     screen = shown[0]["screen"]
-    state_file = Path(tempfile.gettempdir()) / f"wandbild-smoke-{hashlib.sha256(browser.base.encode()).hexdigest()[:12]}.json"
+    state_dir = Path.home() / ".cache" / "wandbild-smoke"
+    state_file = state_dir / f"{hashlib.sha256(browser.base.encode()).hexdigest()[:12]}.json"
     saved = None
     chosen = None
     if not again:  # a night in the plan would show nothing, so a picture is chosen by hand
         number = shown[0]["id"]
         chosen = browser.json("/api/v1/pictures")["pictures"][0]["id"]
         browser.json(f"/api/v1/displays/{number}/hold", {"picture": chosen})
-    elif state_file.exists():
-        saved = json.loads(state_file.read_text(encoding="utf-8"))
+    else:
+        try:
+            saved = json.loads(state_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            sys.exit(f"smoke: missing state file {state_file}")
+        except OSError as error:
+            sys.exit(f"smoke: cannot read state file {state_file}: {error}")
+        except ValueError as error:
+            sys.exit(f"smoke: invalid state file {state_file}: {error}")
+        if not isinstance(saved, dict) or not {"picture", "drawn"} <= saved.keys():
+            sys.exit(f"smoke: state file {state_file} is missing 'picture' or 'drawn'")
         if saved["picture"] not in {entry["id"] for entry in browser.json("/api/v1/pictures")["pictures"]}:
             sys.exit(f"smoke: the chosen picture {saved['picture']} is gone")
     drawn = until("a drawn picture", lambda: browser.json(f"{screen}/now").get("picture"))
@@ -93,7 +104,18 @@ def main(base: str, again: bool) -> None:
     if found != (3840, 2160):
         sys.exit(f"smoke: the picture is {found}, expected 3840 x 2160")
     if not again:
-        state_file.write_text(json.dumps({"picture": chosen, "drawn": drawn}), encoding="utf-8")
+        state_dir.mkdir(parents=True, exist_ok=True)
+        state_dir.chmod(0o700)
+        fd, tmp_name = tempfile.mkstemp(dir=state_dir, prefix=".state-", suffix=".tmp")
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                tmp_path.chmod(0o600)
+                handle.write(json.dumps({"picture": chosen, "drawn": drawn}).encode("utf-8"))
+            os.replace(tmp_path, state_file)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
     print(f"smoke: {'after a restart ' if again else ''}a picture of {found[0]} x {found[1]} hangs")
 
 
