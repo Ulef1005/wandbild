@@ -26,6 +26,7 @@ CHECK_MAX_BYTES = 100 << 20
 MAX_PIXELS = {"JPEG": 120_000_000, "PNG": 50_000_000, "WEBP": 50_000_000, "HEIF": 50_000_000}
 LONG_SIDE, THUMB = 3840, 640
 TIMEOUT = 60
+CHECK_TIMEOUT = 900  # for all pictures of a backup together
 AT_ONCE = 2  # decoding is heavy: a small server stays usable during a large upload
 _slots = BoundedSemaphore(AT_ONCE)
 
@@ -60,13 +61,14 @@ def kind_of(data: bytes) -> str | None:
     return None
 
 
-def _run(args: list[str], data: bytes) -> bytes:
+def _run(args: list[str], data: bytes | None = None, timeout: float = TIMEOUT) -> bytes:
     with _slots:
-        child = subprocess.Popen([sys.executable, "-m", "wandbild.intake", *args], stdin=subprocess.PIPE,
+        child = subprocess.Popen([sys.executable, "-m", "wandbild.intake", *args],
+                                 stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
                                  cwd=Path(__file__).resolve().parent.parent)
         try:
-            out, err = child.communicate(data, timeout=TIMEOUT)
+            out, err = child.communicate(data, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise Refused("The picture took too long to read.") from None
         finally:
@@ -92,11 +94,9 @@ def take(data: bytes) -> Taken:
                      thumb=(Path(folder) / "thumb.jpg").read_bytes(), **json.loads(out))
 
 
-def check(data: bytes) -> None:
-    """Verify in an isolated child that `data` is a whole JPEG within the pixel limit."""
-    if not data or len(data) > CHECK_MAX_BYTES or kind_of(data) != "JPEG":
-        raise Refused("The picture is damaged.")
-    _run(["--check"], data)
+def check_folder(folder: Path) -> None:
+    """Verify in one isolated child that every file in `folder` is a whole JPEG within the pixel limit."""
+    _run(["--check", str(folder.resolve())], timeout=CHECK_TIMEOUT)
 
 
 # --- the child ---------------------------------------------------------------------------------------------------
@@ -161,26 +161,31 @@ def _limit_child() -> None:
     os.umask(0o077)
 
 
-def _check_main() -> None:
+def _check_main(folder: Path) -> None:
     _limit_child()
     from PIL import Image
-    data = sys.stdin.buffer.read(CHECK_MAX_BYTES + 1)
-    if len(data) > CHECK_MAX_BYTES or kind_of(data) != "JPEG":
-        _refuse("The picture is damaged.")
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS["JPEG"]
     warnings.simplefilter("error", Image.DecompressionBombWarning)
-    try:
-        with Image.open(io.BytesIO(data), formats=["JPEG"]) as image:
-            if image.format != "JPEG":
+    for path in sorted(folder.glob("*")):
+        if not path.is_file():
+            continue
+        try:
+            with path.open("rb") as file:
+                data = file.read(CHECK_MAX_BYTES + 1)
+            # the decoder may accept a picture without its end, so both markers are asked for too
+            if len(data) > CHECK_MAX_BYTES or kind_of(data) != "JPEG" or not data.endswith(b"\xff\xd9"):
                 _refuse("The picture is damaged.")
-            image.load()
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning):
-        _refuse("The picture is damaged.")
+            with Image.open(io.BytesIO(data), formats=["JPEG"]) as image:
+                if image.format != "JPEG":
+                    _refuse("The picture is damaged.")
+                image.load()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+            _refuse("The picture is damaged.")
 
 
-def main(folder: str) -> None:
+def main(folder: str, *more: str) -> None:
     if folder == "--check":
-        _check_main()
+        _check_main(Path(more[0]))
         return
     _limit_child()
     from PIL import Image, ImageOps
@@ -217,4 +222,4 @@ def main(folder: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

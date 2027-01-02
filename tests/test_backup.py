@@ -233,18 +233,30 @@ def test_a_picture_with_a_corrupt_middle_is_refused(house):
     with pytest.raises(backup.Wrong, match="damaged"):
         backup.check(io.BytesIO(listed(files | {picture: corrupt})))
     assert state(house) == before
-
-
-def test_damaged_picture_in_child_is_refused(house):
-    files = names(made())
-    picture = next(name for name in files if backup.PICTURE.fullmatch(name) and not name.endswith(".thumb.jpg"))
-    corrupt = _corrupt_jpeg(files[picture])
-    with pytest.raises(intake.Refused):
-        intake.check(corrupt)
-    before = state(house)
     with pytest.raises(backup.Wrong, match="damaged"):
-        backup.check(io.BytesIO(listed(files | {picture: corrupt})))
-    assert state(house) == before
+        backup.check(io.BytesIO(listed(files | {picture: raw[:-2]})))  # without its end marker
+
+
+def test_damaged_picture_in_child_is_refused(house, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("set")
+    (folder / "a.jpg").write_bytes(jpeg())
+    intake.check_folder(folder)
+    for bad in (_corrupt_jpeg(jpeg()), jpeg()[:-2], b"<html>"):
+        (folder / "b.jpg").write_bytes(bad)
+        with pytest.raises(intake.Refused, match="damaged"):
+            intake.check_folder(folder)
+
+
+def test_all_pictures_are_checked_by_one_child(house, monkeypatch):
+    data = made()
+    real, checked = intake.check_folder, []
+
+    def counting(folder):
+        checked.append(folder)
+        real(folder)
+    monkeypatch.setattr(intake, "check_folder", counting)
+    assert backup.check(io.BytesIO(data))["pictures"] == 2
+    assert checked == [house / "restore/new/pictures"]
 
 
 def test_no_room_on_the_disk(house, monkeypatch):
@@ -272,10 +284,38 @@ def test_ready_checks_only_database_for_download_and_pictures_at_destination(hou
     assert checked == [house]
     with pytest.raises(backup.Wrong, match="room"):
         backup.ready(destination)
-    assert checked == [house, destination.parent]
+    assert checked == [house, house, destination.parent]
     with pytest.raises(backup.Wrong, match="room"):
         backup.ready(destination.parent)
-    assert checked == [house, destination.parent, destination.parent]
+    assert checked == [house, house, destination.parent, house, destination.parent]
+
+
+def test_ready_for_a_download_needs_room_for_the_database_only(house, monkeypatch):
+    database_size = (house / db.FILE).stat().st_size
+    free = [backup.FREE + database_size + 1]
+    monkeypatch.setattr(backup.shutil, "disk_usage", lambda where: SimpleNamespace(free=free[0]))
+    backup.ready()
+    free[0] -= 1
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready()
+
+
+def test_the_command_line_says_when_the_destination_is_full(house, tmp_path_factory, monkeypatch, capsys):
+    place = tmp_path_factory.mktemp("backups")
+    part = place / f".{backup.name()}.part"
+    part.write_bytes(b"left by a broken run")
+    stale = []
+
+    def fake_disk_usage(where):
+        if Path(where) != place:
+            return SimpleNamespace(free=1 << 60)
+        stale.append(part.exists())
+        return SimpleNamespace(free=0)
+    monkeypatch.setattr(backup.shutil, "disk_usage", fake_disk_usage)
+    assert main(["backup", str(place)]) == 1
+    assert "The backup was not written" in capsys.readouterr().out
+    assert stale == [False], "the stale part is gone before the room is looked at"
+    assert list(place.iterdir()) == []
 
 
 def test_a_power_cut_at_any_point_is_made_good(house, monkeypatch):
@@ -348,8 +388,10 @@ def test_the_way_through_the_app(app):  # noqa: F811
     assert app.post("/api/v1/restore/now", json=second).status_code == 403
     assert app.post("/api/v1/restore/now", json=first, headers=ask).status_code == 422, "a yes is for one backup only"
     assert app.post("/api/v1/restore/now", json=second, headers=ask).json() == {"restarts": False}
+    fresh = app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]  # not spent: only the sign-in is missing
     app.cookies.clear()
-    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 401, "a ticket alone opens nothing"
+    assert app.get(f"/api/v1/backup?ticket={fresh}").status_code == 401, "a ticket alone opens nothing"
+    assert app.post(f"/api/v1/restore?ticket={fresh}", content=answer.content).status_code == 401
 
 
 def test_a_failed_room_check_keeps_the_download_ticket(app, monkeypatch):  # noqa: F811

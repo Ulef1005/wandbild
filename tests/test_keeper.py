@@ -185,7 +185,8 @@ def test_a_display_without_wake_is_not_reported_as_waking(tmp_path):
         assert why == "cannot_wake"
     assert memory.wakes == 0 and memory.woken is None and saves == []
     dropped = decide(Reading(TvState.OFF), LEAVE, Memory(hung=(1000.0,), seen_on=1048.0), 1066.0, drops=(50, 120), can_wake=False)
-    assert dropped.do is Do.NOTHING and dropped.why == "cannot_wake"
+    assert dropped.do is Do.NOTHING and dropped.why == "resting", "only Show now says that it cannot wake"
+    assert dropped.memory.asleep and dropped.memory.asleep_at == 1066.0 and dropped.memory.hung == ()
 
 
 def test_the_same_picture_is_sent_once_and_the_old_one_is_removed():

@@ -28,6 +28,16 @@ def test_no_query_escapes_control_characters_in_arguments():
     assert named.args == {"path": r"/a\x0ab"}
 
 
+def test_no_query_cleans_named_arguments_in_the_message():
+    # LogRecord takes a mapping as the only item of the arguments, as logger.info("%(path)s", {...}) passes it
+    record = logging.LogRecord("wandbild.access", logging.INFO, __file__, 1, "%(path)s", ({"path": "/x?token=1\nz"},), None)
+    assert isinstance(record.args, dict)
+    assert logfilter.NoQuery().filter(record)
+    message = record.getMessage()
+    assert "?token" not in message and "\n" not in message
+    assert message == r"/x\x0az"
+
+
 def test_line_break_in_request_path_is_escaped_by_middleware(app, caplog, monkeypatch):  # noqa: F811
     """The middleware itself escapes control characters and line breaks in POST paths, even without NoQuery.
 

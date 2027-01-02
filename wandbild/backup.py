@@ -96,12 +96,11 @@ def _copy_of_database(to: Path) -> None:
 
 
 def ready(destination: Path | None = None) -> None:
-    """The database copy needs room; a backup written to `destination` also needs room for every picture there."""
+    """The database copy needs room; a backup written to `destination` also needs room there, with every picture."""
     folder = db.data_dir()
     need = (folder / db.FILE).stat().st_size
-    if destination is None:
-        enough = room_for(need)
-    else:
+    enough = room_for(need)  # the copy is made in the data folder, wherever the backup goes
+    if enough and destination is not None:
         for path in (folder / "pictures").glob("*"):
             try:
                 if path.is_file():
@@ -353,11 +352,10 @@ def _look_at(new: Path, about: dict) -> None:
     for picture in (new / "pictures").glob("*"):
         if picture.name.split(".")[0] not in known:
             picture.unlink()  # removed in the app while the backup was written, so it does not come back
-            continue
-        try:
-            intake.check(picture.read_bytes())
-        except intake.Refused:
-            raise Wrong("A picture in this backup is damaged. Nothing was changed.") from None
+    try:
+        intake.check_folder(new / "pictures")
+    except intake.Refused:
+        raise Wrong("A picture in this backup is damaged. Nothing was changed.") from None
     db.migrate(path)  # a step that fails does so here, not after the change
     with closing(sqlite3.connect(path)) as c:
         c.execute("DELETE FROM sessions")  # everyone signs in again, whatever the file says

@@ -1,6 +1,7 @@
 """The API: the door, the way of a picture from an upload to a web screen, and what each address refuses."""
 import threading
 import time
+from collections import OrderedDict
 from datetime import datetime
 
 import pytest
@@ -227,8 +228,19 @@ def test_concurrent_museum_searches_and_reads(app, monkeypatch):
     source = type("S", (), {"id": "europe", "name": "Europe", "make": staticmethod(make),
                             "museums": (kit.Museum("Q1", "One", "Austria"),)})()
     monkeypatch.setattr(kit, "add_ons", lambda kind: {"europe": source})
-    module._works.clear()
-    errors = []
+    unlocked, reads, errors = [], [], []
+
+    class Watched(OrderedDict):
+        def get(self, key, default=None):
+            reads.append(key)
+            if not module._found.locked():
+                unlocked.append(key)
+            return super().get(key, default)
+    monkeypatch.setattr(module, "_works", Watched())
+    # Alone, no writer can hold the lock: a read in _work() without it is always seen here.
+    with pytest.raises(module.HTTPException):
+        module._work("europe", "0")
+    assert reads and unlocked == []
 
     def writer(offset):
         try:
@@ -254,7 +266,7 @@ def test_concurrent_museum_searches_and_reads(app, monkeypatch):
     for thread in threads:
         thread.join(10)
         assert not thread.is_alive()
-    assert errors == []
+    assert errors == [] and unlocked == []
 
 
 def test_plan_and_settings_are_checked(app):
@@ -292,6 +304,15 @@ def test_two_pairing_requests_at_once_start_one_pairing(app, monkeypatch):
         started.set()
         release.wait(5)
     monkeypatch.setattr(walls, "pair", fake_pair)
+    held = []
+
+    class Watched(dict):
+        def get(self, key, default=None):
+            held.append(module._pairing_lock.locked())
+            return super().get(key, default)
+    # Two requests may or may not overlap, so the count of pairings alone proves nothing. Without _pairing_lock nobody
+    # holds it while the state is read, and `held` records False however the threads happen to run.
+    monkeypatch.setattr(module, "_pairing", Watched())
     barrier, results = threading.Barrier(2), []
 
     def send():
@@ -313,6 +334,7 @@ def test_two_pairing_requests_at_once_start_one_pairing(app, monkeypatch):
         worker.join(5)
         assert not worker.is_alive()
     assert calls == 1
+    assert held == [True, True]
     assert len(results) == 2 and all(result["state"] == "running" for result in results)
     assert app.get(f"/api/v1/displays/{display['id']}/pair").json()["state"] == "done"
 
