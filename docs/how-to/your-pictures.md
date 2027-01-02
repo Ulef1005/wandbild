@@ -95,7 +95,7 @@ To leave a museum out, open **Museums** and turn it off. Wandbild remembers your
 
 The search covers the Met in New York, the Cleveland Museum of Art, NASA's own pictures, and 54 museums in 20 countries. Examples include the Belvedere, the Louvre, the Prado, the Rijksmuseum, and the Tate. Most of the European and other museum works come from Wikimedia Commons. NASA pictures show their credit, and third-party pictures are left out.
 
-Wandbild offers only works whose record says public domain or CC0, and NASA's own pictures that credit NASA. Works under 3,840 pixels on the long side are marked "Under 4K" and can be hidden with the switch. For the museums from Wikimedia Commons, works under 1,600 pixels are still left out. The Met does not give picture sizes, so its works are not marked. Works painted before 1850 are always offered. A newer work is offered only when its artist is known and died more than 70 years ago.
+Wandbild offers only works whose record says public domain or CC0, and NASA's own pictures that credit NASA. Works under 3,840 pixels on the long side are marked "Under 4K" and can be hidden with the switch. For the museums from Wikimedia Commons, works under 1,600 pixels are still left out. The Met does not give picture sizes, so its works are not marked. Works painted before 1850 are always offered. For the museums, a newer work is offered only when its artist is known and died more than 70 years ago.
 
 ## Use pictures from other places
 
