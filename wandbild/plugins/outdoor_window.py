@@ -1,11 +1,11 @@
 """The next good hours outside, from Open-Meteo: free, without an account."""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import math
 import urllib.parse
 
 from wandbild.kit import Card, Item, NeedsSetup, number, plugin, text
 
-_FORECAST_KEYS = ("time", "temperature_2m", "precipitation_probability", "wind_speed_10m")
+_FORECAST_KEYS = ("time", "temperature_2m", "precipitation_probability", "wind_speed_10m", "is_day")
 
 
 @plugin("outdoor_window", "Outdoor window", about="The next good hours outside, from Open-Meteo", icon="sun",
@@ -32,7 +32,11 @@ def outdoor_window(settings, home):
     place = next((
         item for item in results
         if isinstance(item, dict) and (
-            not region or region in " ".join(str(item.get(key) or "") for key in ("admin1", "country", "country_code")).casefold()
+            not region or region in {
+                item[key].strip().casefold()
+                for key in ("admin1", "country", "country_code")
+                if isinstance(item.get(key), str) and item[key].strip()
+            }
         )
     ), None)
     if not place:
@@ -46,13 +50,23 @@ def outdoor_window(settings, home):
     data = home.json("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
         "latitude": lat,
         "longitude": lon,
-        "hourly": "temperature_2m,precipitation_probability,wind_speed_10m",
+        "hourly": "temperature_2m,precipitation_probability,wind_speed_10m,is_day",
         "timezone": "auto",
         "forecast_days": 2,
         "wind_speed_unit": "kmh",
     }))
     if not isinstance(data, dict):
         raise NeedsSetup("The forecast has an unexpected format.")
+    offset = data.get("utc_offset_seconds")
+    if isinstance(offset, bool) or not isinstance(offset, int):
+        raise NeedsSetup("The forecast is missing the time offset.")
+    try:
+        place_tz = timezone(timedelta(seconds=offset))
+    except (ValueError, OverflowError):
+        raise NeedsSetup("The forecast has an invalid time offset.") from None
+    place_now = home.now.astimezone().astimezone(place_tz)
+    place_today = place_now.date()
+
     hourly = data.get("hourly")
     if not isinstance(hourly, dict):
         raise NeedsSetup("The forecast is missing hourly data.")
@@ -62,28 +76,34 @@ def outdoor_window(settings, home):
         if not isinstance(values, list):
             raise NeedsSetup("The forecast is missing hourly data.")
         lists.append(values)
-    times, temps, rains, winds = lists
-    if not times or not (len(times) == len(temps) == len(rains) == len(winds)):
+    times, temps, rains, winds, is_days = lists
+    if not times or not (len(times) == len(temps) == len(rains) == len(winds) == len(is_days)):
         raise NeedsSetup("The forecast is incomplete.")
     if not all(isinstance(entry, str) for entry in times):
         raise NeedsSetup("The forecast has an unreadable time.")
     if not (all(_is_number(v) for v in temps) and all(_is_number(v) for v in rains) and all(_is_number(v) for v in winds)):
         raise NeedsSetup("The forecast sent an invalid number.")
+    if not all(not isinstance(v, bool) and isinstance(v, int) and v in (0, 1) for v in is_days):
+        raise NeedsSetup("The forecast sent an invalid daylight flag.")
 
-    today_iso = home.today.isoformat()
     good: dict[int, float] = {}
-    for entry, temp, rain, wind in zip(times, temps, rains, winds):
+    for entry, temp, rain, wind, is_day in zip(times, temps, rains, winds, is_days):
         if "T" not in entry:
             raise NeedsSetup("The forecast has an unreadable time.")
         try:
             moment = datetime.fromisoformat(entry)
         except ValueError:
             raise NeedsSetup("The forecast has an unreadable time.") from None
-        if not entry.startswith(today_iso) or moment.date() != home.today:
+        moment = moment.replace(tzinfo=place_tz) if moment.tzinfo is None else moment.astimezone(place_tz)
+        if moment.date() != place_today or moment.hour > 21:
             continue
-        if home.now.hour <= moment.hour <= 21:
-            if rain <= settings["rain"] and wind <= settings["wind"] and settings["cold"] <= temp <= settings["warm"]:
-                good[moment.hour] = float(temp)
+        if moment + timedelta(hours=1) <= place_now:
+            continue
+        if (is_day == 1
+                and rain <= settings["rain"]
+                and wind <= settings["wind"]
+                and settings["cold"] <= temp <= settings["warm"]):
+            good[moment.hour] = float(temp)
 
     if not good:
         return None

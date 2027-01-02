@@ -2,14 +2,30 @@
 import re
 import xml.etree.ElementTree as ET
 
-from wandbild.kit import Card, Item, NeedsSetup, number, plugin, text, toggle
+from wandbild.kit import Card, Item, NeedsSetup, number, plugin, secret, text, toggle
 
 DEFAULT_FEED = "https://feeds.bbci.co.uk/news/rss.xml"
 DISTRESSING = (
-    "war", "attack", "killed", "dead", "death", "murder", "crash", "disaster",
-    "shooting", "earthquake", "flood",
-    "krieg", "angriff", "tot", "tote", "mord", "absturz", "katastrophe",
-    "erdbeben", "überschwemmung",
+    "kill", "kills", "killed", "killing",
+    "dead", "death", "deaths",
+    "die", "dies", "died",
+    "war", "wars",
+    "attack", "attacks", "attacked",
+    "murder", "murders", "murdered",
+    "crash", "crashes", "crashed",
+    "disaster", "disasters",
+    "shooting", "shootings",
+    "earthquake", "earthquakes",
+    "flood", "floods", "flooding", "flooded",
+    "krieg", "kriege",
+    "angriff", "angriffe",
+    "tote", "toten", "tot",
+    "mord", "morde",
+    "absturz", "abstürze",
+    "katastrophe", "katastrophen",
+    "erdbeben",
+    "überschwemmung", "überschwemmungen",
+    "hochwasser",
 )
 _DISTRESSING_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(word.casefold()) for word in DISTRESSING) + r")\b"
@@ -17,8 +33,8 @@ _DISTRESSING_RE = re.compile(
 
 
 @plugin("news_headlines", "News headlines", about="Headlines from an RSS feed", icon="link", every="1h",
-        settings=[text("feed", "Feed address", default=DEFAULT_FEED, help="An RSS feed. BBC News by default"),
-                  text("title", "Heading", default="BBC News", required=False),
+        settings=[secret("feed", "Feed address", required=False, help="An RSS feed. Empty: BBC News"),
+                  text("title", "Heading", default="", required=False),
                   toggle("calm", "Leave out distressing news", default=True),
                   number("most", "At most", default=3, low=1, high=6)],
         sample={"card": Card("BBC News", items=[
@@ -27,7 +43,8 @@ _DISTRESSING_RE = re.compile(
             Item("Local choir prepares spring concert"),
         ], icon="link")})
 def news_headlines(settings, home):
-    raw = home.get(settings["feed"])
+    feed = (settings.get("feed") or "").strip() or DEFAULT_FEED
+    raw = home.get(feed)
     try:
         root = ET.fromstring(raw)
     except (ET.ParseError, ValueError):
@@ -43,6 +60,7 @@ def news_headlines(settings, home):
         titles = [headline for headline in titles if not _DISTRESSING_RE.search(headline.casefold())]
     if not titles:
         return None
-    heading = settings["title"] or "BBC News"
+    default_heading = "BBC News" if feed == DEFAULT_FEED else home.say("Headlines", "Schlagzeilen")
+    heading = settings["title"] or default_heading
     items = [Item(headline[:120]) for headline in titles[:int(settings["most"])]]
     return Card(heading, items=items, icon="link")
