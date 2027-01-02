@@ -24,14 +24,19 @@ The card then appears in the moments of your day. To choose which moment shows i
 | Card | Shows | Needs |
 | --- | --- | --- |
 | Weather | The temperature and what is coming | A place |
+| Weather warnings | Official warnings for a place in Austria | A place in Austria |
 | Calendar | The next entries | An iCal link |
 | Bins | Which bin goes out | The iCal link of your collection service |
 | Birthdays | Who has a birthday soon | Names and dates |
 | Countdown | The days until something | A date |
 | Home Assistant | A sensor or any other state | An address and an access token |
+| Line of the day | A line that fits the day | Lines by date or weekday |
 | Moon | The phase of the moon | Nothing |
 | Note | Your own text | The text |
 | Web data | A value from any address that answers with JSON | An address |
+| What to wear | A tip for clothes from the forecast | A place |
+
+Weather data comes from [Open-Meteo.com](https://open-meteo.com/), and warnings come from GeoSphere Austria (CC BY 4.0).
 
 Wandbild stores links and tokens encrypted and never shows them again.
 
