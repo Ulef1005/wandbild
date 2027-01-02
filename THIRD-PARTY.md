@@ -33,7 +33,7 @@ The image `ghcr.io/ulef1005/wandbild` also contains Debian packages, Python, and
 
 Wandbild ships no data or pictures from these services. Each user connects their own account or device:
 
-- **Open-Meteo:** the weather, asked without a key and only when the Weather card is added. Its free service is for non-commercial use; the data is CC BY 4.0.
+- **Open-Meteo:** the weather, asked without a key and only when the Weather and Ski weekend cards are added. Its free service is for non-commercial use; the data is CC BY 4.0.
 - **The Cleveland Museum of Art and The Metropolitan Museum of Art:** their open-access APIs, asked only when someone searches. Wandbild offers only works that the museum marks as CC0 or public domain.
 - **Home Assistant, Immich and iCal links:** read from the user's own server or link.
 - **Claude (Anthropic) and Ollama:** can suggest tags, with the user's own key or own computer. Both are off until someone connects them, and are called over their published web interfaces; none of their software or models is bundled.

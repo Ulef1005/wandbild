@@ -32,6 +32,9 @@ The card then appears in the moments of your day. To choose which moment shows i
 | Moon | The phase of the moon | Nothing |
 | Note | Your own text | The text |
 | Web data | A value from any address that answers with JSON | An address |
+| Word of the day | A word each day | Nothing |
+| Ski weekend | Snow depth and the weekend forecast at your ski areas | Ski areas as Name\|latitude\|longitude |
+| House status | Only what needs attention at home | The Home Assistant address, an access token and the entities |
 
 Wandbild stores links and tokens encrypted and never shows them again.
 

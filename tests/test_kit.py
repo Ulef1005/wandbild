@@ -64,7 +64,7 @@ def test_a_display_that_only_shows_works_and_gets_each_picture_once(home):
     assert type(lamp).show.__globals__["SEEN"] == [b"a", b"b"]
 
 
-@pytest.mark.parametrize("number", ["bins", "birthdays", "calendar", "countdown", "home_assistant", "moon", "note", "weather", "web_data"])
+@pytest.mark.parametrize("number", ["bins", "birthdays", "calendar", "countdown", "home_assistant", "house_status", "moon", "note", "ski_weekend", "weather", "web_data", "word_of_the_day"])
 def test_every_shipped_plug_in_shows_a_sample(home, number):
     assert not kit.problems() and cards.sample(number)["title"] is not None
 
