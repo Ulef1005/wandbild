@@ -35,6 +35,8 @@ The card then appears in the moments of your day. To choose which moment shows i
 | Outdoor window | The next good hours outside | A place |
 | News headlines | Headlines from an RSS feed | Nothing |
 
+Weather data comes from [Open-Meteo.com](https://open-meteo.com/).
+
 Wandbild stores links and tokens encrypted and never shows them again.
 
 ## Add a card from someone else

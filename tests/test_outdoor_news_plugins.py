@@ -382,3 +382,10 @@ def test_new_plug_in_samples_draw(home, number, credit):
     drawn = cards.sample(number)
     assert drawn["title"]
     assert credit in drawn["title"] or credit in drawn["text"]
+
+
+def test_open_meteo_plug_ins_credit_in_place_help(home):
+    plugins = kit.add_ons("plugin")
+    for number in ("outdoor_window", "weather"):
+        settings_by_key = {item.key: item for item in plugins[number].settings}
+        assert "Weather data by Open-Meteo.com" in settings_by_key["place"].help

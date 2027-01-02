@@ -10,7 +10,7 @@ _FORECAST_KEYS = ("time", "temperature_2m", "precipitation_probability", "wind_s
 
 @plugin("outdoor_window", "Outdoor window", about="The next good hours outside, from Open-Meteo", icon="sun",
         every="1h",
-        settings=[text("place", "Town", help="For example Vienna, or Salem, Oregon"),
+        settings=[text("place", "Town", help="For example Vienna, or Salem, Oregon. Weather data by Open-Meteo.com"),
                   number("rain", "Rain at most (%)", default=20, low=0, high=100),
                   number("wind", "Wind at most (km/h)", default=25, low=0, high=120),
                   number("cold", "Coolest (°C)", default=5, low=-20, high=40),
