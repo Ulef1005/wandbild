@@ -62,6 +62,8 @@ class Memory:
     picture: str | None = None  # the rendered file behind it
     moment: str | None = None  # the moment it was shown in
     yielded: str | None = None  # the moment in which someone chose another picture
+    pending: str | None = None  # our previous picture while a new one is being selected, in case of a stop
+    named: bool = False  # the display has reported a content id before
     hung: tuple[float, ...] = ()  # our latest pictures, while the display may still go dark by itself because of them
     seen_on: float = 0.0  # when it was last seen on, kept only while `hung` holds something
     woken: str | None = None
@@ -117,7 +119,7 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
     if state is not TvState.ART:  # it worked late, or someone was there: a person who turns it on now is left alone
         memory = replace(memory, unslept=0)
     if state is TvState.TV:  # our picture is forgotten too: afterwards the display starts fresh, not "chosen by hand"
-        return Decision(Do.NOTHING, replace(memory, asleep=False, content=None, picture=None), "in_use")
+        return Decision(Do.NOTHING, replace(memory, asleep=False, content=None, picture=None, pending=None), "in_use")
     if state is TvState.OFF:
         return _off(want, memory)
 
@@ -125,12 +127,15 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
     if going_dark:
         return Decision(Do.NOTHING, memory, "going_to_sleep")
     memory = replace(memory, asleep=False)
-    if want.kind is Kind.LEAVE:
-        return Decision(Do.NOTHING, memory, "left_alone")
     if want.kind is Kind.REST:
         if memory.rested == want.moment and not 0 < memory.unslept < SLEEP_TRIES:
             return Decision(Do.NOTHING, memory, "sleep_failed" if memory.unslept else "turned_on_by_hand")
         return Decision(Do.SLEEP, memory, "rest")
+    if reading.content_id is not None and not memory.named:
+        # after REST so a sleep decision does not save before _sleep records rested and asleep
+        memory = replace(memory, named=True)
+    if want.kind is Kind.LEAVE:
+        return Decision(Do.NOTHING, memory, "left_alone")
     return _on(reading, want, memory)
 
 
@@ -148,14 +153,17 @@ def _off(want: Want, memory: Memory) -> Decision:
 def _on(reading: Reading, want: Want, memory: Memory) -> Decision:
     if want.by_hand:
         memory = replace(memory, yielded=None)
-    # a display that cannot say which picture it shows is trusted to still show ours
+    # a display that cannot say which picture it shows is trusted to still show ours when nothing new is due
     ours = memory.content is not None and reading.content_id in (None, memory.content)
     if ours and memory.picture == want.picture:
-        return Decision(Do.NOTHING, replace(memory, moment=want.moment), "showing")
+        return Decision(Do.NOTHING, replace(memory, moment=want.moment, pending=None), "showing")
     if memory.yielded == want.moment:
         return Decision(Do.NOTHING, memory, "chosen_by_hand")
-    replaced = memory.content is not None and not ours
-    if replaced and memory.moment == want.moment and not want.by_hand:
+    was_ours = memory.pending is not None and reading.content_id == memory.pending
+    replaced = memory.content is not None and not (ours or was_ours)
+    unknown_change = (reading.content_id is None and memory.named and memory.content is not None
+                      and memory.picture != want.picture)
+    if (replaced or unknown_change) and memory.moment == want.moment and not want.by_hand:
         return Decision(Do.NOTHING, replace(memory, yielded=want.moment), "chosen_by_hand")
     return Decision(Do.SHOW, memory, "showing")
 
@@ -163,8 +171,9 @@ def _on(reading: Reading, want: Want, memory: Memory) -> Decision:
 class Keeper:
     """Carries out `decide` on one display. `save` is called after every change, before the next command is sent."""
 
-    def __init__(self, display: Tv, save: Callable[[Memory], None], *, clock: Callable[[], float] = time.time):
-        self.display, self.save, self.clock = display, save, clock
+    def __init__(self, display: Tv, save: Callable[[Memory], None], *, clock: Callable[[], float] = time.time,
+                 still_there: Callable[[], bool] = lambda: True):
+        self.display, self.save, self.clock, self.still_there = display, save, clock, still_there
 
     def check(self, want: Want, memory: Memory, picture: Callable[[], bytes]) -> tuple[str, Memory]:
         """One check: at most a wake and then a picture. Returns why it ended there, and the new memory."""
@@ -221,6 +230,8 @@ class Keeper:
             return "in_use" if before.state is TvState.TV else "no_answer", memory
         if chosen_meanwhile(before):
             return "chosen_by_hand", self._keep(memory, replace(memory, yielded=want.moment))
+        if not self.still_there():
+            return "removed", memory
         content = self.display.upload(data)
         if not content:
             raise TvError("the display took the picture but gave no id for it")
@@ -231,12 +242,19 @@ class Keeper:
         if after.content_id != content and chosen_meanwhile(after):  # some displays switch to an upload by themselves
             self._drop(content)
             return "chosen_by_hand", self._keep(memory, replace(memory, yielded=want.moment))
-        self.display.select(content)
+        if not self.still_there():
+            self._drop(content)
+            return "removed", memory
         old, now = memory.content, self.clock()
         drops = self.display.drops
         hung = (*(at for at in memory.hung if now - at <= drops[1]), now) if drops else ()
+        named = memory.named or any(r.content_id is not None for r in (seen, before, after))
+        # saved before select: a stop right after select recognises our new picture as ours,
+        # and a stop right before it still recognises the old one while we retry
         memory = self._keep(memory, replace(memory, content=content, picture=want.picture, moment=want.moment,
-                                            yielded=None, hung=hung))
+                                            yielded=None, hung=hung, pending=old, named=named))
+        self.display.select(content)
+        memory = self._keep(memory, replace(memory, pending=None))
         if old and old != content:
             self._drop(old)
         return "showing", memory

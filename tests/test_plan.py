@@ -297,3 +297,23 @@ def test_the_moments_of_an_older_version_keep_one_picture(home):
                         "INSERT INTO moments (day,start,name,show) VALUES ('weekday','09:00','Old','art')")
     db.migrate()
     assert [(moment["name"], moment["every"]) for moment in plan.moments()] == [("Old", 0)]
+
+
+def test_replace_days_is_atomic_and_keeps_hand_marks(home):
+    hand = date(2026, 7, 20)
+    old = date(2026, 7, 21)
+    first = date(2026, 7, 22)
+    second = date(2026, 7, 23)
+    plan.set_day(hand, "weekday", "Office", "hand")
+    plan.set_day(old, "free", "Old", "calendar")
+    with pytest.raises(AttributeError):
+        plan.replace_days(date(2026, 7, 15), [(first, "First"), (None, "Broken")])
+    days = plan.special_days()
+    assert set(days) == {hand.isoformat(), old.isoformat()}
+    assert days[old.isoformat()]["name"] == "Old"
+    assert days[hand.isoformat()]["source"] == "hand"
+    plan.replace_days(date(2026, 7, 15), [(hand, "Ignored"), (first, "First"), (second, "Second")])
+    days = plan.special_days()
+    assert set(days) == {hand.isoformat(), first.isoformat(), second.isoformat()}
+    assert days[hand.isoformat()]["day"] == "weekday" and days[hand.isoformat()]["source"] == "hand"
+    assert days[first.isoformat()]["name"] == "First" and days[second.isoformat()]["name"] == "Second"

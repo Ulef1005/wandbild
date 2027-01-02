@@ -4,8 +4,8 @@ import json
 import pytest
 
 from fake_tv import FakeTv
-from wandbild.keeper import SLEEP_GRACE, SLEEP_TRIES, WAKE_TRIES, Keeper, Kind, Memory, Want
-from wandbild.tv import TvState
+from wandbild.keeper import SLEEP_GRACE, SLEEP_TRIES, WAKE_TRIES, Do, Keeper, Kind, Memory, Want, decide
+from wandbild.tv import Reading, TvState
 
 TOUCHING = {"upload", "select", "delete", "screen_on", "screen_off"}
 
@@ -370,3 +370,84 @@ def test_the_memory_of_a_series_is_the_same_after_json():
     room, _, _ = series(12)
     assert Memory.from_dict(json.loads(json.dumps(room.memory.as_dict()))) == room.memory and len(room.memory.hung) == 2
     assert Memory.from_dict({"hung_at": 5.0, "hung_seen": True}) == Memory()
+
+
+def test_a_stop_right_after_select_recognises_our_picture():
+    room = Room()
+    room.check(show("d1 07:00", "a.jpg"))
+    before = len(room.saves)
+
+    def crash_after_select(memory):
+        if room.tv.shown == "MY_F0002":
+            raise RuntimeError("stopped after select")
+        room.saves.append(memory)
+
+    keeper = Keeper(room.tv, crash_after_select, clock=lambda: room.now)
+    with pytest.raises(RuntimeError, match="stopped after select"):
+        keeper.check(show("d1 07:00", "b.jpg"), room.memory, lambda: b"jpeg")
+    assert room.tv.shown == "MY_F0002" and len(room.saves) > before
+    room.memory = room.saves[-1]
+    assert room.check(show("d1 07:00", "b.jpg")) == ("showing", [])
+    assert room.memory.pending is None
+
+
+def test_a_stop_right_before_select_still_recognises_our_old_picture():
+    room = Room()
+    room.check(show("d1 07:00", "a.jpg"))
+    before = len(room.saves)
+    orig_select = room.tv._select
+
+    def crash_before_select(content_id):
+        raise RuntimeError("stopped before select")
+
+    room.tv._select = crash_before_select
+    with pytest.raises(RuntimeError, match="stopped before select"):
+        room.check(show("d1 07:00", "b.jpg"))
+    assert room.tv.shown == "MY_F0001" and len(room.saves) > before
+    room.memory = room.saves[-1]
+    room.tv._select = orig_select
+    why, calls = room.check(show("d1 07:00", "b.jpg"))
+    assert why == "showing" and "upload" in calls and "select" in calls
+    assert room.memory.pending is None
+
+
+def test_a_display_without_content_id_leaves_a_hand_choice_alone_in_the_same_moment():
+    memory = Memory(content="MY_F0001", picture="a.jpg", moment="d1 07:00", named=True)
+    reading = Reading(TvState.ART, content_id=None)
+    same = decide(reading, show("d1 07:00", "b.jpg"), memory, 1000.0)
+    assert (same.do, same.why, same.memory.yielded) == (Do.NOTHING, "chosen_by_hand", "d1 07:00")
+    kept = decide(reading, show("d1 07:00", "a.jpg"), memory, 1000.0)
+    assert (kept.do, kept.why) == (Do.NOTHING, "showing")
+    forced = decide(reading, show("d1 07:00", "b.jpg", by_hand=True), memory, 1000.0)
+    assert (forced.do, forced.why) == (Do.SHOW, "showing")
+    next_moment = decide(reading, show("d1 12:00", "b.jpg"), memory, 1000.0)
+    assert (next_moment.do, next_moment.why) == (Do.SHOW, "showing")
+
+
+def test_a_named_display_without_content_id_leaves_a_hand_choice_alone():
+    memory = Memory(content="x", picture="a.jpg", moment="d1 07:00")
+    first = decide(Reading(TvState.ART, content_id="x"), show("d1 07:00", "a.jpg"), memory, 1000.0)
+    assert first.memory.named is True
+    same = decide(Reading(TvState.ART, content_id=None), show("d1 07:00", "b.jpg"), first.memory, 1060.0)
+    assert (same.do, same.why, same.memory.yielded) == (Do.NOTHING, "chosen_by_hand", "d1 07:00")
+
+
+def test_a_named_display_without_content_id_shows_by_hand_or_in_a_new_moment():
+    memory = Memory(content="x", picture="a.jpg", moment="d1 07:00")
+    first = decide(Reading(TvState.ART, content_id="x"), show("d1 07:00", "a.jpg"), memory, 1000.0)
+    reading = Reading(TvState.ART, content_id=None)
+    forced = decide(reading, show("d1 07:00", "b.jpg", by_hand=True), first.memory, 1060.0)
+    assert (forced.do, forced.why) == (Do.SHOW, "showing")
+    next_moment = decide(reading, show("d1 12:00", "b.jpg"), first.memory, 1060.0)
+    assert (next_moment.do, next_moment.why) == (Do.SHOW, "showing")
+
+
+def test_a_display_that_never_names_its_picture_shows_new_picture_in_same_moment():
+    memory = Memory(content="MY_F0001", picture="a.jpg", moment="d1 07:00")
+    assert memory.named is False
+    reading = Reading(TvState.ART, content_id=None)
+    kept = decide(reading, show("d1 07:00", "a.jpg"), memory, 1000.0)
+    assert (kept.do, kept.why) == (Do.NOTHING, "showing")
+    changed = decide(reading, show("d1 07:00", "b.jpg"), kept.memory, 1060.0)
+    assert (changed.do, changed.why) == (Do.SHOW, "showing")
+    assert changed.memory.named is False

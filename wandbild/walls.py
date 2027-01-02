@@ -40,14 +40,31 @@ def by_token(token: str) -> dict | None:
     return next((item for item in every() if item["token"] and tokens.compare_digest(item["token"].encode(), token.encode())), None)
 
 
+def _right_type(kind: str, item) -> bool:
+    if kind == "number":
+        return not isinstance(item, bool) and isinstance(item, (int, float))
+    if kind == "toggle":
+        return isinstance(item, bool)
+    if kind == "tags":
+        return isinstance(item, (list, tuple)) and all(isinstance(one, str) and one for one in item)
+    return isinstance(item, str)
+
+
 def put(value: dict, number: int | None = None) -> int:
     old = get(number) if number is not None else {"kind": value.get("kind"), "name": "", "settings": {}, "look": {},
                                                   "shows_private": True, "enabled": True, "token": None, "sensor": None}
     kind = _kind(old["kind"])
     types = {item.key: item.type for item in kind.settings}
-    given = value.get("settings") or {}
+    given = value.get("settings")
+    if given is None:
+        given = {}
+    if not isinstance(given, dict):
+        raise Wrong("settings must be an object")
     if set(given) - set(types):
         raise Wrong("unknown setting")
+    for key, item in given.items():
+        if not _right_type(types[key], item):
+            raise Wrong(f"Setting {key!r} has the wrong type.")
     if any(not isinstance(value.get(key, True), bool) for key in ("shows_private", "enabled")):
         raise Wrong("shows_private and enabled are true or false")
     plain = old["settings"] | {key: item for key, item in given.items() if types[key] != "secret"}
