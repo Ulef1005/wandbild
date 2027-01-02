@@ -5,12 +5,15 @@ import logging
 import re
 
 QUERY = re.compile(r"\?[^\s\"']*|(?<=/screen/)[^/\s\"']+")
-CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def safe(text: str) -> str:
     """Replace control characters so a path cannot start a new line in the log."""
-    return CONTROL.sub(lambda match: f"\\x{ord(match.group(0)):02x}", text)
+    def escape(match: re.Match[str]) -> str:
+        code = ord(match.group(0))
+        return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}"
+    return CONTROL.sub(escape, text)
 
 
 class NoQuery(logging.Filter):

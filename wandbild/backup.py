@@ -32,9 +32,7 @@ from pathlib import Path
 from queue import Empty, Full, Queue
 
 from cryptography.fernet import Fernet
-from PIL import Image
-
-from . import __version__, auth, db, kit
+from . import __version__, auth, db, intake, kit
 
 log = logging.getLogger(__name__)
 LIST, FORMAT = "wandbild.json", 1
@@ -97,17 +95,22 @@ def _copy_of_database(to: Path) -> None:
     os.chmod(to, 0o600)
 
 
-def ready() -> None:
-    """The database copy and the pictures need room. Raises Wrong before the file begins."""
+def ready(destination: Path | None = None) -> None:
+    """The database copy needs room; a backup written to `destination` also needs room for every picture there."""
     folder = db.data_dir()
     need = (folder / db.FILE).stat().st_size
-    for path in (folder / "pictures").glob("*"):
-        try:
-            if path.is_file():
-                need += path.stat().st_size
-        except FileNotFoundError:
-            pass
-    if not room_for(need):
+    if destination is None:
+        enough = room_for(need)
+    else:
+        for path in (folder / "pictures").glob("*"):
+            try:
+                if path.is_file():
+                    need += path.stat().st_size
+            except FileNotFoundError:
+                pass
+        where = destination if destination.is_dir() else destination.parent
+        enough = shutil.disk_usage(where).free - need > FREE
+    if not enough:
         raise Wrong("There is not enough room on the disk to make a backup.")
 
 
@@ -352,11 +355,8 @@ def _look_at(new: Path, about: dict) -> None:
             picture.unlink()  # removed in the app while the backup was written, so it does not come back
             continue
         try:
-            with Image.open(picture) as image:
-                if image.format != "JPEG":
-                    raise Wrong("A picture in this backup is damaged. Nothing was changed.")
-                image.load()
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            intake.check(picture.read_bytes())
+        except intake.Refused:
             raise Wrong("A picture in this backup is damaged. Nothing was changed.") from None
     db.migrate(path)  # a step that fails does so here, not after the change
     with closing(sqlite3.connect(path)) as c:

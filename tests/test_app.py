@@ -282,12 +282,13 @@ def test_pairing_tells_what_happens(app, monkeypatch):
 def test_two_pairing_requests_at_once_start_one_pairing(app, monkeypatch):
     display = app.post("/api/v1/displays", json={"kind": "samsung-frame", "name": "TV", "settings": {"address": "192.0.2.1"}}).json()
     started, release, count_lock = threading.Event(), threading.Event(), threading.Lock()
-    calls = 0
+    calls, workers = 0, []
 
     def fake_pair(target, step):
         nonlocal calls
         with count_lock:
             calls += 1
+            workers.append(threading.current_thread())
         started.set()
         release.wait(5)
     monkeypatch.setattr(walls, "pair", fake_pair)
@@ -299,18 +300,21 @@ def test_two_pairing_requests_at_once_start_one_pairing(app, monkeypatch):
     threads = [threading.Thread(target=send) for _ in range(2)]
     for thread in threads:
         thread.start()
-    assert started.wait(5)
-    for thread in threads:
-        thread.join(5)
-    release.set()
-    for _ in range(100):
-        status = app.get(f"/api/v1/displays/{display['id']}/pair").json()
-        if status["state"] != "running":
-            break
-        time.sleep(0.01)
+    try:
+        for thread in threads:
+            thread.join(5)
+            assert not thread.is_alive()
+        assert started.wait(5)
+    finally:
+        release.set()
+    with count_lock:
+        spawned = list(workers)
+    for worker in spawned:
+        worker.join(5)
+        assert not worker.is_alive()
     assert calls == 1
     assert len(results) == 2 and all(result["state"] == "running" for result in results)
-    assert status["state"] == "done"
+    assert app.get(f"/api/v1/displays/{display['id']}/pair").json()["state"] == "done"
 
 
 @pytest.mark.parametrize("path", ["/../run.py", "/..%2frun.py", "/%2e%2e/wandbild/db.py", "/.env", "/api/v1/nothing"])

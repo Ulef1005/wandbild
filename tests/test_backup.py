@@ -13,13 +13,15 @@ import threading
 import time
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
+from PIL import Image
 
 from pictures import jpeg
 from test_app import app, door  # noqa: F401 - fixtures
-from wandbild import auth, backup, db, library, secrets
+from wandbild import auth, backup, db, intake, library, secrets
 from wandbild.__main__ import main
 
 PASSWORD = "a long one"
@@ -208,12 +210,37 @@ def test_old_sessions_and_removed_pictures_do_not_come_back(house):
         assert c.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0
 
 
+def _corrupt_jpeg(raw: bytes) -> bytes:
+    """Corrupt the first DHT bit-count table so headers open as JPEG while a full decode fails."""
+    pos = 2
+    while pos + 4 <= len(raw) and raw[pos:pos + 2] != b"\xff\xc4":
+        pos += 2 + int.from_bytes(raw[pos + 2:pos + 4], "big")
+    assert raw[pos:pos + 2] == b"\xff\xc4"
+    return raw[:pos + 5] + b"\xff" * 16 + raw[pos + 21:]
+
+
 def test_a_picture_with_a_corrupt_middle_is_refused(house):
     files = names(made())
     picture = next(name for name in files if backup.PICTURE.fullmatch(name) and not name.endswith(".thumb.jpg"))
     raw = files[picture]
-    corrupt = raw[:20] + b"\x00" * max(100, len(raw) - 22) + raw[-2:]
-    assert corrupt.startswith(b"\xff\xd8\xff") and corrupt.endswith(b"\xff\xd9")
+    corrupt = _corrupt_jpeg(raw)
+    assert corrupt.startswith(b"\xff\xd8\xff") and corrupt.endswith(b"\xff\xd9") and len(corrupt) == len(raw)
+    with Image.open(io.BytesIO(corrupt)) as image:
+        assert image.format == "JPEG"
+        with pytest.raises(OSError):
+            image.load()
+    before = state(house)
+    with pytest.raises(backup.Wrong, match="damaged"):
+        backup.check(io.BytesIO(listed(files | {picture: corrupt})))
+    assert state(house) == before
+
+
+def test_damaged_picture_in_child_is_refused(house):
+    files = names(made())
+    picture = next(name for name in files if backup.PICTURE.fullmatch(name) and not name.endswith(".thumb.jpg"))
+    corrupt = _corrupt_jpeg(files[picture])
+    with pytest.raises(intake.Refused):
+        intake.check(corrupt)
     before = state(house)
     with pytest.raises(backup.Wrong, match="damaged"):
         backup.check(io.BytesIO(listed(files | {picture: corrupt})))
@@ -230,13 +257,25 @@ def test_no_room_on_the_disk(house, monkeypatch):
     assert not (house / "restore").exists()
 
 
-def test_ready_needs_room_for_the_pictures_too(house, monkeypatch):
+def test_ready_checks_only_database_for_download_and_pictures_at_destination(house, tmp_path_factory, monkeypatch):
     database_size = (house / db.FILE).stat().st_size
     pictures_size = sum(path.stat().st_size for path in (house / "pictures").glob("*") if path.is_file())
     assert pictures_size > 0
-    monkeypatch.setattr(backup, "room_for", lambda size: size <= database_size)
+    destination = tmp_path_factory.mktemp("backups") / "out.tar"
+    checked = []
+
+    def fake_disk_usage(where):
+        checked.append(Path(where))
+        return SimpleNamespace(free=backup.FREE + database_size + 1)
+    monkeypatch.setattr(backup.shutil, "disk_usage", fake_disk_usage)
+    backup.ready()
+    assert checked == [house]
     with pytest.raises(backup.Wrong, match="room"):
-        backup.ready()
+        backup.ready(destination)
+    assert checked == [house, destination.parent]
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready(destination.parent)
+    assert checked == [house, destination.parent, destination.parent]
 
 
 def test_a_power_cut_at_any_point_is_made_good(house, monkeypatch):
@@ -311,6 +350,15 @@ def test_the_way_through_the_app(app):  # noqa: F811
     assert app.post("/api/v1/restore/now", json=second, headers=ask).json() == {"restarts": False}
     app.cookies.clear()
     assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 401, "a ticket alone opens nothing"
+
+
+def test_a_failed_room_check_keeps_the_download_ticket(app, monkeypatch):  # noqa: F811
+    ticket = app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]
+    monkeypatch.setattr(backup, "room_for", lambda size: False)
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 422
+    monkeypatch.setattr(backup, "room_for", lambda size: True)
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 200
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 403
 
 
 def test_a_ticket_ends(home, monkeypatch):

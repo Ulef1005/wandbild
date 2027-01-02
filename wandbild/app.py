@@ -786,8 +786,9 @@ def _ticket(ticket: str, once: bool = False) -> None:
 @api.get("/backup", response_class=StreamingResponse, responses={200: {"content": {"application/x-tar": {}}}})
 def download_backup(ticket: str = ""):
     """Everything in one tar file: pictures, settings, secrets and your own add-ons."""
-    _ticket(ticket, once=True)
+    _ticket(ticket)
     backup.ready()
+    _ticket(ticket, once=True)
     return StreamingResponse(backup.write(), media_type="application/x-tar",
                              headers={"Content-Disposition": f'attachment; filename="{backup.name()}"'})
 

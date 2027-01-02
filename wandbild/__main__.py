@@ -103,7 +103,7 @@ def _backup(path: Path) -> int:
         path = path / backup.name()
     part = path.with_name(f".{path.name}.part")
     try:
-        backup.ready()
+        backup.ready(path)
         part.unlink(missing_ok=True)
         with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
             for data in backup.write():
