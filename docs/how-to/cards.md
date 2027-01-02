@@ -32,6 +32,8 @@ The card then appears in the moments of your day. To choose which moment shows i
 | Moon | The phase of the moon | Nothing |
 | Note | Your own text | The text |
 | Web data | A value from any address that answers with JSON | An address |
+| Outdoor window | The next good hours outside | A place |
+| News headlines | Headlines from an RSS feed | Nothing |
 
 Wandbild stores links and tokens encrypted and never shows them again.
 
