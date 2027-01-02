@@ -5,19 +5,25 @@ import logging
 import re
 
 QUERY = re.compile(r"\?[^\s\"']*|(?<=/screen/)[^/\s\"']+")
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def safe(text: str) -> str:
+    """Replace control characters so a path cannot start a new line in the log."""
+    return CONTROL.sub(lambda match: f"\\x{ord(match.group(0)):02x}", text)
 
 
 class NoQuery(logging.Filter):
     """Removes `?…` from the message and from every string argument of a record (uvicorn's access record carries the
-    full path as an argument)."""
+    full path as an argument), and escapes control characters in the arguments."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.msg, str):
             record.msg = QUERY.sub("", record.msg)
         if isinstance(record.args, tuple):
-            record.args = tuple(QUERY.sub("", arg) if isinstance(arg, str) else arg for arg in record.args)
+            record.args = tuple(safe(QUERY.sub("", arg)) if isinstance(arg, str) else arg for arg in record.args)
         elif isinstance(record.args, dict):
-            record.args = {key: QUERY.sub("", arg) if isinstance(arg, str) else arg for key, arg in record.args.items()}
+            record.args = {key: safe(QUERY.sub("", arg)) if isinstance(arg, str) else arg for key, arg in record.args.items()}
         return True
 
 

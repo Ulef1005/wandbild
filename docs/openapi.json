@@ -2410,7 +2410,7 @@
     "/api/v1/backup": {
       "post": {
         "summary": "Backup Ticket",
-        "description": "The password once more, for a ticket that is good for ten minutes: a backup holds every secret of the house.",
+        "description": "The password once more, for a ticket that is good for one download within ten minutes: a backup holds every secret of the house.",
         "operationId": "backup_ticket_api_v1_backup_post",
         "requestBody": {
           "required": true,

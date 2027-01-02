@@ -208,6 +208,18 @@ def test_old_sessions_and_removed_pictures_do_not_come_back(house):
         assert c.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0
 
 
+def test_a_picture_with_a_corrupt_middle_is_refused(house):
+    files = names(made())
+    picture = next(name for name in files if backup.PICTURE.fullmatch(name) and not name.endswith(".thumb.jpg"))
+    raw = files[picture]
+    corrupt = raw[:20] + b"\x00" * max(100, len(raw) - 22) + raw[-2:]
+    assert corrupt.startswith(b"\xff\xd8\xff") and corrupt.endswith(b"\xff\xd9")
+    before = state(house)
+    with pytest.raises(backup.Wrong, match="damaged"):
+        backup.check(io.BytesIO(listed(files | {picture: corrupt})))
+    assert state(house) == before
+
+
 def test_no_room_on_the_disk(house, monkeypatch):
     data = made()
     monkeypatch.setattr(backup, "room_for", lambda size: False)
@@ -216,6 +228,15 @@ def test_no_room_on_the_disk(house, monkeypatch):
     with pytest.raises(backup.Wrong, match="room"):
         backup.check(io.BytesIO(data))
     assert not (house / "restore").exists()
+
+
+def test_ready_needs_room_for_the_pictures_too(house, monkeypatch):
+    database_size = (house / db.FILE).stat().st_size
+    pictures_size = sum(path.stat().st_size for path in (house / "pictures").glob("*") if path.is_file())
+    assert pictures_size > 0
+    monkeypatch.setattr(backup, "room_for", lambda size: size <= database_size)
+    with pytest.raises(backup.Wrong, match="room"):
+        backup.ready()
 
 
 def test_a_power_cut_at_any_point_is_made_good(house, monkeypatch):
@@ -275,8 +296,9 @@ def test_the_way_through_the_app(app):  # noqa: F811
     ticket = app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]
     answer = app.get(f"/api/v1/backup?ticket={ticket}")
     assert answer.status_code == 200 and "attachment" in answer.headers["content-disposition"]
+    assert app.get(f"/api/v1/backup?ticket={ticket}").status_code == 403
     assert app.post("/api/v1/restore", content=answer.content).status_code == 403
-    ask = {"X-Ticket": ticket}
+    ask = {"X-Ticket": app.post("/api/v1/backup", json={"password": PASSWORD}).json()["ticket"]}
     refused = app.post("/api/v1/restore", content=answer.content[:5000], headers=ask)
     assert refused.status_code == 422 and "Nothing was changed" in refused.json()["error"]
     assert app.post("/api/v1/restore", content=jpeg(size=(4000, 3000)) * 200, headers=ask).status_code == 422

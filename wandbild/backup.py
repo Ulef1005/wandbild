@@ -32,6 +32,7 @@ from pathlib import Path
 from queue import Empty, Full, Queue
 
 from cryptography.fernet import Fernet
+from PIL import Image
 
 from . import __version__, auth, db, kit
 
@@ -70,6 +71,11 @@ def valid(name: str) -> bool:
     return _tickets.get(name, 0) > time.time()
 
 
+def use(name: str) -> bool:
+    """Spend a ticket once, for a download."""
+    return _tickets.pop(name, 0) > time.time()
+
+
 # --- the backup ------------------------------------------------------------------------------------------------------
 
 def _own_files(folder: Path) -> list[Path]:
@@ -92,8 +98,16 @@ def _copy_of_database(to: Path) -> None:
 
 
 def ready() -> None:
-    """The copy of the database needs room for a moment. Raises Wrong before the file begins."""
-    if not room_for((db.data_dir() / db.FILE).stat().st_size):
+    """The database copy and the pictures need room. Raises Wrong before the file begins."""
+    folder = db.data_dir()
+    need = (folder / db.FILE).stat().st_size
+    for path in (folder / "pictures").glob("*"):
+        try:
+            if path.is_file():
+                need += path.stat().st_size
+        except FileNotFoundError:
+            pass
+    if not room_for(need):
         raise Wrong("There is not enough room on the disk to make a backup.")
 
 
@@ -337,11 +351,13 @@ def _look_at(new: Path, about: dict) -> None:
         if picture.name.split(".")[0] not in known:
             picture.unlink()  # removed in the app while the backup was written, so it does not come back
             continue
-        with picture.open("rb") as file:
-            start = file.read(3)
-            file.seek(max(0, picture.stat().st_size - 2))
-            if start != b"\xff\xd8\xff" or file.read() != b"\xff\xd9":
-                raise Wrong("A picture in this backup is damaged. Nothing was changed.")
+        try:
+            with Image.open(picture) as image:
+                if image.format != "JPEG":
+                    raise Wrong("A picture in this backup is damaged. Nothing was changed.")
+                image.load()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            raise Wrong("A picture in this backup is damaged. Nothing was changed.") from None
     db.migrate(path)  # a step that fails does so here, not after the change
     with closing(sqlite3.connect(path)) as c:
         c.execute("DELETE FROM sessions")  # everyone signs in again, whatever the file says

@@ -16,7 +16,7 @@ A backup is one file with your pictures, your settings, and your own add-ons. Yo
 2. Under **Backup**, select **Download a backup**.
 3. Enter your password and select **Download**.
 
-Wandbild goes on while it writes the file.
+Wandbild goes on while it writes the file. It needs free room on the disk for the database and for all your pictures; when there is not enough, it says so before the file starts. Each download needs its own password: the link it gives works once.
 
 ## Lock the file
 

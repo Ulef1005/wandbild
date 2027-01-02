@@ -93,7 +93,7 @@ class Decision:
 
 
 def decide(reading: Reading, want: Want, memory: Memory, now: float,
-           drops: tuple[float, float] | None = None) -> Decision:
+           drops: tuple[float, float] | None = None, can_wake: bool = True) -> Decision:
     """The next single step for a display in this state. The caller reads the display again before the step after it."""
     state = reading.state
     if state is not TvState.UNKNOWN and memory.hung:
@@ -111,7 +111,7 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
             if want.kind is Kind.REST:
                 return Decision(Do.NOTHING, replace(memory, rested=want.moment), "resting")
             if want.kind is Kind.LEAVE:
-                return Decision(Do.WAKE, memory, "waking")
+                return Decision(Do.WAKE, memory, "waking") if can_wake else Decision(Do.NOTHING, memory, "cannot_wake")
     if state is TvState.UNKNOWN:
         return Decision(Do.NOTHING, memory, "no_answer")
     if state is not TvState.ART:  # it worked late, or someone was there: a person who turns it on now is left alone
@@ -119,7 +119,7 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
     if state is TvState.TV:  # our picture is forgotten too: afterwards the display starts fresh, not "chosen by hand"
         return Decision(Do.NOTHING, replace(memory, asleep=False, content=None, picture=None), "in_use")
     if state is TvState.OFF:
-        return _off(want, memory)
+        return _off(want, memory, can_wake)
 
     going_dark = memory.asleep and now - memory.asleep_at < SLEEP_GRACE and want.kind is Kind.REST
     if going_dark:
@@ -134,11 +134,13 @@ def decide(reading: Reading, want: Want, memory: Memory, now: float,
     return _on(reading, want, memory)
 
 
-def _off(want: Want, memory: Memory) -> Decision:
+def _off(want: Want, memory: Memory, can_wake: bool = True) -> Decision:
     if want.kind is not Kind.SHOW:
         return Decision(Do.NOTHING, memory, "resting" if memory.asleep else "off_by_hand")
     if not (memory.asleep or want.by_hand):
         return Decision(Do.NOTHING, memory, "off_by_hand")
+    if not can_wake:
+        return Decision(Do.NOTHING, memory, "cannot_wake")
     if memory.woken == want.moment and memory.wakes >= WAKE_TRIES:
         return Decision(Do.NOTHING, memory, "does_not_wake")
     wakes = memory.wakes + 1 if memory.woken == want.moment else 1
@@ -173,9 +175,10 @@ class Keeper:
             return why, self._dim(want, memory) if why == "showing" else memory
 
     def _check(self, want: Want, memory: Memory, picture: Callable[[], bytes]) -> tuple[str, Memory]:
+        can_wake = getattr(self.display, "can_wake", True)
         for _ in range(2):
             reading = self.display.read()
-            decision = decide(reading, want, memory, self.clock(), self.display.drops)
+            decision = decide(reading, want, memory, self.clock(), self.display.drops, can_wake)
             memory = self._keep(memory, decision.memory)
             if decision.do is Do.NOTHING:
                 return decision.why, memory
@@ -185,7 +188,7 @@ class Keeper:
                 return self._show(want, memory, picture, reading)
             self.display.screen_on()
         reading = self.display.read()
-        decision = decide(reading, want, memory, self.clock(), self.display.drops)
+        decision = decide(reading, want, memory, self.clock(), self.display.drops, can_wake)
         if decision.do is Do.SHOW:
             return self._show(want, self._keep(memory, decision.memory), picture, reading)
         return decision.why, self._keep(memory, decision.memory if decision.do is Do.NOTHING else memory)
