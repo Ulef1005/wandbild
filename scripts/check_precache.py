@@ -56,7 +56,14 @@ def check(root: Path) -> list[str]:
             url = local_url(icon["src"], "/manifest.webmanifest")
             if url:
                 required.add(url)
-    return [f"Missing from PRECACHE: {url}" for url in sorted(required - cached)]
+    web = (root / "web").resolve()
+    missing = []
+    for url in sorted(cached):
+        rel = "index.html" if url == "/" else urlsplit(url).path.lstrip("/")
+        target = (web / rel).resolve()
+        if not target.is_relative_to(web) or not target.is_file():
+            missing.append(f"PRECACHE file not found: {url}")
+    return [f"Missing from PRECACHE: {url}" for url in sorted(required - cached)] + missing
 
 
 def main() -> int:

@@ -24,6 +24,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs/assets/img"
 NOW = datetime(2027, 1, 14, 7, 10)
+WAIT = 30  # seconds for the demo server to start
 SIZES = {"desktop": {"viewport": {"width": 1280, "height": 800}, "device_scale_factor": 1.5},
          "phone": {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}}
 CORNERS = ((450, 213), (2022, 222), (1988, 1088), (474, 1089))  # the TV's screen in design/photos/frame-tv-living-room.jpg
@@ -56,8 +57,15 @@ def serve(home: Path) -> None:
     from wandbild import engine
     engine.check.__defaults__ = (Fixed.now,)
     server = uvicorn.Server(uvicorn.Config(app.app, port=PORT, log_level="error"))
-    threading.Thread(target=server.run, daemon=True).start()
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + WAIT
     while not server.started:
+        if not thread.is_alive():
+            raise RuntimeError(f"screenshot server failed to start on {URL}")
+        if time.monotonic() >= deadline:
+            server.should_exit = True
+            raise TimeoutError(f"screenshot server did not start on {URL} within {WAIT} s")
         time.sleep(.05)
 
 

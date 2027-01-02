@@ -1,5 +1,5 @@
 """The day plan and the choice of picture, on invented days and pictures."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -70,6 +70,15 @@ def test_a_moment_that_cannot_work_is_refused(home, wrong):
 
 def test_no_moments_means_nothing_to_do(home):
     assert plan.at(datetime(2026, 7, 15, 9), 1) is None
+
+
+def test_a_long_run_of_special_days_does_not_keep_an_earlier_moment_active(home):
+    plan.put_moment({"day": "weekday", "start": "09:00", "name": "Work"})
+    for offset in range(1, 10):
+        plan.set_day(WED + timedelta(days=offset), "free")
+    assert plan.at(datetime(2026, 7, 15, 23, 30), 1).end == datetime(2026, 7, 16, 0, 0)
+    assert plan.at(datetime(2026, 7, 16, 0, 0), 1) is None
+    assert plan.at(datetime(2026, 7, 23, 10, 0), 1) is None
 
 
 def test_the_order_of_importance():

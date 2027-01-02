@@ -30,7 +30,7 @@ function App() {
     return () => { removeEventListener('hashchange', move); removeEventListener('signed-out', enter); };
   }, []);
   if (!door) return html`<main><${Loading} error=${error} reload=${enter} /></main>`;
-  if (!door.signed_in) return html`<${Welcome} state=${door} onDone=${enter} /><${Messages} />`;
+  if (!door.signed_in) return html`${error && html`<p class="alert" role="alert">${error}</p>`}<${Welcome} state=${door} onDone=${enter} /><${Messages} />`;
   const [id, name, Screen] = PLACES.find(place => place[0] === path[0]) || PLACES[0];
   document.title = `${name} · Wandbild`;
   return html`<nav class="places" aria-label="Main"><a class="brand" href="#/today"><img src="/brand/mark.svg" alt="" width="34" height="34" /><span>Wandbild</span></a>
@@ -42,6 +42,22 @@ render(html`<${App} />`, document.getElementById('app'));
 if ('serviceWorker' in navigator) {
   const had = Boolean(navigator.serviceWorker.controller);
   let reloaded = false;
+  let pending = null;
+  const apply = () => {
+    if (!reloaded && !document.querySelector('dialog[open]')) {
+      reloaded = true;
+      pending?.disconnect();
+      pending = null;
+      location.reload();
+    }
+  };
   navigator.serviceWorker.register('/sw.js').then(worker => document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && worker.update().catch(() => {}))).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded && !document.querySelector('dialog[open]')) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || reloaded) return;
+    if (!document.querySelector('dialog[open]')) apply();
+    else if (!pending) {
+      pending = new MutationObserver(apply);
+      pending.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    }
+  });
 }

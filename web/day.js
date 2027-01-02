@@ -18,11 +18,11 @@ function Plan() {
   const today = new Date().getDay();
   const [day, setDay] = useState(today === 0 || today === 6 ? 'free' : 'weekday');
   const [data, error, reload] = useLoad('/plan');
-  const [pictures] = useLoad('/tags');
-  const [displays] = useLoad('/displays');
+  const [pictures, picturesError, reloadPictures] = useLoad('/tags');
+  const [displays, displaysError, reloadDisplays] = useLoad('/displays');
   const [editing, setEditing] = useState(null);
   const [asking, setAsking] = useState(false);
-  if (!data || !pictures || !displays) return html`<${Loading} error=${error} reload=${reload} />`;
+  if (!data || !pictures || !displays) return html`<${Loading} error=${error || picturesError || displaysError} reload=${() => { if (!data) reload(); if (!pictures) reloadPictures(); if (!displays) reloadDisplays(); }} />`;
   const rows = data.moments.filter(moment => moment.day === day);
   const save = async moment => {
     const { id, ...value } = moment;
@@ -92,12 +92,12 @@ function Moment({ moment, tags, cards, layouts, displays, onSave, onRemove, onCl
 }
 
 function Week() {
-  const [displays] = useLoad('/displays');
+  const [displays, displaysError, reloadDisplays] = useLoad('/displays');
   const [chosen, setChosen] = useState(null);
   const display = chosen || displays?.displays[0]?.id;
   const [data, error, reload] = useLoad(display ? `/plan/week?display=${display}` : null, 15000);
   if (displays && !displays.displays.length) return html`<${Empty} icon="today" title="No display yet"><p>Add one to see your week.</p><${Button} kind="main" onClick=${() => go('setup/displays/new')}>Add a display<//><//>`;
-  if (!data) return html`<${Loading} error=${error} reload=${reload} />`;
+  if (!data) return html`<${Loading} error=${displays ? error : displaysError} reload=${displays ? reload : reloadDisplays} />`;
   const mark = async day => {
     const natural = [0, 6].includes(new Date(`${day.date}T12:00`).getDay()) ? 'free' : 'weekday';
     const next = day.day === 'free' ? 'weekday' : 'free';
@@ -116,10 +116,10 @@ function Week() {
 
 function Rules() {
   const [data, error, reload] = useLoad('/plan');
-  const [pictures] = useLoad('/tags');
+  const [pictures, picturesError, reloadPictures] = useLoad('/tags');
   const [editing, setEditing] = useState(null);
   const [custom, setCustom] = useState(null);
-  if (!data || !pictures) return html`<${Loading} error=${error} reload=${reload} />`;
+  if (!data || !pictures) return html`<${Loading} error=${error || picturesError} reload=${() => { if (!data) reload(); if (!pictures) reloadPictures(); }} />`;
   const count = Object.fromEntries(pictures.tags.map(tag => [tag.name, tag.main]));
   const flip = (rule, enabled) => attempt(async () => { await api('PATCH', `/plan/rules/${rule.id}`, { enabled }); await reload(); });
   const done = async () => { setEditing(null); setCustom(null); await reload(); };

@@ -10,7 +10,10 @@ Nothing is written unless every work passes.
 """
 import io
 import json
+import os
+import shutil
 import sys
+import tempfile
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -87,13 +90,39 @@ def main() -> int:
         print("refused", line, file=sys.stderr)
     if refused:
         return 1
-    OUT.mkdir(parents=True, exist_ok=True)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     collection = [entry for entry, _ in results]
-    for old in OUT.glob("cma-*.jpg"):
-        old.unlink()
-    for entry, data in results:
-        (OUT / entry["file"]).write_bytes(data)
-    (OUT / "collection.json").write_text(json.dumps(collection, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    stage = Path(tempfile.mkdtemp(dir=OUT.parent, prefix=".starter-"))
+    backup = OUT.parent / (OUT.name + ".old")
+    swapped = False
+    try:
+        if backup.exists():
+            if OUT.exists():
+                shutil.rmtree(backup)
+            else:
+                backup.rename(OUT)
+        if OUT.exists():
+            for kept in OUT.iterdir():
+                if kept.name != "collection.json" and not (kept.name.startswith("cma-") and kept.suffix == ".jpg"):
+                    shutil.copy2(kept, stage / kept.name) if kept.is_file() else shutil.copytree(kept, stage / kept.name)
+        for entry, data in results:
+            (stage / entry["file"]).write_bytes(data)
+        (stage / "collection.json").write_text(json.dumps(collection, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.chmod(stage, OUT.stat().st_mode & 0o777 if OUT.exists() else 0o755)
+        if OUT.exists():
+            OUT.rename(backup)
+        try:
+            stage.rename(OUT)
+        except BaseException:
+            if backup.exists() and not OUT.exists():
+                backup.rename(OUT)
+            raise
+        swapped = True
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
+        if swapped and backup.exists():
+            shutil.rmtree(backup)
     print(f"{len(collection)} works saved")
     return 0
 

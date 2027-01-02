@@ -1,5 +1,7 @@
 """Bring your own pictures: what the file knows is filled in, the rest is quick to add, and nothing private leaks."""
 import io
+import os
+import time
 from datetime import date
 
 import pytest
@@ -112,6 +114,58 @@ def test_removing_a_picture_removes_its_files(home):
     got = library.add(jpeg())
     library.remove([got["id"]])
     assert library.find() == [] and not list(library.folder().iterdir())
+
+
+def test_clean_orphans_removes_only_unknown_picture_and_part_files(home):
+    kept = library.add(jpeg())
+    folder = library.folder()
+    orphan_sha = "0" * 64
+    orphan = folder / f"{orphan_sha}.jpg"
+    orphan_thumb = folder / f"{orphan_sha}.thumb.jpg"
+    part = folder / f".{kept['sha']}.jpg.123.part"
+    other = folder / "notes.txt"
+    for path in (orphan, orphan_thumb, part, other):
+        path.write_bytes(b"data")
+    old = time.time() - 3700
+    os.utime(part, (old, old))
+    library.clean_orphans()
+    assert orphan.exists() and orphan_thumb.exists()
+    assert not part.exists()
+    assert library.file_of(kept["sha"]).exists() and library.file_of(kept["sha"], thumb=True).exists()
+    assert other.exists()
+
+
+def test_clean_orphans_removes_only_stale_part_files(home):
+    folder = library.folder()
+    stale = folder / ".stale.jpg.123.part"
+    fresh = folder / ".fresh.jpg.456.part"
+    stale.write_bytes(b"data")
+    fresh.write_bytes(b"data")
+    old = time.time() - 3700
+    os.utime(stale, (old, old))
+    library.clean_orphans()
+    assert not stale.exists()
+    assert fresh.exists()
+
+
+def test_removing_a_picture_whose_row_is_gone(home):
+    got = library.add(jpeg())
+    with db.connect() as c:
+        c.execute("DELETE FROM pictures WHERE id=?", (got["id"],))
+    library.remove([got["id"]])
+    assert library.find() == []
+    assert library.file_of(got["sha"]).exists()
+
+
+def test_a_picture_without_a_database_row_survives_a_start(home):
+    folder = library.folder()
+    orphan_sha = "0" * 64
+    orphan = folder / f"{orphan_sha}.jpg"
+    orphan_thumb = folder / f"{orphan_sha}.thumb.jpg"
+    for path in (orphan, orphan_thumb):
+        path.write_bytes(b"data")
+    library.seed_tags()
+    assert orphan.exists() and orphan_thumb.exists()
 
 
 def test_starter_works_are_added_once_and_stay_removed(home, monkeypatch, tmp_path):

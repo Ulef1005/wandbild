@@ -1,5 +1,5 @@
 // Art: every picture, found by what is on it, and edited alone or many together.
-import { html, useEffect, useMemo, useState } from '/vendor/htm-preact-3.1.1.module.js';
+import { html, useEffect, useMemo, useRef, useState } from '/vendor/htm-preact-3.1.1.module.js';
 import { api, image, useLoad } from './api.js';
 import { Add } from './add.js';
 import { ORDERS, PictureWall, matcher, sorted } from './wall.js';
@@ -125,13 +125,26 @@ function One({ picture, tags, onChanged, onGone, onClose }) {
   const [displays] = useLoad('/displays');
   const [asking, setAsking] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
   const put = values => attempt(async () => onChanged(await change([picture.id], { ...values, reviewed: true })));
-  const show = async look => { setPreview('wait'); await attempt(async () => setPreview((await api('POST', '/preview', { picture: picture.id, look })).image)); };
-  const relook = async look => { await put({ look }); await show(look); };
+  const show = async (look, mine = ++latest.current) => {
+    if (mine !== latest.current) return;
+    setBusy(true);
+    try {
+      const got = await api('POST', '/preview', { picture: picture.id, look });
+      if (mine === latest.current) { setBusy(false); setPreview(got.image); }
+    } catch (problem) {
+      if (mine !== latest.current) return;
+      setBusy(false);
+      await attempt(() => Promise.reject(problem));
+    }
+  };
+  const relook = async look => { const mine = ++latest.current; await put({ look }); await show(look, mine); };
   const text = (key, name) => html`<${Field} label=${name} value=${facts[key]} onInput=${value => setFacts({ ...facts, [key]: value })} onChange=${() => facts[key] !== picture[key] && put({ [key]: facts[key] })} />`;
   const hang = display => async () => { await api('POST', `/displays/${display.id}/hold`, { picture: picture.id }); say(`It hangs in a moment on ${display.name}.`); onClose(); go('today'); };
   return html`<${Sheet} title=${picture.title || 'Picture'} onClose=${onClose} wide>
-    <div class="exhibit ${preview === 'wait' ? 'busy' : ''}"><img src=${preview && preview !== 'wait' ? preview : image(picture, 'large')} alt=${picture.title || 'The picture'} /></div>
+    <div class="exhibit ${busy ? 'busy' : ''}"><img src=${preview || image(picture, 'large')} alt=${picture.title || 'The picture'} /></div>
     <div class="acts">${(displays?.displays || []).filter(display => display.enabled && (display.shows_private || !picture.private)).map(display => html`<${Button} key=${display.id} icon="today" onClick=${hang(display)}>Hang on ${display.name}<//>`)}</div>
     <div class="form two">${text('title', 'Title')}${text('artist', 'Artist')}${text('date', 'Date')}${text('note', 'Note')}</div>
     <${TagPicker} tags=${tags} value=${picture.tags} side=${picture.side} onToggle=${(name, on) => put(on ? { add_tags: [name] } : { remove_tags: [name] })} onAdd=${(name, topic) => put({ add_tags: [name], topic })} />
@@ -139,7 +152,7 @@ function One({ picture, tags, onChanged, onGone, onClose }) {
     <${Group}><${SwitchRow} icon="lock" title="Private" text="Never on a display that guests see" on=${picture.private} onChange=${value => put({ private: value })} />
       <${SwitchRow} icon="off" title="Do not show" text="Keep it, but never hang it" on=${picture.never} onChange=${value => put({ never: value })} /><//>
     <${Dates} value=${picture} onChange=${put} />
-    ${settings && html`<details onToggle=${event => event.target.open && !preview && show(picture.look)}><summary>How it hangs</summary><${LookForm} look=${picture.look} base=${settings.look} onChange=${relook} edges /></details>`}
+    ${settings && html`<details onToggle=${event => event.target.open && !preview && !busy && show(picture.look)}><summary>How it hangs</summary><${LookForm} look=${picture.look} base=${settings.look} onChange=${relook} edges /></details>`}
     ${picture.licence && html`<p class="note">${picture.credit}, ${picture.licence}. ${picture.url && html`<a href=${picture.url} target="_blank" rel="noreferrer">About this work</a>`}</p>`}
     <${Button} kind="danger" onClick=${() => setAsking(true)}>Delete this picture<//>
     ${asking && html`<${Remove} ids=${[picture.id]} onGone=${onGone} onClose=${() => setAsking(false)} />`}<//>`;

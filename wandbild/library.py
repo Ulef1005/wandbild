@@ -40,6 +40,8 @@ FLAGS = ("private", "never", "reviewed")
 MONTH_DAY = re.compile(r"(0[1-9]|1[0-2])-(0[1-9]|[12]\d)|(0[13-9]|1[0-2])-30|(0[13578]|1[02])-31")
 CAMERA_NAME = re.compile(r"(img|dsc[fn]?|dcim|pxl|mvimg|image|photo|foto|picture|scan|screenshot|whatsapp.*|signal.*)?"
                          r"[\s_.()\d-]*|[0-9a-f-]{16,}", re.I)
+PART_MAX_AGE = 3600
+_save_guard = threading.Lock()
 
 
 class Wrong(ValueError):
@@ -71,6 +73,19 @@ def seed_tags() -> None:
     with db.connect() as c:
         c.executemany("INSERT OR IGNORE INTO tags VALUES (?,?)",
                       [(name, topic) for topic, names in SHIPPED.items() for name in names.split()])
+    clean_orphans()
+
+
+def clean_orphans() -> None:
+    """Remove half-written parts left after a stop; picture files without a database entry are kept."""
+    cutoff = time.time() - PART_MAX_AGE
+    for path in folder().iterdir():
+        if path.is_file() and path.name.endswith(".part"):
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink(missing_ok=True)
+            except FileNotFoundError:
+                pass
 
 
 def tags() -> list[dict]:
@@ -126,33 +141,50 @@ def add(data: bytes, name: str = "", *, origin: str = "upload", origin_id: str |
     A `photo` gets its season from the day it was taken, like an upload.
     """
     got = intake.take(data)
-    known = by_sha(got.sha)
-    if known:
-        return known | {"new": False}
-    for path, content in ((file_of(got.sha), got.picture), (file_of(got.sha, thumb=True), got.thumb)):
-        part = path.with_name(f".{path.name}.{threading.get_ident()}.part")  # the same file may arrive twice at once
-        part.write_bytes(content)
-        os.chmod(part, 0o600)
-        part.replace(path)
-    title = got.title or title_from(name)
-    values = {"title": title, "artist": got.artist, "taken": got.taken, "date": (got.taken or "")[:4]} | facts
-    found = [*tags, *got.keywords, shape(got.width, got.height)]
-    if values["taken"] and (photo or origin == "upload"):
-        found.append(season(date.fromisoformat(values["taken"]), db.setting("southern", False)))
-    values |= {"sha": got.sha, "origin": origin, "origin_id": origin_id, "width": got.width, "height": got.height,
-               "colour": got.colour, "added_at": time.time()}
-    with db.connect() as c:
+    with _save_guard:
+        known = by_sha(got.sha)
+        if known:
+            return known | {"new": False}
+        written = []
         try:
-            picture = c.execute(f"INSERT INTO pictures ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
-                                tuple(values.values())).lastrowid
-        except sqlite3.IntegrityError:  # the same file sent twice at the same time
-            row = c.execute("SELECT id FROM pictures WHERE sha=?", (got.sha,)).fetchone()
-            if row is None:
-                raise
-            return get(row["id"]) | {"new": False}
-        _tag(c, picture, found)
-        _side(c, picture, side, True)
-    return get(picture) | {"new": True}
+            for path, content in ((file_of(got.sha), got.picture), (file_of(got.sha, thumb=True), got.thumb)):
+                part = path.with_name(f".{path.name}.{threading.get_ident()}.part")  # the same file may arrive twice at once
+                try:
+                    part.write_bytes(content)
+                    os.chmod(part, 0o600)
+                    part.replace(path)
+                except BaseException:
+                    part.unlink(missing_ok=True)
+                    raise
+                written.append(path)
+            title = got.title or title_from(name)
+            values = {"title": title, "artist": got.artist, "taken": got.taken, "date": (got.taken or "")[:4]} | facts
+            found = [*tags, *got.keywords, shape(got.width, got.height)]
+            if values["taken"] and (photo or origin == "upload"):
+                found.append(season(date.fromisoformat(values["taken"]), db.setting("southern", False)))
+            values |= {"sha": got.sha, "origin": origin, "origin_id": origin_id, "width": got.width, "height": got.height,
+                       "colour": got.colour, "added_at": time.time()}
+            with db.connect() as c:
+                try:
+                    picture = c.execute(f"INSERT INTO pictures ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+                                        tuple(values.values())).lastrowid
+                except sqlite3.IntegrityError:  # the same file sent twice at the same time
+                    row = c.execute("SELECT id FROM pictures WHERE sha=?", (got.sha,)).fetchone()
+                    if row is None:
+                        raise
+                    return get(row["id"]) | {"new": False}
+                _tag(c, picture, found)
+                _side(c, picture, side, True)
+            return get(picture) | {"new": True}
+        except BaseException:
+            try:
+                exists = by_sha(got.sha) is not None
+            except Exception:  # noqa: BLE001 - keep the original error
+                exists = True
+            if not exists:
+                for path in written:
+                    path.unlink(missing_ok=True)
+            raise
 
 
 def title_from(name: str) -> str:
@@ -285,13 +317,14 @@ def in_dates(picture: dict, day: date) -> bool:
 
 
 def remove(pictures: list[int]) -> None:
-    with db.connect() as c:
-        shas = [row["sha"] for number in pictures
-                for row in c.execute("SELECT sha FROM pictures WHERE id=?", (number,))]
-        c.executemany("DELETE FROM pictures WHERE id=?", [(number,) for number in pictures])
-    for sha in shas:
-        file_of(sha).unlink(missing_ok=True)
-        file_of(sha, thumb=True).unlink(missing_ok=True)
+    with _save_guard:
+        with db.connect() as c:
+            shas = [row["sha"] for number in pictures
+                    for row in c.execute("SELECT sha FROM pictures WHERE id=?", (number,))]
+            c.executemany("DELETE FROM pictures WHERE id=?", [(number,) for number in pictures])
+        for sha in shas:
+            file_of(sha).unlink(missing_ok=True)
+            file_of(sha, thumb=True).unlink(missing_ok=True)
 
 
 def add_folder(place: Path, *, private: bool = True) -> tuple[int, int, list[str]]:

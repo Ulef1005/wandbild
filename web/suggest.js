@@ -77,8 +77,8 @@ export function Suggestions() {
   const [out, setOut] = useState(new Set());
   const [size, setSize] = useState(PAGE);
   const [asking, setAsking] = useState(false);
-  const [library] = useLoad('/pictures');
-  if (!data || !library) return html`<${Loading} error=${error} reload=${reload} />`;
+  const [library, libraryError, reloadLibrary] = useLoad('/pictures');
+  if (!data || !library) return html`<${Loading} error=${error || libraryError} reload=${() => { if (!data) reload(); if (!library) reloadLibrary(); }} />`;
   const pictures = new Map(library.pictures.map(picture => [picture.id, picture]));
   const open = data.open.filter(one => pictures.has(one.picture));
   const key = (one, tag) => `${one.picture} ${tag}`;

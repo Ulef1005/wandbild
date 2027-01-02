@@ -15,11 +15,15 @@ def met(words, home):
 
     def ask(number):
         try:
-            return home.json(f"{API}v1/objects/{number}")
-        except Exception:  # noqa: BLE001 - one missing record leaves the others
-            return {}
+            return home.json(f"{API}v1/objects/{number}"), None
+        except Exception as error:  # noqa: BLE001 - one missing record leaves the others
+            return None, error
     with ThreadPoolExecutor(8) as several:  # the search names only numbers; the museum allows 80 questions a second
-        records = list(several.map(ask, found[:24]))
+        answers = list(several.map(ask, found[:24]))
+    errors = [error for _, error in answers if error is not None]
+    records = [item for item, error in answers if error is None and item]
+    if answers and not records:
+        raise errors[0] if errors else OSError("no answer from The Met")
     return [Work(str(item["objectID"]), item["title"], item.get("artistDisplayName") or "", item.get("objectDate") or "",
                  item["primaryImageSmall"], item["primaryImage"], item["objectURL"], "CC0 1.0",
                  "The Metropolitan Museum of Art")

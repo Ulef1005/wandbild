@@ -211,7 +211,7 @@ def at(when: datetime, display: int) -> Now | None:
     every, special = moments(), special_days()
     for back in range(9):
         started = [now for now in day_plan(when.date() - timedelta(days=back), display, every, special)
-                   if now.start <= when]
+                   if now.start <= when < now.end]
         if started:
             return started[-1].part(when)
     return None

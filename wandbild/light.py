@@ -94,7 +94,8 @@ def due(want: dict, moment: str, memory: dict) -> bool:
 
 def sane(reading: dict) -> dict:
     """Without values that no display can mean, so that none of them is ever sent back."""
-    return {key: reading[key] for key, (low, high) in LIMITS.items() if _finite(reading.get(key)) and low <= reading[key] <= high}
+    return {key: round(reading[key]) for key, (low, high) in LIMITS.items()
+            if _finite(reading.get(key)) and low <= reading[key] <= high}
 
 
 def step(want: dict, moment: str, reading: dict, memory: dict) -> tuple[dict, dict]:
