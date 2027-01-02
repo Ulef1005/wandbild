@@ -28,7 +28,9 @@ The card then appears in the moments of your day. To choose which moment shows i
 | Bins | Which bin goes out | The iCal link of your collection service |
 | Birthdays | Who has a birthday soon | Names and dates |
 | Countdown | The days until something | A date |
+| Football | The last result and the next match of your club | The league code and the club's name |
 | Home Assistant | A sensor or any other state | An address and an access token |
+| Home server | Whether every service of the status page is up | The address of your Uptime Kuma status page |
 | Moon | The phase of the moon | Nothing |
 | Note | Your own text | The text |
 | Web data | A value from any address that answers with JSON | An address |
