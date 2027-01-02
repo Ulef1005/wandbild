@@ -45,9 +45,15 @@ def _is_not_found(error: NotThere) -> bool:
                              items=[Item("Garden gate", "open"), Item("Cellar window", "on")],
                              icon="house", facts={"house": "attention"})})
 def house_status(settings, home):
+    raw_address = settings.get("address")
+    raw_token = settings.get("token")
+    if not isinstance(raw_address, str) or not raw_address.strip():
+        raise NeedsSetup("Enter the Home Assistant address.")
+    if not isinstance(raw_token, str) or not raw_token.strip():
+        raise NeedsSetup("Enter the Home Assistant access token.")
     entities = _parse_entities(settings.get("entities", ""))
-    address = settings["address"].rstrip("/")
-    headers = {"Authorization": f"Bearer {settings['token']}"}
+    address = raw_address.strip().rstrip("/")
+    headers = {"Authorization": f"Bearer {raw_token.strip()}"}
     items = []
     for entity_id, watch_states in entities:
         try:
@@ -55,12 +61,14 @@ def house_status(settings, home):
         except NotThere as error:
             if not _is_not_found(error):
                 raise
-            state, label = "unavailable", entity_id
-        else:
-            raw_state = data.get("state")
-            state = "" if raw_state is None else str(raw_state)
-            about = data.get("attributes") or {}
-            label = str(about.get("friendly_name") or entity_id)
+            items.append(Item(entity_id, "unavailable"))
+            continue
+        if not isinstance(data, dict):
+            raise NeedsSetup(f"Home Assistant did not answer with an object for '{entity_id}'.")
+        raw_state = data.get("state")
+        state = "unknown" if raw_state is None else str(raw_state)
+        about = data.get("attributes") if isinstance(data.get("attributes"), dict) else {}
+        label = str(about.get("friendly_name") or entity_id)
         if state in watch_states:
             items.append(Item(label, state))
     if not items:

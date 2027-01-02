@@ -114,10 +114,14 @@ def ski_weekend(settings, home):
             "hourly": "snow_depth",
             "daily": "snowfall_sum,temperature_2m_max,temperature_2m_min",
             "timezone": "auto",
+            "past_days": 1,
             "forecast_days": 10,
         })
         data = home.json(url)
-        if not isinstance(data, dict) or data.get("error"):
+        if isinstance(data, dict) and data.get("error"):
             raise NeedsSetup(f"Open-Meteo could not forecast {name}.")
+        if (not isinstance(data, dict) or not isinstance(data.get("daily"), dict) or not data.get("daily")
+                or not isinstance(data.get("hourly"), dict) or not data.get("hourly")):
+            raise ValueError(f"Open-Meteo answered without a forecast for {name}.")
         items.append(Item(name, _depth_text(data, home), _weekend_note(data, weekend, home)))
     return Card(home.say("Ski weekend", "Skiwochenende"), items=items, icon="snow")

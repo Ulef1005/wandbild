@@ -1,9 +1,5 @@
 """One word and its meaning each day, chosen from our own word lists without a network."""
-from zoneinfo import ZoneInfo
-
 from wandbild.kit import Card, NeedsSetup, choice, plugin
-
-VIENNA = ZoneInfo("Europe/Vienna")
 
 WORDS_DE = (
     ("Abendrot", "Rötliche Färbung des Himmels kurz nach Sonnenuntergang."),
@@ -96,6 +92,6 @@ def word_of_the_day(settings, home):
         title, words = "Word of the day", WORDS_EN
     else:
         raise NeedsSetup("Choose German or English as the language.")
-    day = home.now.astimezone(VIENNA).date()
+    day = home.today
     word, meaning = words[day.toordinal() % len(words)]
     return Card(title, value=word, text=meaning, icon="note")
