@@ -1,6 +1,6 @@
 """Wikimedia Commons whole-archive search, with made-up answers in the shape MediaWiki returns."""
+import importlib
 import threading
-import time
 import urllib.parse
 from datetime import datetime
 
@@ -120,7 +120,7 @@ def test_pd_and_cc0_files_return_expected_fields(home):
             "202",
             "Harbour",
             "Unknown",
-            "",
+            "1490",
             "https://up.example/thumb/Harbour.jpeg/500px-Harbour.jpeg?x=1",
             "https://up.example/Harbour.jpeg",
             "https://commons.example/File:Harbour.jpeg",
@@ -198,11 +198,66 @@ def test_rate_limited_raises_needs_setup(home):
         ask(LimitedNet(), "sea")
 
 
-def test_searches_run_one_request_at_a_time(home):
+def test_multi_artist_html_keeps_separators(home):
+    pages = [
+        file(1, "comma.jpg", artist='<a href="https://example/a">Alice</a>, <a href="https://example/b">Bob</a>'),
+        file(2, "semi.jpg", artist="<a>Alice</a>; <a>Bob</a>"),
+        file(3, "and.jpg", artist="<a>Alice</a> and <a>Bob</a>"),
+        file(4, "br.jpg", artist="Alice<br>Bob"),
+        file(5, "adjacent.jpg", artist="<a>Alice</a><a>Bob</a>"),
+    ]
+    works = ask(Net(pages))
+    assert [work.artist for work in works] == ["Alice, Bob", "Alice; Bob", "Alice and Bob", "Alice Bob", "Alice Bob"]
+
+
+def test_years_before_1500_are_kept(home):
+    pages = [
+        file(1, "baroque.jpg", date="circa 1650"),
+        file(2, "medieval.jpg", date="1200"),
+    ]
+    works = ask(Net(pages))
+    assert [work.date for work in works] == ["1650", "1200"]
+
+
+def test_large_url_scales_by_long_side(home):
+    pages = [
+        file(1, "portrait.jpg", wide=2000, high=8000),
+        file(2, "pano.jpg", wide=20000, high=3000),
+        file(3, "normal.jpg", wide=3000, high=2000),
+    ]
+    works = ask(Net(pages))
+    assert [work.image for work in works] == [
+        "https://up.example/thumb/portrait.jpg/960px-portrait.jpg?x=1",
+        "https://up.example/thumb/pano.jpg/3840px-pano.jpg?x=1",
+        "https://up.example/normal.jpg",
+    ]
+
+
+def test_api_error_raises_needs_setup(home):
+    with pytest.raises(kit.NeedsSetup, match=r"^Commons sent an error: ratelimited$"):
+        ask(Net([], answer={"error": {"code": "ratelimited"}}), "sea")
+    with pytest.raises(kit.NeedsSetup, match=r"^Commons sent an error: unknown$"):
+        ask(Net([], answer={"error": {}}), "sea")
+
+
+def test_broken_page_is_skipped_alone(home):
+    pages = [
+        {"pageid": 1, "title": "File:bad_str.jpg", "imageinfo": "x"},
+        file(2, "bad_width.jpg", wide="wide", high=2000),
+        file(3, "good.jpg", licence="cc0"),
+    ]
+    works = ask(Net(pages))
+    assert [work.id for work in works] == ["3"]
+
+
+def _check_one_commons_request_at_a_time(run_first, run_second):
+    kit.add_ons("art")
+    museums = importlib.import_module("wandbild.art.museums")
     state_lock = threading.Lock()
     active = 0
     max_active = 0
-    started = threading.Event()
+    first_entered = threading.Event()
+    second_entered = threading.Event()
 
     class SlowNet(kit.Search):
         def __init__(self):
@@ -210,12 +265,19 @@ def test_searches_run_one_request_at_a_time(home):
 
         def json(self, url, headers=None):
             nonlocal active, max_active
+            if not url.startswith(museums.COMMONS):
+                return {"query": {"pages": {}}}
             with state_lock:
                 active += 1
                 max_active = max(max_active, active)
-            started.set()
+                first = not first_entered.is_set()
+                if first:
+                    first_entered.set()
+                else:
+                    second_entered.set()
             try:
-                time.sleep(0.05)
+                if first:
+                    second_entered.wait(timeout=1.0)
                 return {"query": {"pages": {}}}
             finally:
                 with state_lock:
@@ -223,22 +285,36 @@ def test_searches_run_one_request_at_a_time(home):
 
     errors = []
 
-    def run(words):
+    def invoke(fn):
         try:
-            ask(SlowNet(), words)
+            fn(SlowNet(), museums)
         except Exception as error:  # noqa: BLE001 - asserted below
             errors.append(error)
 
-    first = threading.Thread(target=run, args=("sea",))
-    second = threading.Thread(target=run, args=("sky",))
+    first = threading.Thread(target=invoke, args=(run_first,))
+    second = threading.Thread(target=invoke, args=(run_second,))
     first.start()
-    assert started.wait(timeout=2)
+    assert first_entered.wait(timeout=2)
     second.start()
-    first.join(timeout=2)
-    second.join(timeout=2)
+    first.join(timeout=3)
+    second.join(timeout=3)
     assert not first.is_alive() and not second.is_alive()
     assert not errors
     assert max_active == 1
+
+
+def test_searches_run_one_request_at_a_time(home):
+    _check_one_commons_request_at_a_time(
+        lambda net, _museums: ask(net, "sea"),
+        lambda net, _museums: ask(net, "sky"),
+    )
+
+
+def test_museums_and_commons_run_one_request_at_a_time(home):
+    _check_one_commons_request_at_a_time(
+        lambda net, museums: museums.ask(net, museums.COMMONS, action="query"),
+        lambda net, _museums: ask(net, "sky"),
+    )
 
 
 def test_api_lists_and_switches_off_commons(home, monkeypatch):
