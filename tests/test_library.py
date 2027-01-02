@@ -125,9 +125,21 @@ def test_clean_orphans_removes_only_unknown_picture_and_part_files(home):
     for path in (orphan, orphan_thumb, part, other):
         path.write_bytes(b"data")
     library.clean_orphans()
-    assert not orphan.exists() and not orphan_thumb.exists() and not part.exists()
+    assert orphan.exists() and orphan_thumb.exists()
+    assert not part.exists()
     assert library.file_of(kept["sha"]).exists() and library.file_of(kept["sha"], thumb=True).exists()
     assert other.exists()
+
+
+def test_a_picture_without_a_database_row_survives_a_start(home):
+    folder = library.folder()
+    orphan_sha = "0" * 64
+    orphan = folder / f"{orphan_sha}.jpg"
+    orphan_thumb = folder / f"{orphan_sha}.thumb.jpg"
+    for path in (orphan, orphan_thumb):
+        path.write_bytes(b"data")
+    library.seed_tags()
+    assert orphan.exists() and orphan_thumb.exists()
 
 
 def test_starter_works_are_added_once_and_stay_removed(home, monkeypatch, tmp_path):

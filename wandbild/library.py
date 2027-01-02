@@ -76,14 +76,10 @@ def seed_tags() -> None:
 
 
 def clean_orphans() -> None:
-    """Remove picture files and half-written parts left without a database entry after a stop."""
-    with db.connect() as c:
-        known = {row["sha"] for row in c.execute("SELECT sha FROM pictures")}
-    keep = {f"{sha}{suffix}" for sha in known for suffix in (".jpg", ".thumb.jpg")}
+    """Remove half-written parts left after a stop; picture files without a database entry are kept."""
     for path in folder().iterdir():
-        if path.is_file() and path.name not in keep:
-            if re.fullmatch(r"[0-9a-f]{64}(\.thumb)?\.jpg", path.name) or path.name.endswith(".part"):
-                path.unlink(missing_ok=True)
+        if path.is_file() and path.name.endswith(".part"):
+            path.unlink(missing_ok=True)
 
 
 def tags() -> list[dict]:
