@@ -182,6 +182,8 @@ class Found:
 
 # Wikimedia and others ask programs for a name and a place to read about them.
 AGENT = f"Wandbild/{__version__} (+https://github.com/Ulef1005/wandbild)"
+# Wikimedia Commons wants one question at a time from a program, from every add-on.
+COMMONS_LOCK = threading.Lock()
 
 
 class Home:

@@ -93,9 +93,9 @@ Pictures that Wandbild already has are skipped, so you can run the command again
 
 To leave a museum out, open **Museums** and turn it off. Wandbild remembers your choice.
 
-The search covers the Met in New York, the Cleveland Museum of Art, and 54 museums in 20 countries. Examples include the Belvedere, the Louvre, the Prado, the Rijksmuseum, and the Tate. Most of the European and other museum works come from Wikimedia Commons.
+The search covers the Met in New York, the Cleveland Museum of Art, and 55 other entries. Those are 54 museums in 20 countries plus all of Wikimedia Commons as one switchable source. Examples include the Belvedere, the Louvre, the Prado, the Rijksmuseum, and the Tate. Most of the European and other museum works come from Wikimedia Commons.
 
-Wandbild offers only works whose record says public domain or CC0. Works under 3,840 pixels on the long side are marked "Under 4K" and can be hidden with the switch. For the museums from Wikimedia Commons, works under 1,600 pixels are still left out. The Met does not give picture sizes, so its works are not marked. Works painted before 1850 are always offered. A newer work is offered only when its artist is known and died more than 70 years ago.
+Wandbild offers only works whose record says public domain or CC0, with credit and licence kept with every work. Works under 3,840 pixels on the long side are marked "Under 4K" and can be hidden with the switch. For the museums from Wikimedia Commons and the Wikimedia Commons search itself, only JPEG pictures are offered and works under 1,600 pixels are left out. The Met does not give picture sizes, so its works are not marked. For the listed museums, works painted before 1850 are always offered, and a newer work is offered only when its artist is known and died more than 70 years ago. Wikimedia Commons can be turned off under **Museums**; its search has no reliable filter for explicit pictures, so explicit pictures may appear.
 
 ## Use pictures from other places
 

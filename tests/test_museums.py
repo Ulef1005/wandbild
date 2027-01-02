@@ -105,7 +105,7 @@ def test_only_museums_that_are_on_are_asked_and_signs_do_nothing(home):
 def test_every_museum_is_listed_once():
     museums = kit.add_ons("art")["museums"].museums
     assert len({museum.id for museum in museums}) == len({museum.name for museum in museums}) == len(museums) == 54
-    assert all(museum.country for source in kit.add_ons("art").values() for museum in source.museums)
+    assert all(museum.country for source in kit.add_ons("art").values() if source.id != "commons" for museum in source.museums)
 
 
 def test_api_reports_pixels_and_small_flag(home, monkeypatch):

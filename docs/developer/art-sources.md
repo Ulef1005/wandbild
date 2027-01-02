@@ -32,6 +32,10 @@ Put the file into the `art` folder of the data folder, or into `wandbild/art/` f
 
 Pass a list of `Museum(id, name, country)` as `museums`. Each one gets its own switch, and `home.museums` holds the ids of those that are on. See [`museums.py`](https://github.com/Ulef1005/wandbild/blob/main/wandbild/art/museums.py) (its id and name were renamed from `europe` to `museums`, and saved choices are migrated).
 
+## Searching a whole archive
+
+A source that searches a whole archive, such as [`commons.py`](https://github.com/Ulef1005/wandbild/blob/main/wandbild/art/commons.py), returns many works from one page. It uses the page id as the work id, so it stays safe in a URL path. It raises `NeedsSetup` on HTTP 429 (`web.RateLimited`).
+
 ## Rules for a source
 
 - Return only works whose record says public domain or CC0. Use the museum's own record, or the file's record on Wikimedia Commons. Test each record, not the search.

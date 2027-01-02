@@ -7,6 +7,7 @@ Both services want one question at a time from a program, so nothing here runs i
 import re
 import urllib.parse
 
+from wandbild import kit
 from wandbild.kit import Museum, Work, art_source
 
 WIKIDATA, COMMONS = "https://www.wikidata.org/w/api.php", "https://commons.wikimedia.org/w/api.php"
@@ -95,7 +96,11 @@ def museums(words, home):
 
 
 def ask(home, service: str, **words) -> dict:
-    return home.json(service + "?" + urllib.parse.urlencode(words | {"format": "json"}))
+    url = service + "?" + urllib.parse.urlencode(words | {"format": "json"})
+    if service == COMMONS:
+        with kit.COMMONS_LOCK:
+            return home.json(url)
+    return home.json(url)
 
 
 def entities(home, numbers: list[str]) -> dict:
