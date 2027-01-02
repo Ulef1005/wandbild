@@ -34,7 +34,7 @@ Pass a list of `Museum(id, name, country)` as `museums`. Each one gets its own s
 
 ## Rules for a source
 
-- Return only works whose record says public domain or CC0. Use the museum's own record, or the file's record on Wikimedia Commons. Test each record, not the search.
+- Return only works whose record says public domain or CC0. Use the museum's own record, or the file's record on Wikimedia Commons. Test each record, not the search. NASA's own pictures are the exception. NASA's guidelines say they are generally not subject to copyright, so a source may also return them when the record credits NASA and names no other owner. Leave out third-party pictures and the NASA insignia and logotype.
 - Return at most 24 works, with a small picture in `thumb`.
 - Fill in `credit` and `licence`. Wandbild keeps them with the picture.
 - Use the museum's official API, and respect its limits.

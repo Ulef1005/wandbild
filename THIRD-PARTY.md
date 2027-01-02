@@ -35,6 +35,7 @@ Wandbild ships no data or pictures from these services. Each user connects their
 
 - **Open-Meteo:** the weather, asked without a key and only when the Weather card is added. Its free service is for non-commercial use; the data is CC BY 4.0.
 - **The Cleveland Museum of Art and The Metropolitan Museum of Art:** their open-access APIs, asked only when someone searches. Wandbild offers only works that the museum marks as CC0 or public domain.
+- **NASA Image and Video Library:** its search API, asked without a key only when someone searches. Wandbild offers only pictures credited to NASA; NASA's media usage guidelines say they are generally not subject to copyright, and the NASA insignia and logotype are not offered.
 - **Home Assistant, Immich and iCal links:** read from the user's own server or link.
 - **Claude (Anthropic) and Ollama:** can suggest tags, with the user's own key or own computer. Both are off until someone connects them, and are called over their published web interfaces; none of their software or models is bundled.
 - **Samsung Frame TV:** controlled over the home network through the TV's local interface, via samsungframetv. No Samsung software is bundled.
