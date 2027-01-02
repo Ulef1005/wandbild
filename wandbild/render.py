@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -71,9 +72,17 @@ def _colours(wall: str, picture: dict | None) -> str:
 LABEL = 500  # the room a label needs beside a picture
 
 
+def _nonempty(path: Path) -> bool:
+    try:
+        info = path.stat()
+        return stat.S_ISREG(info.st_mode) and info.st_size > 0
+    except OSError:
+        return False
+
+
 def _source(picture: dict) -> str:
     path = library.file_of(picture["sha"])
-    if not path.is_file() or path.stat().st_size == 0:
+    if not _nonempty(path):
         raise Failed(f"Picture file is missing: {picture['title'] or picture['sha'][:12]}.")
     return path.resolve().as_uri()
 
@@ -81,7 +90,7 @@ def _source(picture: dict) -> str:
 def _check_images(html: str) -> None:
     for match in re.finditer(r'<img\b[^>]*\bsrc="(file://[^"]*)"', html):
         path = Path(unquote(urlparse(unescape(match.group(1))).path))
-        if not path.is_file() or path.stat().st_size == 0:
+        if not _nonempty(path):
             raise Failed(f"Picture file is missing: {path.name}.")
 
 
@@ -222,18 +231,21 @@ def folder() -> Path:
 
 def file_of(number: str, small: bool = False) -> Path | None:
     path = folder() / f"{number}{'.small' if small else ''}.jpg"
-    return path if re.fullmatch(r"[0-9a-f]{32}", number) and path.is_file() and path.stat().st_size > 0 else None
+    return path if re.fullmatch(r"[0-9a-f]{32}", number) and _nonempty(path) else None
 
 
 def jpeg(page: Page) -> Path:
     """The drawn page. Raises Failed when Chromium cannot draw it."""
     out = folder() / f"{page.id}.jpg"
+    small = out.with_suffix(".small.jpg")
     with _one:
-        if out.is_file() and out.stat().st_size > 0:
-            os.utime(out)
-            if (small := out.with_suffix(".small.jpg")).is_file():
+        if _nonempty(out) and _nonempty(small):
+            try:
+                os.utime(out)
                 os.utime(small)
-            return out
+                return out
+            except OSError:
+                pass
         _tidy(out)
         _check_images(page.html)
         source, part = out.with_suffix(".html"), out.with_suffix(".part.jpg")
@@ -245,11 +257,11 @@ def jpeg(page: Page) -> Path:
                                      cwd=Path(__file__).resolve().parent.parent, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.PIPE, text=True, start_new_session=True)
             _, err = child.communicate(timeout=TIMEOUT)
-            if child.returncode or not part.is_file() or part.stat().st_size == 0:
+            if child.returncode or not _nonempty(part) or not _nonempty(part.with_suffix(".small.jpg")):
                 if "playwright install" in err:
                     raise Failed("The browser that draws the pictures is missing. Run: python -m playwright install chromium")
                 raise Failed((err.strip().splitlines() or ["no output"])[-1][:200])
-            part.with_suffix(".small.jpg").replace(out.with_suffix(".small.jpg"))
+            part.with_suffix(".small.jpg").replace(small)
             part.replace(out)
         except subprocess.TimeoutExpired:
             raise Failed(f"took more than {TIMEOUT} s") from None
@@ -267,8 +279,13 @@ def _tidy(new: Path) -> None:
     limit = time.time() - KEEP
     keep = {new, new.with_suffix(".small.jpg")}
     for old in folder().iterdir():
-        if old not in keep and old.stat().st_mtime < limit:
-            old.unlink(missing_ok=True)
+        if old in keep:
+            continue
+        try:
+            if old.stat().st_mtime < limit:
+                old.unlink(missing_ok=True)
+        except OSError:
+            continue
 
 
 def main(source: str, out: str) -> None:

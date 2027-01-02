@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import secrets as tokens
 import time
 
@@ -42,7 +43,7 @@ def by_token(token: str) -> dict | None:
 
 def _right_type(kind: str, item) -> bool:
     if kind == "number":
-        return not isinstance(item, bool) and isinstance(item, (int, float))
+        return not isinstance(item, bool) and isinstance(item, (int, float)) and math.isfinite(item)
     if kind == "toggle":
         return isinstance(item, bool)
     if kind == "tags":
@@ -63,11 +64,12 @@ def put(value: dict, number: int | None = None) -> int:
     if set(given) - set(types):
         raise Wrong("unknown setting")
     for key, item in given.items():
-        if not _right_type(types[key], item):
+        if item is not None and not _right_type(types[key], item):
             raise Wrong(f"Setting {key!r} has the wrong type.")
     if any(not isinstance(value.get(key, True), bool) for key in ("shows_private", "enabled")):
         raise Wrong("shows_private and enabled are true or false")
-    plain = old["settings"] | {key: item for key, item in given.items() if types[key] != "secret"}
+    merged = old["settings"] | {key: item for key, item in given.items() if types[key] != "secret"}
+    plain = {key: item for key, item in merged.items() if item is not None}
     name = str(value.get("name") or old["name"] or kind.name).strip()[:40]
     if any(item["name"].casefold() == name.casefold() and item["id"] != number for item in every()):
         raise Wrong("Another display already has this name.")
@@ -93,9 +95,9 @@ def put(value: dict, number: int | None = None) -> int:
                                tuple(row.values())).lastrowid
         else:
             c.execute(f"UPDATE displays SET {','.join(f'{key}=?' for key in row)} WHERE id=?", (*row.values(), number))
-    for key, item in given.items():
-        if types[key] == "secret":
-            secrets.put(f"display.{number}.{key}", item)
+        for key, item in given.items():
+            if types[key] == "secret":
+                secrets.put(f"display.{number}.{key}", item, c)
     return number
 
 

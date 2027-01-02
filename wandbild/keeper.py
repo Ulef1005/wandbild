@@ -157,6 +157,8 @@ def _on(reading: Reading, want: Want, memory: Memory) -> Decision:
     ours = memory.content is not None and reading.content_id in (None, memory.content)
     if ours and memory.picture == want.picture:
         return Decision(Do.NOTHING, replace(memory, moment=want.moment, pending=None), "showing")
+    if memory.pending is not None and memory.content is not None and reading.content_id == memory.content:
+        return Decision(Do.NOTHING, replace(memory, picture=want.picture, moment=want.moment, yielded=None, pending=None), "showing")
     if memory.yielded == want.moment:
         return Decision(Do.NOTHING, memory, "chosen_by_hand")
     was_ours = memory.pending is not None and reading.content_id == memory.pending
@@ -185,8 +187,11 @@ class Keeper:
         for _ in range(2):
             reading = self.display.read()
             decision = decide(reading, want, memory, self.clock(), self.display.drops)
+            old_pending = memory.pending
             memory = self._keep(memory, decision.memory)
             if decision.do is Do.NOTHING:
+                if decision.why == "showing" and old_pending and old_pending != memory.content:
+                    self._drop(old_pending)
                 return decision.why, memory
             if decision.do is Do.SLEEP:
                 return self._sleep(want, memory)
@@ -197,7 +202,11 @@ class Keeper:
         decision = decide(reading, want, memory, self.clock(), self.display.drops)
         if decision.do is Do.SHOW:
             return self._show(want, self._keep(memory, decision.memory), picture, reading)
-        return decision.why, self._keep(memory, decision.memory if decision.do is Do.NOTHING else memory)
+        old_pending = memory.pending
+        memory = self._keep(memory, decision.memory if decision.do is Do.NOTHING else memory)
+        if decision.do is Do.NOTHING and decision.why == "showing" and old_pending and old_pending != memory.content:
+            self._drop(old_pending)
+        return decision.why, memory
 
     def _keep(self, old: Memory, new: Memory) -> Memory:
         if new != old:
@@ -245,18 +254,22 @@ class Keeper:
         if not self.still_there():
             self._drop(content)
             return "removed", memory
-        old, now = memory.content, self.clock()
+        old = memory.pending if memory.pending is not None else memory.content
+        stale = memory.content if memory.pending is not None else None
+        now = self.clock()
         drops = self.display.drops
         hung = (*(at for at in memory.hung if now - at <= drops[1]), now) if drops else ()
         named = memory.named or any(r.content_id is not None for r in (seen, before, after))
         # saved before select: a stop right after select recognises our new picture as ours,
         # and a stop right before it still recognises the old one while we retry
-        memory = self._keep(memory, replace(memory, content=content, picture=want.picture, moment=want.moment,
-                                            yielded=None, hung=hung, pending=old, named=named))
+        memory = self._keep(memory, replace(memory, content=content, pending=old))
         self.display.select(content)
-        memory = self._keep(memory, replace(memory, pending=None))
+        memory = self._keep(memory, replace(memory, picture=want.picture, moment=want.moment,
+                                            yielded=None, hung=hung, pending=None, named=named))
         if old and old != content:
             self._drop(old)
+        if stale and stale != content and stale != old:
+            self._drop(stale)
         return "showing", memory
 
     def _dim(self, want: Want, memory: Memory) -> Memory:

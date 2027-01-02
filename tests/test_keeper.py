@@ -1,11 +1,12 @@
 """The promise to the people in the room: a display in use or turned off by hand is left at that."""
 import json
+from dataclasses import replace
 
 import pytest
 
 from fake_tv import FakeTv
 from wandbild.keeper import SLEEP_GRACE, SLEEP_TRIES, WAKE_TRIES, Do, Keeper, Kind, Memory, Want, decide
-from wandbild.tv import Reading, TvState
+from wandbild.tv import Reading, TvError, TvState
 
 TOUCHING = {"upload", "select", "delete", "screen_on", "screen_off"}
 
@@ -387,7 +388,7 @@ def test_a_stop_right_after_select_recognises_our_picture():
         keeper.check(show("d1 07:00", "b.jpg"), room.memory, lambda: b"jpeg")
     assert room.tv.shown == "MY_F0002" and len(room.saves) > before
     room.memory = room.saves[-1]
-    assert room.check(show("d1 07:00", "b.jpg")) == ("showing", [])
+    assert room.check(show("d1 07:00", "b.jpg")) == ("showing", ["delete"])
     assert room.memory.pending is None
 
 
@@ -451,3 +452,145 @@ def test_a_display_that_never_names_its_picture_shows_new_picture_in_same_moment
     changed = decide(reading, show("d1 07:00", "b.jpg"), kept.memory, 1060.0)
     assert (changed.do, changed.why) == (Do.SHOW, "showing")
     assert changed.memory.named is False
+
+
+def test_failed_select_without_content_id_retries_on_next_check():
+    room = Room()
+    room.tv._read = lambda: Reading(room.tv.state, content_id=None)
+    room.check(show("d1 07:00", "a.jpg"))
+    orig_select = room.tv._select
+    selects = []
+
+    def fail_once(content_id):
+        selects.append(content_id)
+        if len(selects) == 1:
+            raise TvError("select failed")
+        return orig_select(content_id)
+
+    room.tv._select = fail_once
+    with pytest.raises(TvError, match="select failed"):
+        room.check(show("d1 07:00", "b.jpg"))
+    room.memory = room.saves[-1]
+    why, calls = room.check(show("d1 07:00", "b.jpg"))
+    assert why == "showing" and "select" in calls and len(selects) == 2
+
+
+def test_repeated_select_failures_keep_confirmed_old_picture():
+    room = Room()
+    room.check(show("d1 07:00", "a.jpg"))
+    original = room.memory.content
+    orig_select = room.tv._select
+    orig_delete = room.tv._delete
+    deleted = []
+    room.tv._delete = lambda cid: (deleted.append(cid), orig_delete(cid))
+    attempts = []
+
+    def fail_twice(content_id):
+        attempts.append(content_id)
+        if len(attempts) <= 2:
+            raise TvError("select failed")
+        return orig_select(content_id)
+
+    room.tv._select = fail_twice
+    for _ in range(2):
+        with pytest.raises(TvError, match="select failed"):
+            room.check(show("d1 07:00", "b.jpg"))
+        room.memory = room.saves[-1]
+    why, calls = room.check(show("d1 07:00", "b.jpg"))
+    assert why == "showing" and "select" in calls
+    assert original in deleted
+    assert room.memory.pending is None
+    assert room.memory.content == attempts[-1]
+
+
+def test_select_failure_without_content_id_deletes_old_picture_on_retry():
+    room = Room()
+    room.tv._read = lambda: Reading(room.tv.state, content_id=None)
+    room.check(show("d1 07:00", "a.jpg"))
+    original = room.memory.content
+    orig_select = room.tv._select
+    orig_delete = room.tv._delete
+    deleted = []
+    room.tv._delete = lambda cid: (deleted.append(cid), orig_delete(cid))
+    failed = False
+
+    def fail_once(content_id):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise TvError("select failed")
+        return orig_select(content_id)
+
+    room.tv._select = fail_once
+    with pytest.raises(TvError, match="select failed"):
+        room.check(show("d1 07:00", "b.jpg"))
+    room.memory = room.saves[-1]
+    why, calls = room.check(show("d1 07:00", "b.jpg"))
+    assert why == "showing" and why != "chosen_by_hand" and "select" in calls
+    assert original in deleted
+    assert room.memory.pending is None
+
+
+def test_crash_recovery_deletes_confirmed_old_not_unconfirmed_upload():
+    room = Room()
+    room.check(show("d1 07:00", "a.jpg"))
+    old_id = room.memory.content
+    unconfirmed = "MY_F0099"
+    room.memory = replace(room.memory, content=unconfirmed, pending=old_id)
+    orig_delete = room.tv._delete
+    deleted = []
+    room.tv._delete = lambda cid: (deleted.append(cid), orig_delete(cid))
+    why, calls = room.check(show("d1 07:00", "b.jpg"))
+    assert why == "showing" and "select" in calls
+    assert old_id in deleted and unconfirmed in deleted
+    assert room.memory.pending is None
+
+
+def test_two_select_failures_then_success_deletes_old_and_stale_uploads():
+    room = Room()
+    room.check(show("d1 07:00", "a.jpg"))
+    original = room.memory.content
+    base_items = room.tv.items - {original}
+    orig_select = room.tv._select
+    orig_delete = room.tv._delete
+    deleted = []
+    room.tv._delete = lambda cid: (deleted.append(cid), orig_delete(cid))
+    attempts = []
+
+    def fail_twice(content_id):
+        attempts.append(content_id)
+        if len(attempts) <= 2:
+            raise TvError("select failed")
+        return orig_select(content_id)
+
+    room.tv._select = fail_twice
+    for _ in range(2):
+        with pytest.raises(TvError, match="select failed"):
+            room.check(show("d1 07:00", "b.jpg"))
+        room.memory = room.saves[-1]
+    assert deleted == []
+    why, calls = room.check(show("d1 07:00", "b.jpg"))
+    assert why == "showing" and "select" in calls
+    new_id = attempts[-1]
+    assert room.tv.items - base_items == {attempts[0], new_id}
+    assert original in deleted and attempts[1] in deleted and attempts[0] not in deleted
+    assert room.memory.content == new_id and room.memory.pending is None
+
+
+def test_check_deletes_confirmed_old_after_stop_before_final_save():
+    room = Room()
+    room.check(show("d1 07:00", "a.jpg"))
+    old_id = room.memory.content
+    with room.tv.session():
+        new_id = room.tv.upload(b"jpeg")
+    room.tv.shown = new_id
+    room.memory = replace(room.memory, content=new_id, pending=old_id, picture="a.jpg")
+    orig_delete = room.tv._delete
+    deleted = []
+    room.tv._delete = lambda cid: (deleted.append(cid), orig_delete(cid))
+    why, calls = room.check(show("d1 07:00", "b.jpg"))
+    assert why == "showing"
+    assert "upload" not in calls and "select" not in calls
+    assert deleted == [old_id]
+    assert room.memory.content == new_id and room.memory.pending is None
+    assert room.memory.picture == "b.jpg"
