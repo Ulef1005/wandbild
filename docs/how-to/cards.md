@@ -29,11 +29,16 @@ The card then appears in the moments of your day. To choose which moment shows i
 | Birthdays | Who has a birthday soon | Names and dates |
 | Countdown | The days until something | A date |
 | Home Assistant | A sensor or any other state | An address and an access token |
+| Jokes and facts | A clean joke or a curious fact | Nothing |
 | Moon | The phase of the moon | Nothing |
 | Note | Your own text | The text |
+| Quote of the day | One short quote with its author | Nothing |
+| This day in history | What happened on this date, from Wikipedia | Nothing |
 | Web data | A value from any address that answers with JSON | An address |
 
 Wandbild stores links and tokens encrypted and never shows them again.
+
+Text for **This day in history** comes from the Wikipedia article named on the card, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Add a card from someone else
 
