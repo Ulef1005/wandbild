@@ -57,7 +57,9 @@ CREATE INDEX history_at ON history(at);
          # tags from a service: waiting (to be looked at), open (a person decides) or done; `decided` are never suggested again
          """CREATE TABLE suggestions (
   picture INTEGER PRIMARY KEY REFERENCES pictures(id) ON DELETE CASCADE, state TEXT NOT NULL,
-  tags TEXT NOT NULL DEFAULT '[]', decided TEXT NOT NULL DEFAULT '[]', tries INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL)"""]
+  tags TEXT NOT NULL DEFAULT '[]', decided TEXT NOT NULL DEFAULT '[]', tries INTEGER NOT NULL DEFAULT 0, at REAL NOT NULL)""",
+         # the source europe became museums: keep turned-off choices and saved pictures linked to it
+         """UPDATE settings SET value = replace(value, '"europe:', '"museums:') WHERE key='museums_off'; UPDATE pictures SET origin='museums' WHERE origin='europe'"""]
 
 
 def data_dir() -> Path:

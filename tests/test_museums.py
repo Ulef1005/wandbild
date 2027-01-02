@@ -1,10 +1,14 @@
-"""The museums in Europe, with made-up answers in the shape that Wikidata and Wikimedia Commons use."""
+"""Museums around the world, with made-up answers in the shape that Wikidata and Wikimedia Commons use."""
+import sqlite3
+import threading
 import urllib.parse
 from datetime import datetime
 
 import pytest
+from fastapi.testclient import TestClient
 
-from wandbild import kit
+from wandbild import app as app_module
+from wandbild import auth, db, kit
 
 BELVEDERE, PRADO = "Q303139", "Q160112"
 
@@ -49,14 +53,14 @@ class Net(kit.Search):
 
 
 def ask(net, words="sea"):
-    return kit.add_ons("art")["europe"].make(words, net)
+    return kit.add_ons("art")["museums"].make(words, net)
 
 
 def test_a_work_comes_with_its_museum_and_licence(home):
     net = Net({"Q1": painting("a.jpg", made=time(1890), at=PRADO)}, [file("a.jpg", wide=9000)], search={"continue": {}})
     assert ask(net) == [kit.Work("Q1", "Waves", "An Old Master", "1890", "https://up.example/thumb/a.jpg/500px-a.jpg?x=1",
                                  "https://up.example/thumb/a.jpg/3840px-a.jpg?x=1", "https://commons.example/a.jpg", "Public domain",
-                                 "Prado, Madrid")]
+                                 "Prado, Madrid", pixels=9000)]
     assert net.more and len(net.asked) == 4
 
 
@@ -99,6 +103,98 @@ def test_only_museums_that_are_on_are_asked_and_signs_do_nothing(home):
 
 
 def test_every_museum_is_listed_once():
-    europe = kit.add_ons("art")["europe"].museums
-    assert len({museum.id for museum in europe}) == len({museum.name for museum in europe}) == len(europe) == 27
+    museums = kit.add_ons("art")["museums"].museums
+    assert len({museum.id for museum in museums}) == len({museum.name for museum in museums}) == len(museums) == 54
     assert all(museum.country for source in kit.add_ons("art").values() for museum in source.museums)
+
+
+def test_api_reports_pixels_and_small_flag(home, monkeypatch):
+    net = Net({"Q1": painting("small.jpg", made=time(1700)), "Q2": painting("large.jpg", made=time(1700))},
+              [file("small.jpg", wide=2000, high=1500), file("large.jpg", wide=5000, high=3000)])
+    works = ask(net)
+    assert [(work.id, work.pixels) for work in works] == [("Q1", 2000), ("Q2", 5000)]
+
+    unknown = kit.Work("Q3", "Unknown", "Anon", "1800", "https://u/t.jpg", "https://u/l.jpg", "https://u/3", "CC0 1.0", "Met")
+    source = type("S", (), {"id": "museums", "name": "Museums around the world",
+                            "make": staticmethod(lambda q, h: [*works, unknown]),
+                            "museums": (kit.Museum(BELVEDERE, "Belvedere", "Austria"),)})()
+    monkeypatch.setenv("APP_NO_ENGINE", "1")
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"museums": source})
+    auth._failed.clear()
+    with TestClient(app_module.app, client=("192.168.1.5", 5000), headers={"X-Wandbild": "1"}) as client:
+        assert client.post("/api/v1/setup", json={"password": "a long one", "paintings": False}).status_code == 200
+        got = client.get("/api/v1/museums/museums?q=sea").json()["works"]
+    assert [(item["id"], item["pixels"], item["small"]) for item in got] == [
+        ("Q1", 2000, True), ("Q2", 5000, False), ("Q3", 0, None)]
+
+
+def test_cleveland_gives_pixels_and_met_gives_zero(home):
+    class ClevelandNet(kit.Search):
+        def json(self, url, headers=None):
+            return {"info": {"total": 2}, "data": [
+                {"id": 1, "title": "Sun", "share_license_status": "CC0", "url": "https://c.example/1",
+                 "images": {"web": {"url": "https://c.example/1w.jpg"},
+                            "print": {"url": "https://c.example/1p.jpg", "width": "4200", "height": "2800"}}},
+                {"id": 2, "title": "Moon", "share_license_status": "CC0", "url": "https://c.example/2",
+                 "images": {"web": {"url": "https://c.example/2w.jpg"},
+                            "print": {"url": "https://c.example/2p.jpg"}}},
+            ]}
+
+    class MetNet(kit.Search):
+        def json(self, url, headers=None):
+            if "/v1.1/search?" in url:
+                return {"objectIDs": [42], "total": 1}
+            return {"objectID": 42, "title": "Star", "isPublicDomain": True,
+                    "primaryImageSmall": "https://met.example/s.jpg", "primaryImage": "https://met.example/l.jpg",
+                    "objectURL": "https://met.example/42"}
+
+    assert [work.pixels for work in kit.add_ons("art")["cleveland"].make("sea", ClevelandNet())] == [4200, 0]
+    assert [work.pixels for work in kit.add_ons("art")["met"].make("sea", MetNet())] == [0]
+
+
+def test_all_54_museums_use_four_sequential_calls(home):
+    all_ids = tuple(museum.id for museum in kit.add_ons("art")["museums"].museums)
+    assert len(all_ids) == 54
+    threads = []
+
+    class TrackingNet(Net):
+        def json(self, url, headers=None):
+            threads.append(threading.current_thread())
+            return super().json(url, headers)
+
+    net = TrackingNet({"Q1": painting("a.jpg", made=time(1890), at=PRADO)}, [file("a.jpg", wide=4000)], museums=all_ids)
+    assert len(ask(net)) == 1
+    assert len(net.asked) == 4
+    assert all(thread is threading.main_thread() for thread in threads)
+    assert net.asked[0]["srsearch"].endswith(" haswbstatement:" + "|".join(f"P195={number}" for number in all_ids))
+
+
+def test_migration_renames_europe_to_museums(tmp_path):
+    path = tmp_path / "gallery.db"
+    connection = sqlite3.connect(path)
+    try:
+        for number, step in enumerate(db.STEPS[:-1], 1):
+            connection.executescript(f"BEGIN; {step}; PRAGMA user_version={number}; COMMIT;")
+        connection.execute("INSERT INTO settings VALUES (?, ?)", ("museums_off", '["europe:Q1"]'))
+        connection.execute(
+            "INSERT INTO pictures (sha, origin, origin_id, width, height, colour, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("sha1", "europe", "Q1", 4000, 3000, "#112233", 1.0),
+        )
+        connection.execute(
+            "INSERT INTO pictures (sha, origin, origin_id, width, height, colour, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("sha2", "cleveland", "7", 4000, 3000, "#445566", 1.0),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    db.migrate(path)
+
+    connection = sqlite3.connect(path)
+    try:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == len(db.STEPS)
+        assert connection.execute("SELECT value FROM settings WHERE key='museums_off'").fetchone()[0] == '["museums:Q1"]'
+        origins = dict(connection.execute("SELECT origin_id, origin FROM pictures").fetchall())
+        assert origins == {"Q1": "museums", "7": "cleveland"}
+    finally:
+        connection.close()

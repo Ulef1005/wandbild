@@ -30,7 +30,7 @@ Put the file into the `art` folder of the data folder, or into `wandbild/art/` f
 
 ## Several museums in one source
 
-Pass a list of `Museum(id, name, country)` as `museums`. Each one gets its own switch, and `home.museums` holds the ids of those that are on. See [`europe.py`](https://github.com/Ulef1005/wandbild/blob/main/wandbild/art/europe.py).
+Pass a list of `Museum(id, name, country)` as `museums`. Each one gets its own switch, and `home.museums` holds the ids of those that are on. See [`museums.py`](https://github.com/Ulef1005/wandbild/blob/main/wandbild/art/museums.py) (its id and name were renamed from `europe` to `museums`, and saved choices are migrated).
 
 ## Rules for a source
 

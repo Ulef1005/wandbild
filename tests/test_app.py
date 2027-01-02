@@ -202,20 +202,20 @@ def test_a_search_asks_only_the_museums_that_are_on(app, monkeypatch):
         asked.append((words, home.page, home.museums))
         home.more = True
         return []
-    source = type("S", (), {"id": "europe", "name": "Europe", "make": staticmethod(make),
+    source = type("S", (), {"id": "museums", "name": "Museums around the world", "make": staticmethod(make),
                             "museums": (kit.Museum("Q1", "One", "Austria"), kit.Museum("Q2", "Two", "Italy"))})()
-    monkeypatch.setattr(kit, "add_ons", lambda kind: {"europe": source})
+    monkeypatch.setattr(kit, "add_ons", lambda kind: {"museums": source})
     assert [museum["on"] for museum in app.get("/api/v1/museums").json()["museums"]] == [True, True]
-    assert app.put("/api/v1/museums", json={"off": ["europe:Q1"]}).json()["museums"][0]["on"] is False
-    assert app.get("/api/v1/museums/europe?q=sea&page=2").json() == {"more": True, "works": []}
+    assert app.put("/api/v1/museums", json={"off": ["museums:Q1"]}).json()["museums"][0]["on"] is False
+    assert app.get("/api/v1/museums/museums?q=sea&page=2").json() == {"more": True, "works": []}
     assert asked == [("sea", 2, ("Q2",))]
-    assert app.get("/api/v1/museums/europe?q=sea&page=100").json()["more"] is False, "there is no page after the last one"
+    assert app.get("/api/v1/museums/museums?q=sea&page=100").json()["more"] is False, "there is no page after the last one"
     del asked[1:]
-    app.put("/api/v1/museums", json={"off": ["europe:Q1", "europe:Q2"]})
-    assert app.get("/api/v1/museums/europe?q=sea").json()["more"] is False and len(asked) == 1
-    for wrong in ({"off": ["europe:Q9"]}, {"off": "europe:Q1"}, {"off": [["europe:Q1"]]}, {}):
+    app.put("/api/v1/museums", json={"off": ["museums:Q1", "museums:Q2"]})
+    assert app.get("/api/v1/museums/museums?q=sea").json()["more"] is False and len(asked) == 1
+    for wrong in ({"off": ["museums:Q9"]}, {"off": "museums:Q1"}, {"off": [["museums:Q1"]]}, {}):
         assert app.put("/api/v1/museums", json=wrong).status_code == 422
-    assert app.get("/api/v1/museums/europe?q=sea&page=-1").status_code == 422
+    assert app.get("/api/v1/museums/museums?q=sea&page=-1").status_code == 422
 
 
 def test_plan_and_settings_are_checked(app):

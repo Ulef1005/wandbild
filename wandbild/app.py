@@ -453,7 +453,8 @@ def search(source: str, q: str, page: int = Query(0, ge=0, le=100)):
         while len(_works) > 2000:
             _works.popitem(last=False)
     return {"more": home.more and page < 100, "works": [{"id": work.id, "source": source, "museum": work.credit, "licence": work.licence, "title": work.title, "artist": work.artist, "date": work.date, "url": work.url,
-                       "thumb": f"/api/v1/museums/{source}/{work.id}.jpg", "here": work.id in here} for work in works]}
+                       "thumb": f"/api/v1/museums/{source}/{work.id}.jpg", "here": work.id in here,
+                       "pixels": work.pixels, "small": (work.pixels < kit.FOUR_K) if work.pixels else None} for work in works]}
 
 
 _found = threading.Lock()  # several museums are searched at the same time

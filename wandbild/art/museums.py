@@ -1,4 +1,4 @@
-"""Museums in Europe, through Wikidata and Wikimedia Commons: one search for all of them, without a key.
+"""Museums around the world, through Wikidata and Wikimedia Commons: one search for all of them, without a key.
 
 Wikidata knows which painting hangs where; Commons has the picture and its licence. A work is offered only when the
 record of its file says public domain or CC0, and when its artist died more than 70 years ago, as Europe asks.
@@ -39,11 +39,38 @@ MUSEUMS = [Museum(*row) for row in [
     ("Q194626", "Kunstmuseum Basel", "Switzerland"),
     ("Q685038", "Kunsthaus Zürich", "Switzerland"),
     ("Q2051997", "National Galleries of Scotland, Edinburgh", "United Kingdom"),
-    ("Q180788", "National Gallery, London", "United Kingdom")]]
+    ("Q180788", "National Gallery, London", "United Kingdom"),
+    ("Q214867", "National Gallery of Art, Washington", "United States"),
+    ("Q49133", "Museum of Fine Arts, Boston", "United States"),
+    ("Q1744024", "Slovak National Gallery, Bratislava", "Slovakia"),
+    ("Q6352575", "Yale Center for British Art, New Haven", "United States"),
+    ("Q132783", "Hermitage, Saint Petersburg", "Russia"),
+    ("Q195311", "National Museum, Kraków", "Poland"),
+    ("Q2365880", "Museum of Fine Arts, Ghent", "Belgium"),
+    ("Q1700481", "Minneapolis Institute of Art", "United States"),
+    ("Q239303", "Art Institute of Chicago", "United States"),
+    ("Q640447", "Musée Carnavalet, Paris", "France"),
+    ("Q679527", "Museum Boijmans Van Beuningen, Rotterdam", "Netherlands"),
+    ("Q1568434", "Yale University Art Gallery, New Haven", "United States"),
+    ("Q1192305", "Smithsonian American Art Museum, Washington", "United States"),
+    ("Q1201549", "Detroit Institute of Arts", "United States"),
+    ("Q1565911", "Museum of Fine Arts, Houston", "United States"),
+    ("Q1117704", "Indianapolis Museum of Art", "United States"),
+    ("Q1641836", "Los Angeles County Museum of Art", "United States"),
+    ("Q3783572", "Harvard Art Museums, Cambridge", "United States"),
+    ("Q510324", "Philadelphia Museum of Art", "United States"),
+    ("Q861252", "Museu Nacional d'Art de Catalunya, Barcelona", "Spain"),
+    ("Q210081", "Walters Art Museum, Baltimore", "United States"),
+    ("Q1419555", "National Gallery, Prague", "Czech Republic"),
+    ("Q731126", "J. Paul Getty Museum, Los Angeles", "United States"),
+    ("Q808462", "Barnes Foundation, Philadelphia", "United States"),
+    ("Q1760539", "Saint Louis Art Museum", "United States"),
+    ("Q2018379", "National Gallery of Ireland, Dublin", "Ireland"),
+    ("Q430682", "Tate, London", "United Kingdom")]]
 
 
-@art_source("europe", "Museums in Europe", about="More than 70,000 paintings, free to use", museums=MUSEUMS)
-def europe(words, home):
+@art_source("museums", "Museums around the world", about="Paintings from museums on Wikimedia, free to use", museums=MUSEUMS)
+def museums(words, home):
     asked = " ".join(re.findall(r"\w[\w'’-]*", words))  # without the signs that mean something to the search
     names = {museum.id: museum.name for museum in MUSEUMS if museum.id in home.museums}
     if not asked or not names:
@@ -61,8 +88,9 @@ def europe(words, home):
         file = files.get(values(work, "P18")[0])
         museum = next((names[place] for place in values(work, "P195") if place in names), None)
         if file and museum:
+            small, large, page, licence, size = file
             out.append(Work(number, label(work) or "Untitled", ", ".join(filter(None, (label(makers.get(maker)) for maker in values(work, "P170")))),
-                            when(work), *file, museum))
+                            when(work), small, large, page, licence, museum, pixels=size))
     return out
 
 
@@ -113,8 +141,8 @@ def old(work: dict, makers: dict, now: int) -> bool:
     return bool(died) and all(end and end[1] >= 9 and end[0] < now - 70 for end in died)
 
 
-def pictures(home, names: list[str]) -> dict[str, tuple[str, str, str, str]]:
-    """File name -> small picture, large picture, page and licence, only for files that are free and large enough."""
+def pictures(home, names: list[str]) -> dict[str, tuple[str, str, str, str, int]]:
+    """File name -> small picture, large picture, page, licence and long side, only for files that are free and large enough."""
     if not names:
         return {}
     answer = ask(home, COMMONS, action="query", titles="|".join(f"File:{name}" for name in names), prop="imageinfo", redirects=1,
@@ -128,9 +156,12 @@ def pictures(home, names: list[str]) -> dict[str, tuple[str, str, str, str]]:
             title = moved.get(title, title)
         info = pages.get(title)
         licence = {key: value["value"] for key, value in (info.get("extmetadata") or {}).items()} if info else {}
-        if licence.get("License") not in ("pd", "cc0") or info["mime"] != "image/jpeg" or max(info["width"], info["height"]) < SMALLEST:
+        if not info or licence.get("License") not in ("pd", "cc0") or info["mime"] != "image/jpeg":
+            continue
+        size = max(info["width"], info["height"])
+        if size < SMALLEST:
             continue
         small = info["thumburl"]
         large = small.replace("/500px-", f"/{WIDE}px-") if info["width"] > WIDE else info["url"]
-        out[name] = (small, large, info["descriptionurl"], licence.get("LicenseShortName") or "Public domain")
+        out[name] = (small, large, info["descriptionurl"], licence.get("LicenseShortName") or "Public domain", size)
     return out

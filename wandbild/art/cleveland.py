@@ -11,13 +11,20 @@ def cleveland(words, home):
     home.more = data["info"]["total"] > 24 * (home.page + 1)
     return [Work(str(item["id"]), " ".join(item["title"].split()), artist(item), item.get("creation_date") or "",
                  item["images"]["web"]["url"], item["images"]["print"]["url"], item["url"], "CC0 1.0",
-                 "The Cleveland Museum of Art")
+                 "The Cleveland Museum of Art", pixels=pixels(item["images"]["print"]))
             for item in data["data"] if item.get("share_license_status") == "CC0" and complete(item)]
 
 
 def complete(item) -> bool:
     images = item.get("images") or {}
     return bool(item.get("id") and item.get("title") and item.get("url") and all((images.get(size) or {}).get("url") for size in ("web", "print")))
+
+
+def pixels(image: dict) -> int:
+    try:
+        return max(int(image.get("width") or 0), int(image.get("height") or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def artist(item) -> str:
