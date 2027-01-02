@@ -163,8 +163,9 @@ def _on(reading: Reading, want: Want, memory: Memory) -> Decision:
 class Keeper:
     """Carries out `decide` on one display. `save` is called after every change, before the next command is sent."""
 
-    def __init__(self, display: Tv, save: Callable[[Memory], None], *, clock: Callable[[], float] = time.time):
-        self.display, self.save, self.clock = display, save, clock
+    def __init__(self, display: Tv, save: Callable[[Memory], None], *, clock: Callable[[], float] = time.time,
+                 still_there: Callable[[], bool] = lambda: True):
+        self.display, self.save, self.clock, self.still_there = display, save, clock, still_there
 
     def check(self, want: Want, memory: Memory, picture: Callable[[], bytes]) -> tuple[str, Memory]:
         """One check: at most a wake and then a picture. Returns why it ended there, and the new memory."""
@@ -221,10 +222,15 @@ class Keeper:
             return "in_use" if before.state is TvState.TV else "no_answer", memory
         if chosen_meanwhile(before):
             return "chosen_by_hand", self._keep(memory, replace(memory, yielded=want.moment))
+        if not self.still_there():
+            return "removed", memory
         content = self.display.upload(data)
         if not content:
             raise TvError("the display took the picture but gave no id for it")
         after = self.display.read()
+        if not self.still_there():
+            self._drop(content)
+            return "removed", memory
         if after.state is not TvState.ART:
             self._drop(content)
             return "in_use" if after.state is TvState.TV else "no_answer", memory

@@ -12,13 +12,15 @@ import logging
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import threading
 import time
 from dataclasses import dataclass
-from html import escape
+from html import escape, unescape
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from . import collage as composing
 from . import db, icons, library
@@ -70,13 +72,35 @@ def _colours(wall: str, picture: dict | None) -> str:
 LABEL = 500  # the room a label needs beside a picture
 
 
+def _nonempty(path: Path) -> bool:
+    try:
+        info = path.stat()
+        return stat.S_ISREG(info.st_mode) and info.st_size > 0
+    except OSError:
+        return False
+
+
+def _source(picture: dict) -> str:
+    path = library.file_of(picture["sha"])
+    if not _nonempty(path):
+        raise Failed(f"Picture file is missing: {picture['title'] or picture['sha'][:12]}.")
+    return path.resolve().as_uri()
+
+
+def _check_images(html: str) -> None:
+    for match in re.finditer(r'<img\b[^>]*\bsrc="(file://[^"]*)"', html):
+        path = Path(unquote(urlparse(unescape(match.group(1))).path))
+        if not _nonempty(path):
+            raise Failed(f"Picture file is missing: {path.name}.")
+
+
 def _piece(picture: dict, look: dict, room: tuple[int, int], alone: bool, label: bool = False) -> str:
     """The picture with its mat and frame, as large as the room allows, moved aside where a label would touch it."""
     frame = look["frame"]
     edge = {"none": 0, "gilt": 46}.get(frame, 34)
     mat = round(HEIGHT * look["mat"] / 100)
     cut = f' style="object-view-box:inset({look["trim"]}%)"' if look["trim"] else ""
-    source = f'<img src="{library.file_of(picture["sha"]).resolve().as_uri()}" alt=""{cut}>'
+    source = f'<img src="{_source(picture)}" alt=""{cut}>'
     focus = f'--focus:{picture["focus_x"]:.0%} {picture["focus_y"]:.0%}'
     hung = frame != "none" or mat or not alone
     space = 64 if hung and frame != "none" or not alone else 0
@@ -160,7 +184,7 @@ def collage(fields: list, whole: bool, pictures: list[dict], looks: list[dict], 
             continue
         picture, look = next(left)
         cut = f"object-view-box:inset({look['trim']}%);" if look["trim"] else ""
-        source = library.file_of(picture["sha"]).resolve().as_uri()
+        source = _source(picture)
         body.append(f'<div class="field" style="{place}"><img src="{source}" alt="" style="{cut}object-position:'
                     f'{picture["focus_x"]:.0%} {picture["focus_y"]:.0%}"></div>')
     return _document(_colours(looks[0]["wall"], pictures[0]), f'<div class="collage">{"".join(body)}</div>', home)
@@ -207,50 +231,61 @@ def folder() -> Path:
 
 def file_of(number: str, small: bool = False) -> Path | None:
     path = folder() / f"{number}{'.small' if small else ''}.jpg"
-    return path if re.fullmatch(r"[0-9a-f]{32}", number) and path.is_file() else None
+    return path if re.fullmatch(r"[0-9a-f]{32}", number) and _nonempty(path) else None
 
 
 def jpeg(page: Page) -> Path:
     """The drawn page. Raises Failed when Chromium cannot draw it."""
     out = folder() / f"{page.id}.jpg"
+    small = out.with_suffix(".small.jpg")
     with _one:
-        if out.is_file():
-            os.utime(out)
-            if (small := out.with_suffix(".small.jpg")).is_file():
+        if _nonempty(out) and _nonempty(small):
+            try:
+                os.utime(out)
                 os.utime(small)
-            return out
+                return out
+            except OSError:
+                pass
+        _tidy(out)
+        _check_images(page.html)
         source, part = out.with_suffix(".html"), out.with_suffix(".part.jpg")
-        source.write_text(page.html, encoding="utf-8")
-        os.chmod(source, 0o600)
-        child = subprocess.Popen([sys.executable, "-m", "wandbild.render", str(source), str(part)],
-                                 cwd=Path(__file__).resolve().parent.parent, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.PIPE, text=True, start_new_session=True)
+        child = None
         try:
+            source.write_text(page.html, encoding="utf-8")
+            os.chmod(source, 0o600)
+            child = subprocess.Popen([sys.executable, "-m", "wandbild.render", str(source), str(part)],
+                                     cwd=Path(__file__).resolve().parent.parent, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.PIPE, text=True, start_new_session=True)
             _, err = child.communicate(timeout=TIMEOUT)
-            if child.returncode or not part.is_file():
+            if child.returncode or not _nonempty(part) or not _nonempty(part.with_suffix(".small.jpg")):
                 if "playwright install" in err:
                     raise Failed("The browser that draws the pictures is missing. Run: python -m playwright install chromium")
                 raise Failed((err.strip().splitlines() or ["no output"])[-1][:200])
-            part.with_suffix(".small.jpg").replace(out.with_suffix(".small.jpg"))
+            part.with_suffix(".small.jpg").replace(small)
             part.replace(out)
         except subprocess.TimeoutExpired:
             raise Failed(f"took more than {TIMEOUT} s") from None
         finally:
-            if child.poll() is None:  # the whole group goes, Chromium with it
+            if child is not None and child.poll() is None:  # the whole group goes, Chromium with it
                 os.killpg(child.pid, signal.SIGKILL)
                 child.communicate()
             source.unlink(missing_ok=True)
             part.unlink(missing_ok=True)
             part.with_suffix(".small.jpg").unlink(missing_ok=True)
-        _tidy(out)
     return out
 
 
 def _tidy(new: Path) -> None:
     limit = time.time() - KEEP
+    keep = {new, new.with_suffix(".small.jpg")}
     for old in folder().iterdir():
-        if old != new and old.stat().st_mtime < limit:
-            old.unlink(missing_ok=True)
+        if old in keep:
+            continue
+        try:
+            if old.stat().st_mtime < limit:
+                old.unlink(missing_ok=True)
+        except OSError:
+            continue
 
 
 def main(source: str, out: str) -> None:

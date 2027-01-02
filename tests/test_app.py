@@ -276,3 +276,27 @@ def test_the_list_of_pictures_is_packed_and_tags_come_alone(app):
     assert packed.headers["content-encoding"] == "gzip" and "content-encoding" not in plain.headers and packed.json() == plain.json()
     assert app.get("/api/v1/tags").json() == {"tags": plain.json()["tags"]}
     assert app.get("/api/v1/settings").json()["sample"] == plain.json()["pictures"][0]["id"]
+
+
+def test_display_settings_with_wrong_type_are_refused_without_saving(app, monkeypatch):
+    kind = kit.AddOn("display", "typed-tv", "Typed TV", "", (
+        kit.text("address", "Address"),
+        kit.number("port", "Port", default=8000),
+        kit.toggle("tls", "TLS", default=False),
+        kit.secret("token", "Token", required=False),
+    ), kit.Display, "typed.py")
+    monkeypatch.setattr(kit, "add_ons", lambda name: {"typed-tv": kind} if name == "display" else {})
+    for bad in ({"address": 123}, {"address": "192.0.2.1", "port": "8000"}, {"address": "192.0.2.1", "port": True},
+                {"address": "192.0.2.1", "tls": "yes"}, {"address": "192.0.2.1", "token": 42}):
+        with pytest.raises(walls.Wrong):
+            walls.put({"kind": "typed-tv", "name": "Bad", "settings": bad})
+        answer = app.post("/api/v1/displays", json={"kind": "typed-tv", "name": "Bad", "settings": bad})
+        assert answer.status_code == 422 and answer.json()["error"]
+    assert app.post("/api/v1/displays", json={"kind": "typed-tv", "name": "Bad", "settings": "nope"}).status_code == 422
+    assert walls.every() == []
+    good = app.post("/api/v1/displays", json={"kind": "typed-tv", "name": "Good",
+                                              "settings": {"address": "192.0.2.1", "port": 8000, "tls": False}}).json()
+    answer = app.patch(f"/api/v1/displays/{good['id']}", json={"settings": {"address": "192.0.2.2", "token": 99}})
+    assert answer.status_code == 422 and answer.json()["error"]
+    saved = walls.get(good["id"])
+    assert saved["settings"]["address"] == "192.0.2.1" and saved["secrets"] == []

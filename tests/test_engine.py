@@ -301,3 +301,62 @@ def test_the_cards_go_on_after_a_failed_look_and_no_change_is_lost(tv, monkeypat
     monkeypatch.setattr(running._stop, "wait", wait)
     running._cards()
     assert running._wake.is_set() and len(updates) == 2
+
+
+def test_a_display_removed_before_upload_gets_nothing(tv, monkeypatch):
+    drawn = render.jpeg
+
+    def remove_while_drawing(page):
+        walls.remove(tv.number)
+        return drawn(page)
+    monkeypatch.setattr(render, "jpeg", remove_while_drawing)
+    assert tv.check(NOON)["state"] == "removed"
+    assert "upload" not in tv.names() and "select" not in tv.names()
+    assert not any(d["id"] == tv.number for d in walls.every())
+
+
+def test_a_display_removed_before_select_is_not_selected(tv):
+    upload = tv._upload
+
+    def remove_during_upload(data):
+        content_id = upload(data)
+        walls.remove(tv.number)
+        return content_id
+    tv._upload = remove_during_upload
+    assert tv.check(NOON)["state"] == "removed"
+    assert "upload" in tv.names() and "select" not in tv.names() and "delete" in tv.names()
+    assert not any(d["id"] == tv.number for d in walls.every())
+
+
+def test_holidays_keeps_old_calendar_days_when_an_insert_fails(home, monkeypatch):
+    import sys
+    from datetime import date
+    from types import SimpleNamespace
+    from wandbild import db
+    today = datetime.now().date()
+    old_day = date.fromordinal(today.toordinal() + 5)
+    hand_day = date.fromordinal(today.toordinal() + 6)
+    plan.set_day(old_day, "free", "Old holiday", "calendar")
+    plan.set_day(hand_day, "weekday", "Work", "hand")
+    db.put_setting("holidays", "https://example.org/holidays.ics")
+    monkeypatch.setattr(kit.Home, "get", lambda self, url: b"ical")
+    new_one = date.fromordinal(today.toordinal() + 10)
+    new_two = date.fromordinal(today.toordinal() + 11)
+    fake_calendar = SimpleNamespace(day_of=lambda start: start,
+                                    entries=lambda data, now, days: [(new_one, "First"), (new_two, "Second")])
+    monkeypatch.setitem(sys.modules, "wandbild.plugins.calendar", fake_calendar)
+    put_day = plan._put_day
+    calls = []
+
+    def fail_second(c, day, kind, name="", source="hand"):
+        calls.append(day)
+        if len(calls) == 2:
+            raise sqlite3.OperationalError("boom")
+        put_day(c, day, kind, name, source)
+    monkeypatch.setattr(plan, "_put_day", fail_second)
+    with pytest.raises(sqlite3.OperationalError, match="boom"):
+        engine.holidays()
+    days = plan.special_days()
+    assert old_day.isoformat() in days and days[old_day.isoformat()]["name"] == "Old holiday"
+    assert hand_day.isoformat() in days and days[hand_day.isoformat()]["source"] == "hand"
+    assert new_one.isoformat() not in days and new_two.isoformat() not in days

@@ -103,17 +103,33 @@ def special_days() -> dict[str, dict]:
         return {row["date"]: dict(row) for row in c.execute("SELECT * FROM days ORDER BY date")}
 
 
+def _put_day(c, day: date, kind: str | None, name: str = "", source: str = "hand") -> None:
+    if kind is not None and kind not in DAYS:
+        raise Wrong("a day is a weekday or a free day")
+    if kind is None:
+        c.execute("DELETE FROM days WHERE date=?", (day.isoformat(),))
+    else:
+        c.execute("INSERT INTO days VALUES (?,?,?,?) ON CONFLICT(date) DO UPDATE SET day=excluded.day, "
+                  "name=excluded.name, source=excluded.source WHERE days.source!='hand' OR excluded.source='hand'",
+                  (day.isoformat(), kind, name[:80], source))
+
+
 def set_day(day: date, kind: str | None, name: str = "", source: str = "hand") -> None:
     """Mark one date as a weekday or a free day; None removes the mark. A mark by hand wins over a calendar's."""
     if kind is not None and kind not in DAYS:
         raise Wrong("a day is a weekday or a free day")
     with db.connect() as c:
-        if kind is None:
-            c.execute("DELETE FROM days WHERE date=?", (day.isoformat(),))
-        else:
-            c.execute("INSERT INTO days VALUES (?,?,?,?) ON CONFLICT(date) DO UPDATE SET day=excluded.day, "
-                      "name=excluded.name, source=excluded.source WHERE days.source!='hand' OR excluded.source='hand'",
-                      (day.isoformat(), kind, name[:80], source))
+        _put_day(c, day, kind, name, source)
+
+
+def replace_days(since: date, found: list[tuple[date, str]], kind: str = "free", source: str = "calendar") -> None:
+    """Replace one source's days from `since` onward in one transaction. Marks by hand stay as they are."""
+    if kind not in DAYS:
+        raise Wrong("a day is a weekday or a free day")
+    with db.connect() as c:
+        c.execute("DELETE FROM days WHERE source=? AND date>=?", (source, since.isoformat()))
+        for day, name in found:
+            _put_day(c, day, kind, name, source)
 
 
 # --- the moments -------------------------------------------------------------------------------------------------

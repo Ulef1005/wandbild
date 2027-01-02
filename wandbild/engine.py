@@ -92,6 +92,14 @@ def draw(display: dict, now: dict, home: kit.Home | None = None) -> render.Page:
     return render.page(show, picture, style, [fresh[n] for n in now["cards"] if n in fresh], home or kit.Home())
 
 
+def _exists(number: int) -> bool:
+    try:
+        walls.get(number)
+        return True
+    except walls.Wrong:
+        return False
+
+
 def check(number: int, clock=datetime.now) -> dict:
     """One check of one display. Returns and stores what it shows, with `state`: what the keeper did or why it did not."""
     display, when = walls.get(number), clock()
@@ -113,7 +121,8 @@ def check(number: int, clock=datetime.now) -> dict:
             kind, now["show"] = Kind.LEAVE, "leave"  # it cannot be switched, so nothing is claimed about it
         lit, lit_for = _light(display, when) if kind is Kind.SHOW else ({}, "")
         want = Want(kind, now.get("occurrence", now["key"]), now["drawn"], by_hand, lit, lit_for)
-        keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()))
+        keeper = Keeper(adapter, lambda memory: walls.save(number, memory=memory.as_dict()),
+                        still_there=lambda: _exists(number))
         state, memory = keeper.check(want, walls.memory(display), lambda: render.jpeg(page).read_bytes())
         if memory.hung and adapter.drops:
             now["look_at"] = _look_at(memory.hung, adapter.drops, time.time())
@@ -305,7 +314,4 @@ def holidays() -> None:
     except (web.FetchError, web.TooLarge, ValueError) as error:
         log.warning("the holiday calendar was not read: %s", type(error).__name__)
         return
-    with db.connect() as c:
-        c.execute("DELETE FROM days WHERE source='calendar' AND date>=?", (now.date().isoformat(),))
-    for start, name in found:
-        plan.set_day(day_of(start), "free", name, "calendar")
+    plan.replace_days(now.date(), [(day_of(start), name) for start, name in found])

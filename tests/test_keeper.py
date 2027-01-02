@@ -370,3 +370,11 @@ def test_the_memory_of_a_series_is_the_same_after_json():
     room, _, _ = series(12)
     assert Memory.from_dict(json.loads(json.dumps(room.memory.as_dict()))) == room.memory and len(room.memory.hung) == 2
     assert Memory.from_dict({"hung_at": 5.0, "hung_seen": True}) == Memory()
+
+
+def test_a_display_removed_during_a_check_gets_no_upload_and_no_select():
+    room = Room(state=TvState.ART)
+    keeper = Keeper(room.tv, room._save, clock=lambda: room.now, still_there=lambda: False)
+    why, memory = keeper.check(show(), room.memory, lambda: b"jpeg")
+    assert why == "removed" and memory == room.memory
+    assert [name for name in room.tv.names() if name in TOUCHING] == []
