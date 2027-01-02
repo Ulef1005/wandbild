@@ -292,3 +292,9 @@ def test_what_to_wear_bad_answers_and_null_rain_or_code(home):
         fake = FakeHome({"geocoding-api.open-meteo.com": GEOCODE, "api.open-meteo.com": bad})
         with pytest.raises(kit.NeedsSetup, match="The forecast did not answer with data that can be read."):
             cards.run(add_on, {"place": "Schwechat"}, fake)
+
+
+def test_what_to_wear_place_help_credits_open_meteo(home):
+    add_on = kit.add_ons("plugin")["what_to_wear"]
+    place = next(item for item in add_on.settings if item.key == "place")
+    assert place.help == "For example Vienna. Weather data by Open-Meteo.com"

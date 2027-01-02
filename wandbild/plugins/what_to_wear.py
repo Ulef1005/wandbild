@@ -22,7 +22,7 @@ def _find_place(query: str, home) -> dict:
 
 @plugin("what_to_wear", "What to wear", about="A tip for today's clothes, from the forecast at Open-Meteo",
         icon="sun", every="3h",
-        settings=[text("place", "Town", help="For example Vienna"),
+        settings=[text("place", "Town", help="For example Vienna. Weather data by Open-Meteo.com"),
                   number("cold", "Cold below (°)", default=5, low=-30, high=20),
                   number("warm", "Warm from (°)", default=20, low=5, high=40),
                   number("rain", "Rain from (percent)", default=40, low=0, high=100)],
