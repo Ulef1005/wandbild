@@ -1,11 +1,9 @@
 """Official weather warnings for a place in Austria. Warnings: GeoSphere Austria, CC BY 4.0."""
 import urllib.parse
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from wandbild.kit import Card, Item, NeedsSetup, plugin, text
 
-VIENNA = ZoneInfo("Europe/Vienna")
 KINDS = {
     1: ("Storm", "Sturm"),
     2: ("Rain", "Regen"),
@@ -24,11 +22,15 @@ LEVELS = {
 
 def _find_place(query: str, home) -> dict:
     name, _, region = query.partition(",")
-    found = home.json("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode(
-        {"name": name.strip(), "count": 10, "language": home.language})).get("results") or []
+    data = home.json("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode(
+        {"name": name.strip(), "count": 10, "language": home.language}))
+    if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+        raise NeedsSetup("The address did not answer with data that can be read.")
     region = region.strip().casefold()
-    place = next((p for p in found if not region or region in f"{p.get('admin1')} {p.get('country')} "
-                  f"{p.get('country_code')}".casefold()), None)
+    place = next((p for p in data["results"] if isinstance(p, dict)
+                  and p.get("latitude") is not None and p.get("longitude") is not None
+                  and (not region or region in f"{p.get('admin1')} {p.get('country')} "
+                       f"{p.get('country_code')}".casefold())), None)
     if not place:
         raise NeedsSetup("This town was not found.")
     return place
@@ -55,26 +57,27 @@ def weather_warnings(settings, home):
     if not isinstance(data, dict) or not isinstance(data.get("properties"), dict):
         raise NeedsSetup("The address did not answer with data that can be read.")
     raw = data["properties"].get("warnings")
-    if raw is None:
-        raw = []
     if not isinstance(raw, list):
         raise NeedsSetup("The address did not answer with data that can be read.")
-    now = home.now.astimezone(VIENNA).replace(tzinfo=None) if home.now.tzinfo else home.now
+    now = home.now
     active = []
     for entry in raw:
         props = entry.get("properties") if isinstance(entry, dict) else None
         if not isinstance(props, dict):
             continue
         begin, end = _parse_time(props.get("begin")), _parse_time(props.get("end"))
-        if begin is None or end is None or end < now:
+        if begin is None or end is None or end <= now or end <= begin:
             continue
         kind = home.say(*KINDS.get(props.get("warntypid"), ("Weather warning", "Wetterwarnung")))
         level_id = props.get("warnstufeid")
         level_text = home.say(*LEVELS[level_id]) if level_id in LEVELS else ""
         level_rank = level_id if isinstance(level_id, int) else 0
         when = f"{begin:%H:%M}" if begin.date() == home.today else f"{home.day_name(begin.date(), short=True)} {begin:%H:%M}"
-        active.append((level_rank, begin, Item(kind, when, level_text)))
+        upcoming = begin > now
+        if upcoming:
+            when = home.say(f"from {when}", f"ab {when}")
+        active.append((upcoming, -level_rank, begin, Item(kind, when, level_text)))
     if not active:
         return None
-    active.sort(key=lambda entry: (-entry[0], entry[1]))
-    return Card(settings["place"], items=[item for _, _, item in active], icon="storm")
+    active.sort(key=lambda entry: (entry[0], entry[1], entry[2]))
+    return Card(settings["place"], items=[item for _, _, _, item in active], icon="storm")

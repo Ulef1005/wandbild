@@ -97,6 +97,7 @@ def test_weather_warnings_shows_active_sorted_by_level(home):
         {"warntypid": 2, "warnstufeid": 1, "begin": "04.01.2027 12:00", "end": "04.01.2027 18:00",
          "text": "API TEXT MUST NOT APPEAR"},
         {"warntypid": 1, "warnstufeid": 3, "begin": "06.01.2027 14:00", "end": "06.01.2027 20:00"},
+        {"warntypid": 5, "warnstufeid": 1, "begin": "04.01.2027 08:00", "end": "04.01.2027 12:00"},
         {"warntypid": 3, "warnstufeid": 2, "begin": "04.01.2027 10:00", "end": "04.01.2027 10:00"},
     )
     fake = FakeHome({"geocoding-api.open-meteo.com": GEOCODE, "warnungen.zamg.at": body},
@@ -104,9 +105,9 @@ def test_weather_warnings_shows_active_sorted_by_level(home):
     card = cards.run(add_on, {"place": "Schwechat"}, fake)
     assert card.title == "Schwechat" and card.icon == "storm" and card.facts == {}
     assert card.items == [
-        kit.Item("Storm", "Wed 14:00", "Red"),
-        kit.Item("Snow", "10:00", "Orange"),
-        kit.Item("Rain", "12:00", "Yellow"),
+        kit.Item("Thunderstorm", "08:00", "Yellow"),
+        kit.Item("Storm", "from Wed 14:00", "Red"),
+        kit.Item("Rain", "from 12:00", "Yellow"),
     ]
     assert "lang=en" in fake.asked[1]
     assert "API TEXT" not in repr(card)
@@ -121,7 +122,7 @@ def test_weather_warnings_german_labels_and_lang(home):
                     now=datetime(2027, 1, 4, 10, 0), language="de")
     card = cards.run(add_on, {"place": "Schwechat"}, fake)
     assert "lang=de" in fake.asked[1]
-    assert card.items == [kit.Item("Sturm", "14:00", "Rot")]
+    assert card.items == [kit.Item("Sturm", "ab 14:00", "Rot")]
 
 
 def test_weather_warnings_none_and_expired(home):
@@ -131,10 +132,48 @@ def test_weather_warnings_none_and_expired(home):
     assert cards.run(add_on, {"place": "Schwechat"}, empty) is None
     expired_body = _warnings_json(
         {"warntypid": 4, "warnstufeid": 2, "begin": "04.01.2027 06:00", "end": "04.01.2027 09:59"},
+        {"warntypid": 3, "warnstufeid": 1, "begin": "04.01.2027 08:00", "end": "04.01.2027 10:00"},
     )
     expired = FakeHome({"geocoding-api.open-meteo.com": GEOCODE, "warnungen.zamg.at": expired_body},
                        now=datetime(2027, 1, 4, 10, 0))
     assert cards.run(add_on, {"place": "Schwechat"}, expired) is None
+
+
+def test_weather_warnings_bad_answers_and_skips(home):
+    add_on = kit.add_ons("plugin")["weather_warnings"]
+    for bad in (b"[]", b"null", json.dumps({"results": "bad"}).encode(), json.dumps({"results": None}).encode()):
+        fake = FakeHome({"geocoding-api.open-meteo.com": bad})
+        with pytest.raises(kit.NeedsSetup, match="The address did not answer with data that can be read."):
+            cards.run(add_on, {"place": "Schwechat"}, fake)
+    null_lat = json.dumps({"results": [{"name": "Bad", "latitude": None, "longitude": 16.47}]}).encode()
+    with pytest.raises(kit.NeedsSetup, match="This town was not found."):
+        cards.run(add_on, {"place": "Schwechat"}, FakeHome({"geocoding-api.open-meteo.com": null_lat}))
+    skipped_lat = json.dumps({"results": [
+        {"name": "Bad", "latitude": None, "longitude": 16.47},
+        {"name": "Schwechat", "latitude": 48.14, "longitude": 16.47, "country_code": "AT"},
+    ]}).encode()
+    ok_body = _warnings_json(
+        {"warntypid": 1, "warnstufeid": 2, "begin": None, "end": "04.01.2027 18:00"},
+        {"warntypid": 2, "warnstufeid": 1, "begin": "04.01.2027 09:00", "end": "04.01.2027 18:00"},
+    )
+    card = cards.run(add_on, {"place": "Schwechat"},
+                     FakeHome({"geocoding-api.open-meteo.com": skipped_lat, "warnungen.zamg.at": ok_body}))
+    assert card.items == [kit.Item("Rain", "09:00", "Yellow")]
+    for bad in (b"{}", json.dumps({"properties": None}).encode(),
+                json.dumps({"properties": {"warnings": None}}).encode(),
+                json.dumps({"properties": {"warnings": "bad"}}).encode()):
+        fake = FakeHome({"geocoding-api.open-meteo.com": GEOCODE, "warnungen.zamg.at": bad})
+        with pytest.raises(kit.NeedsSetup, match="The address did not answer with data that can be read."):
+            cards.run(add_on, {"place": "Schwechat"}, fake)
+    only_bad_entries = json.dumps({"properties": {"warnings": [
+        None,
+        "nope",
+        {"properties": None},
+        {"properties": {"begin": None, "end": "04.01.2027 18:00"}},
+        {"properties": {"begin": "bad", "end": "04.01.2027 18:00"}},
+    ]}}).encode()
+    fake = FakeHome({"geocoding-api.open-meteo.com": GEOCODE, "warnungen.zamg.at": only_bad_entries})
+    assert cards.run(add_on, {"place": "Schwechat"}, fake) is None
 
 
 def test_weather_warnings_errors_and_sample(home):
@@ -210,3 +249,46 @@ def test_what_to_wear_errors_and_sample(home):
     assert sample["title"] == "Nordheim"
     assert sample["items"] == [{"text": "Warm jacket", "when": "", "note": ""},
                                {"text": "Rain boots", "when": "", "note": ""}]
+
+
+def test_what_to_wear_cold_must_be_below_warm(home):
+    add_on = kit.add_ons("plugin")["what_to_wear"]
+    for cold, warm in ((10, 10), (15, 10)):
+        fake = FakeHome({})
+        with pytest.raises(kit.NeedsSetup, match="Cold must be below warm."):
+            cards.run(add_on, {"place": "Schwechat", "cold": cold, "warm": warm}, fake)
+        assert fake.asked == []
+
+
+def test_what_to_wear_bad_answers_and_null_rain_or_code(home):
+    add_on = kit.add_ons("plugin")["what_to_wear"]
+    for bad in (b"[]", b"null", json.dumps({"results": "bad"}).encode(), json.dumps({"results": None}).encode()):
+        fake = FakeHome({"geocoding-api.open-meteo.com": bad})
+        with pytest.raises(kit.NeedsSetup, match="The address did not answer with data that can be read."):
+            cards.run(add_on, {"place": "Schwechat"}, fake)
+    null_lat = json.dumps({"results": [{"name": "Bad", "latitude": None, "longitude": 16.47}]}).encode()
+    with pytest.raises(kit.NeedsSetup, match="This town was not found."):
+        cards.run(add_on, {"place": "Schwechat"}, FakeHome({"geocoding-api.open-meteo.com": null_lat}))
+    skipped_lat = json.dumps({"results": [
+        {"name": "Bad", "latitude": None, "longitude": 16.47},
+        {"name": "Schwechat", "latitude": 48.14, "longitude": 16.47, "country_code": "AT"},
+    ]}).encode()
+    ok = FakeHome({"geocoding-api.open-meteo.com": skipped_lat, "api.open-meteo.com": _forecast_json(15, 25, None, None)})
+    card = cards.run(add_on, {"place": "Schwechat", "rain": 0}, ok)
+    assert card.items == [kit.Item("Light clothes")] and card.icon == "clouds"
+    bad_forecasts = (
+        b"{}",
+        json.dumps({"daily": None}).encode(),
+        json.dumps({"daily": {
+            "temperature_2m_min": [],
+            "temperature_2m_max": [10],
+            "precipitation_probability_max": [0],
+            "weather_code": [0],
+        }}).encode(),
+        _forecast_json(None, 10, 0, 0),
+        _forecast_json(5, None, 0, 0),
+    )
+    for bad in bad_forecasts:
+        fake = FakeHome({"geocoding-api.open-meteo.com": GEOCODE, "api.open-meteo.com": bad})
+        with pytest.raises(kit.NeedsSetup, match="The forecast did not answer with data that can be read."):
+            cards.run(add_on, {"place": "Schwechat"}, fake)
